@@ -8,18 +8,16 @@ import {
   slackChannelRefParam,
 } from "@/chat/slack/tool-support/channel-target";
 
-/** Slack channel filter of Conversation search. Its schema is part of the tool definition. */
-export const slackConversationSearchChannelFilter = {
+export const slackThreadSearchChannelFilter = {
   channelFilterSchema: slackChannelRefParam,
 };
 
-/** Create Slack-owned channel filtering and match details for Conversation search. */
-export function createSlackConversationSearchChannelPort(
+export function createSlackThreadSearchChannelPort(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
 ): ThreadSearchChannelPort {
   return {
-    ...slackConversationSearchChannelFilter,
+    ...slackThreadSearchChannelFilter,
     async resolveChannel(input) {
       const target = await resolveSlackChannelRef(app, {
         field: "channel_id",
@@ -29,9 +27,8 @@ export function createSlackConversationSearchChannelPort(
       return target.channelId;
     },
     async describeMatch(match, options) {
-      // A child agent has no Slack thread of its own. It belongs to its root.
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-      const reference = parseSlackThreadId(match.rootConversationId);
+      const reference = parseSlackThreadId(match.rootThreadId);
       if (!reference || reference.channelId !== match.providerDestinationId) {
         return {};
       }

@@ -5,10 +5,6 @@ import {
 
 export const LINEAR_ISSUE_EVENTS = ["issue.created"] as const;
 
-/**
- * Exact values that every Linear issue event sets. `issueIdentifier` and
- * `teamKey` are uppercase, the same form as identifiers.
- */
 export const LINEAR_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   issueIdentifier: {
     kind: "string",
@@ -24,7 +20,6 @@ export const LINEAR_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/** Build the stable Linear issue identity shared by tools and webhooks. */
 export function linearIssueResource(input: {
   identifier: string;
 }): Pick<SubscribableResource, "identifier" | "label" | "namespace"> {
@@ -36,7 +31,6 @@ export function linearIssueResource(input: {
   };
 }
 
-/** Build the stable Linear team identity used for team-scoped events. */
 export function linearTeamResource(input: {
   teamKey: string;
 }): Pick<SubscribableResource, "identifier" | "label" | "namespace"> {

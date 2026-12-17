@@ -1,5 +1,3 @@
-// What the model gets across a Turn: plugin guidance in the system prompt,
-// and the wrap-up and end of a Turn that reaches its tool-call limit.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
@@ -24,7 +22,6 @@ const guidancePlugin = defineJuniorPlugin({
   hooks: { systemPrompt: () => [{ text: GUIDANCE }] },
 });
 
-/** The text of the tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt): string {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return "";

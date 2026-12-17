@@ -1,8 +1,3 @@
-/**
- * Process-local web sends for mock reporting. The composer and Quick
- * questions can then be checked visually without running an agent: each send
- * shows a working Turn, then a fixed reply.
- */
 import { createHash } from "node:crypto";
 import type {
   ActorIdentity,
@@ -11,7 +6,6 @@ import type {
   ThreadReportEvent,
 } from "@sentry/junior/api/schema";
 
-/** Time before the reply shows, so the working state can be seen. */
 const MOCK_REPLY_DELAY_MS = 2_000;
 
 type MockSend = {
@@ -22,18 +16,16 @@ type MockSend = {
   text: string;
 };
 
-/** A Quick question: a hidden fork of a source Conversation at one reply. */
 type MockFork = {
   messageId: string;
-  sourceConversationId: string;
+  sourceThreadId: string;
 };
 
 type MockCreatedThread = {
   actorIdentity: ActorIdentity;
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   fork?: MockFork;
-  /** A Lead's Space and its first events. Lists leave a Lead out. */
   lead?: { events: ThreadReportEvent[]; spaceId: string };
   title?: string;
   visibility?: "private" | "public";
@@ -42,7 +34,6 @@ type MockCreatedThread = {
 const createdThreads = new Map<string, MockCreatedThread>();
 const sendsByThreadId = new Map<string, MockSend[]>();
 
-/** Clear mock sends so tests sharing a worker do not leak them. */
 export function resetMockSends(): void {
   createdThreads.clear();
   sendsByThreadId.clear();
@@ -59,112 +50,99 @@ function mockThreadId(...parts: string[]): string {
 
 function titleFromMessage(text: string): string {
   const line = text.trim().split("\n")[0]?.trim() ?? "";
-  if (!line) return "New conversation";
+  if (!line) return "New thread";
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** Start one mock web Conversation. A retry with the same key finds it. */
 export function createMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   message: string;
   visibility?: "private" | "public" | undefined;
 }): string {
-  const conversationId = mockThreadId(
+  const threadId = mockThreadId(
     args.actorIdentity.email ?? "",
     args.idempotencyKey,
   );
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       title: titleFromMessage(args.message),
       ...(args.visibility ? { visibility: args.visibility } : undefined),
     });
   }
-  return conversationId;
+  return threadId;
 }
 
-/** The id of a Space's mock Lead. */
 export function mockLeadId(spaceId: string): string {
   return mockThreadId("lead", spaceId);
 }
 
-/**
- * Find or make the mock Lead of one Space. It is public and has the Space's
- * name, as in the API.
- */
 export function createMockLead(args: {
   actorIdentity: ActorIdentity;
   events: ThreadReportEvent[];
   spaceId: string;
   title: string;
 }): string {
-  const conversationId = mockLeadId(args.spaceId);
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  const threadId = mockLeadId(args.spaceId);
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       lead: { events: args.events, spaceId: args.spaceId },
       title: args.title,
       visibility: "public",
     });
   }
-  return conversationId;
+  return threadId;
 }
 
-/** The Space of a mock Lead, or undefined for another Conversation. */
-export function mockLeadSpaceId(conversationId: string): string | undefined {
-  return createdThreads.get(conversationId)?.lead?.spaceId;
+export function mockLeadSpaceId(threadId: string): string | undefined {
+  return createdThreads.get(threadId)?.lead?.spaceId;
 }
 
-/** Start a mock Quick question at a reply. A retry with the same key finds it. */
 export function forkMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   messageId: string;
-  sourceConversationId: string;
+  sourceThreadId: string;
 }): string {
-  const conversationId = mockThreadId(
+  const threadId = mockThreadId(
     "fork",
-    args.sourceConversationId,
+    args.sourceThreadId,
     args.idempotencyKey,
   );
-  if (!createdThreads.has(conversationId)) {
-    createdThreads.set(conversationId, {
+  if (!createdThreads.has(threadId)) {
+    createdThreads.set(threadId, {
       actorIdentity: args.actorIdentity,
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       fork: {
         messageId: args.messageId,
-        sourceConversationId: args.sourceConversationId,
+        sourceThreadId: args.sourceThreadId,
       },
     });
   }
-  return conversationId;
+  return threadId;
 }
 
-/** Add one web message to a mock Conversation. */
 export function recordMockSend(
-  conversationId: string,
+  threadId: string,
   send: Omit<MockSend, "sentAtMs">,
 ): "accepted" | "duplicate" {
-  const sends = sendsByThreadId.get(conversationId) ?? [];
+  const sends = sendsByThreadId.get(threadId) ?? [];
   if (sends.some((existing) => existing.messageId === send.messageId)) {
     return "duplicate";
   }
-  sendsByThreadId.set(conversationId, [
-    ...sends,
-    { ...send, sentAtMs: Date.now() },
-  ]);
+  sendsByThreadId.set(threadId, [...sends, { ...send, sentAtMs: Date.now() }]);
   return "accepted";
 }
 
-/** Return whether lists hide this Conversation: a Lead or a Quick question. */
-export function isUnlistedMockThread(conversationId: string): boolean {
-  const created = createdThreads.get(conversationId);
+export function isUnlistedMockThread(threadId: string): boolean {
+  const created = createdThreads.get(threadId);
   return Boolean(created?.lead || created?.fork);
 }
 
@@ -231,7 +209,7 @@ function withSends<T extends ThreadDetailReport>(
   conversation: T,
   nowMs: number,
 ): T {
-  const sends = sendsByThreadId.get(conversation.conversationId);
+  const sends = sendsByThreadId.get(conversation.threadId);
   if (!sends?.length) return conversation;
   const events = [...conversation.events];
   let pending = false;
@@ -258,7 +236,7 @@ function createdThread(
   const startedAt = iso(created.createdAtMs);
   const base = {
     actorIdentity: created.actorIdentity,
-    conversationId: created.conversationId,
+    threadId: created.threadId,
     cumulativeDurationMs: 0,
     eventHistory: { status: "available" as const },
     generatedAt: startedAt,
@@ -275,18 +253,16 @@ function createdThread(
   if (!created.fork) {
     return {
       ...base,
-      displayTitle: created.title ?? "New conversation",
+      displayTitle: created.title ?? "New thread",
       events: created.lead?.events ?? [],
     };
   }
-  const { messageId, sourceConversationId } = created.fork;
-  const source = conversations.get(sourceConversationId);
+  const { messageId, sourceThreadId } = created.fork;
+  const source = conversations.get(sourceThreadId);
   const reply = source?.events.find(
     ({ data }) => data.type === "message" && data.messageId === messageId,
   );
   if (!source || !reply) return undefined;
-  // Like a real fork, also copy the end of each copied Turn, so the fork
-  // has no open Turn.
   const copiedTurnIds = new Set(
     source.events.flatMap(({ data, seq }) =>
       seq <= reply.seq && data.type === "turn_lifecycle" ? [data.turnId] : [],
@@ -303,31 +279,23 @@ function createdThread(
           copiedTurnIds.has(data.turnId)),
     ),
     forkedFrom: {
-      conversationId: sourceConversationId,
+      threadId: sourceThreadId,
       title: source.displayTitle,
     },
   };
 }
 
-/**
- * Add mock sends to fixture Conversations, and add the Conversations that
- * mock sends started.
- */
 export function withMockSends<T extends ThreadDetailReport>(
   fixtures: T[],
 ): (T | ThreadDetailReport)[] {
   const nowMs = Date.now();
   const conversations = new Map<string, T | ThreadDetailReport>(
-    fixtures.map((fixture) => [
-      fixture.conversationId,
-      withSends(fixture, nowMs),
-    ]),
+    fixtures.map((fixture) => [fixture.threadId, withSends(fixture, nowMs)]),
   );
-  // Insertion order puts each fork source before its forks.
   for (const created of createdThreads.values()) {
     const conversation = createdThread(created, conversations);
     if (conversation) {
-      conversations.set(created.conversationId, withSends(conversation, nowMs));
+      conversations.set(created.threadId, withSends(conversation, nowMs));
     }
   }
   return [...conversations.values()];

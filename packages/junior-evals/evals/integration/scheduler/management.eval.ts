@@ -97,7 +97,6 @@ describe("Schedule Management", () => {
 
     const updates = completedToolCalls("updateAutomation", conversation);
     expect(updates).toHaveLength(1);
-    // Each run reads "me" and "the Automation creator" as Alice.
     const { instruction } = updates[0]!.input as { instruction?: string };
     expect(instruction).toContain("<@U0TEST>");
     expect(instruction).not.toMatch(/\b(?:me|my)\b/i);

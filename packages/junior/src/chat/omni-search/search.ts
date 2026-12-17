@@ -18,17 +18,14 @@ import {
 } from "@/chat/todos/search";
 import { parseTypedQuery } from "@/search/typed-query";
 
-// One menu group. More rows do not help a person who is still typing.
 const OMNI_SEARCH_SOURCE_LIMIT = 8;
 
-/** A kind of record that one search finds. */
 export type OmniSearchSource =
   | "automations"
   | "inboxItems"
   | "memories"
   | "todos";
 
-/** The matches of each source that a search named, best first. */
 export type OmniSearchResults = {
   automations?: AutomationSearchMatch[];
   inboxItems?: InboxItemSearchMatch[];
@@ -36,12 +33,6 @@ export type OmniSearchResults = {
   todos?: TodoSearchMatch[];
 };
 
-/**
- * Search the named sources for text that a person types, as `viewer`. Each
- * source returns only what its own page shows the viewer, ranked by the
- * shared search ranking, and the sources read at once. Text with no letters
- * or digits matches nothing and reads nothing.
- */
 export async function omniSearch(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {

@@ -22,9 +22,6 @@ import {
   type WatchCreator,
 } from "@/chat/events/watch-creator";
 
-// Stores conversation id only. Destination lives on the conversation.
-// Keep the deployed Redis key prefix until retained Watches expire.
-/** The state key prefix of every Watch record and index. */
 export const WATCH_KEY_PREFIX = "junior:resource_event_subscription:v5";
 const INDEX_LOCK_TTL_MS = 10_000;
 const SUBSCRIPTION_LOCK_TTL_MS = 10_000;
@@ -38,16 +35,13 @@ const subscriptionIdIndexSchema = z.array(z.string().min(1));
 
 const subscriptionSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     createdAtMs: z.number().finite(),
-    /** Who set the Watch. Its Turns serve that instruction. */
     creator: watchCreatorSchema.optional(),
-    /** Timer creator whose grants the timer Turn may use. */
     credentialSubject: credentialSubjectSchema.optional(),
     events: z.array(eventTypeSchema).min(1),
     expiresAtMs: z.number().finite(),
     firesAtMs: z.number().finite().optional(),
-    /** Guidance for this Watch only, by event type. */
     guidance: z.record(eventTypeSchema, z.string().min(1)).optional(),
     id: z.string().min(1),
     intent: z.string().min(1),
@@ -55,22 +49,21 @@ const subscriptionSchema = z
     match: eventMatchSchema.optional(),
     namespace: z.string().min(1),
     identifier: z.string().min(1),
-    /** Event types that this Watch delivers as a Quiet Event. */
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
+    quietWakes: z.number().int().positive().optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
+    switchesWorkspace: z.literal(true).optional(),
     updatedAtMs: z.number().finite(),
   })
   .strict();
 
-// Another release may have written the record with fields this one does not
-// know. Reading it must not fail the Turn that lists Watches.
 const storedSubscriptionSchema = subscriptionSchema.strip();
 
 export type Watch = z.output<typeof subscriptionSchema>;
 
 export interface CreateWatchInput {
-  conversationId: string;
+  threadId: string;
   creator?: WatchCreator | undefined;
   events: string[];
   expiresAtMs: number;
@@ -82,6 +75,7 @@ export interface CreateWatchInput {
   identifier: string;
   quietEvents?: readonly string[] | undefined;
   resourceType: string;
+  switchesWorkspace?: true | undefined;
 }
 
 function digest(value: string): string {
@@ -100,8 +94,8 @@ function resourceIndexKey(namespace: string, identifier: string): string {
   return `${WATCH_KEY_PREFIX}:resource:${digest(`${namespace}\0${identifier}`)}`;
 }
 
-function threadIndexKey(conversationId: string): string {
-  return `${WATCH_KEY_PREFIX}:conversation:${digest(conversationId)}`;
+function threadIndexKey(threadId: string): string {
+  return `${WATCH_KEY_PREFIX}:conversation:${digest(threadId)}`;
 }
 
 function indexLockKey(key: string): string {
@@ -137,7 +131,6 @@ async function acquireSubscriptionLock(
   /* oxlint-enable no-await-in-loop */
 }
 
-/** Run one subscription lifecycle transition while keeping its lease alive. */
 async function withSubscriptionLock<T>(
   state: StateAdapter,
   subscriptionId: string,
@@ -209,7 +202,7 @@ async function readSubscriptionIdIndex(
 }
 
 function buildSubscriptionId(input: {
-  conversationId: string;
+  threadId: string;
   events: string[];
   match?: EventMatch | undefined;
   namespace: string;
@@ -217,11 +210,9 @@ function buildSubscriptionId(input: {
 }): string {
   const eventKey = [...new Set(input.events)].sort().join("\0");
   const matchKey = stableEventMatchKey(input.match);
-  // Keep the pre-match identity when match is empty so recreating a watch
-  // replaces the existing subscription instead of double-delivering.
   const material = matchKey
-    ? `${input.namespace}\0${input.identifier}\0${input.conversationId}\0${eventKey}\0${matchKey}`
-    : `${input.namespace}\0${input.identifier}\0${input.conversationId}\0${eventKey}`;
+    ? `${input.namespace}\0${input.identifier}\0${input.threadId}\0${eventKey}\0${matchKey}`
+    : `${input.namespace}\0${input.identifier}\0${input.threadId}\0${eventKey}`;
   return `resub_${digest(material)}`;
 }
 
@@ -230,9 +221,6 @@ async function withIndexLock<T>(
   key: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  // Parallel Watch writes in one Conversation, such as watchEvents and
-  // watchTimer in one step, contend here. Each holder writes a few keys, so
-  // wait out even a crashed holder's TTL before calling it a failure.
   const attempt = await withLock(state, indexLockKey(key), callback, {
     ttlMs: INDEX_LOCK_TTL_MS,
     waitMs: INDEX_LOCK_TTL_MS,
@@ -287,7 +275,6 @@ async function indexTtlMs(
   return ttlUntil(latestExpiresAtMs, nowMs);
 }
 
-/** Read many Watch records in one state round trip. */
 async function readSubscriptions(
   state: StateAdapter,
   ids: readonly string[],
@@ -301,13 +288,6 @@ class InvalidWatchRecordError extends Error {
     super("Stored Watch record failed validation", { cause });
     this.name = "InvalidWatchRecordError";
   }
-}
-
-/** Return whether an error means a stored Watch record failed validation. */
-export function isInvalidWatchRecordError(
-  error: unknown,
-): error is InvalidWatchRecordError {
-  return error instanceof InvalidWatchRecordError;
 }
 
 function parseSubscription(value: unknown): Watch | undefined {
@@ -344,7 +324,6 @@ function matchesEvent(
   );
 }
 
-/** Keep non-empty guidance for events that the Watch receives. */
 function watchGuidance(
   guidance: Partial<Record<string, string>> | undefined,
   events: readonly string[],
@@ -358,7 +337,6 @@ function watchGuidance(
   return Object.keys(kept).length > 0 ? kept : undefined;
 }
 
-/** Whether a Watch delivers this event type as a Quiet Event. */
 export function isQuietEvent(
   subscription: Pick<Watch, "quietEvents">,
   eventType: string,
@@ -366,7 +344,6 @@ export function isQuietEvent(
   return subscription.quietEvents?.includes(eventType) === true;
 }
 
-/** The event types of a Watch that start a Turn. */
 export function turnEvents(
   subscription: Pick<Watch, "events" | "quietEvents">,
 ): string[] {
@@ -375,7 +352,6 @@ export function turnEvents(
   );
 }
 
-/** Create or replace the active subscription for one conversation/resource/event set. */
 export async function createWatch(
   app: Pick<AppContext, "config" | "state">,
   input: CreateWatchInput,
@@ -398,15 +374,13 @@ export async function createWatch(
       ? input.match
       : undefined;
   const id = buildSubscriptionId({
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     events,
     match,
     namespace: input.namespace,
     identifier: input.identifier,
   });
   const guidance = watchGuidance(input.guidance, events);
-  // Quiet is not part of the Watch id: a Watch for the same events from
-  // watchEvents replaces this one, and its Events start Turns.
   const quietEvents = events.filter((event) =>
     input.quietEvents?.includes(event),
   );
@@ -414,7 +388,7 @@ export async function createWatch(
     throw new Error("Watch requires at least one event that starts a Turn");
   }
   const record: Watch = {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     createdAtMs: nowMs,
     ...(input.creator ? { creator: input.creator } : undefined),
     events,
@@ -429,6 +403,7 @@ export async function createWatch(
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
     resourceType: input.resourceType,
     status: "active",
+    ...(input.switchesWorkspace ? { switchesWorkspace: true } : undefined),
     updatedAtMs: nowMs,
   };
   const parsed = subscriptionSchema.parse(record);
@@ -443,27 +418,27 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await addToIndex(state, threadIndexKey(input.conversationId), id, nowMs);
+  await addToIndex(state, threadIndexKey(input.threadId), id, nowMs);
   return parsed;
 }
 
-/** Create a retry-stable timer without keeping a process open. */
 export async function createTimerWatch(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     creator?: WatchCreator | undefined;
     creatorUserId?: string;
     toolCallId: string;
     afterMs: number;
     intent: string;
+    quietWakes?: number | undefined;
   },
 ): Promise<Watch> {
   const state = app.state;
   await state.connect();
-  const identifier = digest(`${input.conversationId}\0${input.toolCallId}`);
+  const identifier = digest(`${input.threadId}\0${input.toolCallId}`);
   const selector = {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     namespace: "junior",
     identifier,
     events: ["timer.fired"],
@@ -477,7 +452,7 @@ export async function createTimerWatch(
     const expiresAtMs = firesAtMs + 24 * 60 * 60 * 1000;
     const credentialSubject = input.creatorUserId
       ? bindTimerWatchCredentialSubject(app, {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           userId: input.creatorUserId,
           watchId: id,
         })
@@ -486,6 +461,7 @@ export async function createTimerWatch(
       ...selector,
       ...(input.creator ? { creator: input.creator } : undefined),
       ...(credentialSubject ? { credentialSubject } : undefined),
+      ...(input.quietWakes ? { quietWakes: input.quietWakes } : undefined),
       id,
       firesAtMs,
       expiresAtMs,
@@ -496,47 +472,53 @@ export async function createTimerWatch(
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
-    // The due entry precedes the record under the delivery lock. Hold the
-    // conversation index lock through publication so another Watch cannot
-    // shorten its TTL before this record exists.
-    await withIndexLock(
-      state,
-      threadIndexKey(input.conversationId),
-      async () => {
-        const key = threadIndexKey(input.conversationId);
-        const ids = [
-          ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
-        ];
-        await state.set(
-          key,
-          ids,
-          Math.max(
-            ttlUntil(expiresAtMs, nowMs),
-            await indexTtlMs(state, ids, nowMs),
-          ),
-        );
-        await state.set(
-          resourceIndexKey("junior", identifier),
-          [id],
+    await withIndexLock(state, threadIndexKey(input.threadId), async () => {
+      const key = threadIndexKey(input.threadId);
+      const ids = [
+        ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
+      ];
+      await state.set(
+        key,
+        ids,
+        Math.max(
           ttlUntil(expiresAtMs, nowMs),
-        );
-        await updateTimerIndex(state, TIMER_WATCH_INDEX, {
-          kind: "add",
-          id,
-          atMs: firesAtMs,
-        });
-        await state.set(
-          subscriptionKey(id),
-          record,
-          ttlUntil(expiresAtMs, nowMs),
-        );
-      },
-    );
+          await indexTtlMs(state, ids, nowMs),
+        ),
+      );
+      await state.set(
+        resourceIndexKey("junior", identifier),
+        [id],
+        ttlUntil(expiresAtMs, nowMs),
+      );
+      await updateTimerIndex(state, TIMER_WATCH_INDEX, {
+        kind: "add",
+        id,
+        atMs: firesAtMs,
+      });
+      await state.set(
+        subscriptionKey(id),
+        record,
+        ttlUntil(expiresAtMs, nowMs),
+      );
+    });
     return record;
   });
 }
 
-/** Claim live timer Watches and discard stale due-index entries. */
+export async function getTimerWatch(
+  app: Pick<AppContext, "state">,
+  input: { threadId: string; identifier: string },
+): Promise<Watch | undefined> {
+  return await getWatch(app, {
+    id: buildSubscriptionId({
+      threadId: input.threadId,
+      namespace: "junior",
+      identifier: input.identifier,
+      events: ["timer.fired"],
+    }),
+  });
+}
+
 export async function takeDueTimerWatches(
   app: Pick<AppContext, "config" | "state">,
   nowMs: number,
@@ -565,11 +547,10 @@ export async function takeDueTimerWatches(
   return watches;
 }
 
-/** List active subscriptions bound to one conversation. */
 export async function listWatches(
   app: { state: StateAdapter },
   input: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
@@ -579,37 +560,32 @@ export async function listWatches(
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
     state,
-    threadIndexKey(input.conversationId),
+    threadIndexKey(input.threadId),
   );
   const records = await readSubscriptions(state, ids);
   return records
     .filter(
       (record): record is Watch =>
         record !== undefined &&
-        record.conversationId === input.conversationId &&
+        record.threadId === input.threadId &&
         activeAt(record, nowMs),
     )
     .sort((left, right) => left.createdAtMs - right.createdAtMs);
 }
 
-/**
- * Return which of these Conversations have an active Watch or Timer. It reads
- * the Conversation indexes in one batch, then the Watches in one batch, so a
- * page of Conversations costs two state reads.
- */
 export async function listThreadsWithWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationIds: readonly string[];
+    threadIds: readonly string[];
   },
 ): Promise<Set<string>> {
-  if (input.conversationIds.length === 0) return new Set();
+  if (input.threadIds.length === 0) return new Set();
   const state = app.state;
   await state.connect();
   const nowMs = Date.now();
   const indexes = await getStateValues(
     state,
-    input.conversationIds.map(threadIndexKey),
+    input.threadIds.map(threadIndexKey),
   );
   const ids = indexes.flatMap((value) =>
     value === undefined || value === null
@@ -617,20 +593,16 @@ export async function listThreadsWithWatches(
       : subscriptionIdIndexSchema.parse(value),
   );
   const records = await readSubscriptions(state, ids);
-  const wanted = new Set(input.conversationIds);
+  const wanted = new Set(input.threadIds);
   return new Set(
     records.flatMap((record) =>
-      record && wanted.has(record.conversationId) && activeAt(record, nowMs)
-        ? [record.conversationId]
+      record && wanted.has(record.threadId) && activeAt(record, nowMs)
+        ? [record.threadId]
         : [],
     ),
   );
 }
 
-/**
- * Read one watch by id in any status. The caller checks that its Conversation
- * owns the watch before it acts on it.
- */
 export async function getWatch(
   app: Pick<AppContext, "state">,
   input: {
@@ -643,11 +615,10 @@ export async function getWatch(
   return parseSubscription(await state.get(subscriptionKey(input.id)));
 }
 
-/** Cancel a current-conversation subscription and remove it from match indexes. */
 export async function cancelWatch(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     id: string;
     nowMs?: number | undefined;
     state?: StateAdapter | undefined;
@@ -659,7 +630,7 @@ export async function cancelWatch(
     const current = parseSubscription(
       await state.get(subscriptionKey(input.id)),
     );
-    if (!current || current.conversationId !== input.conversationId) {
+    if (!current || current.threadId !== input.threadId) {
       return undefined;
     }
     const nowMs = input.nowMs ?? Date.now();
@@ -682,7 +653,7 @@ export async function cancelWatch(
     );
     await removeFromIndex(
       state,
-      threadIndexKey(current.conversationId),
+      threadIndexKey(current.threadId),
       input.id,
       nowMs,
     );
@@ -695,11 +666,10 @@ export async function cancelWatch(
   });
 }
 
-/** Cancel every active watch bound to one conversation. */
 export async function cancelSubscriptions(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
@@ -708,7 +678,7 @@ export async function cancelSubscriptions(
   /* oxlint-disable no-await-in-loop -- Each cancel updates the timer index, whose lock does not wait. */
   for (const subscription of subscriptions) {
     await cancelWatch(app, {
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       id: subscription.id,
       nowMs: input.nowMs,
       state: input.state,
@@ -717,10 +687,6 @@ export async function cancelSubscriptions(
   /* oxlint-enable no-await-in-loop */
 }
 
-/**
- * Collect match keys from active watches for these identifiers and event types.
- * Does not evaluate match values — only reports keys that filters use.
- */
 export async function collectEventMatchKeys(
   app: Pick<AppContext, "config" | "state">,
   input: {
@@ -768,7 +734,6 @@ export async function collectEventMatchKeys(
   return [...keys].sort();
 }
 
-/** Find active subscriptions interested in a normalized event. */
 export async function findMatchingWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {
@@ -801,7 +766,6 @@ export async function findMatchingWatches(
   );
 }
 
-/** Recheck and deliver a matched subscription while holding its status lock. */
 export async function deliverWatch(
   app: Pick<AppContext, "config" | "state">,
   input: {
@@ -859,7 +823,6 @@ export async function deliverWatch(
   );
 }
 
-/** Mark a Watch completed and remove it from every index. */
 async function completeWatch(
   state: StateAdapter,
   current: Watch,
@@ -879,7 +842,7 @@ async function completeWatch(
   );
   await removeFromIndex(
     state,
-    threadIndexKey(current.conversationId),
+    threadIndexKey(current.threadId),
     current.id,
     nowMs,
   );
@@ -891,7 +854,6 @@ async function completeWatch(
   }
 }
 
-/** Complete every active Watch on one resource, whatever its events. */
 export async function completeResourceWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {

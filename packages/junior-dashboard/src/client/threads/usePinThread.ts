@@ -16,32 +16,25 @@ type DetailCache = ThreadDetailReport & { detailEtag?: string };
 
 const PIN_MUTATION_KEY = ["dashboard", "conversation-pin"];
 
-/** The viewer's marks on one Conversation that a pin changes. */
 type ViewerMarks = {
   archivedAt?: string | null;
   pinnedAt?: string | null;
   pinPosition?: number;
 };
 
-/**
- * Pin or unpin one conversation for the viewer. The feed and detail caches
- * change at once, so the row moves to or from the Pinned section before the
- * request returns. A failed request puts back only this conversation's
- * marks, so a pin of another conversation in flight keeps its own.
- */
 export function usePinThread(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(pinned: boolean): void; onSuccess?(): void },
 ) {
   const queryClient = useQueryClient();
   const feeds = { queryKey: ["dashboard", "conversations"] };
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   const setMarks = (viewerMarks: ViewerMarks) =>
     queryClient.setQueriesData<ThreadFeedCache>(feeds, (feed) =>
       feed
         ? mapThreadFeedCache(feed, (conversations) =>
             conversations.map((conversation) =>
-              conversation.conversationId === conversationId
+              conversation.threadId === threadId
                 ? { ...conversation, ...viewerMarks }
                 : conversation,
             ),
@@ -49,8 +42,6 @@ export function usePinThread(
         : feed,
     );
   const setPinnedAt = (pinnedAt: string | null) => {
-    // Match the API: a pin also restores an archived conversation, and a new
-    // or removed pin has no place in the Pinned order.
     const viewerMarks = pinnedAt
       ? { archivedAt: null, pinnedAt, pinPosition: undefined }
       : { pinnedAt, pinPosition: undefined };
@@ -66,7 +57,7 @@ export function usePinThread(
     mutationFn: (pinned: boolean) =>
       patch(
         pinThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}/pin`,
+        `/api/threads/${encodeURIComponent(threadId)}/pin`,
         { pinned },
       ),
     onMutate: async (pinned) => {
@@ -77,7 +68,7 @@ export function usePinThread(
       const row = queryClient
         .getQueriesData<ThreadFeedCache>(feeds)
         .flatMap(([, feed]) => (feed ? threadFeedCacheRows(feed) : []))
-        .find((conversation) => conversation.conversationId === conversationId);
+        .find((conversation) => conversation.threadId === threadId);
       const previous = {
         detail: queryClient.getQueryData<DetailCache>(detailQueryKey),
         marks: row && {
@@ -98,8 +89,6 @@ export function usePinThread(
       setPinnedAt(result.pinnedAt);
       options?.onSuccess?.();
     },
-    // A reader's first pin adds the conversation to their feed. A feed read
-    // while another pin is in flight would undo that pin on screen.
     onSettled: () =>
       Promise.all([
         queryClient.isMutating({ mutationKey: PIN_MUTATION_KEY }) === 1

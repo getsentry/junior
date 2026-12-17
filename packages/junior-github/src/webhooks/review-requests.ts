@@ -1,12 +1,8 @@
 import type { PluginState } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 
-// GitHub sends one `review_requested` webhook per reviewer, and only one
-// webhook at a time checks a pull request. A webhook that arrives during a
-// check saves its reviewer here, so the running check can ask them. The
-// mark only needs to outlive that check.
 const REQUESTED_TTL_MS = 60 * 60 * 1000;
-// State reads of one check that run at once.
+const ASKED_TTL_MS = 10 * 60 * 1000;
 const STATE_CALLS = 5;
 
 interface PullRequestTarget {
@@ -18,7 +14,37 @@ function requestedKey(target: PullRequestTarget, login: string): string {
   return `pull-request-review-requested:${target.repositoryFullName.toLowerCase()}#${target.number}:${login.toLowerCase()}`;
 }
 
-/** Save a review request until a check of its pull request asks the reviewer. */
+function askedKey(target: PullRequestTarget, login: string): string {
+  return `pull-request-review-asked:${target.repositoryFullName.toLowerCase()}#${target.number}:${login.toLowerCase()}`;
+}
+
+export async function markGitHubReviewAskedBySync(
+  state: PluginState,
+  target: PullRequestTarget,
+  login: string,
+): Promise<void> {
+  await state.set(askedKey(target, login), true, ASKED_TTL_MS);
+}
+
+export async function dropGitHubReviewAskedBySync(
+  state: PluginState,
+  target: PullRequestTarget,
+  login: string,
+): Promise<void> {
+  await state.delete(askedKey(target, login));
+}
+
+export async function takeGitHubReviewAskedBySync(
+  state: PluginState,
+  target: PullRequestTarget,
+  login: string,
+): Promise<boolean> {
+  const key = askedKey(target, login);
+  if ((await state.get(key)) !== true) return false;
+  await state.delete(key);
+  return true;
+}
+
 export async function markGitHubReviewRequested(
   state: PluginState,
   target: PullRequestTarget,
@@ -27,7 +53,6 @@ export async function markGitHubReviewRequested(
   await state.set(requestedKey(target, login), true, REQUESTED_TTL_MS);
 }
 
-/** Return the lowercase logins among `logins` that have a saved request. */
 export async function readGitHubReviewRequested(
   state: PluginState,
   target: PullRequestTarget,
@@ -41,7 +66,6 @@ export async function readGitHubReviewRequested(
   return saved.flat();
 }
 
-/** Drop the saved requests of reviewers that a check asked. */
 export async function dropGitHubReviewRequested(
   state: PluginState,
   target: PullRequestTarget,

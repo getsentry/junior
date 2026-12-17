@@ -1,6 +1,3 @@
-// Main's background summary request, for core Turns. Core keeps no request
-// prefix, so the host saves it in the state adapter when compaction checks
-// a model request. The request after a Turn's last reply reads it there.
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
@@ -18,16 +15,14 @@ import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import type { ModelCallRequest } from "@/core/turn/advance";
 import type { TurnEndReport } from "@/core/turn/end-report";
 
-/** What a core Turn's background request needs from the host. */
 export type TurnBackgroundCompactionDeps = {
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
 };
 
-/** The prefix of a Turn's model request, with its model. */
 type TurnRequestPrefix = BackgroundRequestPrefix & {
-  conversationPrivacy: ThreadPrivacy;
+  threadPrivacy: ThreadPrivacy;
   modelId: string;
 };
 
@@ -39,26 +34,24 @@ function requestPrefix(
   request: Pick<ModelCallRequest, "baseSystemPrompt" | "model" | "tools">,
 ): TurnRequestPrefix {
   return {
-    // The Turn records content only for a public Conversation.
-    conversationPrivacy: request.model.recordContent ? "public" : "private",
+    threadPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
     systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
       request.model.reasoning === "none" ? "off" : request.model.reasoning,
-    // Core's request sends no tool label or constrained sampling.
     tools: request.tools.map((tool) => ({ ...tool, label: tool.name })),
   };
 }
 
 async function requestWithPrefix(
   { app, bot, queue }: TurnBackgroundCompactionDeps,
-  conversationId: string,
+  threadId: string,
   history: PiMessage[],
-  { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+  { threadPrivacy, modelId, ...prefix }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
-    conversationId,
-    conversationPrivacy,
+    threadId,
+    threadPrivacy,
     modelId,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
@@ -67,14 +60,9 @@ async function requestWithPrefix(
   });
 }
 
-/**
- * Saves the prefix of a model request of the Turn, for the request after
- * its last reply. When compaction kept the history and `request` is not the
- * Turn's first model request, requests a background summary from it.
- */
 export async function requestBeforeModelCall(
   deps: TurnBackgroundCompactionDeps,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   request: ModelCallRequest,
   { compacted }: { compacted: boolean },
 ): Promise<void> {
@@ -82,8 +70,6 @@ export async function requestBeforeModelCall(
     return;
   }
   const prefix = requestPrefix(request);
-  // Like main's snapshot write, a failed save must not fail the step. The
-  // request after the last reply then goes out without a snapshot.
   try {
     await deps.app.state.set(
       prefixKey(turn.turnId),
@@ -95,7 +81,6 @@ export async function requestBeforeModelCall(
       "error.type": error instanceof Error ? error.name : typeof error,
     });
   }
-  // After a replacement, the usage of the last reply counts the old history.
   if (
     compacted ||
     !request.history.some((entry) => entry.turnId === turn.turnId)
@@ -104,33 +89,25 @@ export async function requestBeforeModelCall(
   }
   await requestWithPrefix(
     deps,
-    turn.conversationId,
+    turn.threadId,
     request.history.map((entry) => entry.message),
     prefix,
   );
 }
 
-/**
- * Requests a background summary after the Turn's last reply since the
- * History replacement, with its saved prefix. Like main, it requests none
- * for a cancelled Turn or a reply whose tool batch never finished. With no
- * saved prefix, the job finds no snapshot, as when main's snapshot expires.
- */
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
   { executor }: Pick<EngineContext, "executor">,
-  { conversationId, outcome, turnId }: TurnEndReport,
+  { threadId, outcome, turnId }: TurnEndReport,
 ): Promise<void> {
   if (!deps.queue || outcome === "cancelled") {
     return;
   }
-  // A replacement's items have no Turn, so these come after it. Main
-  // requests nothing after a replacement until the next model call.
   const messages = (
     await loadAgentHistory(
       { executor },
-      conversationId,
-      await findRefusedReplySeqs({ executor }, conversationId),
+      threadId,
+      await findRefusedReplySeqs({ executor }, threadId),
     )
   ).entries
     .filter((entry) => entry.turnId === turnId)
@@ -143,7 +120,6 @@ export async function requestAfterTurnEnded(
   if (reply?.role !== "assistant") {
     return;
   }
-  // A batch of answer tools can end the Turn after the reply's tool calls.
   const answered = new Set(
     messages
       .slice(at + 1)
@@ -160,13 +136,12 @@ export async function requestAfterTurnEnded(
   }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
   if (saved) {
-    await requestWithPrefix(deps, conversationId, [reply], saved);
+    await requestWithPrefix(deps, threadId, [reply], saved);
     return;
   }
   await requestBackgroundCompaction(deps.app, {
-    conversationId,
-    conversationPrivacy: undefined,
-    // The reply names the model that its request used.
+    threadId,
+    threadPrivacy: undefined,
     modelId: reply.model,
     contextWindowTokens: deps.bot.contextWindowTokens,
     queue: deps.queue,

@@ -1,4 +1,3 @@
-/** Shared queue callback wiring for signed messages. */
 import type { AppContext } from "@/app/context-types";
 import {
   type QueueConsumer,
@@ -12,7 +11,6 @@ import {
 import type { QueueRejectReason, QueueVerifyResult } from "@/queue/sign";
 
 export interface QueueCallbackOptions<Message> {
-  /** Use `null` when durable state already owns the attempt limit. */
   maxDeliveries: number | null;
   onRejected(
     reason: QueueRejectReason | string,
@@ -20,19 +18,13 @@ export interface QueueCallbackOptions<Message> {
     error?: unknown,
   ): void;
   permanentError?: (error: unknown) => string | undefined;
-  /** Seconds to wait before the next delivery of a failed message. */
   retryDelaySeconds?: (deliveryCount: number) => number;
   run(message: Message, metadata: QueueMessageMetadata): Promise<void>;
-  /**
-   * Acknowledge without checking or running the message.
-   * Use for kill switches that must not depend on signing secrets.
-   */
   skip?: (metadata: QueueMessageMetadata) => boolean;
   verify(value: unknown): QueueVerifyResult<Message>;
   visibilityTimeoutSeconds?: number;
 }
 
-/** Build the HTTP callback and the in-process consume path for one signed queue. */
 export function queueCallback<Message>(
   app: Pick<AppContext, "config" | "queue">,
   options: QueueCallbackOptions<Message>,
@@ -74,9 +66,6 @@ export function queueCallback<Message>(
         `Queue message verification unavailable: ${checked.reason}`,
       );
     }
-    // Each delivery is its own host request. A new deadline keeps a delivery
-    // that runs inside another request's async context from inheriting that
-    // request's spent deadline.
     await runWithNewTurnRequestDeadline(app, () =>
       consume(checked.message, metadata),
     );
@@ -109,9 +98,7 @@ export function queueCallback<Message>(
   };
 
   return {
-    /** Run a message that an in-process queue already trusts. */
     consume,
-    /** The consumer that a host mounts on its own queue provider. */
     consumer,
     create: () => app.queue.createCallback(consumer),
   };

@@ -1,6 +1,3 @@
-// What a child agent's Turns send to its parent: blocked and failed results,
-// results from nested and parallel children, the Actor of the parent's Turn,
-// and what stays in the child's own Conversation, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -28,7 +25,6 @@ import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
 
 const MODEL_ERROR = { status: 400, message: "MODEL-REFUSED" };
 
-// Each distinct agent result that the requests show, oldest first.
 function agentResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -42,7 +38,6 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-// The `<actor>` block of the first request whose messages contain `text`.
 function actorOf(prompts: readonly AgentPrompt[], text: string) {
   return messageTexts(promptWith(prompts, text)!)[0]!.match(
     /<actor>[^]*?<\/actor>/,
@@ -176,7 +171,6 @@ describe.each(ENGINES)(
             /name="middle" [^>]*status="done"[^]*MIDDLE-DONE/.test(result),
           ),
         ).toBe(true);
-        // The root sees its child's results, not the grandchild's.
         expect(agentResults(rootPrompts(prompts)).join()).not.toContain(
           "GRAND-DONE",
         );
@@ -236,7 +230,6 @@ describe.each(ENGINES)(
         await run();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        // A Watch lasts at most 30 days.
         await fixture.advanceTime(31 * 24 * 60 * 60);
         await fixture.drain();
         await fixture.mention({
@@ -281,11 +274,45 @@ describe.each(ENGINES)(
         const input = texts.find((text) => text.includes("CONTEXT-DONE"))!;
         expect(input).toMatch(/^<agent-result /);
         expect(input).not.toContain("<current-instruction");
-        // The person's instruction is still the one that they sent.
         const instructions = texts.filter((text) =>
           text.includes("<current-instruction"),
         );
         expect(instructions.at(-1)).toContain(PERSON_TEXT);
+      });
+    });
+
+    describe("agent-teams:result-names-people", () => {
+      it("labels each mention in a child's message and result with the name that a stored Identity has", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(startAgent({ task: "TASK-PEOPLE.", name: "people" })),
+        );
+        fixture.model.replyIn(
+          "TASK-PEOPLE",
+          calls(messageAgent("parent", "<@U0TEST|dcramer> commented on #7.")),
+          "<@U0TEST> approved #5650. <@U0NOBODY> and @octocat commented.",
+          ...SPARE_STEPS,
+        );
+
+        await run();
+        for (let round = 0; round < 2; round++) {
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+          await fixture.drain();
+        }
+
+        const prompts = fixture.model.agentPrompts();
+        expect(
+          promptWith(
+            prompts,
+            "&lt;@U0TEST|Test User&gt; commented on #7.\n</agent-message>",
+          ),
+        ).toBeDefined();
+        expect(
+          promptWith(
+            prompts,
+            "&lt;@U0TEST|Test User&gt; approved #5650. &lt;@U0NOBODY&gt; and @octocat commented.\n</agent-result>",
+          ),
+        ).toBeDefined();
       });
     });
 
@@ -390,16 +417,12 @@ describe.each(ENGINES)(
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+        const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         expect(JSON.stringify(fixture.slackMessages())).not.toContain(
           "CHILD-FINAL-TEXT",
         );
         const childEvents = await fixture.events(childId);
         expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
-        // The child keeps its root's Slack Location for the read tools. It
-        // lists its root's tools that post there, disabled. Its files stay
-        // in its own Conversation, and its parent decides whether to post
-        // them.
         expect(
           promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),
         ).toEqual(expect.arrayContaining(["slackThreadRead", "sendFiles"]));
@@ -407,9 +430,6 @@ describe.each(ENGINES)(
           result.includes("slackListCreate"),
         );
         expect(slackCatalog).toBeDefined();
-        expect(messageTexts(promptWith(prompts, "TASK-QUIET")!)[0]).toContain(
-          "- `slackCanvasCreate`, `addReaction`: This Turn answers in its Conversation and posts nothing to Slack.",
-        );
         expect(
           getCapturedSlackApiCalls().filter(({ method }) =>
             method.startsWith("files."),
@@ -442,12 +462,12 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const [thread, task] = rootResults(prompts, 1).map(
-          (result) => JSON.parse(result).conversation_id,
+          (result) => JSON.parse(result).thread_id,
         );
-        await expect(fixture.conversationMetadata(thread)).resolves.toEqual(
+        await expect(fixture.threadMetadata(thread)).resolves.toEqual(
           expect.objectContaining({ summary: expect.any(String) }),
         );
-        expect((await fixture.conversationMetadata(task))?.summary).toBeFalsy();
+        expect((await fixture.threadMetadata(task))?.summary).toBeFalsy();
       });
     });
   },

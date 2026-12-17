@@ -54,29 +54,28 @@ const testApp = useAppContext();
 
 async function eventCount(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const rows = await executor
     .db()
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return rows.length;
 }
 
 async function readThread(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<typeof juniorThreads.$inferSelect> {
   const rows = await executor
     .db()
     .select()
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   return rows[0]!;
 }
 
-/** Set the visibility of the roots at a Destination, for test setup. */
 async function setVisibility(
   executor: JuniorSqlDatabase,
   destinationId: string,
@@ -89,15 +88,14 @@ async function setVisibility(
     .where(
       and(
         eq(juniorThreads.destinationId, destinationId),
-        isNull(juniorThreads.parentConversationId),
+        isNull(juniorThreads.parentThreadId),
       ),
     );
 }
 
-/** Add a Turn that took one input, as the Turn engine writes them. */
 async function seedTurn(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   await executor
     .db()
@@ -115,7 +113,7 @@ async function seedTurn(
   const turnId = randomUUID();
   await executor.db().insert(juniorTurns).values({
     id: turnId,
-    conversationId,
+    threadId,
     state: "queued",
     priority: 0,
   });
@@ -124,7 +122,7 @@ async function seedTurn(
     .insert(juniorTurnInbox)
     .values({
       id: randomUUID(),
-      conversationId,
+      threadId,
       actorIdentityId: "identity:turn-actor",
       groupKey: "group:turn-actor",
       source: {
@@ -135,7 +133,7 @@ async function seedTurn(
       },
       destination: null,
       payload: { text: "private input" },
-      idempotencyKey: `slack-event:${conversationId}`,
+      idempotencyKey: `slack-event:${threadId}`,
       turnId,
       delivery: "defer",
       sentAt: new Date(BASE_MS),
@@ -145,7 +143,6 @@ async function seedTurn(
 
 describe("retention purge job", () => {
   let fixture: LocalJuniorSqlFixture;
-  // Retention reads the app's SQL executor, so point it at this fixture.
   const purgeApp = () => ({ ...testApp(), sql: fixture.sql });
 
   beforeEach(async () => {
@@ -161,27 +158,27 @@ describe("retention purge job", () => {
     const publicDest = await seedDestination(fixture.sql, "public");
     const privateDest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "pub",
+      threadId: "pub",
       destinationId: publicDest,
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "priv",
+      threadId: "priv",
       destinationId: privateDest,
       lastActivityAtMs: BASE_MS,
     });
     const readItem = (itemId: string) => getInboxItem(fixture.sql.db(), itemId);
-    const addItem = async (conversationId: string, automationId?: string) =>
+    const addItem = async (threadId: string, automationId?: string) =>
       (await insertInboxItem(testApp(), fixture.sql.db(), {
         subject: {
-          id: `rollout:${conversationId}:${automationId ?? "chat"}`,
+          id: `rollout:${threadId}:${automationId ?? "chat"}`,
           kind: "question",
         },
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [],
         body: "The rollout waits on an answer.",
-        conversationIds: [conversationId],
+        threadIds: [threadId],
         kind: "action",
         nowMs: BASE_MS,
         request: {
@@ -191,15 +188,12 @@ describe("retention purge job", () => {
         title: "Continue the rollout?",
       }))!.id;
     const pubItem = await addItem("pub");
-    // A live Automation keeps its item up to date in later runs, but the item
-    // still names the Conversation of the first run. That run's row names the
-    // Automation.
-    for (const [conversationId, destinationId] of [
+    for (const [threadId, destinationId] of [
       ["pub-run", publicDest],
       ["priv-run", privateDest],
     ] as const) {
       await seedThread(fixture.sql, {
-        conversationId,
+        threadId,
         destinationId,
         lastActivityAtMs: BASE_MS,
       });
@@ -240,18 +234,17 @@ describe("retention purge job", () => {
       .db()
       .insert(juniorAutomationRuns)
       .values(
-        ["pub-run", "priv-run"].map((conversationId) => ({
+        ["pub-run", "priv-run"].map((threadId) => ({
           automationId: "auto-rollout",
           completedAtMs: BASE_MS,
-          conversationId,
-          id: `run-${conversationId}`,
+          threadId,
+          id: `run-${threadId}`,
           status: "completed" as const,
         })),
       );
     const automationItem = await addItem("pub-run", "auto-rollout");
     const privateAutomationItem = await addItem("priv-run", "auto-rollout");
 
-    // At 15 days: private is expired (14d window), public is retained (90d).
     const first = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 15 * DAY_MS,
     });
@@ -262,12 +255,8 @@ describe("retention purge job", () => {
       null,
     );
     expect((await readItem(pubItem))?.status).toBe("open");
-    // A purge deletes a private item, but not an open item of an
-    // Automation, because a later run can still change it.
     expect((await readItem(privateAutomationItem))?.status).toBe("open");
 
-    // A purge that rolls back keeps the item and its question open: the
-    // dismiss and the question's close commit with the purge.
     const pubQuestionClosedAt = async () =>
       (
         await fixture.sql
@@ -279,7 +268,7 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.transaction(async () => {
         await purgeThreadTree(purgeApp(), {
-          rootConversationId: "pub",
+          rootThreadId: "pub",
           nowMs: BASE_MS + 91 * DAY_MS,
           retention: {
             publicWindowMs: 90 * DAY_MS,
@@ -295,23 +284,17 @@ describe("retention purge job", () => {
     );
     expect(await pubQuestionClosedAt()).toBeNull();
 
-    // At 91 days: the public conversation crosses its 90-day window. No
-    // agent can act on its open item after the purge, so the item closes.
     const second = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 91 * DAY_MS,
     });
     expect(second.purged).toBe(2);
     expect(await eventCount(fixture.sql, "pub")).toBe(0);
     expect(await readItem(pubItem)).toMatchObject({
-      closeReason: "Conversation purged",
+      closeReason: "Thread purged",
       status: "dismissed",
     });
-    // A later run of the Automation can still change its item.
     expect((await readItem(automationItem))?.status).toBe("open");
 
-    // An older purge left an item open. The next run removes it, because
-    // the item is as private as its Conversation. Then the tree has no more
-    // work, because the Automation item is not work.
     const privItem = await addItem("priv");
     const third = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 91 * DAY_MS,
@@ -323,7 +306,6 @@ describe("retention purge job", () => {
     });
     expect(fourth.purged).toBe(0);
 
-    // After the Automation item closes, the next purge deletes it.
     await dismissOpenInboxItems(fixture.sql.db(), {
       automationId: "auto-rollout",
       nowMs: BASE_MS + 91 * DAY_MS,
@@ -339,7 +321,7 @@ describe("retention purge job", () => {
   it("deletes snoozes 30 days after they were made, once they end", async () => {
     const dest = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "snoozed",
+      threadId: "snoozed",
       destinationId: dest,
       lastActivityAtMs: BASE_MS + 40 * DAY_MS,
     });
@@ -359,7 +341,7 @@ describe("retention purge job", () => {
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "The rollout waits on an answer.",
-      conversationIds: ["snoozed"],
+      threadIds: ["snoozed"],
       kind: "notice",
       nowMs: BASE_MS,
       title: "Rollout paused",
@@ -379,7 +361,7 @@ describe("retention purge job", () => {
     };
     const wake = () =>
       unsnoozeInboxRow(fixture.sql.db(), {
-        rootConversationId: "snoozed",
+        rootThreadId: "snoozed",
         userId: "user:snoozer",
       });
     await snooze(BASE_MS);
@@ -393,7 +375,6 @@ describe("retention purge job", () => {
       .db()
       .select({ id: juniorInboxSnoozes.id })
       .from(juniorInboxSnoozes);
-    // A snoozed item stays snoozed until it wakes.
     expect(left.map((row) => row.id).sort()).toEqual(
       [oldSnoozed, recent].sort(),
     );
@@ -402,16 +383,14 @@ describe("retention purge job", () => {
   it("shortens the window when visibility flips public to private", async () => {
     const dest = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "flip",
+      threadId: "flip",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
     });
 
-    // Still public at 15 days: retained.
     await runRetentionPurge(purgeApp(), { nowMs: BASE_MS + 15 * DAY_MS });
     expect(await eventCount(fixture.sql, "flip")).toBe(1);
 
-    // Flip to private, then the next pass at 15 days applies the 14-day window.
     await setVisibility(fixture.sql, dest, "private");
     const result = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 15 * DAY_MS,
@@ -423,7 +402,7 @@ describe("retention purge job", () => {
   it("rechecks activity and visibility inside the destructive transaction", async () => {
     const dest = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "raced",
+      threadId: "raced",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
     });
@@ -435,18 +414,18 @@ describe("retention purge job", () => {
         privateWindowMs: 14 * DAY_MS,
         limit: 10,
       }),
-    ).resolves.toEqual([expect.objectContaining({ conversationId: "raced" })]);
+    ).resolves.toEqual([expect.objectContaining({ threadId: "raced" })]);
 
     await fixture.sql
       .db()
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(nowMs), updatedAt: new Date(nowMs) })
-      .where(eq(juniorThreads.conversationId, "raced"));
+      .where(eq(juniorThreads.threadId, "raced"));
     await setVisibility(fixture.sql, dest, "private");
 
     await expect(
       purgeThreadTree(purgeApp(), {
-        rootConversationId: "raced",
+        rootThreadId: "raced",
         nowMs,
         retention: {
           publicWindowMs: 90 * DAY_MS,
@@ -459,20 +438,19 @@ describe("retention purge job", () => {
 
   it("rides descendants on the root window and purges the whole subtree", async () => {
     const dest = await seedDestination(fixture.sql, "public");
-    // Fresh public root, but its advisor child has old activity and content.
     await seedThread(fixture.sql, {
-      conversationId: "root",
+      threadId: "root",
       destinationId: dest,
       lastActivityAtMs: BASE_MS + 100 * DAY_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "child",
-      parentConversationId: "root",
+      threadId: "child",
+      parentThreadId: "root",
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "grandchild",
-      parentConversationId: "child",
+      threadId: "grandchild",
+      parentThreadId: "child",
       lastActivityAtMs: BASE_MS,
     });
     const childTurnId = await seedTurn(fixture.sql, "child");
@@ -481,7 +459,7 @@ describe("retention purge job", () => {
       .insert(juniorTurnOutbox)
       .values({
         id: randomUUID(),
-        conversationId: "child",
+        threadId: "child",
         turnId: childTurnId,
         eventSeq: 0,
         destination: {
@@ -493,7 +471,6 @@ describe("retention purge job", () => {
         state: "pending",
       });
 
-    // The child is never a purge candidate on its own: it rides the root.
     const result = await runRetentionPurge(purgeApp(), {
       nowMs: BASE_MS + 30 * DAY_MS,
     });
@@ -501,7 +478,6 @@ describe("retention purge job", () => {
     expect(await eventCount(fixture.sql, "child")).toBe(1);
     expect(await eventCount(fixture.sql, "grandchild")).toBe(1);
 
-    // Erasing the root purges the child's content too.
     await purgeThread(purgeApp(), "root", {
       nowMs: BASE_MS + 30 * DAY_MS,
     });
@@ -523,13 +499,13 @@ describe("retention purge job", () => {
     const destinationId = await seedDestination(fixture.sql, "public");
     const nowMs = BASE_MS + 100 * DAY_MS;
     await seedThread(fixture.sql, {
-      conversationId: "old-root",
+      threadId: "old-root",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "fresh-child",
-      parentConversationId: "old-root",
+      threadId: "fresh-child",
+      parentThreadId: "old-root",
       lastActivityAtMs: nowMs - DAY_MS,
     });
 
@@ -543,7 +519,7 @@ describe("retention purge job", () => {
     ).resolves.toEqual([]);
     await expect(
       purgeThreadTree(purgeApp(), {
-        rootConversationId: "old-root",
+        rootThreadId: "old-root",
         nowMs,
         retention: {
           publicWindowMs: 90 * DAY_MS,
@@ -559,13 +535,13 @@ describe("retention purge job", () => {
     const destinationId = await seedDestination(fixture.sql, "public");
     const nowMs = BASE_MS + 100 * DAY_MS;
     await seedThread(fixture.sql, {
-      conversationId: "racing-root",
+      threadId: "racing-root",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "racing-child",
-      parentConversationId: "racing-root",
+      threadId: "racing-child",
+      parentThreadId: "racing-root",
       lastActivityAtMs: BASE_MS,
     });
 
@@ -592,7 +568,7 @@ describe("retention purge job", () => {
               lastActivityAt: new Date(nowMs),
               updatedAt: new Date(nowMs),
             })
-            .where(eq(juniorThreads.conversationId, "racing-child"));
+            .where(eq(juniorThreads.threadId, "racing-child"));
           childWriteCompleted = true;
         }
         return await fixture.sql.withLock(name, callback);
@@ -603,7 +579,7 @@ describe("retention purge job", () => {
       purgeThreadTree(
         { ...testApp(), sql: racingExecutor },
         {
-          rootConversationId: "racing-root",
+          rootThreadId: "racing-root",
           nowMs,
           retention: {
             publicWindowMs: 90 * DAY_MS,
@@ -620,7 +596,7 @@ describe("retention purge job", () => {
   it("purges an expired root whose remaining content exists only on a child", async () => {
     const dest = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "empty-root",
+      threadId: "empty-root",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
       title: null,
@@ -631,10 +607,10 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "empty-root"));
+      .where(eq(juniorThreads.threadId, "empty-root"));
     await seedThread(fixture.sql, {
-      conversationId: "remaining-child",
-      parentConversationId: "empty-root",
+      threadId: "remaining-child",
+      parentThreadId: "empty-root",
       lastActivityAtMs: BASE_MS,
     });
 
@@ -649,7 +625,7 @@ describe("retention purge job", () => {
   it("selects and purges a tree whose remaining content is only a Turn input", async () => {
     const dest = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "turn-root",
+      threadId: "turn-root",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
       withContent: false,
@@ -672,7 +648,7 @@ describe("retention purge job", () => {
   it("selects and purges a tree whose remaining content is only an agent binding", async () => {
     const dest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "binding-root",
+      threadId: "binding-root",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
       title: null,
@@ -683,10 +659,10 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "binding-root"));
+      .where(eq(juniorThreads.threadId, "binding-root"));
     await seedThread(fixture.sql, {
-      conversationId: "binding-child",
-      parentConversationId: "binding-root",
+      threadId: "binding-child",
+      parentThreadId: "binding-root",
       lastActivityAtMs: BASE_MS,
       title: null,
       channelName: null,
@@ -696,11 +672,11 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "binding-child"));
+      .where(eq(juniorThreads.threadId, "binding-child"));
     await fixture.sql.db().insert(juniorAgentBindings).values({
-      childConversationId: "binding-child",
+      childThreadId: "binding-child",
       name: "retained-name",
-      parentConversationId: "binding-root",
+      parentThreadId: "binding-root",
     });
 
     const result = await runRetentionPurge(purgeApp(), {
@@ -716,7 +692,7 @@ describe("retention purge job", () => {
   it("selects a private tree when its only remaining content is a summary or embedding", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "summary-root",
+      threadId: "summary-root",
       destinationId,
       lastActivityAtMs: BASE_MS,
       title: null,
@@ -724,8 +700,8 @@ describe("retention purge job", () => {
       withContent: false,
     });
     await seedThread(fixture.sql, {
-      conversationId: "summary-child",
-      parentConversationId: "summary-root",
+      threadId: "summary-child",
+      parentThreadId: "summary-root",
       lastActivityAtMs: BASE_MS,
       title: null,
       channelName: null,
@@ -736,13 +712,13 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(inArray(juniorThreads.conversationId, treeIds));
+      .where(inArray(juniorThreads.threadId, treeIds));
     await storeThreadMetadataFixture(fixture.sql.db(), {
-      conversationId: "summary-child",
+      threadId: "summary-child",
       summary: "Private retention summary",
     });
     await seedThread(fixture.sql, {
-      conversationId: "embedding-root",
+      threadId: "embedding-root",
       destinationId,
       lastActivityAtMs: BASE_MS + 1,
       title: null,
@@ -753,12 +729,12 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "embedding-root"));
+      .where(eq(juniorThreads.threadId, "embedding-root"));
     await fixture.sql
       .db()
       .insert(juniorThreadEmbeddings)
       .values({
-        conversationId: "embedding-root",
+        threadId: "embedding-root",
         throughSeq: 0,
         dimensions: 2,
         embedding: [1, 0],
@@ -775,25 +751,25 @@ describe("retention purge job", () => {
         limit: 10,
       }),
     ).resolves.toEqual([
-      expect.objectContaining({ conversationId: "summary-root" }),
-      expect.objectContaining({ conversationId: "embedding-root" }),
+      expect.objectContaining({ threadId: "summary-root" }),
+      expect.objectContaining({ threadId: "embedding-root" }),
     ]);
   });
 
   it("purges up to the batch limit and leaves the remainder for the next run", async () => {
     const dest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "a",
+      threadId: "a",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "b",
+      threadId: "b",
       destinationId: dest,
       lastActivityAtMs: BASE_MS + DAY_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "c",
+      threadId: "c",
       destinationId: dest,
       lastActivityAtMs: BASE_MS + 2 * DAY_MS,
     });
@@ -802,7 +778,6 @@ describe("retention purge job", () => {
     const first = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
     expect(first.scanned).toBe(2);
     expect(first.purged).toBe(2);
-    // Oldest-activity-first: "a" and "b" go, "c" remains.
     expect(await eventCount(fixture.sql, "a")).toBe(0);
     expect(await eventCount(fixture.sql, "c")).toBe(1);
 
@@ -810,7 +785,6 @@ describe("retention purge job", () => {
     expect(second.purged).toBe(1);
     expect(await eventCount(fixture.sql, "c")).toBe(0);
 
-    // Nothing left to do once everything is purged.
     const third = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
     expect(third.purged).toBe(0);
   });
@@ -819,21 +793,21 @@ describe("retention purge job", () => {
     const publicDest = await seedDestination(fixture.sql, "public");
     const privateDest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "pub",
+      threadId: "pub",
       destinationId: publicDest,
       lastActivityAtMs: BASE_MS,
       title: "Public title",
     });
     await seedThread(fixture.sql, {
-      conversationId: "priv",
+      threadId: "priv",
       destinationId: privateDest,
       lastActivityAtMs: BASE_MS,
       title: "Secret title",
     });
-    for (const conversationId of ["pub", "priv"]) {
+    for (const threadId of ["pub", "priv"]) {
       await storeThreadMetadataFixture(fixture.sql.db(), {
-        conversationId,
-        summary: `${conversationId} retention summary`,
+        threadId,
+        summary: `${threadId} retention summary`,
       });
     }
     const embedding = {
@@ -847,28 +821,22 @@ describe("retention purge job", () => {
       .db()
       .insert(juniorThreadEmbeddings)
       .values([
-        { conversationId: "pub", ...embedding },
-        { conversationId: "priv", ...embedding },
+        { threadId: "pub", ...embedding },
+        { threadId: "priv", ...embedding },
       ]);
-    // Each Conversation asked a question. Its item is as private as its
-    // Conversation.
     const itemIds: Record<string, string> = {};
-    for (const conversationId of ["pub", "priv"]) {
-      itemIds[conversationId] = (await insertInboxItem(
-        testApp(),
-        fixture.sql.db(),
-        {
-          assignedToEveryone: false,
-          assigneeUserIds: [],
-          body: `${conversationId} body`,
-          conversationIds: [conversationId],
-          kind: "notice",
-          nowMs: BASE_MS,
-          owner: { id: conversationId, kind: "conversation" },
-          subject: { id: `${conversationId}-key`, kind: "question" },
-          title: `${conversationId} item`,
-        },
-      ))!.id;
+    for (const threadId of ["pub", "priv"]) {
+      itemIds[threadId] = (await insertInboxItem(testApp(), fixture.sql.db(), {
+        assignedToEveryone: false,
+        assigneeUserIds: [],
+        body: `${threadId} body`,
+        threadIds: [threadId],
+        kind: "notice",
+        nowMs: BASE_MS,
+        owner: { id: threadId, kind: "conversation" },
+        subject: { id: `${threadId}-key`, kind: "question" },
+        title: `${threadId} item`,
+      }))!.id;
     }
 
     await runRetentionPurge(purgeApp(), { nowMs: BASE_MS + 100 * DAY_MS });
@@ -884,15 +852,11 @@ describe("retention purge job", () => {
     expect(priv.title).toBe(null);
     expect(priv.channelName).toBe(null);
     expect(priv.actor).toBe(null);
-    // A public summary survives expiry. A private one is scrubbed with the
-    // other metadata, and its embedding goes with it.
     expect(pub.summary).toBe("pub retention summary");
     expect(priv.summary).toBe(null);
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
-    ).resolves.toMatchObject([{ conversationId: "pub", throughSeq: 0 }]);
-    // A metadata task that read the summary before the purge cannot bring
-    // its embedding back.
+    ).resolves.toMatchObject([{ threadId: "pub", throughSeq: 0 }]);
     await storeThreadEmbedding(
       fixture.sql.db(),
       {
@@ -908,15 +872,13 @@ describe("retention purge job", () => {
         },
       },
       {
-        conversationId: "priv",
+        threadId: "priv",
         metadata: { summary: "priv retention summary", throughSeq: 0 },
       },
     );
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
-    ).resolves.toMatchObject([{ conversationId: "pub" }]);
-    // A private Inbox item holds content from its Conversation, so it goes
-    // with the summary. Its links and its question go with it.
+    ).resolves.toMatchObject([{ threadId: "pub" }]);
     await expect(
       fixture.sql
         .db()
@@ -926,20 +888,18 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.db().select().from(juniorInboxItemThreads),
     ).resolves.toMatchObject([{ itemId: itemIds["pub"] }]);
-    // The metadata row itself survives the purge.
-    expect(priv.conversationId).toBe("priv");
+    expect(priv.threadId).toBe("priv");
   });
 
   it("erases a fresh conversation immediately regardless of age", async () => {
     const dest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "fresh",
+      threadId: "fresh",
       destinationId: dest,
       lastActivityAtMs: BASE_MS,
       title: "Fresh secret",
     });
 
-    // A daily pass at the same instant would keep it (well inside 14 days).
     const pass = await runRetentionPurge(purgeApp(), { nowMs: BASE_MS });
     expect(pass.purged).toBe(0);
     expect(await eventCount(fixture.sql, "fresh")).toBe(1);

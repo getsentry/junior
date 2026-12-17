@@ -1,10 +1,3 @@
-/**
- * What the GitHub plugin tells Guardian about a call: for a shell command,
- * the agent's open pull requests in this work with their work branches and
- * the audience of each repository in the Workspace or in them. A GitHub
- * call on one of those pull requests gets its own-work line, and any other
- * call gets the open pull requests of this work.
- */
 import type {
   GuardianFactsContext,
   PluginGuardianCall,
@@ -17,9 +10,7 @@ import { githubApi, parseRepo, repoPath } from "./tool-support/github-api.js";
 const MAX_PULL_REQUESTS = 10;
 const MAX_REPOSITORIES = 10;
 const READ_CONCURRENCY = 4;
-// A branch of an open pull request rarely changes.
 const BRANCH_TTL_MS = 10 * 60 * 1000;
-// Only a plain branch name goes into a line.
 const BRANCH_NAME = /^[\w./-]{1,100}$/;
 
 const pullRequestSchema = z.object({ head: z.object({ ref: z.string() }) });
@@ -37,7 +28,6 @@ async function headBranch(
           operation: "github.pull_request.get",
           path: `${repoPath(repo)}/pulls/${number}`,
         });
-        // A failed read is not an answer, so it is not cached.
         if (!response.ok) {
           throw new Error(
             `GitHub pull request read failed with HTTP ${response.status}`,
@@ -63,7 +53,6 @@ function repository(name: string) {
   }
 }
 
-/** The own-work line of one open pull request of this work. */
 function ownPullRequestLine(
   ref: string,
   number: number,
@@ -79,10 +68,6 @@ const pullRequestInputSchema = z.object({
   pull_request: z.number().int().positive(),
 });
 
-/**
- * The own-work line of a GitHub call on one pull request: what core's
- * code-change records say when this work created it.
- */
 async function pullRequestCallContext(
   input: Record<string, unknown>,
   ctx: GuardianFactsContext,
@@ -90,11 +75,11 @@ async function pullRequestCallContext(
   const parsed = pullRequestInputSchema.safeParse(input);
   const repo = parsed.success ? repository(parsed.data.repo) : undefined;
   if (!parsed.success || !repo) return [];
-  const conversationIds = await ctx.conversationIds();
-  if (conversationIds.length === 0) return [];
+  const threadIds = await ctx.threadIds();
+  if (threadIds.length === 0) return [];
   const number = parsed.data.pull_request;
   const changes = await ctx.codeChanges.list({
-    conversationIds,
+    threadIds,
     state: "open",
     repository: { name: repo.ref, numbers: [number] },
   });
@@ -104,7 +89,6 @@ async function pullRequestCallContext(
   ];
 }
 
-/** The `guardian.context` hook of the GitHub plugin. */
 export async function githubGuardianContext(
   call: PluginGuardianCall | undefined,
   ctx: GuardianFactsContext,
@@ -113,10 +97,10 @@ export async function githubGuardianContext(
     return await pullRequestCallContext(call.input, ctx);
   }
   if (!call) return [];
-  const conversationIds = await ctx.conversationIds();
+  const threadIds = await ctx.threadIds();
   const [changes, workspaceRepos] = await Promise.all([
-    conversationIds.length > 0
-      ? ctx.codeChanges.list({ conversationIds, state: "open" })
+    threadIds.length > 0
+      ? ctx.codeChanges.list({ threadIds, state: "open" })
       : Promise.resolve([]),
     call.tool === "bash" ? ctx.workspaceRepos() : Promise.resolve([]),
   ]);
@@ -124,7 +108,6 @@ export async function githubGuardianContext(
     const repo = repository(change.repository.name);
     return repo ? [{ repo, number: change.number }] : [];
   });
-  // Only a shell command needs the branch, so other calls skip GitHub reads.
   if (call.tool !== "bash") {
     return pulls.map(({ repo, number }) =>
       ownPullRequestLine(repo.ref, number, undefined),

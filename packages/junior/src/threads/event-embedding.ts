@@ -1,9 +1,3 @@
-/**
- * Event search index: lexemes and vectors of each Conversation's searchable
- * events. Each event write raises its Conversation's search watermark, and
- * this registration's heartbeat queues one run for each Conversation that
- * has events above it. Runs skip stored rows, so retries are safe.
- */
 import type {
   PluginEmbedder,
   PluginRegistration,
@@ -31,33 +25,20 @@ import { createThreadEmbedder } from "./embedding";
 import { seqIn, storeThreadEventLexemes } from "./event-lexemes";
 import { eventSearchTextSql } from "./event-search-text";
 
-// About 2,000 tokens. The rest of a long event stays in keyword search.
 const MAX_EMBEDDED_CHARS = 8_000;
 const MAX_EVENTS_PER_RUN = 256;
 const EMBEDDING_BATCH_SIZE = 32;
-// How long the event search index of one Conversation stays locked.
 const EVENT_INDEX_LOCK_TTL_MS = 10 * 60 * 1_000;
-// A run starts another embedding pass of `MAX_EVENTS_PER_RUN` only within
-// this budget, well inside the function's time limit.
 const EVENT_INDEX_EMBED_BUDGET_MS = 30_000;
 
-/**
- * Lock of the event search index of one Conversation, so two runs do not
- * embed the same events twice. The `junior:event-search:` prefix keeps the
- * key the same in plugin state.
- */
-export function eventIndexLockKey(conversationId: string): string {
-  return `junior:event-search:index:${conversationId}`;
+export function eventIndexLockKey(threadId: string): string {
+  return `junior:event-search:index:${threadId}`;
 }
 
-/**
- * Embed the newest events of one Conversation that have lexemes with text and
- * no vector of the embedder's model. Return how many it stored.
- */
 export async function embedThreadEvents(
   db: JuniorDatabase,
   embedder: PluginEmbedder,
-  conversationId: string,
+  threadId: string,
   limits: { deadlineMs?: number; maxEvents?: number } = {},
 ): Promise<number> {
   const events = juniorThreadEvents;
@@ -72,16 +53,12 @@ export async function embedThreadEvents(
     embedder,
     maxItems: limits.maxEvents ?? MAX_EVENTS_PER_RUN,
     listMissing: async ({ after, limit }) => {
-      // Find the seqs first, so Postgres reads the text of only this page.
-      // An event without text has empty lexemes and never gets a vector. The
-      // text condition is the predicate of a partial index, so Postgres
-      // reads no tsvector.
       const missing = await db
         .select({ seq: lexemes.seq })
         .from(lexemes)
         .where(
           and(
-            eq(lexemes.conversationId, conversationId),
+            eq(lexemes.threadId, threadId),
             sql`length(${lexemes.lexemes}) > 0`,
             notExists(
               db
@@ -89,7 +66,7 @@ export async function embedThreadEvents(
                 .from(embeddings)
                 .where(
                   and(
-                    eq(embeddings.conversationId, lexemes.conversationId),
+                    eq(embeddings.threadId, lexemes.threadId),
                     eq(embeddings.seq, lexemes.seq),
                     eq(embeddings.provider, embedder.provider),
                     eq(embeddings.model, embedder.model),
@@ -107,13 +84,11 @@ export async function embedThreadEvents(
         .from(events)
         .where(
           and(
-            eq(events.conversationId, conversationId),
+            eq(events.threadId, threadId),
             seqIn(missing.map((row) => row.seq)),
           ),
         );
       const textBySeq = new Map(texts.map((row) => [row.seq, row.text]));
-      // An event without text stays in the page with empty text, so the
-      // next page starts after it. `refreshEmbeddings` skips it.
       return missing.map(({ seq }) => ({
         seq,
         text: textBySeq.get(seq) ?? "",
@@ -124,7 +99,7 @@ export async function embedThreadEvents(
         .insert(embeddings)
         .values(
           rows.map(({ item, vector }) => ({
-            conversationId,
+            threadId,
             dimensions: batch.dimensions,
             embedding: vector,
             model: batch.model,
@@ -133,7 +108,7 @@ export async function embedThreadEvents(
           })),
         )
         .onConflictDoUpdate({
-          target: [embeddings.conversationId, embeddings.seq],
+          target: [embeddings.threadId, embeddings.seq],
           set: {
             dimensions: sql`excluded.dimensions`,
             embedding: sql`excluded.embedding`,
@@ -147,70 +122,58 @@ export async function embedThreadEvents(
   return refresh.embedded;
 }
 
-// Embed the missing events of one Conversation in runs of
-// `MAX_EVENTS_PER_RUN`, newest first, while a run fills its limit and the
-// budget lasts. This also embeds recent events again after a model change.
 async function embedMissingThreadEvents(
   db: JuniorDatabase,
   embedder: PluginEmbedder,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const deadlineMs = Date.now() + EVENT_INDEX_EMBED_BUDGET_MS;
   let vectors = 0;
   let stored: number;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each run embeds the events that the run before it left.
-    stored = await embedThreadEvents(db, embedder, conversationId);
+    stored = await embedThreadEvents(db, embedder, threadId);
     vectors += stored;
   } while (stored >= MAX_EVENTS_PER_RUN && Date.now() < deadlineMs);
   return vectors;
 }
 
-/**
- * Index the searchable events of one Conversation above its watermark:
- * lexemes, and vectors when `embeddingModelId` is set. Then move the
- * watermark past what is indexed. A limit or a busy index leaves the rest
- * above the watermark, so a later heartbeat starts another run.
- */
 export async function indexThreadEvents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
-    /** The model that embeds the events. Unset stores only lexemes. */
+    threadId: string;
     embeddingModelId: string | undefined;
   },
 ): Promise<void> {
-  const { conversationId } = args;
+  const { threadId } = args;
   await withSpan(
     "event_search.index",
     "event_search.index",
-    { conversationId },
+    { threadId },
     async (setSpanAttributes) => {
       const attempt = await withLock(
         app.state,
-        eventIndexLockKey(conversationId),
+        eventIndexLockKey(threadId),
         async () => {
           const db = app.sql.db();
-          const indexedSeq = await readSearchIndexedSeq(db, conversationId);
+          const indexedSeq = await readSearchIndexedSeq(db, threadId);
           if (indexedSeq === undefined) return;
-          // Lexemes first: an event gets a vector after its lexemes show
-          // that it has text.
-          const lexemes = await storeThreadEventLexemes(db, conversationId, {
+          const lexemes = await storeThreadEventLexemes(db, threadId, {
             afterSeq: indexedSeq,
           });
           const embedder = args.embeddingModelId
             ? createThreadEmbedder(app, {
-                cost: { conversationId },
+                cost: { threadId },
                 modelId: args.embeddingModelId,
                 operation: "conversation_embedding",
               })
             : undefined;
           const vectors = embedder
-            ? await embedMissingThreadEvents(db, embedder, conversationId)
+            ? await embedMissingThreadEvents(db, embedder, threadId)
             : 0;
           const watermark = await advanceSearchWatermark(
             app.sql,
-            conversationId,
+            threadId,
             embedder,
           );
           setSpanAttributes({
@@ -220,7 +183,7 @@ export async function indexThreadEvents(
               !!watermark && watermark.indexedSeq < watermark.lastSearchableSeq,
           });
           logInfo("event_search.index.completed", {
-            conversationId,
+            threadId,
             embedded: vectors,
             lexemes,
           });
@@ -234,24 +197,16 @@ export async function indexThreadEvents(
   );
 }
 
-/** The registration name of this core feature. */
 export const EVENT_SEARCH_REGISTRATION_NAME = "event-search";
 
 const INDEX_EVENTS_TASK = "indexEvents";
-// Each Conversation sends one queue message. The rest wait for the next
-// heartbeat.
 const MAX_RUNS_PER_HEARTBEAT = 500;
 const RUN_SEND_CONCURRENCY = 5;
 
 const indexEventsPayloadSchema = z
-  .object({ conversationId: z.string().min(1) })
+  .object({ threadId: z.string().min(1) })
   .strict();
 
-/**
- * Core registration that indexes Conversation events: lexemes, and vectors
- * when `embeddingModelId` is set. Its heartbeat queues one run for each
- * Conversation with searchable events above its watermark.
- */
 export function eventSearchRegistration(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   options: {
@@ -264,7 +219,7 @@ export function eventSearchRegistration(
     payload: indexEventsPayloadSchema,
     async run(context) {
       await indexThreadEvents(app, {
-        conversationId: context.payload.conversationId,
+        threadId: context.payload.threadId,
         embeddingModelId: options.embeddingModelId,
       });
     },
@@ -273,21 +228,21 @@ export function eventSearchRegistration(
     manifest: {
       name: EVENT_SEARCH_REGISTRATION_NAME,
       displayName: "Event search",
-      description: "Lexemes and embeddings for Conversation history search",
+      description: "Lexemes and embeddings for Thread history search",
     },
     hooks: {
       async heartbeat(context) {
-        const conversationIds = await listUnindexedThreads(
+        const threadIds = await listUnindexedThreads(
           app.sql.db(),
           MAX_RUNS_PER_HEARTBEAT,
         );
         await mapBounded(
-          conversationIds,
-          async (conversationId) => {
+          threadIds,
+          async (threadId) => {
             await context.tasks.start({
-              key: `${conversationId}:${context.nowMs}`,
+              key: `${threadId}:${context.nowMs}`,
               name: INDEX_EVENTS_TASK,
-              payload: { conversationId },
+              payload: { threadId },
             });
           },
           RUN_SEND_CONCURRENCY,

@@ -11,9 +11,10 @@ import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 
-/** Build the complete Location for one Conversation SQL write. */
-// TODO(dcramer): Remove Destination and SessionSource inputs after every
-// Conversation writer supplies Location directly.
+/*
+ * TODO(dcramer): Remove Destination and SessionSource inputs after every Thread
+ * writer supplies Location directly.
+ */
 export function locationForWrite(args: {
   destination: Destination | undefined;
   destinationId: string | undefined;
@@ -37,7 +38,7 @@ export function locationForWrite(args: {
         (location.teamId !== source.teamId ||
           location.channelId !== source.channelId))
     ) {
-      throw new Error("Conversation Location changed");
+      throw new Error("Thread Location changed");
     }
     const threadTs =
       location.threadTs ?? destination?.threadTs ?? source?.threadTs;
@@ -51,7 +52,7 @@ export function locationForWrite(args: {
     (destination.teamId !== source.teamId ||
       destination.channelId !== source.channelId)
   ) {
-    throw new Error("Conversation Location does not match its session Source");
+    throw new Error("Thread Location does not match its session Source");
   }
   if (!destination || !args.destinationId) {
     return undefined;
@@ -66,15 +67,16 @@ export function locationForWrite(args: {
   });
 }
 
-/** Read one complete Location from SQL. */
 export function locationFromRow(
   value: unknown,
   row: LocationRow | null,
   sessionSource: SessionSource | undefined,
 ): Location | undefined {
-  // TODO(dcramer): Remove these destination_id and source_json fallbacks after
-  // no deployed writer can omit location_json or its threadTs and a backfill
-  // has completed rows that those writers created during deployment.
+  /*
+   * TODO(dcramer): Remove these destination_id and source_json fallbacks after
+   * no deployed writer can omit location_json or its threadTs and a backfill
+   * has completed rows that those writers created during deployment.
+   */
   if (value !== undefined && value !== null) {
     const location = locationSchema.parse(value);
     const slackSource =
@@ -92,7 +94,7 @@ export function locationFromRow(
     return undefined;
   }
   if (row.provider !== "slack") {
-    throw new Error("Conversation Location provider is not supported");
+    throw new Error("Thread Location provider is not supported");
   }
   const slackSource =
     sessionSource?.kind === "slack" &&
@@ -109,17 +111,11 @@ export function locationFromRow(
   });
 }
 
-/**
- * Give a root Conversation with no Location its first one, in the caller's
- * SQL scope. The Location row becomes the Destination of the whole tree, and a
- * tree with no visibility yet takes its visibility. Returns false when the
- * Conversation already has a Location.
- */
 export async function setFirstThreadLocation(
   executor: JuniorSqlDatabase,
   args: {
     channelName?: string;
-    conversationId: string;
+    threadId: string;
     location: Location;
   },
 ): Promise<boolean> {
@@ -135,15 +131,13 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, args.conversationId),
-        isNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, args.threadId),
+        isNull(juniorThreads.parentThreadId),
         isNull(juniorThreads.location),
       ),
     )
-    .returning({ conversationId: juniorThreads.conversationId });
+    .returning({ threadId: juniorThreads.threadId });
   if (rows.length === 0) return false;
-  // A child copies its parent's Destination and Location when it is created,
-  // so a child created before this move still has the root's old ones.
   await db
     .update(juniorThreads)
     .set({
@@ -153,8 +147,8 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.rootConversationId, args.conversationId),
-        ne(juniorThreads.conversationId, args.conversationId),
+        eq(juniorThreads.rootThreadId, args.threadId),
+        ne(juniorThreads.threadId, args.threadId),
       ),
     );
   const [destination] = await db
@@ -163,12 +157,11 @@ export async function setFirstThreadLocation(
     .where(eq(juniorDestinations.id, location.id));
   const visibility = destinationVisibility(destination?.visibility);
   if (visibility) {
-    await fillMissingTreeVisibility(executor, args.conversationId, visibility);
+    await fillMissingTreeVisibility(executor, args.threadId, visibility);
   }
   return true;
 }
 
-/** Store a channel-level Location's first bound post as its thread. */
 export async function startLocationSlackThread(
   executor: JuniorSqlDatabase,
   binding: ProviderThreadBinding,
@@ -178,12 +171,12 @@ export async function startLocationSlackThread(
     .db()
     .update(juniorThreads)
     .set({
-      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerConversationId}::text)`,
+      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerThreadId}::text)`,
       detailVersion: nextDetailVersion,
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, binding.conversationId),
+        eq(juniorThreads.threadId, binding.threadId),
         sql`${location}->>'provider' = ${binding.provider}`,
         sql`${location}->>'teamId' = ${binding.providerTenantId}`,
         sql`${location}->>'channelId' = ${binding.providerDestinationId}`,

@@ -4,14 +4,10 @@ import {
 } from "@sentry/junior/api/schema";
 import { readMockThreadAllEvents } from "./fixtures";
 
-/**
- * List the person messages of a mock Conversation with their replies, like
- * the outline API.
- */
 export function readMockThreadOutline(
-  conversationId: string,
+  threadId: string,
 ): ThreadOutline | undefined {
-  const page = readMockThreadAllEvents(conversationId);
+  const page = readMockThreadAllEvents(threadId);
   if (!page) return undefined;
   if (page.eventHistory.status !== "available") return { items: [] };
   const items: ThreadOutline["items"] = [];

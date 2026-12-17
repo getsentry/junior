@@ -20,7 +20,6 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 import { NAV_PAGES } from "../../../navPages";
 
 export type DashboardHeaderNavItem = {
-  /** Shown beside the label when it is above zero. */
   count?: number | undefined;
   key: string;
   label: string;
@@ -30,26 +29,16 @@ export type DashboardHeaderNavItem = {
 const mobileBackClass =
   "grid size-10 place-items-center rounded-lg text-dashboard-text no-underline transition-colors hover:bg-dashboard-fill-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-dashboard-focus/70";
 
-/**
- * Render the mobile shell header and navigation sheet. Desktop navigation
- * lives in the pane (`ListPane`).
- */
 export function DashboardHeader(props: {
-  /** Back target used on mobile conversation detail. */
   mobileBackTo?: string;
-  /** Names where `mobileBackTo` goes. Defaults to the conversations. */
   mobileBackLabel?: string;
   mobileNavigationOpen: boolean;
   mobileTitle?: string | undefined;
-  /** Quiet signed-in strip pinned above the sheet version footer. */
   mobileIdentity?: ReactNode | undefined;
-  /** Plain account destinations inside the mobile navigation sheet. */
   mobileProfile?: ReactNode | undefined;
-  /** Vertical spend callout pinned above every mobile sheet destination. */
   mobileSpend?: ReactNode | undefined;
   navItems: DashboardHeaderNavItem[];
   onMobileNavigationOpenChange(open: boolean): void;
-  /** Open the command palette. */
   onSearch(): void;
   version?: string;
   workspaceActive: boolean;
@@ -57,13 +46,10 @@ export function DashboardHeader(props: {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onOpenChangeRef = useRef(props.onMobileNavigationOpenChange);
   onOpenChangeRef.current = props.onMobileNavigationOpenChange;
-  // Conversation chrome is path-driven, or set by a registered back for a
-  // Conversation that has no route yet. Undefined title keeps the loading
-  // fallback; explicit empty string means no title (create compose).
   const mobileBack = useMobileHeaderBack();
-  const conversationMode = Boolean(props.mobileBackTo || mobileBack);
+  const threadMode = Boolean(props.mobileBackTo || mobileBack);
   const title = props.mobileTitle ?? mobileBack?.title;
-  const mobileTitle = title === undefined ? "Conversation" : title.trim();
+  const mobileTitle = title === undefined ? "Thread" : title.trim();
 
   const sheetLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
@@ -76,7 +62,6 @@ export function DashboardHeader(props: {
   useEffect(() => {
     if (!props.mobileNavigationOpen) return;
 
-    // md:hidden only hides the sheet; clear open state so locks do not stick.
     const mobile = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const closeWhenDesktop = () => {
       if (!mobile.matches) onOpenChangeRef.current(false);
@@ -89,7 +74,7 @@ export function DashboardHeader(props: {
   return (
     <header className="relative bg-dashboard-bg md:hidden">
       <div className="grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_minmax(2.5rem,auto)] items-center gap-x-2 px-3 py-2 md:hidden">
-        {conversationMode && mobileBack ? (
+        {threadMode && mobileBack ? (
           <button
             aria-label={mobileBack.label}
             className={cn(
@@ -102,9 +87,9 @@ export function DashboardHeader(props: {
           >
             <ArrowLeft aria-hidden="true" size={20} strokeWidth={2} />
           </button>
-        ) : conversationMode && props.mobileBackTo ? (
+        ) : threadMode && props.mobileBackTo ? (
           <Link
-            aria-label={props.mobileBackLabel ?? "Back to conversations"}
+            aria-label={props.mobileBackLabel ?? "Back to threads"}
             className={mobileBackClass}
             to={props.mobileBackTo}
           >
@@ -124,7 +109,7 @@ export function DashboardHeader(props: {
             <Menu aria-hidden="true" size={20} strokeWidth={2} />
           </button>
         )}
-        {conversationMode ? (
+        {threadMode ? (
           <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
             <MobileHeaderTitleSlot />
             {mobileTitle ? (
@@ -144,7 +129,7 @@ export function DashboardHeader(props: {
           aria-label={`${getDashboardAgentName()} home`}
           className={cn(
             "col-start-2 row-start-1 min-w-0 max-w-full items-center justify-self-center text-inherit no-underline",
-            conversationMode ? "hidden" : "flex",
+            threadMode ? "hidden" : "flex",
           )}
           to={NAV_PAGES.inbox.to}
         >
@@ -155,7 +140,7 @@ export function DashboardHeader(props: {
             {getDashboardAgentName()}
           </span>
         </Link>
-        {conversationMode ? <MobileHeaderActionsSlot /> : null}
+        {threadMode ? <MobileHeaderActionsSlot /> : null}
       </div>
       {props.mobileNavigationOpen ? (
         <MobileNavigationSheet
@@ -196,7 +181,6 @@ export function DashboardHeader(props: {
                   <Search aria-hidden="true" className="size-4" />
                   {COMMAND_PALETTE_LABEL}
                 </Button>
-                {/* The same destinations as the desktop pane. */}
                 <div className="mt-2">
                   <PaneDestinations phone />
                 </div>
@@ -229,7 +213,6 @@ export function DashboardHeader(props: {
   );
 }
 
-/** Show the mobile navigation in a full-screen shared sheet. */
 function MobileNavigationSheet(props: {
   children: ReactNode;
   closeRef: RefObject<HTMLButtonElement | null>;
@@ -244,7 +227,6 @@ function MobileNavigationSheet(props: {
         className="inset-0 gap-0 bg-dashboard-bg-elevated outline-none data-[side=left]:w-full data-[side=left]:border-r-0 data-[side=left]:sm:max-w-none md:hidden"
         id="mobile-navigation"
         onClick={(event) => {
-          // Close on route taps and sheet actions such as Log out.
           if (
             event.target instanceof Element &&
             event.target.closest("a[href], [data-mobile-nav-dismiss]")

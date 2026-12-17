@@ -21,10 +21,6 @@ import { post } from "../http";
 import { cn } from "../styles";
 import { threadDetailQueryKey } from "./queries";
 
-/**
- * Say who can read the Conversation. Only Participants read a private one,
- * and the API refuses their Invite only when its Slack channel decides.
- */
 function accessText(detail: ThreadDetailReport): string {
   if (detail.visibility === "public") return "Anyone can read it.";
   return detail.canInvite
@@ -32,13 +28,8 @@ function accessText(detail: ThreadDetailReport): string {
     : "Its Slack channel decides who can read it.";
 }
 
-/**
- * Show who can read a Conversation and everyone in it. With `invitable`, the
- * search at the top Invites each person as they are chosen, and the list
- * shows them.
- */
 export function ParticipantsDialog(props: {
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetailReport | undefined;
   invitable: boolean;
   onClose(): void;
@@ -48,11 +39,11 @@ export function ParticipantsDialog(props: {
   const invite = async (user: UserSearchResult) => {
     await post(
       threadInviteResponseSchema,
-      `/api/conversations/${encodeURIComponent(props.conversationId)}/participants`,
+      `/api/threads/${encodeURIComponent(props.threadId)}/participants`,
       { userId: user.userId },
     );
     await queryClient.invalidateQueries({
-      queryKey: threadDetailQueryKey(props.conversationId),
+      queryKey: threadDetailQueryKey(props.threadId),
     });
   };
   return (
@@ -77,15 +68,13 @@ export function ParticipantsDialog(props: {
             label="Invite people"
             memberLabel="Participant"
             onCancel={props.onClose}
-            target={{ conversationId: props.conversationId }}
+            target={{ threadId: props.threadId }}
           />
         ) : null}
         <ul
           aria-label="Participants"
           className={cn(
             "m-0 grid list-none content-start p-0",
-            // The search results float over the list, so it keeps room for
-            // them above the footer.
             props.invitable && "min-h-48",
           )}
         >

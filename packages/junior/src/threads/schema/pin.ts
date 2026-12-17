@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** Pin or unpin one Conversation for the signed-in viewer. */
 export const pinThreadBodySchema = z
   .object({
     pinned: z
@@ -10,7 +9,6 @@ export const pinThreadBodySchema = z
   })
   .strict();
 
-/** The viewer's pin time after the change, or null when unpinned. */
 export const pinThreadResponseSchema = z
   .object({
     pinnedAt: z
@@ -24,25 +22,22 @@ export const pinThreadResponseSchema = z
 export type PinThreadBody = z.infer<typeof pinThreadBodySchema>;
 export type PinThreadResponse = z.infer<typeof pinThreadResponseSchema>;
 
-/**
- * The viewer's full Pinned order, first to last. Each pin takes its index as
- * its new place.
- */
 export const reorderPinnedThreadsBodySchema = z
   .object({
-    conversationIds: z
+    threadIds: z
       .array(z.string().min(1))
       .min(1)
       .max(500)
       .refine((ids) => new Set(ids).size === ids.length, {
-        message: "Each Conversation can appear once.",
+        message: "Each Thread can appear once.",
       }),
   })
   .strict();
 
-/** The pinned Conversations that got a new place, in order. */
 export const reorderPinnedThreadsResponseSchema = z
-  .object({ conversationIds: z.array(z.string()) })
+  .object({
+    threadIds: z.array(z.string()),
+  })
   .strict();
 
 export type ReorderPinnedThreadsBody = z.infer<

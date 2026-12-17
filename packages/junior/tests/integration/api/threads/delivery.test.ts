@@ -30,11 +30,11 @@ async function authenticatedApi(email: string) {
 
 function setDelivery(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   paused: boolean,
 ) {
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
     {
       body: JSON.stringify({ deliveryPaused: paused }),
       headers: { "content-type": "application/json" },
@@ -45,11 +45,11 @@ function setDelivery(
 
 describe("conversation delivery API", () => {
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
-    const conversationId = "slack:C123:1700000000.000100";
-    const webConversationId = "local:test:delivery";
-    const store = testApp().stores.conversations;
+    const threadId = "slack:C123:1700000000.000100";
+    const webThreadId = "local:test:delivery";
+    const store = testApp().stores.threads;
     await store.recordActivity({
-      conversationId,
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: 1_000,
       sessionSource: {
@@ -63,8 +63,8 @@ describe("conversation delivery API", () => {
       visibility: "public",
     });
     await store.recordActivity({
-      conversationId: webConversationId,
-      destination: { platform: "local", conversationId: webConversationId },
+      threadId: webThreadId,
+      destination: { platform: "local", threadId: webThreadId },
       nowMs: 1_000,
       source: "internal",
       visibility: "public",
@@ -75,32 +75,27 @@ describe("conversation delivery API", () => {
       .sql.db()
       .insert(juniorThreadParticipants)
       .values(
-        [conversationId, webConversationId].map((rootConversationId) => ({
+        [threadId, webThreadId].map((rootThreadId) => ({
           lastMessageAt: new Date(1_000),
-          rootConversationId,
+          rootThreadId,
           userId: owner.viewer.id,
         })),
       );
 
-    // Only participants see and change it, and only with a Slack thread.
-    expect((await setDelivery(reader.app, conversationId, true)).status).toBe(
-      404,
-    );
-    expect((await setDelivery(owner.app, webConversationId, true)).status).toBe(
-      409,
-    );
+    expect((await setDelivery(reader.app, threadId, true)).status).toBe(404);
+    expect((await setDelivery(owner.app, webThreadId, true)).status).toBe(409);
     await expect(
-      readThreadDetail(testApp(), conversationId, {
+      readThreadDetail(testApp(), threadId, {
         viewer: reader.viewer,
       }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readThreadDetail(testApp(), webConversationId, {
+      readThreadDetail(testApp(), webThreadId, {
         viewer: owner.viewer,
       }),
     ).resolves.not.toHaveProperty("deliveryPaused");
     await expect(
-      readThreadDetail(testApp(), conversationId, {
+      readThreadDetail(testApp(), threadId, {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: false });
@@ -108,31 +103,27 @@ describe("conversation delivery API", () => {
     queueSlackApiResponse("chat.postMessage", {
       body: chatPostMessageOk({ channel: "C123", ts: "1700000000.000200" }),
     });
-    const detached = await setDelivery(owner.app, conversationId, true);
+    const detached = await setDelivery(owner.app, threadId, true);
     expect(detached.status).toBe(200);
     expect(updateThreadResponseSchema.parse(await detached.json())).toEqual({
       deliveryPaused: true,
     });
+    await expect(isThreadDeliveryPaused(testApp(), threadId)).resolves.toBe(
+      true,
+    );
     await expect(
-      isThreadDeliveryPaused(testApp(), conversationId),
-    ).resolves.toBe(true);
-    await expect(
-      readThreadDetail(testApp(), conversationId, {
+      readThreadDetail(testApp(), threadId, {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: true });
-    // The feed row has it too, so a row menu opens with every row.
     const feed = (await (
-      await owner.app.request("http://localhost/api/conversations")
-    ).json()) as { conversations: { conversationId: string }[] };
-    expect(
-      feed.conversations.find((row) => row.conversationId === conversationId),
-    ).toMatchObject({ deliveryPaused: true });
-
-    // The thread hears about the detach once, not on a repeat request.
-    expect((await setDelivery(owner.app, conversationId, true)).status).toBe(
-      200,
+      await owner.app.request("http://localhost/api/threads")
+    ).json()) as { threads: { threadId: string }[] };
+    expect(feed.threads.find((row) => row.threadId === threadId)).toMatchObject(
+      { deliveryPaused: true },
     );
+
+    expect((await setDelivery(owner.app, threadId, true)).status).toBe(200);
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(slackApiOutbox.messages()[0]?.params).toMatchObject({
       channel: "C123",
@@ -140,12 +131,10 @@ describe("conversation delivery API", () => {
       thread_ts: "1700000000.000100",
     });
 
-    expect((await setDelivery(owner.app, conversationId, false)).status).toBe(
-      200,
+    expect((await setDelivery(owner.app, threadId, false)).status).toBe(200);
+    await expect(isThreadDeliveryPaused(testApp(), threadId)).resolves.toBe(
+      false,
     );
-    await expect(
-      isThreadDeliveryPaused(testApp(), conversationId),
-    ).resolves.toBe(false);
   });
 
   it("reads a pause from the root, also under a Lead", async () => {
@@ -156,27 +145,26 @@ describe("conversation delivery API", () => {
       .sql.db()
       .insert(juniorThreads)
       .values([
-        buildJuniorSqlThread({ conversationId: lead, kind: "lead" }),
+        buildJuniorSqlThread({ threadId: lead, kind: "lead" }),
         buildJuniorSqlThread({
-          conversationId: thread,
-          parentConversationId: lead,
-          rootConversationId: lead,
+          threadId: thread,
+          parentThreadId: lead,
+          rootThreadId: lead,
         }),
         buildJuniorSqlThread({
-          conversationId: task,
+          threadId: task,
           kind: "task",
-          parentConversationId: thread,
-          rootConversationId: lead,
+          parentThreadId: thread,
+          rootThreadId: lead,
         }),
       ]);
-    const pause = (conversationId: string, at: Date | null) =>
+    const pause = (threadId: string, at: Date | null) =>
       testApp()
         .sql.db()
         .update(juniorThreads)
         .set({ deliveryPausedAt: at })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.threadId, threadId));
 
-    // A Lead's children are plain children, so its pause covers them.
     await pause(lead, new Date(1_000));
     await expect(isThreadDeliveryPaused(testApp(), thread)).resolves.toBe(true);
     await expect(isThreadDeliveryPaused(testApp(), task)).resolves.toBe(true);

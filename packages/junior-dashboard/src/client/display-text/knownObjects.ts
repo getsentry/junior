@@ -7,14 +7,8 @@ import {
 import { markdownFences, parseMarkdownBlocks } from "./codeBlocks";
 import { slackLinksToMarkdown } from "./links";
 
-/** Saved objects that display text can show for a link, by `objectUrlKey`. */
 export type KnownObjects = ReadonlyMap<string, OwnedObjectAnnotation>;
 
-/**
- * Return the key that matches a link to the canonical URL that a plugin saved
- * on an Annotation. Only a trailing slash is dropped: a link to a comment or
- * to another page of the object is a different link.
- */
 export function objectUrlKey(url: string): string | undefined {
   try {
     const parsed = new URL(url);
@@ -28,10 +22,6 @@ export function objectUrlKey(url: string): string | undefined {
   }
 }
 
-/**
- * Index the Annotations of a Conversation by URL. The first Annotation for a
- * URL wins, so the newest saved one shows.
- */
 export function knownObjectsFromAnnotations(
   annotations: ThreadDetailReport["annotations"],
 ): KnownObjects {
@@ -43,11 +33,9 @@ export function knownObjectsFromAnnotations(
   return objects;
 }
 
-// Return the bare URL that is the whole paragraph, maybe in `<...>`.
 function standaloneUrl(paragraph: string): string | undefined {
   const text = paragraph.trimEnd();
   const unindented = text.replace(/^ +/, "");
-  // Four spaces of indent make a code block, so they do not count.
   if (text.length - unindented.length > 3) return undefined;
   let url = unindented.startsWith("<") ? unindented.slice(1) : unindented;
   if (url.endsWith(">")) url = url.slice(0, -1);
@@ -59,12 +47,6 @@ function standaloneUrl(paragraph: string): string | undefined {
     : undefined;
 }
 
-/**
- * Return whether a bare URL for `url` is alone in a paragraph of display
- * text. The Markdown renderer shows that URL as the full object card, so a
- * surface can hide its own card for the same object. Code fences do not
- * count.
- */
 export function textHasStandaloneUrl(text: string, url: string): boolean {
   const key = objectUrlKey(url);
   return (
@@ -78,13 +60,6 @@ export function textHasStandaloneUrl(text: string, url: string): boolean {
   );
 }
 
-/**
- * Split display text into its prose and the bare URLs that stand alone in a
- * paragraph, in their order. The Markdown renderer shows each such URL as an
- * object card, so a clamped preview clamps only the prose and shows the
- * cards in full after it. A URL repeated in the text gives one card. Code
- * fences stay in the prose.
- */
 export function splitStandaloneUrls(text: string): {
   prose: string;
   urls: string[];
@@ -116,11 +91,6 @@ export function splitStandaloneUrls(text: string): {
   return { prose: parts.join("\n\n"), urls };
 }
 
-/**
- * Drop each paragraph that is only a bare URL for `url`, so a surface that
- * shows that object's card itself does not show it again in the text. Code
- * fences stay.
- */
 export function withoutStandaloneUrl(text: string, url: string): string {
   const key = objectUrlKey(url);
   if (!key) return text;
@@ -145,7 +115,6 @@ export function withoutStandaloneUrl(text: string, url: string): string {
   return parts.filter(Boolean).join("\n\n");
 }
 
-/** Return the `objectUrlKey` of each bare URL alone in a paragraph. */
 export function standaloneUrlKeys(markdown: string): string[] {
   return slackLinksToMarkdown(markdown)
     .split(/\n[ \t]*\n/)

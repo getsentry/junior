@@ -26,22 +26,21 @@ import { engineTracer } from "@/turn-steps/tracer";
 
 useDatabase();
 
-const CONVERSATION_ID = "local:conversation-1";
+const THREAD_ID = "local:conversation-1";
 const SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: CONVERSATION_ID,
+  threadId: THREAD_ID,
 } as const;
 const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
-// Rules that give each input the decision a test names.
 function rules(
   decisions:
     | Record<string, PlacementDecision>
     | ((nowMs: number) => Record<string, PlacementDecision>),
 ): PlacementRules {
   return {
-    decide: async (_conversationId, inputs, { nowMs }) => {
+    decide: async (_threadId, inputs, { nowMs }) => {
       const decided =
         typeof decisions === "function" ? decisions(nowMs) : decisions;
       return {
@@ -75,7 +74,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: 60_000,
-      // Core records nothing of its own when a Turn ends.
       recordTurnEnd: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
@@ -90,9 +88,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     sent = [];
-    // The queue is the external edge, so the test takes its sends.
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {
         sent.push({ topic, payload, delaySeconds: options?.delaySeconds });
@@ -106,8 +103,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await fixture.close();
   });
 
-  // Adds a waiting input, sent `second` seconds into the test's minute, and
-  // returns its id.
   async function wait(
     groupKey: string,
     second: number,
@@ -119,7 +114,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .insert(juniorTurnInbox)
       .values({
         id,
-        conversationId: CONVERSATION_ID,
+        threadId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -161,7 +156,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
 
     await placeInputs(
       engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       rules((nowMs) => ({
         [goneId]: { kind: "drop" },
         [laterId]: { kind: "hold", until: nowMs + 30_000 },
@@ -182,11 +177,10 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
 
   it("supersedes a started queued Turn for another group's interrupt and says the Turn ended", async () => {
     const { turnId: runningId } = await createTurn(engineCtx, {
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       priority: 1,
     });
     await wait("person", 0, runningId);
-    // An attempt of the Turn started, and it waits queued for the next one.
     await releaseTurn(engineCtx, (await claimTurn(engineCtx, runningId))!);
     const interruptId = await wait("other", 1);
     await fixture.sql
@@ -195,7 +189,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .set({ delivery: "interrupt" })
       .where(eq(juniorTurnInbox.id, interruptId));
 
-    await placeInputs(engineCtx, CONVERSATION_ID, rules({}));
+    await placeInputs(engineCtx, THREAD_ID, rules({}));
 
     await expect(readTurn(runningId)).resolves.toMatchObject({
       state: "cancelled",
@@ -216,7 +210,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
   it("asks the rules nothing when no input waits", async () => {
     const decide = vi.fn<PlacementRules["decide"]>();
 
-    await placeInputs(engineCtx, CONVERSATION_ID, {
+    await placeInputs(engineCtx, THREAD_ID, {
       decide,
       committed: async () => {},
       endsWait: () => false,

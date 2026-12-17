@@ -4,7 +4,6 @@ import type { StatsReport } from "./schema/stats";
 
 const WINDOW_DAYS = 90;
 
-/** Read the last 90 days of named daily counters. */
 export async function readStatsReport(
   app: Pick<AppContext, "sql">,
 ): Promise<StatsReport> {

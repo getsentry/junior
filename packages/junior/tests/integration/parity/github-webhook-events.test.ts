@@ -1,5 +1,3 @@
-// GitHub activity on each engine: a signed webhook delivery becomes an
-// Event that runs a Turn only in the Conversation whose Watch matches it.
 import { createHmac } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +10,6 @@ const SECRET = "parity-github-secret";
 const WATCHING = "Watching the pull request.";
 const REPORT = "The reviewer asked for coverage.";
 
-/** A signed `issue_comment` delivery on a pull request of getsentry/junior. */
 function commentDelivery(deliveryId: string, pullRequest: number) {
   const body = JSON.stringify({
     action: "created",
@@ -61,7 +58,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "watch the PR", ts: THREAD_TS });
         await fixture.drain();
         await fixture.watch({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           events: ["pull_request.comment.created"],
           expiresAtMs: Date.now() + 3_600_000,
           identifier: "getsentry/junior#691",
@@ -71,7 +68,6 @@ describe.each(ENGINES)(
           resourceType: "pull_request",
         });
 
-        // A comment on a pull request that nobody watches.
         const unwatched = await fixture.request(
           "/api/webhooks/github",
           commentDelivery("delivery-other", 692),

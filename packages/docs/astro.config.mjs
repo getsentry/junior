@@ -8,8 +8,8 @@ import { sentryAgentMarkdown } from "@sentry/starlight-theme/agent-markdown";
 export default defineConfig({
   site: "https://junior.sentry.dev",
   redirects: {
-    "/concepts/conversation-status": "/concepts/conversations/lifecycle",
-    "/concepts/execution-model": "/concepts/conversations/execution-model",
+    "/concepts/conversation-status": "/concepts/threads/lifecycle",
+    "/concepts/execution-model": "/concepts/threads/execution-model",
     "/concepts/credentials-and-oauth":
       "/concepts/security-and-authority/credentials-and-oauth",
     "/concepts/data-and-privacy":
@@ -52,7 +52,11 @@ export default defineConfig({
     "/operate/reliability": "/operate/reliability-runbooks",
     "/operate/snapshots": "/operate/sandbox-snapshots",
     "/integrate/existing-app": "/start-here/existing-app",
-    "/concepts/thread-routing": "/concepts/conversations",
+    "/concepts/thread-routing": "/concepts/threads",
+    "/concepts/conversations": "/concepts/threads",
+    "/concepts/conversations/lifecycle": "/concepts/threads/lifecycle",
+    "/concepts/conversations/execution-model":
+      "/concepts/threads/execution-model",
   },
   integrations: [
     starlight({
@@ -101,16 +105,16 @@ export default defineConfig({
           label: "Concepts",
           items: [
             {
-              label: "Conversations",
+              label: "Threads",
               items: [
-                { label: "Overview", link: "/concepts/conversations/" },
+                { label: "Overview", link: "/concepts/threads/" },
                 {
                   label: "Lifecycle",
-                  link: "/concepts/conversations/lifecycle/",
+                  link: "/concepts/threads/lifecycle/",
                 },
                 {
                   label: "Execution Model",
-                  link: "/concepts/conversations/execution-model/",
+                  link: "/concepts/threads/execution-model/",
                 },
               ],
             },
@@ -266,8 +270,6 @@ export default defineConfig({
           ],
         },
       ],
-      // The shared theme is dark only. Junior's Product style has light and
-      // dark, so keep the theme picker and add a light code theme.
       expressiveCode: {
         themes: [monochromeCodeTheme, "github-light"],
         useStarlightDarkModeSwitch: true,
@@ -289,10 +291,6 @@ export default defineConfig({
         sentryAgentMarkdown(),
       ],
     }),
-    // Starlight adds mdx({ optimize: true }). With Astro's Satteri MDX
-    // pipeline, that renders Expressive Code's inline <style> as an empty
-    // element with a literal set:html attribute, so .mdx pages lose code
-    // block styles. Keep the optimization but leave <style> alone.
     mdx({ optimize: { ignoreElementNames: ["style"] } }),
   ],
   markdown: {

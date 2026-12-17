@@ -1,6 +1,6 @@
 # Lead
 
-A Lead is a root Conversation of kind `lead`, an agent kind that nothing
+A Lead is a root Thread of kind `lead`, an agent kind that nothing
 creates by default. People bring it one body of work, and it owns the
 outcome. It scopes the work, runs it through Threads, checks what comes
 back, and follows each piece until its done signal is true. Threads change

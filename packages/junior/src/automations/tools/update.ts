@@ -57,7 +57,6 @@ type UpdateInput = {
   title?: string;
   instruction?: string;
   skill?: string;
-  /** Null clears the context of a skill. */
   context?: string | null;
   trigger?: AutomationTriggerChangesInput;
   outcomes?: z.output<typeof taskOutcomeInputSchema>[];
@@ -67,7 +66,6 @@ type UpdateInput = {
 
 type Editor = ReturnType<typeof automationEditor>;
 
-/** Edit and save a scheduled Automation, including a move to a new Destination. */
 async function updateScheduled(
   app: Pick<
     AppContext,
@@ -95,7 +93,6 @@ async function updateScheduled(
   const moving =
     destination !== undefined &&
     !sameDestination(task.destination, destination);
-  // A move that already landed, with no other change, is a no-op success.
   if (
     destination &&
     !moving &&
@@ -120,7 +117,6 @@ async function updateScheduled(
           ? scheduleIntentFromTool(input.trigger.schedule)
           : undefined,
       credentialMode: input.credential_mode,
-      // A move resolves outcomes against the new Destination below.
       outcomes: moving ? undefined : input.outcomes,
     },
     isCreator,
@@ -129,7 +125,6 @@ async function updateScheduled(
   if (moving) {
     next.destination = destination;
     next.conversationAccess = getThreadAccess(destination, target?.visibility);
-    // Creator credentials stay with work that the creator approved.
     if (!isCreator) next.credentialMode = "system";
     next.outcomes =
       input.outcomes === undefined
@@ -157,7 +152,6 @@ async function updateScheduled(
   return { ...current, task: saved };
 }
 
-/** Edit and save an event Automation. */
 async function updateEvent(
   app: Pick<
     AppContext,
@@ -185,10 +179,7 @@ async function updateEvent(
   const moving =
     target !== undefined &&
     !sameDestination(task.destination, target.destination);
-  // A move that already landed, with no other change, is a no-op success.
   if (target && !moving && Object.keys(input).length === 1) return current;
-  // The edit checks new outcomes and a Slack channel-message trigger against
-  // the Destination, so a move sets it first.
   const base: EventAutomation = moving
     ? {
         ...task,
@@ -200,7 +191,6 @@ async function updateEvent(
           task.destination,
           target.destination,
         ),
-        // Creator credentials stay with work that the creator approved.
         ...(current.ownedByViewer ? undefined : { credentialMode: "system" }),
       }
     : task;
@@ -218,9 +208,6 @@ async function updateEvent(
     {
       title: input.title,
       task: editedTask,
-      // The tools cannot set an identifier, so a saved one stays. A filter
-      // that is left out keeps its saved value. Another namespace starts a
-      // new trigger.
       trigger: trigger
         ? {
             namespace,
@@ -265,11 +252,7 @@ async function updateEvent(
   return { ...current, task: saved };
 }
 
-/**
- * Create the tool that edits, pauses, resumes, or moves one Automation.
- *
- * @runBuilt updateAutomation
- */
+/** @runBuilt updateAutomation */
 export function createUpdateAutomationTool(
   app: Pick<
     AppContext,
@@ -285,7 +268,6 @@ export function createUpdateAutomationTool(
   >,
   context: AutomationToolContext,
   catalog: EventCatalog,
-  /** Every discovered skill, listed in the skill input. */
   skills: readonly SkillMetadata[] = [],
 ) {
   const trigger = automationTriggerChangesSchema(catalog);
@@ -357,8 +339,6 @@ export function createUpdateAutomationTool(
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
-    // A move gets the same delivery target as a new Automation. Other
-    // updates keep the facts of a tool with no `guardian`.
     guardian: async (input) =>
       input.destination
         ? {
@@ -375,12 +355,10 @@ export function createUpdateAutomationTool(
       openWorldHint: true,
       readOnlyHint: false,
     },
-    executionMode: "sequential",
     description:
       "Update the title, instruction or skill and its context, trigger, outcomes, credential use, or status of a scheduled or event automation. Anyone in the workspace can update anything on an automation in a public channel, including its outcomes and destination. Automations in private channels and DMs can be updated from there or by their creator; only their creator can move them. A non-creator who changes the instruction, skill, context, trigger, outcomes, or destination switches it to system credentials.",
     inputSchema,
     prepareArguments(args) {
-      // Null means omitted, except a null context, which removes it.
       return Object.fromEntries(
         Object.entries(args as Record<string, unknown>).filter(
           ([key, value]) =>
@@ -390,7 +368,6 @@ export function createUpdateAutomationTool(
     },
     outputSchema: automationToolResultSchema,
     async execute({ automation_id, status: requestedStatus, ...fields }) {
-      // prepareArguments removed every null but the context.
       const input = fields as UpdateInput;
       const status = requestedStatus ?? undefined;
       const caller = await requireToolCaller(context);
@@ -410,14 +387,11 @@ export function createUpdateAutomationTool(
           "Completed scheduled automations cannot be updated. Create a new automation instead.",
         );
       }
-      // Only a Conversation in Slack can move an Automation.
       if (input.destination && !context.destination) {
         throw new ToolInputError(
           "Move an automation from a Slack channel or DM, not from a web conversation.",
         );
       }
-      // Anyone can move a public Automation. A private one stays where its
-      // creator put it.
       if (
         input.destination &&
         !current.ownedByViewer &&
@@ -458,7 +432,6 @@ export function createUpdateAutomationTool(
                 catalog,
               );
       }
-      // Setting the current status again changes nothing.
       if (status !== undefined && status !== saved.task.status) {
         saved = await changeAutomationLifecycle(app, saved, {
           action: status === "paused" ? "pause" : "resume",
@@ -467,7 +440,7 @@ export function createUpdateAutomationTool(
       }
       return automationToolResult(
         app,
-        context.conversationId,
+        context.threadId,
         saved,
         catalog,
         "changed",

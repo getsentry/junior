@@ -35,7 +35,6 @@ import {
 
 const WINDOW_DAYS = 90;
 
-// Usage and event JSON keep provider USD floats, so their sums need rounding.
 function addUsd(current: number | undefined, next: number): number {
   return Math.round(((current ?? 0) + next) * 1e12) / 1e12;
 }
@@ -49,7 +48,6 @@ function statsWindow(nowMs: number) {
 }
 
 const HOUR_MS = 60 * 60 * 1_000;
-/** Keep 7d of hours so clients can roll 7d charts into 6h buckets. */
 const WINDOW_HOURS = WINDOW_SEVEN_DAY_HOURS;
 
 type MetricRow = {
@@ -143,7 +141,7 @@ function metricPoint(
     | undefined,
 ): ThreadMetricDay {
   return {
-    conversations: row?.conversations ?? 0,
+    threads: row?.conversations ?? 0,
     date,
     durationMs: row?.durationMs ?? 0,
     ...(row?.cachedInputTokens !== null && row?.cachedInputTokens !== undefined
@@ -193,7 +191,7 @@ function metricDays(rows: MetricRow[], endMs: number): ThreadMetricDay[] {
 }
 
 function emptyMetricDay(date: string): ThreadMetricDay {
-  return { conversations: 0, date, durationMs: 0 };
+  return { threads: 0, date, durationMs: 0 };
 }
 
 function emptyGuardianDay(date: string): GuardianMetricDay {
@@ -324,7 +322,6 @@ function emptyPersonSpendDay(date: string): PersonSpendDay {
   };
 }
 
-/** Join the person and overhead rows of each UTC day. */
 function personSpendDays(
   people: readonly PersonSpendDayRow[],
   overhead: readonly OverheadSpendDayRow[],
@@ -352,7 +349,6 @@ function personSpendDays(
   return days;
 }
 
-/** Sum hour rows into UTC day rows, one per day and `key`. */
 function sumHoursIntoDays<T extends { date: string }>(
   hours: readonly T[],
   add: (day: T, hour: T) => void,
@@ -369,11 +365,10 @@ function sumHoursIntoDays<T extends { date: string }>(
   return [...days.values()];
 }
 
-/** Count the window roots that have a tree, per UTC hour of last activity. */
 function activityHours(roots: readonly WindowRoot[]) {
   const hours = new Map<string, { conversations: number; date: string }>();
   for (const root of roots) {
-    if (root.treeConversations === 0) continue;
+    if (root.treeThreads === 0) continue;
     const date = root.lastActivityAt.toISOString().slice(0, 13);
     const hour = hours.get(date);
     if (hour) hour.conversations += 1;
@@ -382,15 +377,12 @@ function activityHours(roots: readonly WindowRoot[]) {
   return [...hours.values()];
 }
 
-/** Build complete 90-day dashboard stats from normalized durable SQL records. */
 export async function readThreadStatsFromSql(
   app: Pick<AppContext, "sql" | "state">,
 ): Promise<ThreadStatsReport> {
   const nowMs = Date.now();
   const { end, start } = statsWindow(nowMs);
   const db = app.sql.db();
-  // One hour-grained read per aggregate. Days and six-hour buckets are sums
-  // of these hours.
   const [windowRoots, metrics, merges, guardian, personSpend, overheadSpend] =
     await Promise.all([
       readWindowRoots(db, { start, end }),
@@ -425,7 +417,6 @@ export async function readThreadStatsFromSql(
         sumHoursIntoDays(activity, (day, hour) => {
           day.conversations += hour.conversations;
         }),
-        // Sum whole units before `applyMetricBuckets` converts micro-USD.
         sumHoursIntoDays(
           metrics,
           (day, hour) => {

@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { InlineError } from "../components/InlineError";
 import { Button } from "../components/ui/button";
 
-/** A failed read, with Try again. */
 export function RetryRow(props: {
   children: string;
   loading: boolean;
@@ -24,11 +23,6 @@ export function RetryRow(props: {
   );
 }
 
-/**
- * The end of a paged list. While it shows, it asks for more, and asks again
- * whenever `progress` changes. After a failed read it shows Try again
- * instead, and asks for nothing until the reader tries again.
- */
 export function PageEnd(props: {
   failed: boolean;
   loading: boolean;
@@ -40,8 +34,6 @@ export function PageEnd(props: {
   const sentinel = useRef<HTMLDivElement>(null);
   const onShow = useEffectEvent(props.onShow);
   const active = props.more && !props.failed;
-  // A new observer reports at once, so the list keeps loading while its
-  // end shows.
   useEffect(() => {
     const node = sentinel.current;
     if (!node || !active) return;

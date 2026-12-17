@@ -5,7 +5,14 @@ import { readUserSettings } from "@/api/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { createDashboardApp } from "../src/app";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import {
+  DASHBOARD_BUILD_HEADER,
+  DASHBOARD_VERSION_HEADER,
+} from "../src/dashboard-version";
+import {
+  dashboardClientBuildName,
+  readDashboardClientManifest,
+} from "../src/public-assets";
 import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
@@ -25,7 +32,6 @@ function dashboard(context: AppContext, session: DashboardSession | null) {
   });
 }
 
-/** The settings stored for the User with this email, if any. */
 async function storedSettings(email: string) {
   const user = await findUserByEmail(appContext, email);
   return user ? await readUserSettings(appContext, user.id) : undefined;
@@ -54,8 +60,6 @@ describe("dashboard routes", () => {
   });
 
   it("protects sub-routes at root basePath from unauthenticated access", async () => {
-    // app.use("/", ...) only matches the exact root in Hono; detail routes
-    // must be covered by the dashboard wildcard middleware.
     const app = dashboard(appContext, null);
 
     for (const path of [
@@ -243,7 +247,6 @@ describe("dashboard routes", () => {
     expect(callbackURL).toBe(
       "https://junior.example.com/conversations/slack%3AC1%3A123?view=tools",
     );
-    // A failed callback restarts sign-in toward the same page, not `/`.
     expect(errorCallbackURL).toBe(canonicalLogin);
   });
 
@@ -376,7 +379,7 @@ describe("dashboard routes", () => {
     });
 
     const create = await app.fetch(
-      new Request("http://localhost/api/conversations", {
+      new Request("http://localhost/api/threads", {
         body: "{}",
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -398,8 +401,8 @@ describe("dashboard routes", () => {
       "/api/plugins",
       "/api/skills",
       "/api/skills/self-update",
-      "/api/conversations",
-      "/api/conversations/stats",
+      "/api/threads",
+      "/api/threads/stats",
       "/api/people",
       "/api/people/person%40sentry.io",
       "/api/objects",
@@ -407,7 +410,7 @@ describe("dashboard routes", () => {
       "/api/locations/destination-1",
       "/api/plugin-reports",
       "/api/openapi.json",
-      "/api/conversations/slack%3AC1%3A123",
+      "/api/threads/slack%3AC1%3A123",
       "/api/config",
       "/api/me",
     ]) {
@@ -543,7 +546,6 @@ describe("dashboard routes", () => {
       }),
     );
     expect(tooLong.status).toBe(400);
-    // The rejected update wrote nothing, and the earlier updates stay stored.
     expect(await findUserByEmail(appContext, "person@sentry.io")).toMatchObject(
       {
         displayName: "New Name",
@@ -590,7 +592,7 @@ describe("dashboard routes", () => {
           name: "Person",
         },
       }),
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const response = await app.fetch(
@@ -690,12 +692,15 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get(DASHBOARD_VERSION_HEADER)).toBe(JUNIOR_VERSION);
+    expect(response.headers.get(DASHBOARD_BUILD_HEADER)).toBe(
+      dashboardClientBuildName(readDashboardClientManifest()),
+    );
     expect(await response.json()).toEqual({
       allowedDomainCount: 1,
       authRequired: true,
       authPath: "/api/auth",
       basePath: "/",
-      sentryConversationLinks: true,
+      sentryThreadLinks: true,
       version: expect.stringMatching(/\S+/),
     });
   });

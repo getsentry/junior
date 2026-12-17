@@ -24,6 +24,7 @@ function workspace(data: Buffer | null): SandboxWorkspace {
       stdout: "",
     })),
     writeFiles: vi.fn(async () => {}),
+    writeFileStream: vi.fn(async () => {}),
   };
 }
 
@@ -82,7 +83,7 @@ describe("publishImage tool", () => {
     const imageStorage = createMemoryAttachmentStorage();
     const db = memoryDb();
     const tool = createPublishImageTool(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db,
       storage: imageStorage,
       workspace: workspace(PNG_BYTES),
@@ -101,7 +102,7 @@ describe("publishImage tool", () => {
     expect(imageStorage.objects.has(`artifacts/${filename}`)).toBe(true);
     const row = [...db.rows.values()][0];
     expect(row).toMatchObject({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       deleteRequestedAt: null,
       storageKey: `artifacts/${filename}`,
       visibility: "public",
@@ -112,7 +113,7 @@ describe("publishImage tool", () => {
 
   it("rejects a missing file as input error", async () => {
     const tool = createPublishImageTool(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
       workspace: workspace(null),
@@ -128,7 +129,7 @@ describe("publishImage tool", () => {
 
   it("rejects unsupported image bytes as input error", async () => {
     const tool = createPublishImageTool(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: memoryDb(),
       storage: createMemoryAttachmentStorage(),
       workspace: workspace(Buffer.from("not-an-image")),
@@ -150,7 +151,7 @@ describe("publishImage tool", () => {
       }),
     };
     const tool = createPublishImageTool(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: memoryDb(),
       storage: imageStorage,
       workspace: workspace(PNG_BYTES),

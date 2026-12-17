@@ -1,15 +1,3 @@
-/**
- * A To-do for a person shows in that person's Inbox as an action item that
- * core owns, the way an Automation alert does. The To-do is the record; the
- * item follows it. Each To-do change syncs the items of its Conversation in
- * the same transaction, so the Inbox never shows a To-do that closed.
- *
- * The item is private and links no Conversation, so only its assignee sees
- * it: no other person, no agent, and no Slack thread. The Conversation owns
- * it, so it stacks under the Conversation's root. A To-do does not change
- * the status. An assignee who cannot see the Conversation's content gets no
- * item.
- */
 import type { AppContext } from "@/app/context-types";
 import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
@@ -34,12 +22,8 @@ import {
 } from "@/db/schema";
 import { isOpenTodoStatus } from "./types";
 
-/**
- * The subject id of the Inbox item of one To-do, which is also its dedupe
- * key: `<conversationId>:<todoId>`.
- */
-function todoSubjectId(conversationId: string, todoId: number): string {
-  return `${conversationId}:${todoId}`;
+function todoSubjectId(threadId: string, todoId: number): string {
+  return `${threadId}:${todoId}`;
 }
 
 type TodoRow = Pick<
@@ -47,7 +31,6 @@ type TodoRow = Pick<
   "assigneeUserId" | "changedByUserId" | "id" | "notes" | "status"
 >;
 
-/** Why the item of a To-do that is still open, or that is gone, closed. */
 function closeReason(todo: TodoRow | undefined): string | undefined {
   if (!todo) return "The To-do was removed.";
   if (todo.status === "done") return undefined;
@@ -55,20 +38,12 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
   return "The To-do is no longer assigned to you.";
 }
 
-/**
- * Add, change, or close the Inbox items of one Conversation's To-dos, to
- * match the To-dos now. Each open To-do for a person who can see the
- * Conversation has one open item. Call it inside the transaction of each
- * To-do change, under the To-do lock. It writes nothing when the items are
- * already right. Return the ids of the open items that it added or changed,
- * so the caller can push them after the transaction commits.
- */
 export async function syncTodoInboxItems(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
-  args: { conversationId: string; nowMs: number },
+  args: { threadId: string; nowMs: number },
 ): Promise<string[]> {
-  const { conversationId, nowMs } = args;
+  const { threadId, nowMs } = args;
   const todos = await db
     .select({
       assigneeUserId: juniorTodos.assigneeUserId,
@@ -78,7 +53,7 @@ export async function syncTodoInboxItems(
       status: juniorTodos.status,
     })
     .from(juniorTodos)
-    .where(eq(juniorTodos.conversationId, conversationId));
+    .where(eq(juniorTodos.threadId, threadId));
   const openItems = await db
     .select({
       body: juniorInboxItems.body,
@@ -88,7 +63,7 @@ export async function syncTodoInboxItems(
     .from(juniorInboxItems)
     .where(
       and(
-        inboxItemOwnedByThread(conversationId),
+        inboxItemOwnedByThread(threadId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
@@ -113,10 +88,9 @@ export async function syncTodoInboxItems(
   );
   const itemByKey = new Map(openItems.map((item) => [item.subjectId, item]));
   const todoByKey = new Map(
-    todos.map((todo) => [todoSubjectId(conversationId, todo.id), todo]),
+    todos.map((todo) => [todoSubjectId(threadId, todo.id), todo]),
   );
 
-  // Each person's access to the Conversation, read once.
   const people = [
     ...new Set(
       todos.flatMap((todo) =>
@@ -128,20 +102,20 @@ export async function syncTodoInboxItems(
   ];
   const canSee = new Map<string, boolean>();
   const accessRows =
-    people.length > 0 ? await readThreadAccessRows(db, [conversationId]) : [];
+    people.length > 0 ? await readThreadAccessRows(db, [threadId]) : [];
   const shown: string[] = [];
   /* oxlint-disable no-await-in-loop -- Reads share one transaction; a list has few people. */
   for (const userId of people) {
     const participantRoots = await threadIdsWithParticipantUser(
       db,
       accessRows.flatMap((row) => [
-        row.conversationId,
-        ...(row.rootConversationId ? [row.rootConversationId] : []),
+        row.threadId,
+        ...(row.rootThreadId ? [row.rootThreadId] : []),
       ]),
       userId,
     );
     const access = threadAccessFromRows(accessRows, participantRoots).get(
-      conversationId,
+      threadId,
     );
     canSee.set(userId, access?.canViewPrivateContent ?? false);
   }
@@ -170,7 +144,7 @@ export async function syncTodoInboxItems(
       assignedToEveryone: false,
       assigneeUserIds: [userId],
       body: todo.notes ?? "",
-      conversationIds: [],
+      threadIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
     };
@@ -178,16 +152,13 @@ export async function syncTodoInboxItems(
       const inserted = await insertInboxItem(app, db, {
         ...content,
         nowMs,
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
       });
       if (inserted) shown.push(inserted.id);
     } else if (
       item.body !== content.body ||
       assigneeOf.get(item.id) !== userId
     ) {
-      // The item is private to its one assignee, so an earlier assignee
-      // can no longer open it. The next push to them closes its push. A
-      // new assignee who had it before gets it again as new.
       if (assigneeOf.get(item.id) !== userId) {
         await clearInboxItemDeliveries(db, [item.id], nowMs);
         await deleteInboxItemDeliveries(db, { itemId: item.id, userId });

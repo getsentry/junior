@@ -1,4 +1,3 @@
-/** Sentry SDK re-export. Isolates the concrete package to a single file. */
 export {
   captureException,
   captureMessage,

@@ -17,10 +17,6 @@ export const destination = {
 };
 export const originalInstruction = "Post the weekly issue digest.";
 
-/**
- * Create a dashboard API app over `appContext`. The
- * `test-viewer` header picks the viewer, or `viewerEmail` when it is not set.
- */
 export function automationEditApiApp(
   appContext: AppContext,
   viewerEmail: string,
@@ -39,11 +35,6 @@ export function automationEditApiApp(
   return app;
 }
 
-/**
- * Create a public Automation and a dashboard API app. The `test-viewer`
- * header picks the viewer: its creator, a public reader, or a person with
- * the same Slack ID in another workspace.
- */
 export async function setupAutomationEditApi(
   appContext: AppContext,
   kind: "scheduled" | "event",
@@ -55,8 +46,8 @@ export async function setupAutomationEditApi(
     ["U456", "reader@example.com", "T123"],
     ["U123", "foreign@example.com", "TFOREIGN"],
   ] as const) {
-    await appContext.stores.conversations.recordActivity({
-      conversationId: `slack:${teamId}:${slackUserId}:edit`,
+    await appContext.stores.threads.recordActivity({
+      threadId: `slack:${teamId}:${slackUserId}:edit`,
       actor: { platform: "slack", slackUserId, email, teamId },
       destination: { ...destination, teamId },
       channelName: "automations",
@@ -75,7 +66,6 @@ export async function setupAutomationEditApi(
     destination,
     task: { kind: "instruction" as const, instruction: originalInstruction },
     title: "My custom title",
-    // Keep an existing Destination that the new editor cannot create.
     outcomes: [
       {
         action: "send_message" as const,

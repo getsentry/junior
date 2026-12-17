@@ -9,7 +9,6 @@ import { TranscriptMessageHeading } from "./TranscriptHeadingRow";
 import { TranscriptMessageShell } from "./TranscriptMessageShell";
 import { TranscriptTimestamp } from "./TranscriptTimestamp";
 
-/** Render host-delivered conversation attachments as first-class transcript media. */
 export function TranscriptAttachmentsDeliveredView(props: {
   conversation: ThreadTranscript;
   part: TranscriptViewAttachmentsDeliveredPart;
@@ -29,7 +28,7 @@ export function TranscriptAttachmentsDeliveredView(props: {
       </TranscriptMessageHeading>
       <TranscriptAttachments
         attachments={props.part.attachments}
-        conversationId={props.conversation.conversationId}
+        threadId={props.conversation.threadId}
       />
     </TranscriptMessageShell>
   );

@@ -20,12 +20,12 @@ Handled `GET` routes:
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 
-When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/conversations`, `/api/conversations/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route.
+When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/threads`, `/api/threads/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route.
 
 Handled `POST` routes:
 
 - `/api/internal/agent-dispatch`
-- `/api/internal/agent/continue`
+- `/api/internal/turn/wakes`
 - `/api/internal/plugin/tasks`
 - `/api/webhooks/:platform` (Slack path is `/api/webhooks/slack`)
 
@@ -53,13 +53,26 @@ routes:
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 
+A separate OAuth server signs in Junior's iOS app for the REST API
+(`/api/*`). Its issuer is `<origin>/api/oauth`, with these routes:
+
+- `GET /.well-known/oauth-authorization-server/api/oauth`
+- `GET /api/oauth/authorize`
+- `POST /api/oauth/token`
+- `GET` and `POST /_junior/oauth/authorize/:authorizationId` (dashboard consent page)
+
+The app asks for the resource `<origin>/api` and the scope `api`. Only the iOS
+app can ask for this resource, and the MCP routes do not issue it. Its access token reads and writes
+`/api/*` as the user, the same as the dashboard. It does not work on
+`/api/mcp`, and an MCP token does not work on `/api/*`.
+
 ## Expected behavior
 
 - Unknown routes return `404`.
-- Queue callbacks validate queue topics and process conversation work or plugin
+- Queue callbacks validate queue topics and process Thread work or plugin
   background tasks.
 - Webhook handler logs and surfaces non-success behavior for operators.
 
 ## Next step
 
-Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces and their code comments when integrating with the runtime.
+Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces when integrating with the runtime.

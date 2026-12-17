@@ -14,7 +14,6 @@ function response(body: unknown, status = 200) {
   });
 }
 
-/** GitHub replies that show PR 7 is by `authorId` and the comment is on it. */
 function pullRequestLookup(
   commentKind: "conversation" | "review",
   authorId = BOT_USER_ID,
@@ -29,6 +28,28 @@ function pullRequestLookup(
   return [response({ user: { id: authorId } }), response(parentUrl)];
 }
 
+function reviewThreadsPage(
+  threads: Array<{ id: string; isResolved?: boolean; rootId: number }>,
+  endCursor: string | null = null,
+) {
+  return response({
+    data: {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            pageInfo: { endCursor, hasNextPage: endCursor !== null },
+            nodes: threads.map((thread) => ({
+              id: thread.id,
+              isResolved: thread.isResolved ?? false,
+              comments: { nodes: [{ databaseId: thread.rootId }] },
+            })),
+          },
+        },
+      },
+    },
+  });
+}
+
 function toolContext(responses: Response[]) {
   const pending = [...responses];
   const fetch = vi.fn(async () => {
@@ -36,14 +57,24 @@ function toolContext(responses: Response[]) {
     if (!next) throw new Error("unexpected GitHub request");
     return next;
   });
+  const warn = vi.fn();
   return {
     fetch,
     tool: bindPluginTool(createGitHubUpdatePullRequestFeedbackTool(BOT_EMAIL), {
       egress: { fetch },
-      log: { warn() {} },
+      log: { warn },
     }),
+    warn,
   };
 }
+
+const ADDRESSED_REPLY = {
+  repo: "getsentry/junior",
+  comment_kind: "review",
+  comment_id: 78,
+  pull_request: 7,
+  status: "addressed",
+} as const;
 
 describe("updatePullRequestFeedback", () => {
   it("is directly available to event turns", () => {
@@ -124,10 +155,105 @@ describe("updatePullRequestFeedback", () => {
     expect(listRequest.url).toContain(
       "/repos/getsentry/junior/pulls/comments/77/reactions",
     );
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  // The model supplies the target, so every case comes from untrusted input.
-  // Each comment kind gets the same checks.
+  it("resolves the thread of an inline review comment it marks addressed", async () => {
+    const { fetch, tool, warn } = toolContext([
+      response({ user: { id: BOT_USER_ID } }),
+      response({
+        in_reply_to_id: 70,
+        pull_request_url:
+          "https://api.github.com/repos/getsentry/junior/pulls/7",
+      }),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_other", rootId: 60 }], "cursor-1"),
+      reviewThreadsPage([{ id: "PRRT_70", rootId: 70 }]),
+      response({
+        data: {
+          resolveReviewThread: { thread: { id: "PRRT_70", isResolved: true } },
+        },
+      }),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(7);
+    const secondPage = fetch.mock.calls[5]?.[0]?.request as Request;
+    await expect(secondPage.json()).resolves.toMatchObject({
+      operationName: "PullRequestReviewThreads",
+      variables: {
+        owner: "getsentry",
+        name: "junior",
+        number: 7,
+        after: "cursor-1",
+      },
+    });
+    expect(fetch.mock.calls[6]?.[0]).toMatchObject({
+      operation: "github.pull.review-thread.resolve:getsentry/junior",
+    });
+    const resolveRequest = fetch.mock.calls[6]?.[0]?.request as Request;
+    await expect(resolveRequest.json()).resolves.toMatchObject({
+      operationName: "ResolveReviewThread",
+      variables: { threadId: "PRRT_70" },
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps the thread open when the reply waits on the reviewer", async () => {
+    const { fetch, tool } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+    ]);
+
+    await expect(
+      tool.execute?.(
+        { ...ADDRESSED_REPLY, waiting_on_reviewer: true },
+        { toolCallId: "mark-question" },
+      ),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("skips a thread that is already resolved", async () => {
+    const { fetch, tool } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_78", isResolved: true, rootId: 78 }]),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("keeps the mark when GitHub does not resolve the thread", async () => {
+    const { tool, warn } = toolContext([
+      ...pullRequestLookup("review"),
+      response([]),
+      response({ id: 12, content: "+1", user: { id: BOT_USER_ID } }, 201),
+      reviewThreadsPage([{ id: "PRRT_78", rootId: 78 }]),
+      response({ message: "Resource not accessible by integration" }, 403),
+    ]);
+
+    await expect(
+      tool.execute?.(ADDRESSED_REPLY, { toolCallId: "mark-addressed" }),
+    ).resolves.toMatchObject({ status: "addressed" });
+
+    expect(warn).toHaveBeenCalledWith(
+      "github.pull_request.resolve_thread_after_feedback.failed",
+      { errorType: "Error", number: 7, repo: "getsentry/junior" },
+    );
+  });
+
   it.each([
     {
       name: "a review comment on a pull request that the bot did not author",
@@ -190,7 +316,6 @@ describe("updatePullRequestFeedback", () => {
         ),
       ).rejects.toThrow(error);
 
-      // No reaction was listed or written.
       expect(fetch).toHaveBeenCalledTimes(calls);
     },
   );
@@ -284,7 +409,6 @@ describe("updatePullRequestFeedback", () => {
       response({
         data: {
           node: {
-            // A human reactor is not a Bot, so it has no databaseId here.
             reactionGroups: [
               { content: "EYES", reactors: { nodes: [bot] } },
               { content: "HEART", reactors: { nodes: [bot] } },
@@ -326,7 +450,6 @@ describe("updatePullRequestFeedback", () => {
     expect(reviewRequest.url).toContain(
       "/repos/getsentry/junior/pulls/7/reviews/303",
     );
-    // Only Junior's EYES state reaction is removed, not its HEART.
     expect(fetch.mock.calls[3]?.[0]).toMatchObject({
       operation: "github.pull.review-reaction.update:getsentry/junior",
     });

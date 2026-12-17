@@ -1,10 +1,3 @@
-/**
- * Sentry API calls for link cards, through `@sentry/api`.
- *
- * Each call goes through one Junior egress, so the host picks the token:
- * Junior's org read token, or the viewer's own. The client keeps no
- * response cache, so one viewer's data never serves another.
- */
 import {
   createSentryClient,
   type SdkResult,
@@ -12,7 +5,6 @@ import {
 } from "@sentry/api";
 import type { PluginEgress } from "@sentry/junior-plugin-api";
 
-/** Return a Sentry API client that sends one operation through `egress`. */
 export function sentryApi(
   egress: PluginEgress,
   origin: string,
@@ -29,11 +21,6 @@ export function sentryApi(
   });
 }
 
-/**
- * Return the data of a Sentry API result, or nothing when Sentry answers
- * with one of the `refused` statuses. Throws for other failures, naming
- * `what` failed.
- */
 export function sentryData<T>(
   result: SdkResult<T>,
   refused: readonly number[],

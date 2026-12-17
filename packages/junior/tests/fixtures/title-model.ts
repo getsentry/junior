@@ -6,13 +6,11 @@ export type TitleModelRequest = {
 };
 
 type TitleModelFixtureOptions = {
-  /** Prompt tokens that the response reports as read from the cache. */
   cacheReadTokens?: number;
   onRequest?: (request: TitleModelRequest) => void;
   waitFor?: Promise<unknown>;
 };
 
-/** Return fixed title text from the model service. */
 export function mockTitleModel(
   text: string,
   options: TitleModelFixtureOptions = {},

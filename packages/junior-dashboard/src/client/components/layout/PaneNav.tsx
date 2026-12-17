@@ -52,49 +52,28 @@ import { NAV_PAGES } from "../../navPages";
 
 const PANE_TOGGLE_SHORTCUT = platformShortcut("b");
 
-/**
- * Shortcut text for Zen mode. It follows Zed's `workspace::ToggleAllDocks`;
- * VS Code's `⌘K Z` would clash with the command palette.
- */
 export const ZEN_MODE_SHORTCUT = platformShortcut("y", { alt: true });
 
-// The pane edge that the page lists draw too, so the nav, the list, and the
-// profile read as one column.
 const PANE_EDGE_CLASS =
   "border-r border-dashboard-border bg-dashboard-surface-panel";
 
 type PaneNavValue = {
   navItems: DashboardHeaderNavItem[];
   onSearch(): void;
-  /** False while the reader hides the pane on desktop, or in Zen mode. */
   open: boolean;
   profile?: ReactNode;
-  /** Spend totals that the page header shows while the pane hides. */
   spend?: ReactNode;
-  /** `focus` moves focus to the toggle that replaces the one pressed. */
   setOpen(open: boolean, options?: { focus?: boolean }): void;
-  /** A toggle mounted by `setOpen` with `focus` takes focus once. */
   takeToggleFocus(): boolean;
   workspaceActive: boolean;
-  /** The row that owns the page now, if any. */
   currentRow?: PaneRow;
-  /** How `currentRow` marks the page. */
   currentMark?: PaneRowMark;
-  /** The row the reader was on last, for the way back from other pages. */
   lastRow: PaneRow;
-  /** The last path and search that each row showed, so a row reopens there. */
   rowPaths: Partial<Record<PaneRow, string>>;
-  /** Scroll offsets by list, such as the pane's and each row's page. */
   scroll: Map<string, number>;
   zen: ZenMode;
 };
 
-/**
- * Zen mode hides the pane, and Conversation details where a page has them,
- * so the page fills the window. It overlays the pane and details choices
- * without changing them, so leaving it restores both. It lasts for the
- * session and exists on every desktop page.
- */
 type ZenMode = {
   active: boolean;
   available: boolean;
@@ -105,11 +84,8 @@ const PaneNavContext = createContext<PaneNavValue | null>(null);
 
 type PaneWidthValue = { setWidth(width: number): void; width: number };
 
-// Apart from `PaneNavContext`, so a drag renders only the resize handle.
 const PaneWidthContext = createContext<PaneWidthValue | null>(null);
 
-// The pane width is in rem, so the pane keeps room for its text when the
-// reader changes the browser font size. One arrow press moves it 1rem.
 const RESIZE_KEY_STEP = 1;
 
 function clampWidth(width: number): number {
@@ -126,14 +102,6 @@ function usePaneNav(): PaneNavValue {
   return value;
 }
 
-/**
- * Own the desktop pane: the primary destinations that every list pane shows
- * at its top, the profile at its bottom, whether the pane shows, and its
- * width. The pane is part of the layout, so every page shares one width.
- * Cmd/Ctrl+B shows or hides it on desktop, and Option/Alt+Cmd/Ctrl+Y
- * toggles Zen mode. Children lay out in one row: the
- * pane, then the page.
- */
 export function PaneNavProvider(props: {
   children: ReactNode;
   navItems: DashboardHeaderNavItem[];
@@ -151,8 +119,6 @@ export function PaneNavProvider(props: {
   const zenActive = zenOn && zenAvailable;
   const location = useLocation();
   const scroll = useRef(new Map<string, number>()).current;
-  // Remember where each row was, so going back reopens its selection, its
-  // search, and (through `scroll`) its list position.
   const [lastRow, setLastRow] = useState<PaneRow>("inbox");
   const origin = useInboxThreadOrigin();
   const row = paneRowForPath(location, props.navItems, origin);
@@ -160,7 +126,6 @@ export function PaneNavProvider(props: {
   const [rowPaths, setRowPaths] = useState<Partial<Record<PaneRow, string>>>(
     {},
   );
-  // An old link redirects, so it is not a place to reopen.
   if (row && rowPaths[row] !== here && !isOldAutomationsPath(location))
     setRowPaths({ ...rowPaths, [row]: here });
   if (row && row !== lastRow) setLastRow(row);
@@ -187,7 +152,6 @@ export function PaneNavProvider(props: {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      // Phones have no pane to toggle and no Zen mode.
       if (!window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) return;
       if (isPlatformShortcut(event, "y", { alt: true })) {
         if (!zenAvailable) return;
@@ -195,7 +159,6 @@ export function PaneNavProvider(props: {
         toggleZen();
       } else if (isPlatformShortcut(event, "b")) {
         event.preventDefault();
-        // In Zen mode the pane toggle leaves it, back to the pane as it was.
         if (zenActive) toggleZen();
         else setOpen(!open);
       }
@@ -260,7 +223,6 @@ export function PaneNavProvider(props: {
   );
 }
 
-/** The way back to the row the reader came from, where it left off. */
 export function usePaneBack(): { label: string; to: string } {
   const pane = usePaneNav();
   return {
@@ -269,12 +231,6 @@ export function usePaneBack(): { label: string; to: string } {
   };
 }
 
-/**
- * Where a row's link goes, and how it marks the page that shows, if it owns
- * it. From another destination, a row reopens where the reader left it. A
- * row that owns the page goes back to its top level, and inside the Inbox
- * each view opens its list.
- */
 export function usePaneRowLink(row: PaneRow): {
   mark?: PaneRowMark;
   state: { paneRow: PaneRow };
@@ -291,16 +247,10 @@ export function usePaneRowLink(row: PaneRow): {
   };
 }
 
-/** Read the pane's primary destinations, such as primary plugin pages. */
 export function usePaneNavItems(): DashboardHeaderNavItem[] {
   return usePaneNav().navItems;
 }
 
-/**
- * Keep a page list's scroll position while the reader is on another row.
- * Spread the result on the element that scrolls; the offset comes back once
- * `ready` says its rows are there.
- */
 export function usePaneRowScroll(key: string, ready: boolean) {
   const { scroll } = usePaneNav();
   const ref = useRef<HTMLDivElement>(null);
@@ -314,18 +264,12 @@ export function usePaneRowScroll(key: string, ready: boolean) {
   };
 }
 
-/** Read whether the desktop pane shows. */
 export function usePaneOpen(): boolean {
   return usePaneNav().open;
 }
 
 const NO_ZEN: ZenMode = { active: false, available: false, toggle() {} };
 
-/**
- * Read Zen mode, for pages with details, the conversation menu, and the
- * palette. A page that renders on its own, such as in tests, has no Zen
- * mode.
- */
 export function useZenMode(): ZenMode {
   return useContext(PaneNavContext)?.zen ?? NO_ZEN;
 }
@@ -333,9 +277,6 @@ export function useZenMode(): ZenMode {
 function PaneToggle(props: { open: boolean }) {
   const pane = usePaneNav();
   const ref = useRef<HTMLButtonElement>(null);
-  // A press on the other toggle hides it, so its focus moves here. The
-  // pane header's toggle stays mounted while the pane hides, so only the
-  // toggle that matches the pane state takes it.
   useEffect(() => {
     if (props.open === pane.open && pane.takeToggleFocus()) {
       ref.current?.focus();
@@ -369,18 +310,10 @@ function PaneSearch() {
   );
 }
 
-/**
- * The controls that stay while the pane is hidden: show it again, the
- * command palette, and the spend totals. Pages put them at the start of their
- * own header. Spend shows only where the header has room for it.
- */
 export function PaneCollapsedControls() {
   const pane = usePaneNav();
-  // Zen mode leaves only the conversation. Its shortcut or menu row leaves.
   if (pane.open || pane.zen.active) return null;
   return (
-    // `-ml-2` puts the toggle's icon on the pane's icon axis, 24px from the
-    // edge, as the page title starts there without these controls.
     <div className="-ml-2 hidden items-center gap-1 md:flex">
       <PaneToggle open={false} />
       <PaneSearch />
@@ -391,10 +324,8 @@ export function PaneCollapsedControls() {
   );
 }
 
-/** What "New" does on the page that shows now. */
 export type PaneNewAction = {
   label: string;
-  /** Key that does the same, shown in the tooltip. */
   shortcut?: string;
 } & ({ onClick(): void; to?: undefined } | { onClick?: undefined; to: string });
 
@@ -403,17 +334,14 @@ function runNewAction(
   navigate: ReturnType<typeof useNavigate>,
 ) {
   if (action.onClick) action.onClick();
-  // The reader asked to type, so the composer takes focus on phones too.
   else void navigate(action.to, { state: FOCUS_REPLY_STATE });
 }
 
-/** New where a page names nothing else, such as the Inbox and areas. */
 const NEW_THREAD_ACTION: PaneNewAction = {
-  label: "New conversation",
+  label: "New thread",
   to: COMPOSER_PATH,
 };
 
-/** A square "+" in the pane header. Its name says what the page creates. */
 function NewButton(props: { action: PaneNewAction }) {
   const navigate = useNavigate();
   return (
@@ -428,18 +356,10 @@ function NewButton(props: { action: PaneNewAction }) {
   );
 }
 
-/**
- * Head the pane in one row at the page header height: home, the search bar,
- * New, and the pane toggle. The tabs sit under its rule.
- */
 function PaneNavHeader(props: { newAction: PaneNewAction }) {
   const name = getDashboardAgentName();
   return (
     <div className={cn("max-md:hidden", PANE_EDGE_CLASS)}>
-      {/* Same height and rule as the page headers. The logo fills one
-          control box, like the buttons, and starts at the list's inset;
-          the toggle ends on the right content edge, 24px in, like row
-          dates and counts. */}
       <div className="box-content flex h-header items-center gap-1.5 border-b border-b-dashboard-border pr-4 pl-3">
         <Link
           aria-label={`${name} home`}
@@ -459,12 +379,6 @@ function PaneNavHeader(props: { newAction: PaneNewAction }) {
   );
 }
 
-/**
- * Open the command palette from a bar that fills the header row, with its
- * shortcut shown. A bar too narrow for "Search" and the chip drops the chip;
- * the tooltip still names the shortcut. The page header keeps the compact
- * `PaneSearch` while the pane is hidden.
- */
 function PaneSearchBar() {
   const pane = usePaneNav();
   return (
@@ -488,11 +402,6 @@ function PaneSearchBar() {
   );
 }
 
-/**
- * Keep the pane list's scroll position across pages. Each page mounts its
- * own pane, so the offset is saved on scroll and put back once the list has
- * rows again.
- */
 function usePaneScrollMemory(list: string | undefined) {
   const pane = usePaneNav();
   const ref = useRef<HTMLDivElement>(null);
@@ -538,10 +447,6 @@ function findScroller(root: HTMLElement | null): HTMLElement | undefined {
   return undefined;
 }
 
-/**
- * Resize the pane by drag or arrow keys. A drag far past the minimum width
- * hides the pane, as the toggle does.
- */
 function PaneResizeHandle() {
   const pane = usePaneNav();
   const paneWidth = useContext(PaneWidthContext);
@@ -596,7 +501,6 @@ function PaneResizeHandle() {
     savePaneWidth(next * rootFontPx());
   };
 
-  // The separator reports px, the unit that the reader sees move.
   const remPx = rootFontPx();
 
   return (
@@ -615,14 +519,6 @@ function PaneResizeHandle() {
   );
 }
 
-/**
- * Lay out one desktop pane: the header, then the list, such as the
- * destinations or an area's pages, then the profile. `scrollList` names a
- * list whose scroll position holds across pages. Phones show only the
- * list, under the app header. Children draw their own pane edge, like
- * `PANE_EDGE_CLASS`. On desktop the pane takes the shared width. `newAction`
- * names what New in the header creates; a new conversation by default.
- */
 export function ListPane(props: {
   children?: ReactNode;
   className?: string;
@@ -631,7 +527,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
-  const newConversationShortcut = useNewThreadShortcutText();
+  const newThreadShortcut = useNewThreadShortcutText();
   return (
     <div
       className={cn(
@@ -644,7 +540,7 @@ export function ListPane(props: {
         newAction={
           props.newAction ?? {
             ...NEW_THREAD_ACTION,
-            shortcut: newConversationShortcut,
+            shortcut: newThreadShortcut,
           }
         }
       />

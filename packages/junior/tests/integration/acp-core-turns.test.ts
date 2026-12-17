@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
+import {
+  completeAcpRequest,
+  createAcpConnection,
+  openAcpSse,
+} from "@/api/acp/transport";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -18,7 +24,6 @@ import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const NO_DESTINATION: Delivery = {
   send: async () => {
@@ -28,8 +33,21 @@ const NO_DESTINATION: Delivery = {
 
 const testApp = useAppContext();
 
+async function readSseUntil(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  text: string,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let read = "";
+  while (!read.includes(text)) {
+    const chunk = await reader.read();
+    if (chunk.done) throw new Error(`ACP stream ended before ${text}`);
+    read += decoder.decode(chunk.value, { stream: true });
+  }
+  return read;
+}
+
 describe("ACP prompts on the core Turn engine", () => {
-  // The queue server has no consumer, so the test runs the wake itself.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -40,27 +58,24 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  it("finds a prompt's Turn by its input once placement gives it one", async () => {
+  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream after the last sent message", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(configured);
-    const conversations = createAcpThreads(configured, {
+    const { actor, threadStore, state } = await createThreadFixture(configured);
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
-      queue,
       state,
     });
     const send = vi.spyOn(configured.queue, "send");
-    const conversationId = `local:acp:${"2".repeat(32)}`;
+    const threadId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ threadId, user });
+    const prompt = await threads.prompt({
+      threadId,
       idempotencyKey: "core-prompt",
       text: "Check the deploy.",
       user,
@@ -69,18 +84,76 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
     const readTurn = () =>
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       });
 
-    // The input waits for placement, so it has no Turn yet.
     await expect(readTurn()).resolves.toEqual({
       cursor: prompt.afterCursor,
       messages: [],
     });
+    const { connectionId } = await createAcpConnection(state, "0".repeat(64));
+    await completeAcpRequest({
+      connectionId,
+      receipt: {
+        outputs: [
+          {
+            afterSeq: prompt.afterCursor,
+            kind: "prompt",
+            messageId: prompt.messageId,
+            requestId: "prompt",
+            turnId: prompt.turnId,
+          },
+        ],
+        sessionId: threadId,
+      },
+      requestKey: "core-prompt",
+      state,
+    });
+    let turnReads = 0;
+    let itemReads = 0;
+    const streamState: AcpState = {
+      acquireLock: state.acquireLock.bind(state),
+      appendToList: state.appendToList.bind(state),
+      delete: state.delete.bind(state),
+      extendLock: state.extendLock.bind(state),
+      forceReleaseLock: state.forceReleaseLock.bind(state),
+      get: state.get.bind(state),
+      getList: async (key) => {
+        itemReads += 1;
+        return await state.getList(key);
+      },
+      releaseLock: state.releaseLock.bind(state),
+      set: state.set.bind(state),
+    };
+    const openSessionStream = async (turnEnds = true) => {
+      const response = await openAcpSse({
+        conversations: {
+          ...threads,
+          readTurn: async (args) => {
+            turnReads += 1;
+            const page = await threads.readTurn(args);
+            return turnEnds
+              ? page
+              : { cursor: page.cursor, messages: page.messages };
+          },
+        },
+        requestSignal: new AbortController().signal,
+        route: { connectionId, sessionId: threadId },
+        state: streamState,
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("ACP GET returned no stream body");
+      return reader;
+    };
+    const ended = await openSessionStream();
+    await vi.waitFor(() => {
+      expect(turnReads).toBeGreaterThan(0);
+    });
+    await ended.cancel();
 
     const engineCtx = createEngineContext(configured);
     const model = fakeModelClient([
@@ -95,23 +168,15 @@ describe("ACP prompts on the core Turn engine", () => {
           bot: configured.config.bot,
           tools: withStepClient(staticTools([])),
           delivery: NO_DESTINATION,
-          compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
         }),
       ],
       [
         TURN_ENDED_TOPIC,
-        turnEndedConsumer(
-          engineCtx,
-          NO_DESTINATION,
-          configured,
-          createVercelThreadWorkQueue(configured),
-        ),
+        turnEndedConsumer(engineCtx, NO_DESTINATION, configured),
       ],
     ]);
-    // Run each message that core sends, in order, as its consumer would.
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
       const [topic, message] = send.mock.calls[sent]!;
-      // Only the steps after the Turn read it, and ACP reads none of them.
       if (topic === TURN_SETTLED_TOPIC) continue;
       await consumers.get(topic)!.handler(message, {
         consumerGroup: "test",
@@ -126,28 +191,46 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [{ role: "assistant", text: "The deploy is green." }],
       terminal: { outcome: "completed", status: "completed" },
     });
+    const resumed = await openSessionStream(false);
+    await readSseUntil(resumed, "The deploy is green.");
+    const readsAfterMessage = turnReads;
+    await vi.waitFor(() => {
+      expect(turnReads).toBeGreaterThan(readsAfterMessage);
+    });
+    await resumed.cancel();
+    const finished = await openSessionStream();
+    const streamed = await readSseUntil(finished, '"stopReason"');
+    const readsAfterResult = itemReads;
+    await vi.waitFor(() => {
+      expect(itemReads).toBeGreaterThan(readsAfterResult);
+    });
+    await finished.cancel();
+    const replaced = await openSessionStream();
+    const resent = await readSseUntil(replaced, '"stopReason"');
+    await replaced.cancel();
+    expect(streamed).not.toContain("The deploy is green.");
+    expect(streamed).toContain('"id":"prompt"');
+    expect(resent).not.toContain("The deploy is green.");
+    expect(resent).toContain('"id":"prompt"');
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(configured);
-    const conversations = createAcpThreads(configured, {
+    const { actor, threadStore, state } = await createThreadFixture(configured);
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
-      queue,
       state,
     });
-    const conversationId = `local:acp:${"3".repeat(32)}`;
+    const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ threadId, user });
+    const prompt = await threads.prompt({
+      threadId,
       idempotencyKey: "core-prompt-stopped",
       text: "Check the deploy.",
       user,
@@ -156,15 +239,12 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
 
-    // The stop comes before any wake places the input.
-    await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
-      "cancelled",
-    );
+    await expect(threads.cancel({ threadId, user })).resolves.toBe("cancelled");
 
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),
@@ -177,25 +257,22 @@ describe("ACP prompts on the core Turn engine", () => {
 
   it("ends a prompt as cancelled when a stop cancels its Turn before it starts", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const engineCtx = createEngineContext(configured);
-    const conversations = createAcpThreads(configured, {
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: engineCtx,
       eventStore: configured.stores.events,
-      queue,
       state,
     });
-    const conversationId = `local:acp:${"4".repeat(32)}`;
+    const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ threadId, user });
+    const prompt = await threads.prompt({
+      threadId,
       idempotencyKey: "core-prompt-queued",
       text: "Check the deploy.",
       user,
@@ -203,21 +280,17 @@ describe("ACP prompts on the core Turn engine", () => {
     if (prompt.status !== "accepted") {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
-    // Placement gives the input a queued Turn, and the stop comes before
-    // any worker claims it.
     await placeInputs(
       engineCtx,
-      conversationId,
+      threadId,
       createTurnPlacementRules(configured),
     );
-    await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
-      "cancelled",
-    );
+    await expect(threads.cancel({ threadId, user })).resolves.toBe("cancelled");
 
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),

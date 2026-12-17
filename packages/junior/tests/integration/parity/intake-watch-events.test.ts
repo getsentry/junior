@@ -1,6 +1,3 @@
-// Watch Events: a provider Event that matches an active Watch becomes
-// automated input in the watching Conversation, once per Event, with an
-// Event Message in its transcript.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
@@ -26,7 +23,6 @@ const eventBodySchema = z.object({
   environment: z.string(),
 });
 
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-watch-deploys",
@@ -59,7 +55,6 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation where the person asked Junior to watch the deploy. */
 async function watchingDeploy(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -72,7 +67,7 @@ async function watchingDeploy(engine: Engine) {
     input: { expiresAtMs?: number; match?: Record<string, string> } = {},
   ) =>
     await fixture.watch({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       events: ["deploy.finished"],
       expiresAtMs: Date.now() + 3_600_000,
       identifier: DEPLOY,
@@ -155,7 +150,7 @@ describe.each(ENGINES)("Watch Events on %s", { timeout: 60_000 }, (engine) => {
       await finish("deploy-77:finished");
 
       const messages = (
-        await fixture.events(fixture.conversationId(THREAD_TS))
+        await fixture.events(fixture.threadId(THREAD_TS))
       ).filter((event) => event.type === "message");
       expect(messages[2]?.payload["meta"]).toEqual({
         author: {

@@ -18,7 +18,6 @@ function costDays(costUsd: number, events: number) {
 describe("MemoryCostChart", () => {
   it("totals extraction and recall cost in the legend", () => {
     const html = renderToStaticMarkup(
-      // The chart heading links to its section, which reads the URL.
       <MemoryRouter>
         <MemoryCostChart
           extractionDays={costDays(0.005, 1)}

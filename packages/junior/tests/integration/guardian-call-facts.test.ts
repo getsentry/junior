@@ -14,7 +14,7 @@ const testApp = useAppContext();
 const ROOT = "slack:C123:123.456";
 
 const ownPullRequest = {
-  conversationIds: [ROOT],
+  threadIds: [ROOT],
   number: 691,
   openedAt: new Date("2026-01-01T00:00:00Z"),
   providerId: "9001",
@@ -37,24 +37,19 @@ describe("Guardian call facts", () => {
     await fixture.close();
   });
 
-  async function isOwn(
-    conversationIds: string[],
-    plugin = "github",
-    number = 691,
-  ) {
+  async function isOwn(threadIds: string[], plugin = "github", number = 691) {
     const ctx = guardianContext(testApp(), {
       plugin,
-      conversationIds: async () => conversationIds,
+      threadIds: async () => threadIds,
     });
     const changes = await ctx.codeChanges.list({
-      conversationIds: await ctx.conversationIds(),
+      threadIds: await ctx.threadIds(),
       repository: { name: "getsentry/junior", numbers: [number] },
     });
     return changes.length > 0;
   }
 
   it("counts a pull request that this work's code records hold", async () => {
-    // A child of the Conversation that opened it is the same work.
     await expect(isOwn(["agent:child-1", ROOT])).resolves.toBe(true);
   });
 

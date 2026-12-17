@@ -27,7 +27,6 @@ export const locationActorSummaryReportSchema = threadStatsItemSchema
   .extend({ actor: actorIdentitySchema })
   .strict();
 
-/** UTC day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) activity bucket key. */
 export const locationMetricBucketSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/);
@@ -35,8 +34,8 @@ export const locationMetricBucketSchema = z
 export const locationActivityDayReportSchema = z
   .object({
     date: locationMetricBucketSchema,
-    privateConversations: z.number(),
-    publicConversations: z.number(),
+    privateThreads: z.number(),
+    publicThreads: z.number(),
   })
   .strict();
 
@@ -61,7 +60,7 @@ export const locationDetailReportSchema = locationSummaryReportSchema
     activitySixHours: z.array(dailyThreadActivitySchema).optional(),
     actors: z.array(locationActorSummaryReportSchema),
     generatedAt: z.string(),
-    recentConversations: z.array(threadSummaryReportSchema),
+    recentThreads: z.array(threadSummaryReportSchema),
     source: z.literal("conversation_index"),
     windowEnd: z.string(),
     windowStart: z.string(),

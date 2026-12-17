@@ -115,7 +115,6 @@ describe("createSlackCanvasReadTool", () => {
       };
     };
 
-    // The tool pipeline, not this tool, cuts a long canvas for the model.
     expect(result.truncated).toBe(false);
     expect(result.content).toBe(body);
     expect(result.start_line).toBe(1);

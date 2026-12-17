@@ -1,23 +1,22 @@
-/**
- * Static tool registry: the core tools in provider order, and the model-facing
- * definitions of the core and plugin tools, read with no run context.
- *
- * The registry decides which tools a Turn lists. Its gates read only the
- * platform, the listed Turn tools, and deployment config (experimental
- * features, the event catalog, workspace providers). `createTools` binds each
- * static definition to one run with the binder of the same name.
- *
- * Run-built entries keep their place in the provider order, but each run
- * builds them, because their definitions or presence depend on the run.
- * MCP tools, the `codemode` declarations and the `searchTools` sources are
- * also built by each run, outside `createTools`.
- */
 import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { joinThreadOperation } from "@/threads/operations/join-thread";
+import { leaveThreadOperation } from "@/threads/operations/leave-thread";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
+import {
+  getCacheHealthOperation,
+  getCacheWarmingSavingsOperation,
+} from "@/api/cache-warming/operations";
+import { getStatsOperation } from "@/api/system/operations";
+import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { agentOperationToolDefinition } from "@/chat/tools/operation";
 import type { AppContext } from "@/app/context-types";
 import { searchInboxItemsToolDefinition } from "@/inbox/tools/search";
@@ -25,10 +24,7 @@ import type { Platform } from "@sentry/junior-plugin-api";
 import type { ZodTypeAny } from "zod";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { listAutomationRunsToolDefinition } from "@/automations/tools/list-runs";
-import {
-  promptModeTurnTools,
-  type TurnBehavior,
-} from "@/threads/kind-behavior";
+import { LISTED_TURN_TOOLS, type TurnBehavior } from "@/threads/kind-behavior";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -39,7 +35,7 @@ import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
-import { slackConversationSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
+import { slackThreadSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
 import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
@@ -47,19 +43,12 @@ import { slackListGetItemsToolDefinition } from "@/chat/slack/tools/list/get-ite
 import { slackListUpdateItemToolDefinition } from "@/chat/slack/tools/list/update-item";
 import { slackPublicSearchToolDefinition } from "@/chat/slack/tools/public-search";
 import { slackThreadReadToolDefinition } from "@/chat/slack/tools/thread-read";
-import type { PromptMode } from "@/chat/system-prompt-rules";
 import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { joinThreadToolDefinition } from "@/chat/tools/join-thread";
-import { leaveThreadToolDefinition } from "@/chat/tools/leave-thread";
-import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
-import { moveThreadToSpaceToolDefinition } from "@/chat/tools/move-thread-to-space";
-import { setThreadSpaceRootToolDefinition } from "@/chat/tools/set-thread-space-root";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
-import { listedToolExposure } from "@/chat/tool-exposure";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readThreadEventToolDefinition } from "@/chat/tools/read-thread-event";
@@ -83,7 +72,6 @@ import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types"
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
 import { systemTimeToolDefinition } from "@/chat/tools/system-time";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
-import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
 import { userLookupToolDefinition } from "@/chat/tools/user-lookup";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { watchEventsToolDefinition } from "@/chat/tools/watch-events";
@@ -98,16 +86,10 @@ import { listWorkspacesToolDefinition } from "@/workspaces/tools/list";
 import { switchWorkspaceToolDefinition } from "@/workspaces/tools/switch";
 import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
 
-/** The platform and Prompt mode that a definitions snapshot is for. */
 export interface ToolDefinitionsKey {
   platform: Platform;
-  mode: PromptMode;
 }
 
-/**
- * What the registry gates and definitions read: the app, the platform, and
- * the listed Turn tools.
- */
 export interface ToolRegistryScope {
   app: Pick<
     AppContext,
@@ -118,24 +100,16 @@ export interface ToolRegistryScope {
 }
 
 interface StaticToolEntry {
-  /** Whether the Turn has the tool. Omitted means always. */
   when?: (scope: ToolRegistryScope) => boolean;
   definition: (scope: ToolRegistryScope) => StaticZodToolDefinition;
 }
 
 interface RunBuiltToolEntry {
   runBuilt: true;
-  /** The tool name, when it differs from the slot key. */
   name?: string;
 }
 
 const RUN_BUILT = { runBuilt: true } as const;
-
-/** Narrow a Turn tool mode that a registry gate has already checked. */
-export function enabledMode<T extends string>(mode: T | "none"): T {
-  if (mode === "none") throw new Error("The Turn does not have this tool");
-  return mode;
-}
 
 function always(definition: StaticZodToolDefinition): StaticToolEntry {
   return { definition: () => definition };
@@ -148,8 +122,6 @@ const hasChildAgents = ({ listedTools }: ToolRegistryScope) =>
   listedTools.agents === "children" ||
   listedTools.agents === "children_and_parent";
 
-// Write tools exist when the deployment has a workspace provider, and their
-// text names those providers.
 function workspaceWriteTool(
   definition: (providers: [string, ...string[]]) => StaticZodToolDefinition,
 ): StaticToolEntry {
@@ -159,10 +131,6 @@ function workspaceWriteTool(
   };
 }
 
-// The order of the entries is the order of the tools in the provider
-// request, which the provider caches. Moving an entry costs one cache write
-// in each Conversation. `sendFiles` has a slot for each platform, so both
-// keep the order that they had.
 const CORE_TOOLS = {
   loadSkill: RUN_BUILT,
   reportProgress: always(reportProgressToolDefinition),
@@ -213,28 +181,29 @@ const CORE_TOOLS = {
     when: ({ app }) => isExperimentalFeatureEnabled(app, "operator-tools"),
     definition: () => runOperatorSqlToolDefinition,
   },
-  updateUserCustomization: {
+  saveUserCustomization: {
     when: ({ app, listedTools }) =>
       isExperimentalFeatureEnabled(app, "user-customization") &&
       listedTools.userCustomization,
-    definition: () => updateUserCustomizationToolDefinition,
+    definition: () =>
+      agentOperationToolDefinition(saveUserCustomizationOperation),
   },
-  joinConversation: {
+  joinThread: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => joinThreadToolDefinition,
+    definition: () => agentOperationToolDefinition(joinThreadOperation),
   },
-  leaveConversation: {
+  leaveThread: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => leaveThreadToolDefinition,
+    definition: () => agentOperationToolDefinition(leaveThreadOperation),
   },
-  listSpaces: always(listSpacesToolDefinition),
-  moveConversationToSpace: {
+  listSpaces: always(agentOperationToolDefinition(listSpacesOperation)),
+  createSpace: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => moveThreadToSpaceToolDefinition,
+    definition: () => agentOperationToolDefinition(createSpaceOperation),
   },
-  setConversationSpaceRoot: {
+  removeSpace: {
     when: ({ listedTools }) => listedTools.settings,
-    definition: () => setThreadSpaceRootToolDefinition,
+    definition: () => agentOperationToolDefinition(removeSpaceOperation),
   },
   updateSpace: {
     when: ({ listedTools }) => listedTools.settings,
@@ -244,8 +213,12 @@ const CORE_TOOLS = {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => setConfigurationToolDefinition,
   },
-  searchConversationEvents: always(searchThreadEventsToolDefinition),
-  readConversationEvent: always(readThreadEventToolDefinition),
+  updateThread: {
+    when: ({ listedTools }) => listedTools.settings,
+    definition: () => agentOperationToolDefinition(updateThreadOperation),
+  },
+  searchThreadEvents: always(searchThreadEventsToolDefinition),
+  readThreadEvent: always(readThreadEventToolDefinition),
   createPreview: RUN_BUILT,
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
@@ -274,7 +247,7 @@ const CORE_TOOLS = {
     definition: ({ app, platform }) =>
       listAgentsToolDefinition(
         app,
-        platform === "slack" ? slackConversationSearchChannelFilter : undefined,
+        platform === "slack" ? slackThreadSearchChannelFilter : undefined,
       ),
   },
   messageAgent: always(messageAgentToolDefinition),
@@ -284,8 +257,7 @@ const CORE_TOOLS = {
   },
   [REPORT_BLOCKED_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reportBlocked !== "none",
-    definition: ({ listedTools }) =>
-      reportBlockedToolDefinition(enabledMode(listedTools.reportBlocked)),
+    definition: () => reportBlockedToolDefinition(),
   },
   [NO_REPLY_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.noReply,
@@ -306,7 +278,8 @@ const CORE_TOOLS = {
     definition: () => slackCanvasWriteToolDefinition,
   },
   slackThreadRead: {
-    when: slackOnly,
+    when: ({ app, platform }) =>
+      platform === "slack" || Boolean(app.config.slack.botToken),
     definition: () => slackThreadReadToolDefinition,
   },
   slackChannelJoin: {
@@ -352,21 +325,24 @@ const CORE_TOOLS = {
   askUserQuestion: always(askUserQuestionToolDefinition),
   searchInboxItems: always(searchInboxItemsToolDefinition),
   updateInboxItem: always(updateInboxItemToolDefinition),
+  getStats: always(agentOperationToolDefinition(getStatsOperation)),
+  getCacheWarmingSavings: always(
+    agentOperationToolDefinition(getCacheWarmingSavingsOperation),
+  ),
+  getCacheHealth: always(agentOperationToolDefinition(getCacheHealthOperation)),
+  getThreadStats: always(agentOperationToolDefinition(getThreadStatsOperation)),
 } satisfies Record<string, StaticToolEntry | RunBuiltToolEntry>;
 
 type CoreToolSlotKey = keyof typeof CORE_TOOLS;
 
-/** Names of the core tools that the registry defines. */
 export type StaticToolName = {
   [K in CoreToolSlotKey]: (typeof CORE_TOOLS)[K] extends RunBuiltToolEntry
     ? never
     : K;
 }[CoreToolSlotKey];
 
-/** Slots of the core tools that each run builds. */
 export type RunBuiltToolSlot = Exclude<CoreToolSlotKey, StaticToolName>;
 
-/** One core tool slot of a Turn, in provider order. */
 export type CoreToolSlot =
   | { kind: "static"; name: StaticToolName }
   | { kind: "run_built"; slot: RunBuiltToolSlot; name: string };
@@ -377,7 +353,6 @@ function isRunBuilt(
   return "runBuilt" in entry;
 }
 
-/** Names of the core tools that each run builds. They are not in the registry. */
 export const RUN_BUILT_TOOL_NAMES: readonly string[] = [
   ...new Set(
     Object.entries(CORE_TOOLS).flatMap(([slot, entry]) =>
@@ -390,11 +365,6 @@ const CORE_TOOL_ENTRIES = Object.entries(CORE_TOOLS) as Array<
   [CoreToolSlotKey, StaticToolEntry | RunBuiltToolEntry]
 >;
 
-/**
- * Return the core tool slots of a Turn in provider order: each static tool
- * that the registry gates allow, and each run-built slot, which the run
- * fills or leaves empty.
- */
 export function coreToolSlots(scope: ToolRegistryScope): CoreToolSlot[] {
   const slots: CoreToolSlot[] = [];
   for (const [key, entry] of CORE_TOOL_ENTRIES) {
@@ -412,17 +382,10 @@ export function coreToolSlots(scope: ToolRegistryScope): CoreToolSlot[] {
 }
 
 function modelFacing(definition: StaticZodToolDefinition) {
-  // `zodTool` accepts a definition with or without an output schema; the
-  // overloads only split them for the type of `execute`.
   // ast-grep-ignore: tools-defined-in-tools-dir -- binds a definition from tools/; it defines no tool
   return zodTool(definition as StaticZodToolDefinition<ZodTypeAny, ZodTypeAny>);
 }
 
-/**
- * Return the static tool definitions of this deployment for one platform
- * and Prompt mode, with no run context: core and plugin tools, keyed by tool
- * name, in provider order. Run-built tools are not in it.
- */
 export function staticToolDefinitions(
   app: Pick<
     AppContext,
@@ -433,16 +396,12 @@ export function staticToolDefinitions(
   const scope = {
     app,
     platform: key.platform,
-    listedTools: promptModeTurnTools(key.mode),
+    listedTools: LISTED_TURN_TOOLS,
   };
   const core: ToolRegistry = {};
   for (const [name, entry] of CORE_TOOL_ENTRIES) {
     if (isRunBuilt(entry) || (entry.when && !entry.when(scope))) continue;
-    core[name] = listedToolExposure(
-      scope.listedTools,
-      name,
-      modelFacing(entry.definition(scope)),
-    );
+    core[name] = modelFacing(entry.definition(scope));
   }
   return { ...core, ...getStaticPluginToolDefinitions(app) };
 }

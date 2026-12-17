@@ -1,9 +1,3 @@
-/**
- * Runtime ownership for plugin user pages.
- *
- * This module joins registered readers with the authenticated viewer and
- * validates every plugin response before it reaches the dashboard.
- */
 import type { AppContext } from "@/app/context-types";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
@@ -19,7 +13,6 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
 
-/** Admin pages are hidden from everyone except Junior admins. */
 function viewerCanSeePage(
   page: { navigation?: PluginUserPageLink["navigation"] },
   viewer: User | undefined,
@@ -27,7 +20,6 @@ function viewerCanSeePage(
   return page.navigation !== "admin" || viewer?.isAdmin === true;
 }
 
-/** List safe navigation metadata for the plugin user pages one viewer can see. */
 export function readPluginUserPageLinks(
   app: Pick<
     AppContext,
@@ -62,7 +54,6 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
   );
 }
 
-/** Read one registered plugin user page for the authenticated viewer. */
 export async function readPluginUserPage(
   app: Pick<
     AppContext,
@@ -86,7 +77,6 @@ export async function readPluginUserPage(
   if (!viewer) {
     throw new Error("Authenticated viewer user could not be resolved");
   }
-  // Read the role fresh so a revoked admin loses access on the next request.
   if (!viewerCanSeePage(page, viewer)) return undefined;
 
   const content = pluginUserPageContentSchema.parse(

@@ -1,9 +1,3 @@
-/**
- * Operator CLI for the Junior-wide admin role.
- *
- * Admin changes happen only here, out of band. The dashboard and Slack can
- * read the role but cannot change it, so no one can make themselves admin.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Env } from "@/config/fields";
 import { withCliAppContext } from "./context";
@@ -18,10 +12,6 @@ type AdminCommand =
   | { kind: "list" }
   | { kind: "grant" | "revoke"; email: string };
 
-/**
- * Run `junior admin list`, `grant <email>`, or `revoke <email>`. `env` is
- * the CLI process env.
- */
 export async function runAdmin(argv: string[], env: Env): Promise<number> {
   const command = parseAdminCommand(argv);
   if (!command) {

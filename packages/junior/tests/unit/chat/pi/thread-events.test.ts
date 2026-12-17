@@ -108,7 +108,6 @@ describe("projectConversationEvents", () => {
       turnId: "turn-2",
       outcome: "no_reply",
     }),
-    // Stored by the retired Turn router.
     event(10, {
       type: "turn_routed",
       turnId: "turn-3",

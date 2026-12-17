@@ -1,4 +1,3 @@
-/** Plugin hooks around tool calls and Sandbox setup. */
 import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
@@ -28,7 +27,7 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner } from "@/threads/work-owner";
+import { resolveWorkOwner, type WorkOwnerInput } from "@/threads/work-owner";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
@@ -41,13 +40,10 @@ export interface ToolHookInput {
 }
 
 export interface ToolHookResult {
-  /** Hook-injected environment values applied only during execution. */
   env: Record<string, string>;
-  /** Hook-adjusted semantic tool input, including any schema-defined `env`. */
   input: Record<string, unknown>;
 }
 
-/** The input that a tool runs with: the hooks' input, with their env merged. */
 export function toolExecutionInput({
   env,
   input,
@@ -68,7 +64,7 @@ export function toolExecutionInput({
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
-  conversationId?: string;
+  threadId?: string;
   provider: string;
   readOnly: boolean;
   structuredContent?: unknown;
@@ -77,19 +73,19 @@ export interface AfterMcpToolHookInput {
 
 export interface BeforeMcpToolHookInput {
   arguments: Record<string, unknown>;
-  conversationId: string;
+  threadId: string;
   provider: string;
   toolName: string;
 }
 
 export interface PluginHookRunner {
   afterMcpTool(input: AfterMcpToolHookInput): Promise<OwnedObjectAnnotation[]>;
-  /** Return the arguments that one hosted MCP call runs with. */
   beforeMcpTool(
     input: BeforeMcpToolHookInput,
   ): Promise<Record<string, unknown>>;
   afterToolExecute(input: AfterToolHookInput): Promise<ToolResultNudge[]>;
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
+  commandEnv(): Promise<Record<string, string>>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
   prepareWorkspace(
     workspace: SandboxWorkspace,
@@ -114,7 +110,6 @@ function normalizeEnv(value: unknown): Record<string, string> {
   return env;
 }
 
-/** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
@@ -129,9 +124,8 @@ export function createPluginHookRunner(
   >,
   input: {
     actor?: Actor | undefined;
-    /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
     actors?: (() => Actor[]) | undefined;
-    /** The Run's Turn and sandbox. Without it, `afterToolExecute` hooks do not run. */
+    resolveActorIdentity?: WorkOwnerInput["resolveActor"] | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -153,13 +147,12 @@ export function createPluginHookRunner(
       });
     },
     async beforeMcpTool(tool) {
-      // Plugin names are unique, so at most one plugin owns the provider.
       const plugin = loaded.find(
         (candidate) => candidate.manifest.name === tool.provider,
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
+      const threadUrl = getDashboardThreadLink(app, tool.threadId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
@@ -167,17 +160,17 @@ export function createPluginHookRunner(
           await hook({
             ...basePluginContext(app, plugin),
             agentName: app.config.bot.name,
-            ...(conversationUrl
-              ? { conversationLink: { url: conversationUrl } }
-              : undefined),
+            ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
                 actor: input.actor,
-                conversationId: tool.conversationId,
-                resolveActor: async () =>
-                  input.actor
-                    ? await readActorIdentity(app, input.actor)
-                    : undefined,
+                threadId: tool.threadId,
+                resolveActor:
+                  input.resolveActorIdentity ??
+                  (async () =>
+                    input.actor
+                      ? await readActorIdentity(app, input.actor)
+                      : undefined),
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
           }),
@@ -195,11 +188,10 @@ export function createPluginHookRunner(
           continue;
         }
 
-        // A read changes no object, so its hook gets no annotation store.
         const annotations =
-          tool.conversationId && !tool.readOnly
+          tool.threadId && !tool.readOnly
             ? createPluginAnnotations({
-                conversationId: tool.conversationId,
+                threadId: tool.threadId,
                 db: app.sql.db(),
                 plugin: plugin.manifest.name,
               })
@@ -208,9 +200,7 @@ export function createPluginHookRunner(
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
             ...basePluginContext(app, plugin),
-            ...(tool.conversationId
-              ? { conversationId: tool.conversationId }
-              : undefined),
+            ...(tool.threadId ? { threadId: tool.threadId } : undefined),
             ...(annotations ? { annotations } : undefined),
             result: {
               content: tool.content,
@@ -221,13 +211,13 @@ export function createPluginHookRunner(
               name: tool.toolName,
             },
           });
-          if (result && tool.conversationId) {
+          if (result && tool.threadId) {
             assertToolChangesObjects(plugin.manifest.name, tool.readOnly);
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
                 app,
-                tool.conversationId,
+                tool.threadId,
                 plugin.manifest.name,
                 result.objectAnnotations,
               )),
@@ -326,11 +316,42 @@ export function createPluginHookRunner(
         );
       }
     },
+    async commandEnv() {
+      const env: Record<string, string> = {};
+      const actors = input.actors?.() ?? (input.actor ? [input.actor] : []);
+      for (const plugin of loaded) {
+        const hook = plugin.hooks?.commandEnv;
+        if (!hook) continue;
+        // oxlint-disable-next-line no-await-in-loop -- A later plugin can read what an earlier one set.
+        await withPluginHookSpan(
+          plugin.manifest.name,
+          "commandEnv",
+          async () =>
+            await hook({
+              ...basePluginContext(app, plugin),
+              actor: input.actor,
+              actors,
+              juniorRoot: SANDBOX_JUNIOR_ROOT,
+              users: {
+                resolveActor: async () =>
+                  input.actor
+                    ? await readActorIdentity(app, input.actor)
+                    : undefined,
+              },
+              env: {
+                get: (key) => env[key],
+                set(key, value) {
+                  env[key] = value;
+                },
+              },
+            }),
+        );
+      }
+      return env;
+    },
     async beforeToolExecute(tool) {
       const env: Record<string, string> = {};
       let nextInput = { ...tool.input };
-      // Materialize once per tool call so every plugin sees the same
-      // committed-so-far set, even though it can still grow before the next call.
       const actors = input.actors?.() ?? (input.actor ? [input.actor] : []);
 
       for (const plugin of loaded) {

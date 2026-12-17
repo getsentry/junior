@@ -101,7 +101,6 @@ function unwrapNestedBlockquote(
   };
 }
 
-/** Normalize Markdown constructs known to be rejected by Slack Canvas. */
 export function normalizeCanvasMarkdown(
   markdown: string,
 ): CanvasMarkdownNormalization {
@@ -136,8 +135,6 @@ export function normalizeCanvasMarkdown(
     }
 
     const unwrapped = unwrapNestedBlockquote(originalLine, listItems);
-    // Slack rejects blockquotes nested inside list items. Unwrap every quote
-    // marker before processing syntax that the quote may have hidden.
     if (unwrapped.quoteDepth > 0) {
       unwrappedBlockquoteCount += 1;
     }
@@ -181,7 +178,6 @@ export function normalizeCanvasMarkdown(
       }
 
       const parent = listItems[listItems.length - 1];
-      // Slack rejects a list nested under a different list type.
       if (parent && (parent.unwrapped || parent.type !== type)) {
         listItems.push({
           contentIndent,

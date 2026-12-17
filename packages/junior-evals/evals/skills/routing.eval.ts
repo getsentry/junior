@@ -6,7 +6,6 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 
-/** A plugin whose package ships the `pantry-stock` skill. */
 const pantryPlugin = defineJuniorPlugin({
   manifest: {
     name: "eval-pantry",
@@ -16,7 +15,6 @@ const pantryPlugin = defineJuniorPlugin({
   packageName: "@sentry/junior-eval-pantry",
 });
 
-/** Names of the skills that the agent loaded with `loadSkill`. */
 function loadedSkills(conversation: Thread): unknown[] {
   return toolCallsOf("loadSkill", conversation).map(
     (call) => (call.input as { skill_name?: unknown } | undefined)?.skill_name,
@@ -24,7 +22,7 @@ function loadedSkills(conversation: Thread): unknown[] {
 }
 
 describe("Skill Invocation Control", () => {
-  test("loads a user-callable skill when the user explicitly names it", async ({
+  test("follows a user-callable skill that the user names, without loading it again", async ({
     run,
   }) => {
     const conversation = await run(
@@ -43,8 +41,7 @@ describe("Skill Invocation Control", () => {
       }),
     );
 
-    // Naming the skill injects nothing; the agent loads it.
-    expect(loadedSkills(conversation)).toContain("weather-lookup");
+    expect(loadedSkills(conversation)).not.toContain("weather-lookup");
   });
 
   test("auto-selects an available skill when contextually relevant", async ({
@@ -84,7 +81,6 @@ describe("Skill Invocation Control", () => {
   test("when a deploy adds a skill after the first turn, load it in a later turn", async ({
     agent,
   }) => {
-    // Only the plugin changes between the two deploys.
     const { run, redeploy } = await agent({ plugins: defineJuniorPlugins([]) });
     const first = await run(slackMention("Reply with exactly: ready"));
 

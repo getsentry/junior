@@ -23,16 +23,12 @@ const scrollerOptions: {
   },
   {
     description:
-      "Hide the scrollbar where the outline shows. The outline marks the messages on screen. Drag along it to move through the whole conversation.",
+      "Hide the scrollbar where the outline shows. The outline marks the messages on screen. Drag along it to move through the whole thread.",
     label: "Outline",
     value: "outline",
   },
 ];
 
-/**
- * Let the user choose what scrolls a transcript on this browser. Phones skip
- * it: the outline shows only beside a wide transcript.
- */
 export function TranscriptScrollerSetting(props: { frame?: SettingFrameKind }) {
   const [scroller, setScroller] = useTranscriptScroller();
   return (
@@ -40,10 +36,10 @@ export function TranscriptScrollerSetting(props: { frame?: SettingFrameKind }) {
       anchor="scroll-conversations-with"
       className="hidden md:block"
       frame={props.frame}
-      title="Scroll conversations with"
+      title="Scroll threads with"
     >
       <RadioGroup<TranscriptScroller>
-        aria-label="Scroll conversations with"
+        aria-label="Scroll threads with"
         className="mt-4 grid gap-3"
         onValueChange={setScroller}
         value={scroller}

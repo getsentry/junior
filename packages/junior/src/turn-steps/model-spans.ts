@@ -1,7 +1,3 @@
-// The host's part of a core model request's `gen_ai.chat` span. Core sends
-// every request through AI Gateway, and the attributes keep the names of
-// main's spans so existing queries keep working. A private Conversation
-// records only message metadata, never content.
 import { performance } from "node:perf_hooks";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
@@ -18,7 +14,6 @@ import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import type { ModelSpans } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { noteStepModelReply, noteStepModelRequest } from "./step-agent-span";
 
 const GATEWAY_ATTRIBUTES = {
   "gen_ai.provider.name": "vercel-ai-gateway",
@@ -26,16 +21,9 @@ const GATEWAY_ATTRIBUTES = {
   "server.port": 443,
 } as const;
 
-/**
- * The span attributes and diagnostics of core's AI Gateway requests. Each
- * request is the agent's own, such as a step, a context summary or a warmup,
- * so its span names the agent.
- */
 export const gatewayModelSpans = (agentName: string): ModelSpans => ({
   request: ({ model, session, context }) => {
     const content = model.recordContent;
-    // The step's agent span sums its requests.
-    noteStepModelRequest(context);
     return {
       ...GATEWAY_ATTRIBUTES,
       "gen_ai.operation.name": "chat",
@@ -71,14 +59,8 @@ export const gatewayModelSpans = (agentName: string): ModelSpans => ({
         : undefined),
     };
   },
-  reply: ({ model }, message) => {
-    noteStepModelReply(message);
-    return replyAttributes(model, message);
-  },
+  reply: ({ model }, message) => replyAttributes(model, message),
   failure: (failure) => modelFailureAttributes(failure),
-  // The cache prefix hashes of the request body, the Vercel request id and
-  // event loop load when the response starts, and how AI Gateway routed the
-  // request.
   hooks: (span) => {
     const eventLoopStart = performance.eventLoopUtilization();
     return {
@@ -122,8 +104,6 @@ function replyAttributes(
         }
       : undefined),
     ...extractGenAiUsageAttributes(message),
-    // The 1h-retention part of the cache write. The key avoids "token",
-    // because Sentry scrubs keys that contain it.
     "app.ai.usage.cache_write_1h": message.usage.cacheWrite1h,
     "gen_ai.response.finish_reasons": [
       normalizeGenAiFinishReason(message.stopReason),
@@ -133,7 +113,6 @@ function replyAttributes(
   };
 }
 
-/** The span and log attributes of a failed model request, with main's names. */
 export function modelFailureAttributes(
   failure: ModelFailure,
 ): Record<string, string | number | boolean> {

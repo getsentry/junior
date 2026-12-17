@@ -78,7 +78,6 @@ function packageNamesFromContext(
   ]);
 }
 
-/** Resolve the plugin catalog used by SQL upgrade migrations. */
 export async function resolveUpgradePluginCatalog(
   context: UpgradeContext,
 ): Promise<PluginCatalogConfig | undefined> {

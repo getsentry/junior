@@ -28,14 +28,10 @@ const AI_GATEWAY_HOSTNAME = "ai-gateway.vercel.sh";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    // Evals call the live AI Gateway. Junior's tests refuse a gateway request
-    // that no fixture answers, so it fails at once instead of waiting on a
-    // real model.
     liveAiGateway?: boolean;
   }
 }
 
-/** Fail a request that no handler answers, unless its host may go live. */
 export function enforceUnhandledExternalRequestFailure(
   request: Request,
   options: { liveAiGateway: boolean },
@@ -50,8 +46,6 @@ export function enforceUnhandledExternalRequestFailure(
     if (options.liveAiGateway || url.hostname !== AI_GATEWAY_HOSTNAME) {
       return;
     }
-    // MSW answers with a thrown Response. A 401, like the gateway's answer to
-    // the test key, is not retried, so the model call fails at once.
     throw Response.json(
       {
         error: {

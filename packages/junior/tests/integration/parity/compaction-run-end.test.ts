@@ -1,6 +1,3 @@
-// Compaction at the ends of a Turn on each engine: a reply or a `noReply`
-// call that ends the Turn above the compaction limit does not compact, and a
-// request whose kept context alone is at the input limit still goes out.
 import { describe, expect, it, vi } from "vitest";
 import { calculateContextCompactionTriggerTokens } from "@/chat/services/context-budget";
 import {
@@ -23,14 +20,9 @@ const TRIGGER = calculateContextCompactionTriggerTokens({
 });
 const SUMMARY_ASK = "Write a summary of the conversation so far.";
 const SUMMARY = "<summary>The person asked for the deploy checksum.</summary>";
-// No line breaks: the repeated filler stays one Markdown paragraph, which
-// replies parse fast.
 const LOG_LINE = "deploy-log-line|";
-// About 950 tokens: enough to take a request just below the limit above it.
 const LONG_TEXT = "Build 7421 has the same checksum. ".repeat(110).trim();
 
-// The emulator reports one token per four characters of the request and of
-// the reply.
 function requestTokens(prompt: AgentPrompt): number {
   const chars =
     prompt.system.length +
@@ -38,7 +30,6 @@ function requestTokens(prompt: AgentPrompt): number {
   return Math.ceil(chars / 4);
 }
 
-/** A reply that brings its model call's reported usage to `tokens`. */
 const historyAt = (tokens: number) => (prompt: AgentPrompt) =>
   LOG_LINE.repeat(
     Math.ceil(((tokens - requestTokens(prompt)) * 4) / LOG_LINE.length),
@@ -47,14 +38,9 @@ const historyAt = (tokens: number) => (prompt: AgentPrompt) =>
 const isSummaryRequest = (prompt: AgentPrompt) =>
   messageTexts(prompt).at(-1)?.includes(SUMMARY_ASK) ?? false;
 
-/**
- * Two Turns: the first leaves the history just below the compaction limit,
- * and the second ends with `last`, which takes it above.
- */
 async function lastStepCrossesLimit(engine: Engine, last: AgentStep) {
   vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
   const fixture = await createEngineFixture({ engine });
-  // A background summary follows the second Turn's last reply.
   fixture.model.reply({ text: historyAt(TRIGGER - 500) }, last, SUMMARY);
   await fixture.mention({ text: "find the deploy checksum", ts: THREAD_TS });
   await fixture.drain();
@@ -68,7 +54,7 @@ async function lastStepCrossesLimit(engine: Engine, last: AgentStep) {
   });
   await fixture.drain();
 
-  const events = await fixture.events(fixture.conversationId(THREAD_TS));
+  const events = await fixture.events(fixture.threadId(THREAD_TS));
   return {
     turnRequests: fixture.model
       .agentPrompts()
@@ -81,7 +67,6 @@ async function lastStepCrossesLimit(engine: Engine, last: AgentStep) {
   };
 }
 
-/** Each loading message that a status of the test showed. */
 const statusTexts = () =>
   slackApiOutbox
     .calls("assistant.threads.setStatus")
@@ -123,8 +108,6 @@ describe.each(ENGINES)(
 
     describe("model-prompt:over-input-limit-request-still-sent", () => {
       it("sends the request without a summary, and fails the Turn with main's reply when it is too long", async () => {
-        // The system prompt and tools alone are over this window's input
-        // limit, so no summary can get the context under it.
         vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", "8000");
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply({
@@ -153,7 +136,7 @@ describe.each(ENGINES)(
         ).toEqual([
           "Anthropic (claude-opus-5.5) rejected this request as invalid. Please revise the request or ask an administrator to check the model configuration. Reference: `event_id=<id>`.",
         ]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(events.filter(({ type }) => type === "compaction")).toEqual([]);
         expect(
           events.find(({ type }) => type === "turn_failed")?.payload,

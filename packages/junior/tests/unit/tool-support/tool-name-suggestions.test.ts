@@ -40,22 +40,18 @@ function hint(name: string, tools = catalogTools): string {
 
 describe("findToolNameHint", () => {
   it.each([
-    // Exact match after normalization or a source id prefix.
     ["agents.stopAgent", "stopAgent"],
     ["github.createPullRequest", "github_createPullRequest"],
     ["createPullRequest", "github_createPullRequest"],
     ["STOP_AGENT", "stopAgent"],
     ["stop-agent", "stopAgent"],
     ["agent-browser.snapshot", "agentBrowser_snapshot"],
-    // Words of the rest, within the source.
     ["agents.stop", "stopAgent"],
     ["agents_spawn", "spawnAgent"],
     ["slack.canvasCreate", "slackCanvasCreate"],
     ["agentBrowser_snap", "agentBrowser_snapshot"],
-    // Edits within the source.
     ["github_createPullReqest", "github_createPullRequest"],
     ["agents.stopAgnet", "stopAgent"],
-    // Edits on the full name.
     ["stopAgnet", "stopAgent"],
     ["lsitAgents", "listAgents"],
   ])("suggests %s as %s", (name, expected) => {

@@ -1,6 +1,3 @@
-// The Turn and delivery sweeps for one Turn harness. The database is shared,
-// so the sweeps also find other tests' stalled work. Only the harness's own
-// messages reach its queue.
 import * as z from "zod";
 import type { EngineQueue } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -10,26 +7,18 @@ import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { messageTurnId } from "./turn-engine";
 import type { TurnHarness } from "./turn-harness";
 
-/** What the sweeps sent for one harness. */
 export type SweptMessages = {
   wakes: number;
-  /** The Turns of `turnIds` that got a Turn-ended message. */
   ends: string[];
-  /** The Destination keys of this Conversation's streams that got a retry. */
   retries: string[];
 };
 
-const wakeSchema = z.looseObject({ conversationId: z.string() });
+const wakeSchema = z.looseObject({ threadId: z.string() });
 const retrySchema = z.looseObject({
-  conversationId: z.string(),
+  threadId: z.string(),
   destinationKey: z.string(),
 });
 
-/**
- * Runs the Turn and delivery sweeps and returns the wakes and the retries
- * they sent for the harness's Conversation, and the Turns of `turnIds` they
- * sent a Turn-ended message for.
- */
 export async function sweepTurnsOf(
   harness: TurnHarness,
   turnIds: string[],
@@ -41,14 +30,14 @@ export async function sweepTurnsOf(
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
       if (topic === TURN_WAKE_TOPIC) {
-        const { conversationId } = wakeSchema.parse(payload);
-        if (conversationId !== harness.conversationId) {
+        const { threadId } = wakeSchema.parse(payload);
+        if (threadId !== harness.threadId) {
           return {};
         }
         sent.wakes += 1;
       } else if (topic === DELIVERY_RETRY_TOPIC) {
-        const { conversationId, destinationKey } = retrySchema.parse(payload);
-        if (conversationId !== harness.conversationId) {
+        const { threadId, destinationKey } = retrySchema.parse(payload);
+        if (threadId !== harness.threadId) {
           return {};
         }
         sent.retries.push(destinationKey);

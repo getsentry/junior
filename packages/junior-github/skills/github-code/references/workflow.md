@@ -34,14 +34,13 @@ Open this when making repository edits, not for read-only inspection.
 1. Reuse the current non-default branch or create a focused branch.
 2. Commit with repo conventions, else `<type>(<scope>): <Subject>` imperative present, no agent branding.
 3. Push with `git push -u origin BRANCH`. Do not poll mergeability after the push: when the push leaves a watched PR conflicting, `pull_request.merge_conflict` starts the fix.
-4. Resolve the actual default branch.
-5. Update an existing PR for the branch with `github_updatePullRequest`, or create with `github_createPullRequest` (`draft: true` unless the requester asked for a ready PR).
-6. PR title matches the current dominant change, same conventional form as commits.
-7. PR body: only context the diff cannot show. No empty sections, file lists, or commit logs.
-8. After material follow-up commits, refresh title and body against the current diff.
-9. Never put customer data, PII, secrets, or sensitive thread context in public PR text.
-10. If PR create/update is blocked, report the exact failure and leave the committed branch intact.
+4. Update an existing PR for the branch with `github_updatePullRequest`, or create one with `github_createPullRequest`.
+5. PR title matches the current dominant change, same conventional form as commits.
+6. PR body: only context the diff cannot show. No empty sections, file lists, or commit logs.
+7. After material follow-up commits, refresh title and body against the current diff.
+8. Never put customer data, PII, secrets, or sensitive thread context in public PR text.
+9. If PR create/update is blocked, report the exact failure and leave the committed branch intact.
 
 ## Follow
 
-When PR creation returns a subscribable hint, subscribe to suggested review/CI events. Fix routine review feedback and failed checks without a thread update. Reply only when the requester needs to act, or when the PR merges or closes.
+Fix routine review feedback and failed checks without a thread update. Reply only when the requester needs to act, or when the PR merges or closes.

@@ -6,7 +6,6 @@ import { mswServer } from "../msw/server";
 
 const PNG_BYTES = Buffer.from("png-bytes");
 
-// Every hostname resolves to one public address. MSW answers the requests.
 const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
 
 function servePng(url: string) {
@@ -62,7 +61,7 @@ describe("web fetch tool", () => {
 
     const tool = createWebFetchTool(
       { writeGeneratedFiles },
-      { canSendFilesToActiveConversation: true, lookup },
+      { canSendFilesToActiveThread: true, lookup },
     );
     const execute = tool.execute!;
     const result = await execute({ url: "https://example.com/logo.png" }, {});

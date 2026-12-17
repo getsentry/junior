@@ -55,7 +55,7 @@ public struct AutomationsScreen: View {
     .toolbar(.hidden, for: .navigationBar)
     .task(id: [query, scope, state]) {
       if loaded { try? await Task.sleep(for: .milliseconds(250)) }
-      await load()
+      if !Task.isCancelled { await load() }
     }
   }
 
@@ -130,10 +130,10 @@ public struct AutomationsScreen: View {
   /// Needs attention, Active, Paused, Completed, as the dashboard groups them.
   private var sections: [(id: String, title: String, items: [Automation])] {
     let order: [(String, String, (Automation) -> Bool)] = [
-      ("attention", "Needs attention", { $0.status == "blocked" || $0.lastRunStatus == "failed" }),
-      ("active", "Active", { $0.status == "active" }),
-      ("paused", "Paused", { $0.status == "paused" }),
-      ("completed", "Completed", { $0.status == "completed" }),
+      ("attention", "Needs attention", { $0.status == .blocked || $0.lastRunStatus == .failed }),
+      ("active", "Active", { $0.status == .active }),
+      ("paused", "Paused", { $0.status == .paused }),
+      ("completed", "Completed", { $0.status == .completed }),
     ]
     var remaining = automations
     return order.compactMap { id, title, matches in
@@ -152,7 +152,7 @@ public struct AutomationsScreen: View {
 
   private func load() async {
     do {
-      let list = try await app.call("searchAutomations", arguments, as: AutomationList.self)
+      let list = try await app.call(.searchAutomations, arguments, as: AutomationList.self)
       automations = list.automations
       total = list.total
       page = 1
@@ -168,7 +168,7 @@ public struct AutomationsScreen: View {
     defer { loadingMore = false }
     var next = arguments
     next["page"] = .number(Double(page + 1))
-    guard let list = try? await app.call("searchAutomations", next, as: AutomationList.self) else { return }
+    guard let list = try? await app.call(.searchAutomations, next, as: AutomationList.self) else { return }
     let known = Set(automations.map(\.id))
     automations += list.automations.filter { !known.contains($0.id) }
     total = list.total

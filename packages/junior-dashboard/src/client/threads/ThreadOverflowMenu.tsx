@@ -8,28 +8,22 @@ import {
 } from "../components/ui/dropdown-menu";
 import { HeaderIconButton } from "./ThreadHeaderActions";
 
-/** The bordered box of the conversation menu button, so it reads as a button. */
 export const THREAD_MENU_BUTTON_CLASS =
   "border border-dashboard-border-strong text-dashboard-text hover:border-dashboard-border-heavy";
 
-/**
- * Show the conversation `⋯` button and its menu. `children` are the menu
- * rows. The menu returns focus to the button when it closes.
- */
 export function ThreadOverflowMenu(props: {
   buttonRef?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    // Not modal, so the page keeps scrolling while the menu is open.
     <DropdownMenu modal={false} onOpenChange={setOpen} open={open}>
       <DropdownMenuTrigger
         ref={props.buttonRef}
         render={
           <HeaderIconButton
             className={THREAD_MENU_BUTTON_CLASS}
-            label={open ? "Close conversation menu" : "Conversation menu"}
+            label={open ? "Close thread menu" : "Thread menu"}
             tooltipDisabled={open}
           >
             <Ellipsis aria-hidden="true" size={18} strokeWidth={2} />

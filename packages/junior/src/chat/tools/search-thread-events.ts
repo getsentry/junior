@@ -58,7 +58,7 @@ const projectedEventSchema = z
       .string()
       .optional()
       .describe(
-        "What a person or the agent wrote, or a tool result, without reasoning, tool calls, or runtime context. Cut text ends with a marker that gives the readConversationEvent call for the rest.",
+        "What a person or the agent wrote, or a tool result, without reasoning, tool calls, or runtime context. Cut text ends with a marker that gives the readThreadEvent call for the rest.",
       ),
     tool_calls: z
       .array(toolCallSchema)
@@ -78,7 +78,7 @@ const projectedEventSchema = z
       .record(z.string(), z.unknown())
       .optional()
       .describe(
-        "Bounded data of an event type without text. Read an omitted payload with readConversationEvent.",
+        "Bounded data of an event type without text. Read an omitted payload with readThreadEvent.",
       ),
     excerpt: z
       .string()
@@ -88,7 +88,7 @@ const projectedEventSchema = z
   .strict();
 
 const searchThreadEventsOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1),
+  thread_id: z.string().min(1),
   events: z
     .array(projectedEventSchema)
     .describe("Best match first for a query, else in seq order."),
@@ -115,13 +115,13 @@ export const searchThreadEventsToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
         .nullable()
         .describe(
-          "Conversation ID to search. Omit or null for the current conversation.",
+          "Thread ID to search. Omit or null for the current conversation.",
         )
         .optional(),
       query: z
@@ -175,20 +175,17 @@ export const searchThreadEventsToolDefinition = zodToolDefinition({
   outputSchema: searchThreadEventsOutputSchema,
 });
 
-/** Create a deferred tool that searches one conversation's durable event log. */
 export function createSearchThreadEventsTool(
   context: ToolRuntimeContext,
   options: {
-    /** Embeds a query to also match events by meaning. */
     embedder?: PluginEmbedder;
   } = {},
 ) {
   return zodTool({
     ...searchThreadEventsToolDefinition,
     execute: async (input) => {
-      const currentConversationId = context.conversationId;
-      const conversationId =
-        input.conversation_id?.trim() || currentConversationId;
+      const currentThreadId = context.threadId;
+      const threadId = input.thread_id?.trim() || currentThreadId;
       const afterSeq = input.after_seq ?? undefined;
       const beforeSeq = input.before_seq ?? undefined;
       const limit = input.limit ?? DEFAULT_EVENT_SEARCH_LIMIT;
@@ -203,17 +200,16 @@ export function createSearchThreadEventsTool(
         );
       }
 
-      await assertCanReadThreadEvents(context, conversationId);
-      const otherConversationId =
-        conversationId === currentConversationId ? undefined : conversationId;
+      await assertCanReadThreadEvents(context, threadId);
+      const otherThreadId = threadId === currentThreadId ? undefined : threadId;
 
       const query = input.query ?? undefined;
       if (query) {
         const matches = await searchThreadEventText(context.app.sql.db(), {
-          conversationId,
+          threadId,
           limit,
           query,
-          ...(conversationId === currentConversationId && context.turnId
+          ...(threadId === currentThreadId && context.turnId
             ? { currentTurnId: context.turnId }
             : undefined),
           ...(afterSeq === undefined ? undefined : { afterSeq }),
@@ -222,27 +218,27 @@ export function createSearchThreadEventsTool(
           ...(options.embedder ? { embedder: options.embedder } : undefined),
         });
         return {
-          conversation_id: conversationId,
+          thread_id: threadId,
           events: matches.map((match) => ({
             ...projectEvent(match.event, {
               omitPayload: true,
-              otherConversationId,
+              otherThreadId,
             }),
             excerpt: match.excerpt,
           })),
         };
       }
 
-      const page = await context.app.stores.events.query(conversationId, {
+      const page = await context.app.stores.events.query(threadId, {
         limit,
         ...(afterSeq === undefined ? undefined : { afterSeq }),
         ...(beforeSeq === undefined ? undefined : { beforeSeq }),
         ...(types === undefined ? undefined : { types }),
       });
       return {
-        conversation_id: conversationId,
+        thread_id: threadId,
         events: page.events.map((event) =>
-          projectEvent(event, { otherConversationId }),
+          projectEvent(event, { otherThreadId }),
         ),
         has_older: page.hasOlder,
         has_newer: page.hasNewer,
@@ -251,15 +247,11 @@ export function createSearchThreadEventsTool(
   });
 }
 
-// Stored agent messages carry thinking signatures, usage, and provider fields
-// that cost tokens and tell the model nothing. Events with text show it, their
-// tool calls, and the fields that link them, and nothing else.
 function projectEvent(
   event: ThreadEvent,
   options: {
     omitPayload?: boolean;
-    /** Set when the event is not in the current conversation. */
-    otherConversationId?: string | undefined;
+    otherThreadId?: string | undefined;
   },
 ) {
   const { data } = event;
@@ -293,14 +285,11 @@ function projectEvent(
 
   const text = threadEventText(data, { writtenOnly: true }) ?? "";
   const toolCalls = threadEventToolCalls(data);
-  // An offset is valid only when this text is the text that
-  // readConversationEvent reads.
   const readText = (offset: number) =>
-    readThreadEventCall(event.seq, options.otherConversationId, {
+    readThreadEventCall(event.seq, options.otherThreadId, {
       ...(text === fullText ? { offset } : undefined),
     });
-  const readCall = () =>
-    readThreadEventCall(event.seq, options.otherConversationId);
+  const readCall = () => readThreadEventCall(event.seq, options.otherThreadId);
   return {
     ...fields,
     ...(text
@@ -323,20 +312,18 @@ function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
     : undefined;
 }
 
-/** The readConversationEvent call that reads the rest of a cut event. */
 function readThreadEventCall(
   seq: number,
-  conversationId: string | undefined,
+  threadId: string | undefined,
   extra: { offset?: number } = {},
 ): string {
-  return `readConversationEvent(${JSON.stringify({
-    ...(conversationId ? { conversation_id: conversationId } : undefined),
+  return `readThreadEvent(${JSON.stringify({
+    ...(threadId ? { thread_id: threadId } : undefined),
     seq,
     ...extra,
   })})`;
 }
 
-/** Cut text at `max` chars and end it with how much is left and where. */
 function cutText(
   text: string,
   max: number,
@@ -346,7 +333,6 @@ function cutText(
   return `${text.slice(0, max)}…[+${(text.length - max).toLocaleString("en-US")} chars: ${readRest(max)}]`;
 }
 
-/** Cut every long string in JSON arguments, keeping their shape. */
 function cutArguments(
   args: Record<string, unknown>,
   readCall: () => string,
@@ -403,7 +389,7 @@ function eventIdentity(data: Record<string, unknown>) {
     "toolName",
     "subagentInvocationId",
     "subagentKind",
-    "childConversationId",
+    "childThreadId",
     "outcome",
     "failureCode",
     "provider",

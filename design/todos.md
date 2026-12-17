@@ -1,8 +1,8 @@
 # To-dos
 
-An agent keeps To-dos for work that outlives a Turn in its Conversation:
+An agent keeps To-dos for work that outlives a Turn in its Thread:
 work that it queues for a later Turn, work that it gives a child agent, and
-work that only a person can do. People see the list on the Conversation,
+work that only a person can do. People see the list on the Thread,
 and each person sees their own To-dos in their Inbox.
 
 ## Intent
@@ -20,9 +20,9 @@ and each person sees their own To-dos in their Inbox.
 
 - An agent adds a To-do only for work that outlives the Turn. To-dos are
   not a checklist for one Turn, and they are not a plan.
-- Each To-do has one assignee: the Conversation's own agent, one of its
+- Each To-do has one assignee: the Thread's own agent, one of its
   child agents, or a person.
-- The Conversation's agent changes its To-dos. A person can change the
+- The Thread's agent changes its To-dos. A person can change the
   status of a To-do. A child agent can only set the To-dos that are
   assigned to it to done or dropped.
 - When a child agent is archived, its open To-dos close as done. A child's

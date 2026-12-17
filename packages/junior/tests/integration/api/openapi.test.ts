@@ -29,7 +29,6 @@ describe("OpenAPI document", () => {
       });
       if (!route) continue;
       const path = route.path.replace(/:(\w+)/g, "{$1}");
-      // A signed-out request reaches the operation's route, not a 404.
       const served = await api.request(
         `http://localhost${route.path.replace(/:\w+/g, "x")}`,
         { method: route.method },
@@ -54,9 +53,9 @@ describe("OpenAPI document", () => {
     ).toContainEqual(expect.objectContaining({ name: "limit", in: "query" }));
     expect(
       Object.keys(
-        document.paths["/api/conversations/{conversationId}"]!["patch"]!
-          .requestBody!.content["application/json"].schema.properties,
+        document.paths["/api/threads/{threadId}"]!["patch"]!.requestBody!
+          .content["application/json"].schema.properties,
       ),
-    ).toEqual(["title", "spaceId", "spaceRoot", "spaceName", "deliveryPaused"]);
+    ).toEqual(["title", "spaceId", "deliveryPaused"]);
   });
 });

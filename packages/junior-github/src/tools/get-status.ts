@@ -28,7 +28,6 @@ interface Result extends PluginToolOutput {
   incidents: z.output<typeof incidentSchema>[];
 }
 
-/** Read open and recent GitHub incidents to tell outages from other failures. */
 export const gitHubGetStatusTool = definePluginTool({
   annotations: {
     destructiveHint: false,

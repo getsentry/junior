@@ -19,21 +19,21 @@ describe("conversation message search", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const conversations = createSqlStore(fixture.sql, testApp().state);
+      const threads = createSqlStore(fixture.sql, testApp().state);
       const events = createSqlThreadEventStore(fixture.sql, testApp().state);
       const search = createSqlThreadMessageSearchStore(fixture.sql, []);
 
       const seed = async (args: {
         channelId: string;
         channelName?: string;
-        conversationId: string;
+        threadId: string;
         message: string;
         role?: ThreadMessageRole;
         teamId?: string;
         visibility: ThreadPrivacy;
       }) => {
-        await conversations.recordActivity({
-          conversationId: args.conversationId,
+        await threads.recordActivity({
+          threadId: args.threadId,
           destination: {
             platform: "slack",
             teamId: args.teamId ?? "T123",
@@ -44,11 +44,11 @@ describe("conversation message search", () => {
           visibility: args.visibility,
           ...(args.channelName ? { channelName: args.channelName } : undefined),
         });
-        await events.append(args.conversationId, [
+        await events.append(args.threadId, [
           {
             data: {
               type: "message",
-              messageId: `${args.conversationId}:message`,
+              messageId: `${args.threadId}:message`,
               role: args.role ?? "user",
               text: args.message,
             },
@@ -59,65 +59,64 @@ describe("conversation message search", () => {
 
       await seed({
         channelId: "CREQUEST",
-        conversationId: "slack:CREQUEST:1700000000.100000",
+        threadId: "slack:CREQUEST:1700000000.100000",
         message: "The current launch checklist thread must be excluded.",
         visibility: "public",
       });
       await seed({
         channelId: "CREQUEST",
         channelName: "launch",
-        conversationId: "slack:CREQUEST:1700000000.200000",
+        threadId: "slack:CREQUEST:1700000000.200000",
         message: "The launch checklist needs a rollback owner.",
         visibility: "public",
       });
       await seed({
         channelId: "CARCHIVE",
         channelName: "archive",
-        conversationId: "slack:CARCHIVE:1700000000.300000",
+        threadId: "slack:CARCHIVE:1700000000.300000",
         message: "The launch checklist also needs a database backup step.",
         role: "assistant",
         visibility: "public",
       });
       await seed({
         channelId: "CPRIVATE",
-        conversationId: "slack:CPRIVATE:1700000000.400000",
+        threadId: "slack:CPRIVATE:1700000000.400000",
         message: "A private launch checklist secret.",
         visibility: "private",
       });
       await seed({
         channelId: "COTHERWORKSPACE",
-        conversationId: "slack:COTHERWORKSPACE:1700000000.500000",
+        threadId: "slack:COTHERWORKSPACE:1700000000.500000",
         message: "Another workspace launch checklist secret.",
         teamId: "TOTHER",
         visibility: "public",
       });
       await seed({
         channelId: "CSYSTEM",
-        conversationId: "slack:CSYSTEM:1700000000.600000",
+        threadId: "slack:CSYSTEM:1700000000.600000",
         message: "A system launch checklist instruction.",
         role: "system",
         visibility: "public",
       });
 
       const results = await search.search({
-        currentConversationId: "slack:CREQUEST:1700000000.100000",
+        currentThreadId: "slack:CREQUEST:1700000000.100000",
         filters: { query: "launch checklist" },
         limit: 10,
       });
 
-      // Public is public: another Slack workspace matches too.
       expect(results).toHaveLength(3);
       expect(results).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             channelName: "launch",
-            conversationId: "slack:CREQUEST:1700000000.200000",
+            threadId: "slack:CREQUEST:1700000000.200000",
             providerDestinationId: "CREQUEST",
             role: "user",
           }),
           expect.objectContaining({
             channelName: "archive",
-            conversationId: "slack:CARCHIVE:1700000000.300000",
+            threadId: "slack:CARCHIVE:1700000000.300000",
             providerDestinationId: "CARCHIVE",
             role: "assistant",
           }),
@@ -129,19 +128,19 @@ describe("conversation message search", () => {
       );
 
       const channelOnly = await search.search({
-        currentConversationId: "slack:CREQUEST:1700000000.100000",
+        currentThreadId: "slack:CREQUEST:1700000000.100000",
         filters: { channelId: "CARCHIVE" },
         limit: 10,
       });
       expect(channelOnly).toEqual([
         expect.objectContaining({
-          conversationId: "slack:CARCHIVE:1700000000.300000",
+          threadId: "slack:CARCHIVE:1700000000.300000",
           providerDestinationId: "CARCHIVE",
         }),
       ]);
 
       const combined = await search.search({
-        currentConversationId: "slack:CREQUEST:1700000000.100000",
+        currentThreadId: "slack:CREQUEST:1700000000.100000",
         filters: {
           channelId: "CREQUEST",
           query: "rollback",
@@ -150,12 +149,12 @@ describe("conversation message search", () => {
       });
       expect(combined).toEqual([
         expect.objectContaining({
-          conversationId: "slack:CREQUEST:1700000000.200000",
+          threadId: "slack:CREQUEST:1700000000.200000",
         }),
       ]);
 
       await createPluginAnnotations({
-        conversationId: "slack:CARCHIVE:1700000000.300000",
+        threadId: "slack:CARCHIVE:1700000000.300000",
         db: fixture.sql.db(),
         plugin: "code-host",
       }).upsert({
@@ -164,7 +163,7 @@ describe("conversation message search", () => {
         url: "https://code.example/acme/widget_v2/changes/12",
       });
       await createPluginAnnotations({
-        conversationId: "slack:CREQUEST:1700000000.200000",
+        threadId: "slack:CREQUEST:1700000000.200000",
         db: fixture.sql.db(),
         plugin: "code-host",
       }).upsert({
@@ -175,12 +174,12 @@ describe("conversation message search", () => {
       await seed({
         channelId: "CNEST",
         channelName: "nested",
-        conversationId: "slack:CNEST:1700000000.700000",
+        threadId: "slack:CNEST:1700000000.700000",
         message: "A longer nested resource id should stay distinct.",
         visibility: "public",
       });
       await createPluginAnnotations({
-        conversationId: "slack:CNEST:1700000000.700000",
+        threadId: "slack:CNEST:1700000000.700000",
         db: fixture.sql.db(),
         plugin: "code-host",
       }).upsert({
@@ -190,7 +189,7 @@ describe("conversation message search", () => {
       });
 
       const annotated = await search.search({
-        currentConversationId: "slack:CREQUEST:1700000000.100000",
+        currentThreadId: "slack:CREQUEST:1700000000.100000",
         filters: {
           afterMs: 1_749_999_999_000,
           beforeMs: 1_750_000_001_000,
@@ -201,17 +200,17 @@ describe("conversation message search", () => {
       expect(annotated).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            conversationId: "slack:CARCHIVE:1700000000.300000",
+            threadId: "slack:CARCHIVE:1700000000.300000",
           }),
           expect.objectContaining({
-            conversationId: "slack:CNEST:1700000000.700000",
+            threadId: "slack:CNEST:1700000000.700000",
           }),
         ]),
       );
       expect(annotated).toHaveLength(2);
 
       const exactNested = await search.search({
-        currentConversationId: "slack:CREQUEST:1700000000.100000",
+        currentThreadId: "slack:CREQUEST:1700000000.100000",
         filters: {
           annotation: "acme/widget_v2#12",
         },
@@ -219,7 +218,7 @@ describe("conversation message search", () => {
       });
       expect(exactNested).toEqual([
         expect.objectContaining({
-          conversationId: "slack:CARCHIVE:1700000000.300000",
+          threadId: "slack:CARCHIVE:1700000000.300000",
         }),
       ]);
     } finally {

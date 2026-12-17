@@ -9,7 +9,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": [],
+      "threadIds": [],
       "createdAt": "2026-08-07T11:54:00.000Z",
       "updatedAt": "2026-08-07T11:54:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-todo-preview-deploy"
@@ -24,7 +24,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:question-qa"],
+      "threadIds": ["internal:question-qa"],
       "createdAt": "2026-08-07T11:34:00.000Z",
       "updatedAt": "2026-08-07T11:34:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-rollout"
@@ -39,7 +39,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:20:00.000Z",
       "updatedAt": "2026-08-07T11:20:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-negative"
@@ -54,7 +54,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:19:00.000Z",
       "updatedAt": "2026-08-07T11:19:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-tables"
@@ -69,7 +69,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:18:00.000Z",
       "updatedAt": "2026-08-07T11:18:00.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-migration-window"
@@ -83,7 +83,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["internal:dashboard-qa"],
+      "threadIds": ["internal:dashboard-qa"],
       "createdAt": "2026-08-07T07:00:58.000Z",
       "updatedAt": "2026-08-07T07:01:09.000Z",
       "url": "http://127.0.0.1:4317/inbox?item=qa-reply-dashboard-qa"

@@ -1,8 +1,3 @@
-// Comments on selections in an artifact's dev preview. The preview page
-// (junior-artifacts' dev:preview comments script) holds the selections and
-// talks to the dashboard over `junior-preview:*` messages. The composer shows
-// the page's comments as rows, and the message that sends them carries them
-// as `artifactComments`.
 import type { ArtifactComments } from "@sentry/junior/api/schema";
 import { X } from "lucide-react";
 import {
@@ -31,11 +26,13 @@ const pageCommentSchema = z.object({
   comment: z.string(),
 });
 
-/** One comment as the preview page holds it. */
 type PageComment = z.output<typeof pageCommentSchema>;
 
 const pageMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("junior-preview:ready") }),
+  z.object({
+    type: z.literal("junior-preview:ready"),
+    restores: z.literal(true).optional(),
+  }),
   z.object({
     type: z.literal("junior-preview:comments"),
     comments: z.array(pageCommentSchema),
@@ -43,16 +40,42 @@ const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("junior-preview:select-off") }),
 ]);
 
+const STORAGE_PREFIX = "junior:dashboard:artifact-comments:";
+
+function storageKey(threadId: string, slug: string): string {
+  return `${STORAGE_PREFIX}${encodeURIComponent(threadId)}:${encodeURIComponent(slug)}`;
+}
+
+function readStoredComments(key: string): readonly PageComment[] {
+  try {
+    const parsed = z
+      .array(pageCommentSchema)
+      .safeParse(JSON.parse(window.localStorage.getItem(key) ?? "[]"));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredComments(key: string, comments: readonly PageComment[]) {
+  try {
+    if (comments.length) {
+      window.localStorage.setItem(key, JSON.stringify(comments));
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
 type DashboardMessage =
   | { type: "junior-preview:select"; on: boolean }
   | { type: "junior-preview:clear" }
   | { type: "junior-preview:remove"; id: string }
   | { type: "junior-preview:edit"; id: string; comment: string }
-  | { type: "junior-preview:focus"; id: string | null };
+  | { type: "junior-preview:focus"; id: string | null }
+  | { type: "junior-preview:restore"; comments: readonly PageComment[] };
 
-/** The open preview's comments, shared by its panel and the composer. */
 export type ArtifactCommentsStore = {
-  /** The page posted `ready`, so it can select. */
   ready: boolean;
   comments: readonly PageComment[];
   selecting: boolean;
@@ -61,42 +84,49 @@ export type ArtifactCommentsStore = {
   edit(id: string, comment: string): void;
   focus(id: string | null): void;
   clear(): void;
-  /** What a send carries, or undefined when there are no comments. */
   message(): ArtifactComments | undefined;
-  /** Talk to the preview frame. Returns the cleanup. */
-  connect(frame: HTMLIFrameElement): () => void;
+  connect(frame: HTMLIFrameElement, origin: string): () => void;
 };
 
-/** The open preview's comments. Null when no preview is open. */
 export const ArtifactCommentsContext =
   createContext<ArtifactCommentsStore | null>(null);
 
-/** Read the open preview's comments. */
 export function useArtifactComments() {
   return use(ArtifactCommentsContext);
 }
 
-/** Own the comments of the open dev preview. A new preview starts empty. */
 export function useArtifactCommentsStore(
   card: ArtifactPreviewCard | undefined,
+  threadId: string,
 ): ArtifactCommentsStore | null {
   const [comments, setComments] = useState<readonly PageComment[]>([]);
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const origin = card ? new URL(card.url).origin : undefined;
-  const slug = card?.subject?.id;
+  const frameRef = useRef<{ frame: HTMLIFrameElement; origin: string }>(
+    undefined,
+  );
+  const commentsRef = useRef(comments);
   useEffect(() => {
-    setComments([]);
+    commentsRef.current = comments;
+  }, [comments]);
+  const slug = card?.subject?.id;
+  const key = slug ? storageKey(threadId, slug) : undefined;
+  useEffect(() => {
+    setComments(key ? readStoredComments(key) : []);
     setSelectingState(false);
     setReady(false);
-  }, [card?.url]);
-  const post = useCallback(
-    (message: DashboardMessage) => {
-      if (origin) frameRef.current?.contentWindow?.postMessage(message, origin);
+  }, [card?.url, key]);
+  const save = useCallback(
+    (next: readonly PageComment[]) => {
+      setComments(next);
+      if (key) writeStoredComments(key, next);
     },
-    [origin],
+    [key],
   );
+  const post = useCallback((message: DashboardMessage) => {
+    const connected = frameRef.current;
+    connected?.frame.contentWindow?.postMessage(message, connected.origin);
+  }, []);
   const setSelecting = useCallback(
     (on: boolean) => {
       setSelectingState(on);
@@ -105,34 +135,38 @@ export function useArtifactCommentsStore(
     [post],
   );
   const connect = useCallback(
-    (frame: HTMLIFrameElement) => {
-      frameRef.current = frame;
+    (frame: HTMLIFrameElement, origin: string) => {
+      const connected = { frame, origin };
+      frameRef.current = connected;
       const onMessage = (event: MessageEvent) => {
-        // Only the preview frame, from the preview's origin.
         if (event.source !== frame.contentWindow || event.origin !== origin) {
           return;
         }
         const parsed = pageMessageSchema.safeParse(event.data);
         if (!parsed.success) return;
         const data = parsed.data;
-        if (data.type === "junior-preview:comments") setComments(data.comments);
+        if (data.type === "junior-preview:comments") save(data.comments);
         if (data.type === "junior-preview:select-off") setSelectingState(false);
-        // A page that loads again holds no comments.
         if (data.type === "junior-preview:ready") {
           setReady(true);
-          setComments([]);
           setSelectingState(false);
+          const kept = commentsRef.current;
+          if (data.restores && kept.length) {
+            post({ type: "junior-preview:restore", comments: kept });
+          } else {
+            save([]);
+          }
         }
       };
       window.addEventListener("message", onMessage);
       return () => {
         window.removeEventListener("message", onMessage);
-        if (frameRef.current === frame) frameRef.current = null;
+        if (frameRef.current === connected) frameRef.current = undefined;
         setReady(false);
         setSelectingState(false);
       };
     },
-    [origin],
+    [post, save],
   );
   const store = useMemo<ArtifactCommentsStore>(
     () => ({
@@ -145,7 +179,7 @@ export function useArtifactCommentsStore(
       edit: (id, comment) => post({ type: "junior-preview:edit", id, comment }),
       focus: (id) => post({ type: "junior-preview:focus", id }),
       clear: () => {
-        setComments([]);
+        save([]);
         post({ type: "junior-preview:clear" });
         setSelecting(false);
       },
@@ -164,7 +198,7 @@ export function useArtifactCommentsStore(
             }
           : undefined,
     }),
-    [ready, comments, selecting, setSelecting, connect, post, slug],
+    [ready, comments, selecting, setSelecting, connect, post, save, slug],
   );
   return card ? store : null;
 }
@@ -176,7 +210,6 @@ type ShownComment = {
   comment: string;
 };
 
-/** `h1 · “Ingest latency” · main.tsx:260` for a comment's selection. */
 function selectionLabel(comment: ShownComment) {
   return [
     comment.element,
@@ -195,7 +228,6 @@ function Pin(props: { n: number }) {
   );
 }
 
-/** The composer's comments: one row each. Click to edit, × to remove. */
 export function ComposerArtifactComments(props: {
   store: ArtifactCommentsStore;
 }) {
@@ -209,7 +241,6 @@ export function ComposerArtifactComments(props: {
   return (
     <ul
       aria-label="Comments on the preview"
-      // Many comments scroll here, so the composer keeps its height.
       className="col-span-full m-0 flex max-h-40 min-w-0 list-none flex-col gap-0.5 overflow-y-auto px-2 pt-2"
     >
       {store.comments.map((comment, index) =>
@@ -307,7 +338,6 @@ function pageShown(comment: PageComment): ShownComment {
   };
 }
 
-/** A sent message's comments: one row each. Click to read the whole one. */
 export function TranscriptArtifactComments(props: {
   comments: ArtifactComments;
 }) {

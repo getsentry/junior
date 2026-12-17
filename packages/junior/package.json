@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.338.0",
+  "version": "0.354.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -32,9 +32,17 @@
       "types": "./dist/nitro.d.ts",
       "default": "./dist/nitro.js"
     },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "default": "./dist/plugins.js"
+    },
     "./api": {
       "types": "./dist/api.d.ts",
       "default": "./dist/api.js"
+    },
+    "./artifacts-proxy": {
+      "types": "./dist/artifacts-proxy.d.ts",
+      "default": "./dist/artifacts-proxy.js"
     },
     "./api/schema": {
       "types": "./dist/api/schema.d.ts",
@@ -86,9 +94,7 @@
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
     "@sentry/junior-plugin-api": "workspace:*",
-    "@sentry/nitro": "catalog:",
     "@sentry/node": "catalog:",
-    "@sentry/server-utils": "catalog:",
     "@sinclair/typebox": "^0.34.49",
     "@slack/types": "^3.3.0",
     "@slack/web-api": "^7.16.0",
@@ -96,7 +102,7 @@
     "@vercel/functions": "^3.6.0",
     "@vercel/oidc": "^3.8.5",
     "@vercel/queue": "^0.2.0",
-    "@vercel/sandbox": "4.0.0",
+    "@vercel/sandbox": "5.3.0",
     "ai": "^7.0.153",
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.14",

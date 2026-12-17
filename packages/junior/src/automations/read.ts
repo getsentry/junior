@@ -184,10 +184,6 @@ function taskDisplayTitle(
   return fallbackShortTitle(instruction, fallback);
 }
 
-/**
- * The title that the Automations list shows for a row of
- * `viewerAutomationCollection`: its own, or else one from its task.
- */
 export function collectionRowTitle(row: {
   kind: "event" | "scheduled";
   task: unknown;
@@ -258,9 +254,7 @@ async function destinationDetails(
 function rowStatsFields(stats: AutomationRowStats | undefined) {
   return {
     lastRunStatus: stats?.lastRunStatus,
-    ...(stats?.lastConversationId
-      ? { lastConversationId: stats.lastConversationId }
-      : undefined),
+    ...(stats?.lastThreadId ? { lastThreadId: stats.lastThreadId } : undefined),
     ...(stats?.lastExecutedAtMs
       ? { lastRunAt: new Date(stats.lastExecutedAtMs).toISOString() }
       : undefined),
@@ -378,7 +372,6 @@ function eventAutomationListItem(
   };
 }
 
-/** Build one list row from loaded Destinations, creators, and run stats. */
 function automationListItem(
   app: Pick<AppContext, "config" | "plugins">,
   candidate: TaskCandidate,
@@ -427,8 +420,6 @@ function viewerTeamIds(viewer: Viewer): string[] {
   ];
 }
 
-// People in a channel or DM manage the Automations that deliver there, also
-// private ones.
 function deliversToViewerLocation(
   viewer: Viewer,
   task: { destination: { teamId: string; channelId: string } },
@@ -439,14 +430,6 @@ function deliversToViewerLocation(
   );
 }
 
-/**
- * Resolve an Automation the viewer can read and manage. This is the one
- * access rule for the dashboard and the agent tools. The viewer can use an
- * Automation that they created, an Automation with a public Destination in
- * their Slack workspace, or an Automation that delivers to the Location of the
- * Conversation where they ask. `viewerAutomationCollection` applies the same rule in SQL.
- * Creator-only fields and credential rules are in `edit-rules.ts`.
- */
 export async function resolveViewerTaskCandidate(
   app: Pick<AppContext, "sql">,
   viewer: Viewer,
@@ -488,7 +471,6 @@ export async function resolveViewerTaskCandidate(
   return publicToViewer ? candidate : undefined;
 }
 
-/** Read one current Automation summary with the Automations view access rules. */
 export async function readViewerAutomationSummary(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: User,
@@ -532,10 +514,6 @@ function automationExecutionStatusSixHours(
   });
 }
 
-/**
- * Load live Automations by ID, in the order of `ids`. The IDs come from
- * `readAutomationCollection`, which already applied the viewer access rule.
- */
 export async function readTaskCandidates(
   app: Pick<AppContext, "sql">,
   viewer: Viewer,
@@ -578,12 +556,6 @@ type ViewerAutomationPage<List> = Omit<List, "nextCursor"> & {
   next?: AutomationActivityPosition;
 };
 
-/**
- * Read a page from the full accessible Automation collection. Rows carry
- * their last runs, not the totals that read every run. `next` is the
- * position after the page when `sort=activity` has more rows. A page after
- * `after` has no counts or filter options.
- */
 export function readViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: Viewer,
@@ -618,8 +590,6 @@ export async function readViewerAutomations(
     };
   }
   const selection = await selectViewerAutomations(app, viewer, input);
-  // The counts and options do not depend on the page, so they load while
-  // the page and its rows do. Later pages skip them.
   const [facets, { automations, next }] = await Promise.all([
     after ? undefined : readAutomationFacets(app, selection),
     readAutomationActivityPage(app, selection, input.pageSize, after).then(
@@ -642,10 +612,6 @@ export async function readViewerAutomations(
   };
 }
 
-/**
- * Build list items for collection rows, in their order. The run stats load
- * while the Destination and creator details do.
- */
 async function readAutomationListItems(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: Viewer,
@@ -683,7 +649,6 @@ async function readAutomationListItems(
     );
 }
 
-/** Load deleted scheduled automations the viewer still owns, newest first. */
 async function readDeletedOwnedScheduledAutomations(
   app: Pick<AppContext, "sql">,
   user: User,
@@ -708,7 +673,6 @@ async function readDeletedOwnedScheduledAutomations(
     .filter((task): task is ScheduledAutomation => task?.status === "deleted");
 }
 
-/** Load deleted event automations the viewer still owns, newest first. */
 async function readDeletedOwnedEventAutomations(
   app: Pick<AppContext, "sql">,
   user: User,
@@ -746,11 +710,6 @@ function addDeletedAutomationRun(
   automations.push({ kind: args.kind, automationId: args.automationId });
 }
 
-/**
- * Read newest runs across live viewer-visible automations and deleted automations the
- * viewer owns. Deleted task rows stay available so history does not depend on
- * conversation actor membership.
- */
 export async function readViewerAutomationRuns(
   app: Pick<AppContext, "sql">,
   user: User,
@@ -827,7 +786,6 @@ export class ViewerTaskNotFoundError extends Error {
   }
 }
 
-/** Read one viewer-visible task and its newest terminal executions. */
 export async function readViewerAutomationExecutions(
   app: Pick<AppContext, "sql">,
   user: User,
@@ -835,7 +793,6 @@ export async function readViewerAutomationExecutions(
 ): Promise<AutomationExecutionList> {
   const candidate = await resolveViewerTaskCandidate(app, user, id);
   if (!candidate) throw new ViewerTaskNotFoundError();
-  // The summary has its own request, so this one skips its totals.
   const [executions, executionDays, executionHours] = await Promise.all([
     readAutomationExecutions(app, {
       automationId: id,
@@ -853,7 +810,6 @@ export async function readViewerAutomationExecutions(
   };
 }
 
-/** Read saved definitions for one viewer-visible Automation, newest first. */
 export async function readViewerAutomationVersions(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: Viewer,
@@ -888,7 +844,6 @@ export async function readViewerAutomationVersions(
   };
 }
 
-/** Name the event in a trigger, such as "opened" for `pull_request.opened`. */
 function eventActionLabel(eventName: string): string {
   const [, ...action] = eventName.split(".");
   return (action.length > 0 ? action : [eventName])
@@ -896,10 +851,6 @@ function eventActionLabel(eventName: string): string {
     .replaceAll("_", " ");
 }
 
-/**
- * Read whose access one run used from its dispatch record. Return nothing when
- * the record is gone, because the Automation's current setting can differ.
- */
 async function readRunCredential(
   app: Pick<AppContext, "state">,
   dispatchId: string | undefined,
@@ -923,19 +874,18 @@ async function readRunCredential(
   };
 }
 
-/** Resolve the source task for one conversation when an Automation run links it. */
 export async function readThreadSourceTask(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     viewer?: User;
   },
 ): Promise<ThreadSourceTask | undefined> {
   const execution = await readAutomationExecutionByThreadId(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (!execution) return undefined;
-  const dispatchId = getDispatchIdForThread(args.conversationId);
+  const dispatchId = getDispatchIdForThread(args.threadId);
   const base = {
     kind: execution.kind,
     ...(dispatchId

@@ -1,5 +1,3 @@
-// The Slack token of a Turn's own Slack calls in a multi-workspace app: the
-// workspace's installation token, as main binds it for the whole Turn.
 import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -7,10 +5,8 @@ import { TEST_BOT_USER_ID } from "../../fixtures/slack/factories/ids";
 import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
-// The engine fixture's Slack workspace.
 const SLACK_TEAM_ID = "T123";
 const WORKSPACE_TOKEN = "xoxb-workspace-token";
-// Not an emoji of the Turn's receipts, so only the tool's call adds it.
 const TOOL_EMOJI = "rocket";
 
 describe.each(ENGINES)(
@@ -19,9 +15,6 @@ describe.each(ENGINES)(
   (engine) => {
     describe("delivery:slack-tool-installation-token", () => {
       it("calls Slack from a tool with the token of the workspace's installation", async () => {
-        // A multi-workspace app has no default bot token. Slack's OAuth
-        // install saves each workspace's token, as the Slack adapter reads
-        // it.
         vi.stubEnv("SLACK_BOT_TOKEN", "");
         vi.stubEnv("SLACK_BOT_USER_TOKEN", "");
         const fixture = await createEngineFixture({ engine });
@@ -38,7 +31,6 @@ describe.each(ENGINES)(
               if (body.includes(TOOL_EMOJI)) {
                 tokens.push(request.headers.get("authorization"));
               }
-              // Falls through to the fixture's reactions.
               return undefined;
             },
           ),

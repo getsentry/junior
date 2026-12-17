@@ -2,8 +2,6 @@ import { expect, it } from "vitest";
 
 import { quickOpenMatch } from "../src/client/components/quickOpenMatch";
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("matches scattered letters in order, with no case", () => {
   expect(quickOpenMatch("Checkout latency triage", "CLT")?.indices).toEqual([
     0, 9, 11,
@@ -50,7 +48,6 @@ it("matches a word start within one typo, two for longer terms", () => {
   ).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   expect(quickOpenMatch("Package self-update", "slef-update")).toBeDefined();
   expect(quickOpenMatch("Checkout latency triage", "cehkcuot")).toBeUndefined();
-  // Short terms need their letters in order.
   expect(quickOpenMatch("Uptime alerts", "tpi")).toBeUndefined();
 });
 

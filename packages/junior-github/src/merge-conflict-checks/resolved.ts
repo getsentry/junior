@@ -1,10 +1,3 @@
-/**
- * `pull_request.merge_conflict.resolved`: a PR that had a conflict merges
- * cleanly again. GitHub has no webhook or history for merge state, so a read
- * that finds a conflict marks the PR, and a later clean read publishes once
- * and drops the mark. A card read cannot write state, so its conflict reaches
- * the mark through the cache entry at the next push.
- */
 import type {
   EventInput,
   EventPublisher,
@@ -17,15 +10,12 @@ import type { GitHubPullRequestRef } from "../webhooks/merge-conflict.js";
 
 const EVENT_TYPE = "pull_request.merge_conflict.resolved";
 
-// A conflict can wait for a fix this long. Each read that finds it again
-// starts the time again.
 const MARK_TTL_MS = 30 * 24 * 60 * 60_000;
 
 function markKey(ref: GitHubPullRequestRef): string {
   return `merge-conflict:seen:${ref.repositoryFullName.toLowerCase()}#${ref.number}`;
 }
 
-/** Mark a pull request that GitHub reports as conflicted. */
 export async function markGitHubConflict(
   state: PluginState,
   ref: GitHubPullRequestRef,
@@ -33,11 +23,13 @@ export async function markGitHubConflict(
   await state.set(markKey(ref), true, MARK_TTL_MS);
 }
 
-/**
- * Build the `pull_request.merge_conflict.resolved` copies for one pull
- * request that can merge at `headSha`. The event key names the head
- * commit, so each fix publishes once.
- */
+export async function hasGitHubConflictMark(
+  state: PluginState,
+  ref: GitHubPullRequestRef,
+): Promise<boolean> {
+  return (await state.get(markKey(ref))) === true;
+}
+
 export function gitHubConflictResolvedEvents(
   ref: GitHubPullRequestRef,
   headSha: string,
@@ -58,11 +50,6 @@ export function gitHubConflictResolvedEvents(
   );
 }
 
-/**
- * Publish `pull_request.merge_conflict.resolved` for a marked pull request
- * that GitHub reports as mergeable at `headSha`, then drop its mark. A
- * failed publish keeps the mark, so the next clean read publishes again.
- */
 export async function publishGitHubConflictResolved(args: {
   events: Pick<EventPublisher, "publish">;
   headSha: string;

@@ -1,5 +1,3 @@
-// The bash tool on each engine: main's executor in the fixture's Sandbox,
-// its timeout, the cap on a long result, and host-answered jr-rpc commands.
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -8,8 +6,8 @@ import {
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
+import { mockGuardianAllows } from "../../fixtures/guardian-model";
 
-// Strict: the model text has no echoed command and no null or false fields.
 const bashResultSchema = z.strictObject({
   cwd: z.string(),
   exit_code: z.number(),
@@ -30,7 +28,6 @@ function resultText(prompt: AgentPrompt): string {
   return String(block?.["content"]);
 }
 
-/** Runs the bash calls in one Turn, and returns each result text. */
 async function runBash(engine: Engine, ...steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...steps, "Done.");
@@ -42,14 +39,10 @@ async function runBash(engine: Engine, ...steps: AgentStep[]) {
 const parsed = (text: string | undefined) =>
   bashResultSchema.parse(JSON.parse(text ?? ""));
 
-// Main abandons the stopped Turn's record, so its step and the cut-off call
-// are dropped (src/chat/task-execution/turn-cancel.ts:62). Core keeps the
-// call with an error result (src/core/turn/step.ts:705, danglingRun).
 const CUT_OFF_CALL_HISTORY: Record<
   Engine,
   { calls: string[]; results: Array<{ isError: boolean; content: string }> }
 > = {
-  main: { calls: [], results: [] },
   core: {
     calls: ["bash"],
     results: [
@@ -114,6 +107,92 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:bash-long-sleep", () => {
+    const toolResultText = (prompt: AgentPrompt | undefined) => {
+      const last = prompt?.messages.at(-1);
+      const block =
+        last && typeof last.content !== "string"
+          ? last.content.find((part) => part["type"] === "tool_result")
+          : undefined;
+      return String(block?.["content"]);
+    };
+
+    it("refuses a command that waits before Guardian review and before it runs, directly and from a script", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const reviews = mockGuardianAllows();
+      fixture.model.reply(
+        bash({ command: "touch /vercel/sandbox/slept; sleep 240" }),
+        bash({ command: "cd /tmp && sleep 5m && gh pr checks 1" }),
+        bash({
+          command:
+            "until curl -sf https://api.example.com/status; do sleep 5; done",
+        }),
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "codemode",
+              arguments: {
+                code: 'return await tools.bash({ command: "sleep 60" });',
+              },
+            },
+          ],
+        },
+        "Done.",
+      );
+      await fixture.mention({ text: "Wait for CI.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      const [direct, chained, polled, script] = fixture.model
+        .agentPrompts()
+        .slice(1)
+        .map(toolResultText);
+      expect(direct).toContain(
+        "This command waits in bash, so it did not run: a sleep over 30 seconds or a loop that polls a remote host blocks the Turn. To wait for CI or another event, rely on the Watch that a tool result already set or call watchEvents, then end the Turn.",
+      );
+      expect(chained).toContain("call watchEvents, then end the Turn");
+      expect(polled).toContain("call watchEvents, then end the Turn");
+      expect(script).toContain("call watchEvents, then end the Turn");
+      expect(reviews).toEqual([]);
+      expect(
+        await fixture.sandbox.readFile("/vercel/sandbox/slept"),
+      ).toBeUndefined();
+    });
+
+    it("runs a refused command when allow_wait is set", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({
+          command: "touch /vercel/sandbox/waited || sleep 60",
+          allow_wait: true,
+        }),
+        "Done.",
+      );
+      await fixture.mention({ text: "Wait anyway.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      const [result] = fixture.model.agentPrompts().slice(1).map(resultText);
+      expect(parsed(result)).toMatchObject({ exit_code: 0 });
+      expect(
+        await fixture.sandbox.readFile("/vercel/sandbox/waited"),
+      ).toBeDefined();
+    });
+
+    it("runs short sleeps and a long sleep that is only an argument", async () => {
+      const [result] = await runBash(
+        engine,
+        bash({
+          command: 'for i in 1 2; do sleep 1; done; echo "sleep 3600"',
+        }),
+      );
+
+      expect(parsed(result)).toMatchObject({
+        exit_code: 0,
+        stdout: "sleep 3600\n",
+      });
+    });
+  });
+
   describe("tools-guardian:jr-rpc-in-bash", () => {
     it("answers a standalone jr-rpc command on the host and refuses a chained one", async () => {
       const [listed, chained] = await runBash(
@@ -160,7 +239,6 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
         threadTs: "1712345.000100",
       });
       await fixture.drain();
-      // Past the command's own end, so a command that still ran wrote.
       await new Promise((resolve) => setTimeout(resolve, 3_000));
 
       expect(
@@ -171,7 +249,6 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:dangling-calls-after-turn-end", () => {
-    // Decided 2026-12-04: core keeps the cut-off call with an error result.
     it("shows the next Turn a bash call that a stop cut off as core keeps it", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(
@@ -217,6 +294,24 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
             content: String(part["content"]),
           })),
       }).toEqual(CUT_OFF_CALL_HISTORY[engine]);
+    });
+  });
+
+  describe("tools-guardian:sandbox-old-session-replaced", () => {
+    it("keeps one Sandbox open for the steps of a Turn", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({ command: "echo one" }),
+        bash({ command: "echo two" }),
+        bash({ command: "echo three" }),
+        "Done.",
+      );
+
+      await fixture.mention({ text: "Run them.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      expect(fixture.sandbox.created()).toBe(1);
+      expect(fixture.sandbox.resumed()).toBe(0);
     });
   });
 });

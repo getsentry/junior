@@ -41,7 +41,6 @@ const ISSUE = {
   userCount: 56,
 };
 
-// A user feedback is an issue in the feedback category.
 const FEEDBACK = {
   assignedTo: null,
   count: "1",
@@ -67,19 +66,12 @@ const FEEDBACK = {
   userCount: 1,
 };
 
-// Each org's region API host, as `links.regionUrl` names it.
 const REGION_URLS: Record<string, string> = {
   "acme-eu": "https://de.sentry.io",
   rogue: "https://sentry.example.com",
   sentry: "https://us.sentry.io",
 };
 
-/**
- * Fake Sentry's org and issue APIs. `sentry.io` names each org's region.
- * The region host answers for its own orgs only. Each viewer token opens
- * the issue only when it is listed in `allowed`. The org read token reads
- * every issue.
- */
 function fakeSentry(allowed: string[]) {
   const reads: string[] = [];
   const issueHosts: string[] = [];
@@ -198,8 +190,6 @@ describe("Sentry issue link cards", () => {
         },
       },
     ]);
-    // Alice's own token checks access. Junior's org read token reads the
-    // card.
     expect(reads).toEqual([
       "Bearer alice-token sentry/4567",
       `Bearer ${ORG_READ_TOKEN} sentry/4567`,
@@ -217,7 +207,6 @@ describe("Sentry issue link cards", () => {
       "https://sentry.sentry.io/issues/4567/events/0123456789abcdef0123456789abcdef/",
       "https://sentry.sentry.io/issues/JUNIOR-3ZK/",
     ];
-    // Sentry pages that are not one issue claim no card and send nothing.
     const others = [
       "https://sentry.sentry.io/issues/errors-outages/",
       "https://sentry.sentry.io/issues/4567/tags/",
@@ -248,7 +237,6 @@ describe("Sentry issue link cards", () => {
       "https://sentry.io/organizations/sentry/feedback/?feedbackSlug=cli:7890",
       "https://sentry.sentry.io/issues/7890/",
     ];
-    // A feedback page that names no feedback claims no card.
     const others = [
       "https://sentry.sentry.io/feedback/",
       "https://sentry.sentry.io/feedback/?feedbackSlug=7890",
@@ -274,7 +262,6 @@ describe("Sentry issue link cards", () => {
         project: "cli",
       },
     });
-    // The card never names who sent the feedback.
     for (const text of ["Rita", "reporter@example.com"]) {
       expect(body).not.toContain(text);
     }
@@ -293,14 +280,11 @@ describe("Sentry issue link cards", () => {
     for (const text of [ISSUE.title, ISSUE.shortId, "Ada", "junior"]) {
       expect(body).not.toContain(text);
     }
-    // Only Bob's own token asks. Egress retries a 403 once. The card is
-    // never read for him.
     expect(new Set(reads)).toEqual(new Set(["Bearer bob-token sentry/4567"]));
   });
 
   it("shows no card to a viewer who has not connected Sentry", async () => {
     const { reads } = fakeSentry(["alice"]);
-    // Alice is connected. Her token must not stand in for Carol.
     await connectSentry(app, testViewer("alice@example.com"), "alice");
 
     const { objects } = await readCards(app, testViewer("carol@example.com"), [
@@ -325,7 +309,6 @@ describe("Sentry issue link cards", () => {
       "sentry/4567",
       "acme-eu/4567",
     ]);
-    // The viewer check and the card read both go to the region host.
     expect([...issueHosts].sort()).toEqual([
       "de.sentry.io acme-eu",
       "de.sentry.io acme-eu",
@@ -343,7 +326,6 @@ describe("Sentry issue link cards", () => {
       "https://rogue.sentry.io/issues/4567/",
     ]);
 
-    // Junior reads the org's region, then calls nothing there.
     expect(orgReads).toEqual(["rogue"]);
     expect(objects).toEqual([]);
     expect(issueHosts).toEqual([]);
@@ -352,7 +334,6 @@ describe("Sentry issue link cards", () => {
 
   it("retries a refused region lookup after a minute", async () => {
     const { orgReads } = fakeSentry(["alice"]);
-    // The org read token is refused until Sentry grants it.
     let refused = true;
     mswServer.use(
       http.get("https://sentry.io/api/0/organizations/:org/", () =>
@@ -390,7 +371,6 @@ describe("Sentry issue link cards", () => {
       `Bearer ${ORG_READ_TOKEN} sentry/4567`,
       "Bearer dave-token sentry/4567",
     ]);
-    // The org's region is looked up once.
     expect(orgReads).toEqual(["sentry"]);
   });
 });

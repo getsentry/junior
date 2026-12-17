@@ -12,6 +12,7 @@ import {
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import { isInvokedSkillText } from "@/chat/skill-load";
 
 const MAX_MESSAGE_TRANSCRIPT_TOKENS = 10_000;
 const MAX_TOOL_TRANSCRIPT_TOKENS = 10_000;
@@ -102,9 +103,6 @@ function assistantEntries(
       name?: unknown;
       type?: unknown;
     };
-    // A call without a result has not run yet. It is the call under review
-    // or a call of the same model step, so it must not read as an earlier
-    // event.
     if (
       record.type !== "toolCall" ||
       typeof record.name !== "string" ||
@@ -122,6 +120,17 @@ function assistantEntries(
   return entries;
 }
 
+function invokedSkillEntries(message: PiMessage): EvidenceEntry[] {
+  if (message.role !== "user" || typeof message.content === "string") {
+    return [];
+  }
+  return message.content.flatMap((part) =>
+    part.type === "text" && isInvokedSkillText(part.text)
+      ? [{ role: "tool loadSkill result" as const, text: part.text }]
+      : [],
+  );
+}
+
 function collectEvidenceEntries(
   messages: readonly PiMessage[],
 ): EvidenceEntry[] {
@@ -137,6 +146,7 @@ function collectEvidenceEntries(
       if (text) {
         entries.push({ role: "user", text });
       }
+      entries.push(...invokedSkillEntries(message));
       continue;
     }
     if (isAssistantMessage(message)) {
@@ -156,10 +166,6 @@ function collectEvidenceEntries(
   return entries;
 }
 
-/**
- * Project the Codex Guardian transcript selection into structured evidence.
- * It holds only tool calls that have a result.
- */
 export function buildToolActionEvidence(
   messages: readonly PiMessage[],
 ): ToolActionEvidence {

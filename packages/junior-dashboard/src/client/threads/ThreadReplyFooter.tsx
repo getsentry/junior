@@ -28,6 +28,8 @@ import type { ComposerThread } from "./ComposerMention";
 import type { ThreadMailboxMessage } from "./threadOutbox";
 import { PendingAuthorization } from "./ThreadMeta";
 import { PendingMailboxStack } from "./PendingMailboxStack";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
+import { WorkingAgents } from "./WorkingAgents";
 import { queuedTextInDraft, setQueuedTextInDraft } from "./queuedEditText";
 import {
   useAppendThreadMessage,
@@ -38,31 +40,21 @@ import {
 import { MOBILE_LAYOUT_QUERY } from "../layoutMedia";
 import { getDashboardAgentName } from "../agentName";
 
-/** Ask the reply box for focus once per navigation `key`. */
 export type ReplyFocusRequest = {
-  /** The reader asked to type, so focus opens the keyboard on touch too. */
   compose?: boolean | undefined;
-  /** Draft id of the composer the reader typed in before. Its text moves here. */
   draftFrom?: string;
   key: string;
 };
 
-/**
- * Own mutation state and mailbox chrome outside the page tree that re-renders
- * on every live transcript poll. Keeps composer props stable while typing.
- *
- * Memoized so metadata-only polls that keep mailbox identity stable skip the
- * footer tree. Fast chat UIs isolate the composer the same way.
- */
 export const ThreadReplyFooter = memo(ReplyFooter);
 
 function ReplyFooter(props: {
   authors?: ThreadDetailReport["authors"] | undefined;
   committedMessageIds: readonly string[];
-  conversationId: string;
-  /** A request to focus the message box. */
+  threadId: string;
   focusRequest?: ReplyFocusRequest | undefined;
-  /** The Conversation that the composer writes to. */
+  hasChildAgents: boolean;
+  onOpenTask(target: ThreadDrawerTarget): void;
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
@@ -71,49 +63,30 @@ function ReplyFooter(props: {
     | undefined;
   pendingGeneratedAtRef: { current: string | undefined };
   pendingMessages: readonly ThreadMailboxMessage[];
-  /** The message box's hint when it is empty. */
   placeholder?: string | undefined;
-  /** Lets the page add text, such as a quote, to the draft, or focus it. */
   ref?: Ref<Pick<ThreadComposerHandle, "appendText" | "focus">>;
-  /**
-   * True when history is live and no Turn has started, so the next Turn will
-   * read a new send at once.
-   */
   sendsInline: boolean;
-  /** True while the conversation has a Turn that a stop can end. */
   stoppable: boolean;
 }) {
-  const appendMessage = useAppendThreadMessage(props.conversationId);
-  // A message closes the Inbox items that it answers. Ask before it drops
-  // answers on a question card that the reader did not send.
+  const appendMessage = useAppendThreadMessage(props.threadId);
   const unsentAnswers = useConfirmUnsentAnswers();
-  const stopTurn = useStopThreadTurn(props.conversationId);
+  const stopTurn = useStopThreadTurn(props.threadId);
   const stopTurnRef = useRef(stopTurn);
   stopTurnRef.current = stopTurn;
-  const cancelPendingMessages = useCancelThreadPendingMessages(
-    props.conversationId,
-  );
+  const cancelPendingMessages = useCancelThreadPendingMessages(props.threadId);
   const [editTargetInboundMessageId, setEditTargetInboundMessageId] =
     useState<string>();
   const [queueActionError, setQueueActionError] = useState<string>();
   const { confirmSubmit } = unsentAnswers;
-  // Resolves to true when the queued message of the edit in flight left the
-  // queue. Its text is in the draft before the cancel lands.
   const editCancelledRef = useRef<Promise<boolean>>(undefined);
   const beforeSubmit = useCallback(() => {
     const editCancelled = editCancelledRef.current;
-    // A send during an edit waits for its cancel, and stops when the queued
-    // message is still queued or Junior read it. Then the text does not go
-    // out twice, and the reader sees the edit error. The unsent answers
-    // dialog opens only after the wait, so a stopped send leaves none open.
     if (!editCancelled) return confirmSubmit();
     return (async () => {
       if (!(await editCancelled)) return false;
       return (await confirmSubmit()) ?? true;
     })();
   }, [confirmSubmit]);
-  // Keep submit identity stable across mutation status flips so the memoized
-  // composer does not re-render while the reader is still typing.
   const appendMessageRef = useRef(appendMessage);
   appendMessageRef.current = appendMessage;
   const cancelPendingMessagesRef = useRef(cancelPendingMessages);
@@ -137,9 +110,6 @@ function ReplyFooter(props: {
     if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
     onPinRequestRef.current();
   }, [pendingMessageVersion]);
-  // No Turn runs and nothing waits in the queue, so the next send would
-  // leave the queue almost at once. Show it in the transcript instead. A
-  // conversation can be active before its Turn starts; that still counts.
   const committedIds = new Set(props.committedMessageIds);
   const sendInlineRef = useRef(false);
   sendInlineRef.current =
@@ -178,7 +148,6 @@ function ReplyFooter(props: {
     });
   }, []);
   const onSubmitStart = useCallback(() => {
-    // Keep an in-flight remove intact so optimistic cache rollback stays coherent.
     if (!cancelPendingMessagesRef.current.isPending) {
       cancelPendingMessagesRef.current.reset();
     }
@@ -209,8 +178,7 @@ function ReplyFooter(props: {
     ),
   );
 
-  // Edit uses its own cancel mutation so remove errors stay on remove.
-  const editCancel = useCancelThreadPendingMessages(props.conversationId);
+  const editCancel = useCancelThreadPendingMessages(props.threadId);
   const editCancelRef = useRef(editCancel);
   editCancelRef.current = editCancel;
   const editingRef = useRef(false);
@@ -219,7 +187,6 @@ function ReplyFooter(props: {
     appendText: (text) => composerRef.current?.appendText(text),
     focus: () => composerRef.current?.focus(),
   }));
-  // On a touch screen, focus would open the keyboard over the transcript.
   const { onFocusRequestDone } = props;
   const focusKey = props.focusRequest?.key;
   const draftFrom = props.focusRequest?.draftFrom;
@@ -227,9 +194,6 @@ function ReplyFooter(props: {
   useEffect(() => {
     if (!focusKey) return;
     onFocusRequestDone(focusKey);
-    // A new Conversation opens here after its first send. The reader was
-    // typing in its pending reply box, so the text and the cursor move here,
-    // even on a touch screen where the keyboard is already open.
     const text = draftFrom ? takeStoredDraftText(draftFrom) : "";
     if (text) composerRef.current?.restoreMessage({ text });
     else if (draftFrom || compose || !touchKeyboardMatches()) {
@@ -240,19 +204,13 @@ function ReplyFooter(props: {
   const onEditMessage = useCallback(
     async (message: ThreadMailboxMessage) => {
       const receivedBefore = props.pendingGeneratedAtRef.current;
-      // The file read runs before the cancel starts, so isPending alone does
-      // not stop a second click.
       if (!receivedBefore || editingRef.current) return;
       editingRef.current = true;
-      const conversationId = props.conversationId;
+      const threadId = props.threadId;
       const inboundMessageId = message.inboundMessageId;
       const text = message.text ?? "";
       setEditTargetInboundMessageId(inboundMessageId);
       setQueueActionError(undefined);
-      // Text alone moves at once, before the cancel, and into the saved
-      // draft. When the edit fails, it stays with the error and the reader
-      // decides. Text with files moves with its files after the cancel, so
-      // the reader cannot send the text without them.
       const textFirst = !message.attachments?.length;
       let settleEdit = (_cancelled: boolean) => {};
       if (textFirst) {
@@ -260,19 +218,16 @@ function ReplyFooter(props: {
           settleEdit = resolve;
         });
       }
-      if (textFirst && !queuedTextInDraft(conversationId, inboundMessageId)) {
-        setQueuedTextInDraft(conversationId, inboundMessageId, true);
+      if (textFirst && !queuedTextInDraft(threadId, inboundMessageId)) {
+        setQueuedTextInDraft(threadId, inboundMessageId, true);
         composerRef.current?.restoreMessage({ text });
       }
       try {
-        // Read files first. A failed read must leave the message queued.
         const files = await readStoredComposerFiles(
-          conversationId,
+          threadId,
           message.attachments,
         );
-        // The reader left during the read. Keep the message in the queue.
         if (!composerRef.current) return;
-        // Check before the cancel. After it, files that do not fit are lost.
         if (!composerRef.current.canRestoreFiles(files)) {
           setQueueActionError("Remove some draft files to edit that message.");
           return;
@@ -285,10 +240,8 @@ function ReplyFooter(props: {
           result.cancelledInboundMessageIds.includes(inboundMessageId);
         settleEdit(cancelled);
         if (textFirst) {
-          setQueuedTextInDraft(conversationId, inboundMessageId, false);
+          setQueuedTextInDraft(threadId, inboundMessageId, false);
         }
-        // Junior can read the message before the cancel lands, or someone
-        // else can remove it. Then there is nothing to edit.
         if (!cancelled) {
           setQueueActionError("That message was already read or removed.");
           return;
@@ -297,9 +250,7 @@ function ReplyFooter(props: {
         if (composerRef.current) {
           composerRef.current.restoreMessage({ files, text });
         } else {
-          // The reader left during the cancel. Keep the text in the saved
-          // draft so it is there when they come back.
-          restoreStoredDraftText(conversationId, text);
+          restoreStoredDraftText(threadId, text);
         }
       } catch {
         setQueueActionError("Could not edit the queued message. Try again.");
@@ -310,12 +261,10 @@ function ReplyFooter(props: {
         setEditTargetInboundMessageId(undefined);
       }
     },
-    [props.conversationId, props.pendingGeneratedAtRef],
+    [props.threadId, props.pendingGeneratedAtRef],
   );
 
-  const steerPendingMessages = useSteerThreadPendingMessages(
-    props.conversationId,
-  );
+  const steerPendingMessages = useSteerThreadPendingMessages(props.threadId);
   const steerPendingMessagesRef = useRef(steerPendingMessages);
   steerPendingMessagesRef.current = steerPendingMessages;
   const onSteerMessage = useCallback((message: ThreadMailboxMessage) => {
@@ -329,9 +278,6 @@ function ReplyFooter(props: {
           setQueueActionError(
             "Could not send the queued message now. Try again.",
           ),
-        // No id comes back when the message is not a queued `defer` message
-        // anymore. Junior read it, someone removed it, or another tab
-        // steered it. The message names all three.
         onSuccess: (result) => {
           if (!result.steeredInboundMessageIds.includes(inboundMessageId)) {
             setQueueActionError(
@@ -356,8 +302,6 @@ function ReplyFooter(props: {
     if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
     onPinRequestRef.current();
   }, []);
-  // Mobile keyboard open shrinks the transcript. Focus must re-pin the latest
-  // message so the reader does not stay stuck above the docked composer.
   const onComposerFocus = useCallback(() => {
     if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
     onPinRequestRef.current();
@@ -367,6 +311,11 @@ function ReplyFooter(props: {
     <ComposerDock
       above={
         <>
+          <WorkingAgents
+            hasChildAgents={props.hasChildAgents}
+            onOpenTask={props.onOpenTask}
+            threadId={props.threadId}
+          />
           {props.pendingAuthorization ? (
             <PendingAuthorization authorization={props.pendingAuthorization} />
           ) : null}
@@ -376,7 +325,7 @@ function ReplyFooter(props: {
             cancelPending={cancelPendingMessages.isPending}
             cancelTargetInboundMessageId={cancelTargetInboundMessageId}
             committedMessageIds={props.committedMessageIds}
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             editTargetInboundMessageId={editTargetInboundMessageId}
             messages={props.pendingMessages}
             onCancelMessage={onCancelMessage}
@@ -393,7 +342,7 @@ function ReplyFooter(props: {
     >
       <ThreadComposer
         beforeSubmit={beforeSubmit}
-        draftId={props.conversationId}
+        draftId={props.threadId}
         error={
           queueActionError ??
           (stopTurn.error
@@ -402,7 +351,7 @@ function ReplyFooter(props: {
         }
         conversation={props.conversation}
         ref={composerRef}
-        label="Continue this conversation"
+        label="Continue this thread"
         placeholder={props.placeholder}
         submitLabel="Send"
         onFocus={onComposerFocus}

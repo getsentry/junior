@@ -1,5 +1,5 @@
 import {
-  conversationAnnotationInputSchema,
+  threadAnnotationInputSchema,
   objectAnnotationSchema,
   objectFactFields,
   objectPresentation,
@@ -15,13 +15,13 @@ describe("conversation annotations", () => {
     };
 
     expect(() =>
-      conversationAnnotationInputSchema.parse({
+      threadAnnotationInputSchema.parse({
         ...annotation,
         url: "javascript:alert(1)",
       }),
     ).toThrow("URL must use HTTP or HTTPS.");
     expect(
-      conversationAnnotationInputSchema.parse({
+      threadAnnotationInputSchema.parse({
         ...annotation,
         url: "https://github.com/getsentry/junior/pull/1081",
       }),
@@ -53,7 +53,6 @@ describe("conversation annotations", () => {
       objectPresentation({ objectType: "automation", status: "blocked" }),
     ).toEqual({ icon: "workflow", tone: "warning", label: "Automation" });
     expect(objectPresentation({ objectType: "item" }).icon).toBe("package");
-    // A monitor's tone follows its shared state, whatever its status says.
     for (const [state, tone] of Object.entries({
       ok: "success",
       failing: "danger",
@@ -68,7 +67,6 @@ describe("conversation annotations", () => {
         }),
       ).toEqual({ icon: "bell", tone, label: "Monitor" });
     }
-    // An alert's tone follows whether it is on, whatever its status says.
     for (const [enabled, tone] of [
       [true, "success"],
       [false, "neutral"],

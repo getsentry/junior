@@ -8,7 +8,6 @@ import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Flip a middle signature character so JWT verification must reject the state. */
 function corruptLocalOAuthState(state: string): string {
   const parts = state.split(".");
   if (parts.length < 4) {

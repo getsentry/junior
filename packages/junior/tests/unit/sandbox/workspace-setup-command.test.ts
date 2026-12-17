@@ -21,7 +21,7 @@ describe("Workspace snapshot setup command", () => {
         stat: vi.fn(),
         writeFile: vi.fn(),
       },
-      extendTimeout: vi.fn(),
+      keepRunningUntil: vi.fn(),
       mkDir: vi.fn(),
       readFileToBuffer: vi.fn(),
       runCommand: vi.fn(),
@@ -31,6 +31,7 @@ describe("Workspace snapshot setup command", () => {
         calls.push("route removed");
       }),
       writeFiles: vi.fn(),
+      writeFileStream: vi.fn(),
     };
 
     await prepareWorkspaceRepositories({

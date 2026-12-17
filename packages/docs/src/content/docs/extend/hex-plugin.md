@@ -13,7 +13,7 @@ The Hex plugin uses Hex's hosted MCP server so Slack users can run analytical qu
 
 Junior exposes only Hex's read tools: `search_projects`, `get_me`, `get_project`, `list_cells`, `get_cell`, `get_cell_image`, `get_cell_output`, `get_run`, and `list_data_connections`. Hex's tools that create, edit, or run projects are not exposed, because their edits change live project drafts.
 
-Threads run through the plugin's `hex_runQuery` tool. It starts a thread, or asks a follow-up in one, and waits for Hex's agent to answer. Action review checks each call, because a thread runs Hex's agent.
+Threads run through the plugin's `hex_runQuery` tool. It starts a thread, or asks a follow-up in one, and waits for Hex's agent to answer. `hex_getThread` reads an existing thread, such as one that a person shares, without asking Hex's agent anything. Hex cannot continue a thread that was started in the Hex app.
 
 Hex checks each user's workspace role and project permissions on every call. Threads and project search need the Explorer role or higher. The project tools need the Editor role or higher. See [Hex MCP Server](https://learn.hex.tech/docs/api-integrations/mcp-server).
 
@@ -32,7 +32,7 @@ pnpm add @sentry/junior @sentry/junior-hex
 Add `hexPlugin()` to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { hexPlugin } from "@sentry/junior-hex";
 
 export const plugins = defineJuniorPlugins([hexPlugin()]);
@@ -66,13 +66,13 @@ Common values are `https://eu.hex.tech/mcp` for EU, `https://hc.hex.tech/mcp` fo
 
 The plugin ships one skill:
 
-- **hex** — Runs a Hex query with `hex_runQuery` and extracts results against a caller-provided pattern.
+- **hex** — Asks Hex's agent data questions, reads existing threads, and reads Hex projects.
 
 ## What users can do
 
 - Query data from the Hex data warehouse using natural language or raw SQL.
+- Read a Hex thread that someone shares.
 - Find Hex projects and read their cells and charts.
-- Get structured output suitable for downstream processing or display.
 
 ## Verify
 

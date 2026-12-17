@@ -12,7 +12,6 @@ import { resolveSandboxEgressProviderForHost } from "@/chat/sandbox/egress/polic
 import type { SandboxEgressCredentialContext } from "@/chat/sandbox/egress/session";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 
-/** What egress reports when a request has no usable credential. */
 export interface PluginEgressAuthRequired {
   authorization?: PluginAuthorization;
   grant: {
@@ -30,7 +29,6 @@ interface PluginEgressAuth {
   handleAuthRequired(input: PluginEgressAuthRequired): Promise<void>;
 }
 
-/** The `auth_required` tool-result details that plugin auth reads. */
 export function pluginEgressAuthSignal(signal: PluginEgressAuthRequired) {
   return {
     auth_required: {
@@ -50,21 +48,12 @@ interface PluginEgressDeps {
   credentialAuditSource?: CredentialAuditSource;
   credentialContext?: CredentialContext | undefined;
   fetch?: typeof fetch;
-  /**
-   * Read GETs through Junior's HTTP cache, in entries of this egress's
-   * credential context. `onStale` gets the time that an entry served after
-   * its TTL was stored.
-   */
   httpCache?: {
     onStale?(storedAtMs: number): void;
     staleIfError: boolean;
     ttlMs: number;
   };
   pluginAuth: PluginEgressAuth;
-  /**
-   * Use only the credential subject's own stored OAuth token, never a
-   * plugin grant or an environment token.
-   */
   userOAuthOnly?: boolean;
 }
 
@@ -81,7 +70,6 @@ function credentialContextForPluginEgress(
   };
 }
 
-/** Create host-owned provider egress for plugin runtime tools. */
 export function createPluginEgress(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   deps: PluginEgressDeps,
@@ -141,8 +129,6 @@ export function createPluginEgress(
   };
   const { httpCache } = deps;
   if (!httpCache || !deps.credentialContext) return egress;
-  // The credential context names the credential that egress picks, so two
-  // viewers, or a viewer and the system Actor, never share an entry.
   const scope = `egress:${JSON.stringify([
     deps.credentialContext,
     deps.userOAuthOnly ? "user-oauth" : "any",

@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import {
   isPluginModelCostEventName,
-  type PluginConversationEventCostDay,
-  type PluginConversationEventStats,
+  type PluginThreadEventCostDay,
+  type PluginThreadEventStats,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
@@ -25,7 +25,6 @@ const cachedBucketSchema = costRowSchema.omit({ date: true });
 
 type BucketUnit = {
   ms: number;
-  /** `TO_CHAR` format whose output equals `keyLength` ISO characters. */
   sqlFormat: string;
   keyLength: number;
 };
@@ -37,17 +36,7 @@ const HOUR: BucketUnit = {
   keyLength: 13,
 };
 
-// The cost of each event is in its JSON payload, so a read fetches one heap
-// row for each event in the window, and Postgres cannot read it from an
-// index. A 90-day window then outlasts the statement timeout. A past bucket
-// does not change: a plugin event records the time of its append, and a fork
-// does not copy plugin events. So a read caches each settled bucket and
-// queries only the buckets after the cached ones.
-//
-// An append can commit a little after the time that it records, so a bucket
-// settles this long after it ends.
 const BUCKET_SETTLE_MS = 5 * 60 * 1_000;
-// Longer than the largest daily window, 90 days.
 const BUCKET_CACHE_TTL_MS = 91 * DAY_MS;
 
 function bucketCacheKey(
@@ -113,7 +102,7 @@ async function readCostBuckets(
     start: Date;
     unit: BucketUnit;
   },
-): Promise<PluginConversationEventCostDay[]> {
+): Promise<PluginThreadEventCostDay[]> {
   const { count, eventName, namespace, unit } = args;
   const startMs = args.start.getTime();
   const buckets = Array.from({ length: count }, (_, index) =>
@@ -154,7 +143,7 @@ async function readCostBuckets(
       costUsd: value?.costUsd ?? 0,
       date,
       events: value?.events ?? 0,
-    } satisfies PluginConversationEventCostDay;
+    } satisfies PluginThreadEventCostDay;
   });
   await setStateValues(
     state,
@@ -167,15 +156,13 @@ async function readCostBuckets(
   return result;
 }
 
-// A plugin reads its registered events and the host-written cost events of
-// its model calls.
 function registeredEventName(
   plugin: PluginRegistration,
   eventName: string,
 ): string {
   if (
     !isPluginModelCostEventName(eventName) &&
-    !plugin.conversationEvents?.some(
+    !plugin.threadEvents?.some(
       (definition) => definition.eventName === eventName,
     )
   ) {
@@ -186,12 +173,11 @@ function registeredEventName(
   return eventName;
 }
 
-/** Create aggregate event-cost reads bound to one plugin's registered namespace. */
 export function createPluginThreadEventStats(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
-): PluginConversationEventStats {
+): PluginThreadEventStats {
   return {
     async costsByHour(input) {
       const nowMs = now();

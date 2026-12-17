@@ -5,8 +5,6 @@ import { dashboardCodeLanguages } from "../code-languages";
 import { detectOutputLanguage, prettyJsonData } from "../format";
 import type { CodeBlock } from "../types";
 
-// Shiki has no language detection, and agents often leave fences untagged.
-// Only clear signals select a language, so prose in a fence stays plain.
 const SCRIPT_PATTERN =
   /^javascript:|=>|\b(?:const|let|var)\s+[\w$]+\s*=|\bfunction\b\s*[\w$]*\s*\(|^\s*(?:import\s.+\sfrom\s|export\s+(?:(?:async|class|const|default|enum|function|interface|let|type|var)\s|[{*]))/m;
 const PYTHON_PATTERN =
@@ -28,11 +26,6 @@ const LANGUAGE_ALIASES: Record<string, BundledLanguage> = {
   yml: "yaml",
 };
 
-/**
- * A fenced code block at the start of a line: its `[start, end)` range in
- * the text, from the start of its first line, its language tag, and its code
- * with the fence indent removed, as CommonMark reads it.
- */
 interface MarkdownFence {
   code: string;
   end: number;
@@ -40,7 +33,6 @@ interface MarkdownFence {
   start: number;
 }
 
-/** Return the fenced code blocks of Markdown text, in text order. */
 export function markdownFences(text: string): MarkdownFence[] {
   return markdownNodes(parseMarkdown(text), ["code"]).flatMap(
     (node): MarkdownFence[] => {
@@ -50,13 +42,9 @@ export function markdownFences(text: string): MarkdownFence[] {
       const fenced =
         text.startsWith("```", fenceStart) ||
         text.startsWith("~~~", fenceStart);
-      // Only a fence with nothing but indent before it on its line counts.
-      // An indented code block, or a fence after a list or quote marker,
-      // stays in the prose.
       if (!fenced || text.slice(start, fenceStart).trim()) return [];
       return [
         {
-          // The code ends with its final newline, as the fence holds it.
           code: node.value ? `${node.value}\n` : "",
           end: node.position.end.offset ?? text.length,
           language: node.lang ?? undefined,
@@ -67,7 +55,6 @@ export function markdownFences(text: string): MarkdownFence[] {
   );
 }
 
-/** Parse transcript prose as Markdown or JSON while preserving fenced code. */
 export function parseMarkdownBlocks(text: string): CodeBlock[] {
   const blocks: CodeBlock[] = [];
   let cursor = 0;

@@ -20,8 +20,6 @@ afterEach(() => {
   resetDashboardEnv();
 });
 
-// Run the page's inline head script that starts the first detail read, and
-// return that read.
 function headScriptRead(html: string, pathname: string) {
   const window: Record<string, unknown> = {
     fetch: () => Promise.resolve(new Response()),
@@ -44,7 +42,7 @@ function headScriptRead(html: string, pathname: string) {
 }
 
 const qaId = encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID);
-const qaRead = `/api/conversations/${qaId}?unreadPage=true&mailbox=true`;
+const qaRead = `/api/threads/${qaId}?unreadPage=true&mailbox=true`;
 
 describe("conversationOpenScript", () => {
   it.each([
@@ -59,7 +57,6 @@ describe("conversationOpenScript", () => {
   ])(
     "starts the detail read that the server embeds (%s, %s)",
     async (basePath, pathname, read) => {
-      // Mock reports answer the QA Conversation's detail with a 200.
       const app = createDashboardApp({
         app: appContext,
         agentName: "Junior",
@@ -68,7 +65,7 @@ describe("conversationOpenScript", () => {
           user: { email: "person@sentry.io", emailVerified: true },
         }),
         basePath,
-        mockConversations: true,
+        mockThreads: true,
       });
 
       const html = await (

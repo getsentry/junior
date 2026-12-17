@@ -5,14 +5,12 @@ const numberSchema = z.number().int().positive();
 const repositorySchema = z.object({ id: numberSchema });
 const senderSchema = z.object({ type: z.string() });
 
-/** One push, review, or comment by a person on a pull request. */
 export interface GitHubPullRequestActivity {
   at: Date;
   number: number;
   repositoryProviderId: string;
 }
 
-// Each schema reads one webhook into the same activity shape.
 const activitySchemas: Record<
   string,
   z.ZodType<GitHubPullRequestActivity & { senderType: string }>
@@ -21,7 +19,6 @@ const activitySchemas: Record<
     .object({
       action: z.literal("created"),
       comment: z.object({ created_at: timestampSchema }),
-      // Only comments on a pull request carry `issue.pull_request`.
       issue: z.object({ number: numberSchema, pull_request: z.object({}) }),
       repository: repositorySchema,
       sender: senderSchema,
@@ -78,7 +75,6 @@ const activitySchemas: Record<
     })),
 };
 
-/** Read a person's pull request activity from a webhook, if it has any. */
 export function normalizeGitHubPullRequestActivity(input: {
   body: unknown;
   eventName: string;
@@ -89,6 +85,5 @@ export function normalizeGitHubPullRequestActivity(input: {
   const parsed = schema?.safeParse(input.body);
   if (!parsed?.success) return undefined;
   const { senderType, ...activity } = parsed.data;
-  // Bots, including Junior's GitHub App, do not count as activity.
   return senderType === "Bot" ? undefined : activity;
 }

@@ -20,16 +20,10 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { IMAGES_TOOL_SOURCE } from "@/chat/files/tool-source";
 
-// AI Gateway rejects request bodies over 4.5 MB with HTTP 413. Base64 makes
-// images a third larger, so 3 MB of images keeps the body under that limit.
 const MAX_REQUEST_IMAGE_BYTES = 3 * 1024 * 1024;
-// Bigger images are resized to fit the request, so this limit only bounds the
-// memory that one read can use.
 const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
-// Longest edges to try when an image must be resized, largest first.
 const RESIZE_LONGEST_EDGES = [2048, 1536, 1024, 768];
 
-// The AI SDK reads the media type from the image bytes.
 type InputImage = { path: string; data: Buffer };
 
 const resizedImageSchema = z
@@ -102,15 +96,12 @@ async function enrichImagePrompt(
   }
 }
 
-/** Resize and re-encode one image until it fits in `maxBytes`. */
 async function shrinkImage(
   image: InputImage,
   maxBytes: number,
 ): Promise<{ image: InputImage; width: number; height: number }> {
-  // sharp loads a native library, so load it only when an image is too big.
   const { default: sharp } = await import("sharp");
   const { hasAlpha } = await sharp(image.data).metadata();
-  // JPEG is smallest for photos. WebP keeps transparency.
   for (const edge of RESIZE_LONGEST_EDGES) {
     const resized = sharp(image.data).rotate().resize({
       width: edge,
@@ -135,7 +126,6 @@ async function shrinkImage(
   );
 }
 
-/** Resize input images that would push the request over the gateway limit. */
 async function fitImagesToRequest(images: InputImage[]): Promise<{
   images: InputImage[];
   resized: z.infer<typeof resizedImageSchema>[];
@@ -147,8 +137,6 @@ async function fitImagesToRequest(images: InputImage[]): Promise<{
   if (totalBytes <= MAX_REQUEST_IMAGE_BYTES) {
     return { images, resized: [] };
   }
-  // Fit the smallest images first. Bytes that small images do not use go to
-  // the larger images, and the total never exceeds the limit.
   const fitted = [...images];
   const resized: z.infer<typeof resizedImageSchema>[] = [];
   let remainingBytes = MAX_REQUEST_IMAGE_BYTES;
@@ -184,11 +172,7 @@ function extensionForMediaType(mediaType: string): string {
   return "bin";
 }
 
-/**
- * Create the image tool with sandbox file guidance matched to file-send capability.
- *
- * @runBuilt imageGenerate
- */
+/** @runBuilt imageGenerate */
 export function createImageGenerateTool(
   app: Pick<
     AppContext,
@@ -201,10 +185,9 @@ export function createImageGenerateTool(
   >,
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
-    /** The model that rewrites the prompt before generation. */
     enrichmentModelId: string;
     modelId: string;
-    canSendFilesToActiveConversation?: boolean;
+    canSendFilesToActiveThread?: boolean;
     modelCost: ThreadModelCost;
     sandbox: SandboxWorkspace;
   },
@@ -262,7 +245,6 @@ export function createImageGenerateTool(
                 "Some input images were too large for the image model, so they were resized first. Tell the user which images were resized.",
             }
           : {};
-      // Enrichment restyles the whole image, so it would undo an edit.
       const enrichedPrompt =
         inputImages.length > 0
           ? prompt
@@ -289,7 +271,6 @@ export function createImageGenerateTool(
           error instanceof Error &&
           error.message.includes("not an image model")
         ) {
-          // The model id comes from app config, so the agent cannot fix it.
           throw new Error(
             `image generation failed: configured model "${model}" is not an image generation model. Set AI_IMAGE_MODEL to an AI Gateway image model.`,
             { cause: error },
@@ -313,7 +294,7 @@ export function createImageGenerateTool(
           image_count: fileRefs.length,
           images: fileRefs,
           ...resizeResult,
-          delivery: options.canSendFilesToActiveConversation
+          delivery: options.canSendFilesToActiveThread
             ? "Generated images were written to sandbox paths. To share them, pass the returned image objects unchanged as sendFiles files."
             : "Generated images were written to sandbox paths, but this runtime has no file-send tool for the active conversation.",
         };

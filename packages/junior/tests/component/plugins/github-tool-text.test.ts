@@ -50,7 +50,7 @@ describe("GitHub tool text", () => {
         hasParent: false,
         personInput: true,
       }).tools,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: {
         fetch: async ({ request }) => {
@@ -80,7 +80,6 @@ describe("GitHub tool text", () => {
 
     expect(sent).toEqual([
       {
-        // Markdown code shows Slack syntax as written.
         body: "@Requester and Ada Lovelace: see #eng, [the docs](https://docs.sentry.io). here <!-- keep --> `<@U123>`",
       },
     ]);

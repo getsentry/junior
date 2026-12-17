@@ -1,5 +1,3 @@
-// Runs what follows a core Turn's end on this deployment: the queue consumer
-// of the messages that a Turn ended, with the Delivery that sends its replies.
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
@@ -24,16 +22,10 @@ import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
+import { runDeferredThreadMove } from "@/chat/slack/deferred-thread-move";
 import { inThreadLogContext } from "./step-telemetry";
 import { publishTurnSettled } from "./turn-settled";
 
-/**
- * Creates the Delivery of this deployment. It sends replies to Slack
- * Destinations, with the cards of their Turn's tool results. Other platforms
- * have no sender yet, so their replies fail.
- */
 export function createDeploymentDelivery(
   app: Parameters<typeof loadPendingMessageCards>[0] &
     Pick<AppContext, "config" | "plugins" | "sql" | "state">,
@@ -49,14 +41,12 @@ export function createDeploymentDelivery(
         return sendToSlack({
           ...reply,
           destination,
-          // As main, a reply carries the cards of its Turn's tool results,
-          // and a dispatch Turn's reply its attribution.
           ...(replyEventSeq === undefined
             ? undefined
             : {
                 cards: await loadPendingMessageCards(
                   app,
-                  reply.conversationId,
+                  reply.threadId,
                   replyEventSeq,
                 ),
                 replyAttribution: await turnReplyAttribution(app, turnId),
@@ -68,8 +58,6 @@ export function createDeploymentDelivery(
   };
 }
 
-// The reply attribution that the Turn's first input carries, as main's Turn
-// reads it from its dispatch.
 async function turnReplyAttribution(
   app: Pick<AppContext, "sql">,
   turnId: string,
@@ -78,20 +66,10 @@ async function turnReplyAttribution(
   return first && turnInputPayloadSchema.parse(first.payload).replyAttribution;
 }
 
-// Enough tries, while the replies are pending, to outlast Delivery's send
-// window, plus the first try and a check that lands just before a send
-// settles. The last try ends the Turn's replies as failed.
 const TURN_ENDED_MAX_ATTEMPTS =
   Math.ceil(DELIVERY_SEND_WINDOW_MS / (REPLIES_PENDING_RETRY_SECONDS * 1000)) +
   3;
 
-/**
- * The queue consumer of the messages that a Turn ended. It sends the Turn's
- * replies and notices, blocks the Automation of a blocked run, then sends
- * the Turn-settled message. Each step is safe to rerun, so it retries until
- * the replies are sent, and the Conversation's next Turn waits for it. The
- * app's bot authors the replies.
- */
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
@@ -106,7 +84,6 @@ export function turnEndedConsumer(
     | "state"
     | "stores"
   >,
-  conversationWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -120,25 +97,20 @@ export function turnEndedConsumer(
           await deliverThread(
             app,
             engineCtx,
-            message.conversationId,
+            message.threadId,
             delivery,
             bot.name,
-            conversationWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
           noticed = true;
         } catch (error) {
-          // The last try still writes main's end, so the next Turn's input
-          // comes after it.
           if (!finalAttempt) {
             throw error;
           }
           failed = { error };
         }
-        // The next Turn starts after this try, so no reply may go out later.
         if (finalAttempt) {
           await abandonPendingReplies(engineCtx, message, bot.name);
-          // The notice waits for the replies, which the abandon settled.
           if (!noticed) {
             await noticeAutomatedTurnLimit(
               app,
@@ -149,7 +121,6 @@ export function turnEndedConsumer(
             });
           }
         }
-        // Compat: main's end event comes after the replies it delivered.
         await compat__writeTurnEnded(
           engineCtx,
           message,
@@ -158,16 +129,13 @@ export function turnEndedConsumer(
         );
         await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
-        // Compat: main work that waited for this Turn runs after its replies.
-        await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
+        await runDeferredThreadMove(app, message.threadId);
         if (failed) {
           throw failed.error;
         }
       }),
       {
         maxAttempts: TURN_ENDED_MAX_ATTEMPTS,
-        // The replies are settled and main's end is written, so the steps
-        // that read them run now, also after a last try that failed.
         beforeDone: (message) => publishTurnSettled(engineCtx, message),
       },
     ),

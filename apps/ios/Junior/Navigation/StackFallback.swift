@@ -29,6 +29,12 @@ private struct Layers: UIViewControllerRepresentable {
     controller.apply(depth: depth, corners: corners)
   }
 
+  // The dim is in the stack, not in this view. A place changes under the open
+  // drawer, so its root and this view go while the dim shows.
+  static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+    controller.removeDim()
+  }
+
   final class Controller: UIViewController {
     private let dim = UIView()
 
@@ -39,7 +45,15 @@ private struct Layers: UIViewControllerRepresentable {
       let scale = 1 - 0.1 * depth
       CATransaction.begin()
       CATransaction.setDisableActions(true)
-      host.layer.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
+      // A sublayer transform works around the layer's anchor point, which
+      // SwiftUI puts at the host's top-left corner. Scale about the center,
+      // as the drawer's `scaleEffect` does, so the drawer behind Settings
+      // still covers the stack.
+      let anchor = host.layer.anchorPoint
+      let dx = host.bounds.width * (0.5 - anchor.x)
+      let dy = host.bounds.height * (0.5 - anchor.y)
+      host.layer.sublayerTransform = CATransform3DTranslate(
+        CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), scale, scale, 1), -dx, -dy, 0)
       // The transform shrinks the corners too, so they keep the screen's radius.
       stack.cornerConfiguration = .corners(
         topLeftRadius: .fixed(corners.topLeft / scale),
@@ -58,5 +72,7 @@ private struct Layers: UIViewControllerRepresentable {
       stack.bringSubviewToFront(dim)
       dim.alpha = 0.3 * depth
     }
+
+    func removeDim() { dim.removeFromSuperview() }
   }
 }

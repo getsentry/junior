@@ -14,20 +14,18 @@ import {
 } from "./inbox-fixture";
 
 test.describe("new UI", () => {
-  // To do asks, each in its own Conversation, in To do's order, oldest
-  // first: a button question, two forms, and an ask with Dismiss only.
   const asks = [
     { ...rollout, createdAt: "2026-08-07T08:00:00.000Z" },
     {
       ...license,
       owner: { id: "slack:CLICENSE:1770003600.000400", kind: "conversation" },
-      rootConversationId: "slack:CLICENSE:1770003600.000400",
+      rootThreadId: "slack:CLICENSE:1770003600.000400",
       createdAt: "2026-08-07T08:10:00.000Z",
     },
     {
       ...audit,
       owner: { id: "slack:CAUDIT:1770003600.000500", kind: "conversation" },
-      rootConversationId: "slack:CAUDIT:1770003600.000500",
+      rootThreadId: "slack:CAUDIT:1770003600.000500",
       createdAt: "2026-08-07T08:20:00.000Z",
     },
     { ...prReview, createdAt: "2026-08-07T08:30:00.000Z" },
@@ -47,11 +45,9 @@ test.describe("new UI", () => {
     page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox, \d+ waiting$/ });
-  // A row's Dismiss: its card's own, which closes the row's one ask.
   const rowDone = (page: Page, ask: (typeof asks)[number]) =>
     row(page, ask).getByRole("button", { exact: true, name: "Dismiss" }).last();
 
-  /** Hold every action request until `release`, then answer it as the mock. */
   async function holdActions(page: Page) {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -73,7 +69,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(badge(page)).toHaveAccessibleName("Inbox, 4 waiting");
 
-    // A button answer: a click picks, and Send sends.
     await open(page, buttons!);
     await row(page, buttons!).getByRole("button", { name: "Roll out" }).click();
     await row(page, buttons!)
@@ -83,7 +78,6 @@ test.describe("new UI", () => {
     await expect(row(page, buttons!)).toHaveCount(0);
     await expect(badge(page)).toHaveAccessibleName("Inbox, 3 waiting");
 
-    // A form with a choice and text, which opened in its place.
     const formItem = row(page, form!);
     await formItem.getByRole("radio", { name: "Approve" }).click();
     await formItem.getByLabel("Reason").fill("MIT, no change.");
@@ -91,13 +85,11 @@ test.describe("new UI", () => {
     await expect(row(page, other!)).toHaveAttribute("data-expanded", "true");
     await expect(row(page, form!)).toHaveCount(0);
 
-    // The card's own Dismiss.
     await rowDone(page, other!).click();
     await expect(row(page, plain!)).toHaveAttribute("data-expanded", "true");
     await expect(row(page, other!)).toHaveCount(0);
     await expect(badge(page)).toHaveAccessibleName("Inbox, 1 waiting");
 
-    // Every action is still in flight, and none of them clobbered another.
     expect(actions.sent.sort()).toEqual(
       [buttons!.id, form!.id, other!.id].sort(),
     );
@@ -129,7 +121,6 @@ test.describe("new UI", () => {
       .locator('[data-slot="toast"]')
       .filter({ hasText: "Could not dismiss" });
     await expect(toast).toBeVisible();
-    // The row is last again, and it opens again: the viewer did not move on.
     await expect(rows.last()).toHaveAttribute(
       "data-inbox-row",
       `todo:${plain!.id}`,
@@ -151,8 +142,6 @@ test.describe("new UI", () => {
     const done = await mockInboxItems(page, { failActions, open: [...asks] });
     await page.goto(`${dashboard.baseURL}/inbox`);
 
-    // The viewer opens another row before the failure lands, so the row
-    // comes back shut.
     let fail = () => {};
     const failing = new Promise<void>((resolve) => (fail = resolve));
     await page.route(
@@ -222,33 +211,32 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [...asks] });
     let fails = true;
     await page.route(
-      `**/api/conversations/${encodeURIComponent(threadId)}/pin`,
+      `**/api/threads/${encodeURIComponent(threadId)}/pin`,
       (route) =>
         fails
           ? route.fulfill({ json: { error: "Failed" }, status: 500 })
           : route.fallback(),
     );
-    // Item rows have no Pin: the Conversations view pins a Conversation.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const conversationRow = page.locator(
+    const threadRow = page.locator(
       `li[data-inbox-row="conversation:${threadId}"]`,
     );
-    await conversationRow.hover();
-    await conversationRow.getByRole("button", { name: /^Pin / }).click();
+    await threadRow.hover();
+    await threadRow.getByRole("button", { name: /^Pin / }).click();
     const toast = page
       .locator('[data-slot="toast"]')
       .filter({ hasText: "Could not pin" });
     await expect(toast).toBeVisible();
-    await conversationRow.hover();
+    await threadRow.hover();
     await expect(
-      conversationRow.getByRole("button", { name: /^Pin / }),
+      threadRow.getByRole("button", { name: /^Pin / }),
     ).toBeVisible();
 
     fails = false;
     await toast.getByRole("button", { name: "Retry" }).click();
-    await conversationRow.hover();
+    await threadRow.hover();
     await expect(
-      conversationRow.getByRole("button", { name: /^Unpin / }),
+      threadRow.getByRole("button", { name: /^Unpin / }),
     ).toBeVisible();
   });
 
@@ -279,7 +267,6 @@ test.describe("new UI", () => {
     const toast = page
       .locator('[data-slot="toast"]')
       .filter({ hasText: "Could not dismiss 1 FYI" });
-    // The sweep goes out when its Undo toast closes.
     await expect(toast).toBeVisible({ timeout: 10_000 });
     await expect(digestFyi).toBeVisible();
     expect(sent).toHaveLength(1);
@@ -332,7 +319,6 @@ test.describe("new UI", () => {
     await expect(asks.locator("[data-folded-notice]")).toHaveCount(0);
     await expect.poll(() => sent).toHaveLength(2);
     await expect(asks.locator("[data-folded-notice]")).toHaveCount(0);
-    // The ask it folded into still waits, so its row stays open.
     await expect(
       asks.getByRole("region", { name: pinReview.title }),
     ).toBeVisible();

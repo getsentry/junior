@@ -1,6 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Main reads the child and Turn that sent an input from
-// its mailbox state. A core input keeps them in its inbox row's payload.
 import { inArray } from "drizzle-orm";
 import type { InboundMessageSenders } from "@/chat/task-execution/message-sender";
 import type { EngineContext } from "@/core/engine-context";
@@ -10,11 +7,6 @@ import { compat__personMessageInputId } from "./compat__message-id";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 
-/**
- * The sender of each core input among main's visible message ids, in main's
- * `messageSenders` shape. As on main, only a child's result has one, not a
- * child's message.
- */
 export async function compat__inputMessageSenders(
   { executor }: Pick<EngineContext, "executor">,
   messageIds: readonly string[],
@@ -47,7 +39,7 @@ export async function compat__inputMessageSenders(
       source.eventType === AGENT_UPDATE_EVENT_TYPE
     ) {
       senders[messageId] = {
-        conversationId: update.senderConversationId,
+        threadId: update.senderThreadId,
         turnId: update.senderTurnId,
       };
     }

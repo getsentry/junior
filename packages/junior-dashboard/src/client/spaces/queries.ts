@@ -24,11 +24,9 @@ const memberSpacesKey = [...spacesKey, "member"] as const;
 const spaceKey = (spaceId: string | undefined) =>
   [...spacesKey, "space", spaceId] as const;
 
-/** The API path of one Space. */
 const spaceApiPath = (spaceId: string) =>
   `/api/spaces/${encodeURIComponent(spaceId)}`;
 
-/** Fetch the viewer's Spaces that are not archived, for the pane. */
 export function useMemberSpacesData(enabled: boolean) {
   return useQuery({
     enabled,
@@ -39,18 +37,10 @@ export function useMemberSpacesData(enabled: boolean) {
   });
 }
 
-/**
- * Refresh the pane's Spaces, whose rows roll up the state of their
- * Conversations.
- */
 export function invalidateMemberSpaces(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: memberSpacesKey });
 }
 
-/**
- * Read again the cached details of each Conversation in one Space. Returns
- * one read per detail, for the caller's `Promise.all`.
- */
 function invalidateSpaceDetails(queryClient: QueryClient, spaceId: string) {
   return queryClient
     .getQueriesData<ThreadSnapshot | undefined>({
@@ -65,10 +55,6 @@ function invalidateSpaceDetails(queryClient: QueryClient, spaceId: string) {
     );
 }
 
-/**
- * Fetch one Space. Anyone can read a public Space, and only members read a
- * private one.
- */
 export function useSpaceData(spaceId: string | undefined) {
   return useQuery({
     enabled: Boolean(spaceId),
@@ -79,13 +65,11 @@ export function useSpaceData(spaceId: string | undefined) {
   });
 }
 
-/** Put the changed Space in its cache and refresh the pane's list. */
 function storeSpace(queryClient: QueryClient, space: SpaceReport) {
   queryClient.setQueryData(spaceKey(space.id), space);
   return queryClient.invalidateQueries({ queryKey: memberSpacesKey });
 }
 
-/** Create a Space. The creator is its first member. */
 export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -99,10 +83,6 @@ export function useCreateSpace() {
   });
 }
 
-/**
- * Rename a Space or change its instructions. Conversation rows and details
- * show the Space's name, and its Lead has the same name, so they read again.
- */
 export function useUpdateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -123,21 +103,16 @@ export function useUpdateSpace() {
   });
 }
 
-/**
- * Leave one Space as the viewer: Leave its Lead, as any root. A former
- * member can't read a private Space, so this drops everything cached for it
- * and reads the feeds and Inbox again without its rows.
- */
 export function useLeaveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (space: SpaceReport) =>
       del(
         threadLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/participants/me`,
+        `/api/threads/${encodeURIComponent(space.rootThreadId)}/participants/me`,
       ),
     onSuccess: (_left, space) => {
-      const leadId = space.rootConversationId;
+      const leadId = space.rootThreadId;
       if (space.visibility === "private") {
         queryClient.removeQueries({ queryKey: spaceKey(space.id) });
         queryClient.removeQueries({
@@ -168,11 +143,6 @@ export function useLeaveSpace() {
   });
 }
 
-/**
- * Archive or restore one Space. Archive also archives and stops its
- * Conversations, the Lead included, so the feeds and their details refresh
- * too.
- */
 export function useArchiveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -192,23 +162,21 @@ export function useArchiveSpace() {
   });
 }
 
-/** Put one top-level Conversation in a Space, or in none with null. */
-export function useMoveThreadToSpace(conversationId: string) {
+export function useMoveThreadToSpace(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (spaceId: string | null) =>
       patch(
         updateThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { spaceId },
       ),
     onSuccess: () =>
       Promise.all([
         invalidateThreadFeeds(queryClient),
-        // The roll-up of the Space it left and the one it joined.
         invalidateMemberSpaces(queryClient),
         queryClient.invalidateQueries({
-          queryKey: threadDetailQueryKey(conversationId),
+          queryKey: threadDetailQueryKey(threadId),
         }),
       ]),
   });

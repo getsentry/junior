@@ -12,25 +12,18 @@ import { Button } from "../components/ui/button";
 import { questionWaits, useThreadQuestions } from "../threads/threadQuestions";
 import { scrollRootFor } from "../threads/transcriptScrollRoot";
 
-/** A question card in the transcript that waits for an answer. */
 export type WaitingQuestion = {
   itemId: string;
-  /** The Turn that asked it, so the page can load the rows around it. */
   turnId?: string | undefined;
 };
 
-/**
- * Return the open questions of a Conversation's loaded transcript, oldest
- * first. Each has a card there.
- */
 export function useWaitingQuestions(
-  conversationId: string | undefined,
+  threadId: string | undefined,
   events: readonly ThreadReportEvent[] | undefined,
 ): WaitingQuestion[] {
-  // The cards read the same questions, so this adds no read.
   const { asks, query } = useThreadQuestions(
-    conversationId,
-    conversationId ? events : undefined,
+    threadId,
+    threadId ? events : undefined,
   );
   const questions = query.isPlaceholderData ? undefined : query.data?.questions;
   return useMemo(
@@ -47,10 +40,6 @@ export function useWaitingQuestions(
   );
 }
 
-/**
- * Hold the ids of the question cards that show in the transcript's scroll
- * pane. Make one for each transcript.
- */
 export function createQuestionsInViewStore() {
   const shown = new Set<string>();
   const listeners = new Set<() => void>();
@@ -72,20 +61,12 @@ export function createQuestionsInViewStore() {
   };
 }
 
-/** The question cards in full view in the transcript that renders them. */
 export const QuestionsInView = createContext<
   ReturnType<typeof createQuestionsInViewStore> | undefined
 >(undefined);
 
-// Ratios at which the card's view state is checked again.
 const IN_VIEW_THRESHOLDS = Array.from({ length: 21 }, (_, step) => step / 20);
 
-/**
- * Report whether the reader can see the whole question card on the returned
- * element, so its Send shows too. A card taller than most of the scroll pane
- * counts as in view once it fills that much of it. A card that unmounts no
- * longer shows.
- */
 export function useQuestionInViewRef(itemId: string, waiting: boolean) {
   const store = use(QuestionsInView);
   return useCallback(
@@ -94,9 +75,6 @@ export function useQuestionInViewRef(itemId: string, waiting: boolean) {
       const root = scrollRootFor(node);
       const observer = new IntersectionObserver(
         (entries) => {
-          // One callback can hold several entries for the card, such as when
-          // the transcript scrolls to the latest message right after the card
-          // shows. Only the newest says where the card is now.
           const entry = entries.at(-1);
           if (!entry) return;
           const paneHeight = entry.rootBounds?.height ?? Infinity;
@@ -121,11 +99,6 @@ export function useQuestionInViewRef(itemId: string, waiting: boolean) {
   );
 }
 
-/**
- * Say how many questions wait for an answer while one of their cards is not
- * in full view. A click shows the oldest such card, so the next
- * click goes on to the next one.
- */
 export function WaitingQuestionsPill(props: {
   onShow(question: WaitingQuestion): void;
   questions: readonly WaitingQuestion[];

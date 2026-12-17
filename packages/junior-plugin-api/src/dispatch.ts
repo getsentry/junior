@@ -14,7 +14,6 @@ export type DispatchOptions = z.output<typeof dispatchOptionsSchema>;
 export type IdentityDispatchOptions = z.output<
   typeof identityDispatchOptionsSchema
 >;
-/** Compact destination-visible context explaining what produced a reply. */
 export type ReplyAttribution = z.output<typeof replyAttributionSchema>;
 export type TaskOutcome = z.output<typeof taskOutcomeSchema>;
 
@@ -23,12 +22,8 @@ export interface DispatchResult {
   status: "created" | "already_exists";
 }
 
-/**
- * Result of an Identity dispatch. `not_linked` means core found no current
- * Slack member for that person, so it started no work.
- */
 export type IdentityDispatchResult =
-  | { conversationId: string; status: "created" | "already_exists" }
+  | { threadId: string; status: "created" | "already_exists" }
   | { status: "not_linked" };
 
 export interface Dispatch {

@@ -3,27 +3,19 @@ import { stopThread } from "@/threads/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { throwApiError } from "@/api/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Stop one Conversation for a participant: its active Turn, its session, and
- * every child agent below it.
- *
- * The stop also removes the human messages queued before it. The viewer's own
- * web text comes back in the response so the dashboard can restore it to the
- * composer instead of losing it.
- */
 export async function stopThreadTurnForViewer(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -34,34 +26,31 @@ export async function stopThreadTurnForViewer(
     | "stores"
   >,
   viewer: User,
-  conversationId: string,
-  services: { queue: ThreadWorkQueue },
+  threadId: string,
 ): Promise<StopThreadTurnResponse> {
-  const conversationStore = app.stores.conversations;
-  const conversation = await conversationStore.get({ conversationId });
-  if (!conversation) {
-    throwApiError(404, "Conversation not found.");
+  const threadStore = app.stores.threads;
+  const thread = await threadStore.get({ threadId });
+  if (!thread) {
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+  if (!access.get(threadId)?.isParticipant) {
+    throwApiError(404, "Thread not found.");
   }
 
   try {
     const result = await stopThread(app, {
-      conversationId,
-      conversationStore,
-      queue: services.queue,
+      threadId,
+      threadStore,
     });
     if (result.status !== "requested") {
       return {
-        conversationId,
+        threadId,
         status: "no_work",
         stoppedInboundMessageIds: [],
         stoppedMessages: [],
@@ -73,7 +62,7 @@ export async function stopThreadTurnForViewer(
       messages: result.pendingMessages,
     });
     return {
-      conversationId,
+      threadId,
       status: "requested",
       stoppedInboundMessageIds: result.pendingMessages.map(
         (message) => message.inboundMessageId,

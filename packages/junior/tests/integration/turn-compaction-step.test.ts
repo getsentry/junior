@@ -32,11 +32,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A core step can replace the history instead of sending its model request:
-// the host's `beforeModelCall` gives the replacement, and core commits it
-// under the step's lease and History version. The host's choice of when and
-// what to compact is not core's, so these tests give fixed replacements.
-
 let engine: TurnEngine;
 
 beforeEach(async () => {
@@ -74,7 +69,6 @@ function summary(text: string): CompactionReplacement {
   };
 }
 
-/** A step whose model gives `reply` once, and records each request it gets. */
 function recordingStep(requests: Context[]): Step {
   const step = stepWith(testApp(), [reply]);
   return {
@@ -95,7 +89,7 @@ async function replacementRows() {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, THREAD_ID),
+        eq(juniorThreadEvents.threadId, THREAD_ID),
         eq(juniorThreadEvents.type, "compaction"),
       ),
     );
@@ -103,8 +97,6 @@ async function replacementRows() {
 
 describe("a compacted core step", () => {
   it("commits the replacement instead of the request, and the next request sends it with the step's inputs once", async () => {
-    // A saved system message folds into the request's system prompt, and the
-    // replacement drops it.
     const skills = {
       role: "system" as const,
       content: "",
@@ -147,8 +139,6 @@ describe("a compacted core step", () => {
       ],
       tools: [],
     });
-    // The first step sent no request. The second sends the replacement,
-    // then the input that the compacted step left unread.
     expect(requests.map((context) => context.messages)).toEqual([
       [userText("Earlier work."), userText("Summarize the deploy.")],
     ]);
@@ -172,7 +162,6 @@ describe("a compacted core step", () => {
     await engine.advance({
       ...stepWith(testApp(), []),
       beforeModelCall: async () => {
-        // Another invocation takes the Turn over while the host decides.
         await engine.fixture.sql
           .db()
           .update(juniorTurns)
@@ -206,7 +195,6 @@ describe("a compacted core step", () => {
       },
     });
 
-    // The conflict used the step's attempt.
     expect(await engine.readTurn()).toMatchObject({
       state: "queued",
       stepSeq: 0,
@@ -216,8 +204,6 @@ describe("a compacted core step", () => {
       expect.objectContaining({ turnId: null }),
     ]);
 
-    // The step runs again on the other replacement, and sends its request
-    // when the host keeps that history.
     await engine.wake({
       ...recordingStep(requests),
       beforeModelCall: () => {
@@ -245,12 +231,9 @@ describe("a compacted core step", () => {
       ...recordingStep(requests),
       beforeModelCall: async () => {
         calls += 1;
-        // Bounded, so a broken cap ends the test instead of looping.
         if (calls > MAX_ATTEMPTS * 2) {
           return undefined;
         }
-        // Another writer replaces the history and adds an item after it, so
-        // each run of the step compacts again and conflicts again.
         await events.replaceHistory(THREAD_ID, summary(`Other ${calls}.`));
         await events.append(THREAD_ID, [
           {
@@ -286,10 +269,9 @@ describe("a compacted core step", () => {
 
     await engine.advance({
       ...stepWith(testApp(), []),
-      // A Turn that supersedes this one arrives while the host compacts.
       beforeModelCall: async () => {
         await createTurn(engine.engineCtx, {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           priority: TURN_PRIORITY.supersede,
         });
         await supersedeTurn(engine.engineCtx, engine.turnId);
@@ -335,7 +317,6 @@ describe("a compacted core step", () => {
   });
 
   it("reads a stored handoff replacement as the History", async () => {
-    // Model handoff is retired, so only a stored row can start a version.
     const { executor } = engine.engineCtx;
     await executor.transaction(() =>
       withThreadEventLock(executor, THREAD_ID, async () => {

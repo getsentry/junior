@@ -1,8 +1,3 @@
-// What startAgent refuses or replays, and what a spawned child gets from
-// its parent: the active-child cap, the depth limit, replays of one call, a
-// stopped parent, titles, the parent's Actor and agent config, the child's
-// stored person and task Message, and a spawn whose transaction rolls back,
-// on each engine.
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -32,7 +27,6 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 const CAP = 8;
 
 const testApp = useAppContext();
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
 describe.each(ENGINES)(
@@ -45,7 +39,6 @@ describe.each(ENGINES)(
           { length: CAP + 1 },
           (_, index) => `TASK-CAP-${index}.`,
         );
-        // Each child waits, so all eight stay active through the spawns.
         const held = heldReply("Cap done.");
         const { fixture, run } = await delegate(
           engine,
@@ -100,7 +93,7 @@ describe.each(ENGINES)(
 
         const all = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(prompts, "TASK-DEPTH-1")[0]!)).toEqual({
-          conversation_id: expect.stringMatching(/^agent:/),
+          thread_id: expect.stringMatching(/^agent:/),
         });
         expect(resultsIn(all, "TASK-DEPTH-2")[0]).toBe(
           "This agent cannot start child agents: only 1 level(s) of child agents can start their own. Do the work in this agent instead.",
@@ -177,12 +170,12 @@ describe.each(ENGINES)(
         const prompts = await run();
 
         const [titled, untitled] = rootResults(prompts, 1).map(
-          (result) => JSON.parse(result).conversation_id,
+          (result) => JSON.parse(result).thread_id,
         );
         const titles = Object.fromEntries(
           JSON.parse(rootResults(prompts, 2)[0]!).agents.map(
-            (agent: { conversation_id: string; title: string }) => [
-              agent.conversation_id,
+            (agent: { thread_id: string; title: string }) => [
+              agent.thread_id,
               agent.title,
             ],
           ),
@@ -190,9 +183,9 @@ describe.each(ENGINES)(
         expect(titles[titled]).toBe("Deploy check");
         expect(titles[untitled]).toEqual(expect.any(String));
         expect(titles[untitled]).not.toBe("");
-        await expect(
-          fixture.conversationMetadata(titled),
-        ).resolves.toMatchObject({ title: "Deploy check" });
+        await expect(fixture.threadMetadata(titled)).resolves.toMatchObject({
+          title: "Deploy check",
+        });
       });
     });
 
@@ -236,7 +229,6 @@ describe.each(ENGINES)(
         for (const text of ["TASK-SCOUT", "MORE-SCOUT"]) {
           expect(actor(text)).toBe(actor(PERSON_TEXT));
         }
-        // The second Turn keeps the stored agent type.
         expect(messageTexts(promptWith(prompts, "MORE-SCOUT")!).at(-1)).toMatch(
           /^<parent-agent-task>\nYou are an explore agent\. [^\n]+\n\nMORE-SCOUT\n<\/parent-agent-task>$/,
         );
@@ -261,17 +253,17 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId: string = JSON.parse(
           rootResults(prompts, 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
-        const actorOf = async (conversationId: string) =>
+        const actorOf = async (threadId: string) =>
           (
             await testApp()
               .sql.db()
               .select({ id: juniorThreads.actorIdentityId })
               .from(juniorThreads)
-              .where(eq(juniorThreads.conversationId, conversationId))
+              .where(eq(juniorThreads.threadId, threadId))
           )[0]!.id;
-        const personId = await actorOf(fixture.conversationId(THREAD_TS));
+        const personId = await actorOf(fixture.threadId(THREAD_TS));
         expect(personId).not.toBeNull();
         expect(await actorOf(childId)).toBe(personId);
         const person = { email: "testuser@example.com", slackUserId: "U0TEST" };
@@ -280,7 +272,7 @@ describe.each(ENGINES)(
             await (
               await fixture.dashboardRequest(
                 "testuser@example.com",
-                `/api/conversations/${encodeURIComponent(childId)}`,
+                `/api/threads/${encodeURIComponent(childId)}`,
               )
             ).json(),
           ),
@@ -289,8 +281,6 @@ describe.each(ENGINES)(
           participants: [person],
           authors: { [personId!]: person },
         });
-        // Main's Message of a parent task: the child model's input, a
-        // mention that the Turn saves unreplied, from the system Identity.
         const [task] = await testApp()
           .sql.db()
           .select({
@@ -300,7 +290,7 @@ describe.each(ENGINES)(
           .from(juniorThreadEvents)
           .where(
             and(
-              eq(juniorThreadEvents.conversationId, childId),
+              eq(juniorThreadEvents.threadId, childId),
               eq(juniorThreadEvents.type, "message"),
             ),
           )
@@ -370,7 +360,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = spawn.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           spawn.release();
@@ -383,7 +373,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(promptWith(prompts, "TASK-STOPPED")).toBeUndefined();
-        // A spawn that still ran saw the stop.
         for (const result of prompts.flatMap(toolResults)) {
           expect(result).toBe(
             "This conversation is stopped, so it cannot give work to child agents. Do not start more work. End this turn.",
@@ -407,7 +396,7 @@ describe.each(ENGINES)(
         let rootId = "";
         const stopped = held.requested.then(async () => {
           await fixture.webRequest(
-            `/api/conversations/${encodeURIComponent(rootId)}/stop`,
+            `/api/threads/${encodeURIComponent(rootId)}/stop`,
             { method: "POST" },
           );
           held.release();
@@ -419,13 +408,13 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "AFTER-STOP",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(prompts, "AFTER-STOP")[0]!)).toEqual({
-          conversation_id: expect.stringMatching(/^agent:/),
+          thread_id: expect.stringMatching(/^agent:/),
         });
         expect(promptWith(prompts, "TASK-AFTER-STOP")).toBeDefined();
       });
@@ -448,10 +437,10 @@ describe.each(ENGINES)(
         const prompts = await run();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
-        const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+        const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         await fixture.dashboardRequest(
           "testuser@example.com",
-          `/api/conversations/${encodeURIComponent(childId)}/stop`,
+          `/api/threads/${encodeURIComponent(childId)}/stop`,
           { method: "POST" },
         );
         await fixture.drain();
@@ -465,7 +454,7 @@ describe.each(ENGINES)(
 
         const all = fixture.model.agentPrompts();
         expect(JSON.parse(resultsIn(all, "FOLLOW-UP")[0]!)).toEqual({
-          conversation_id: childId,
+          thread_id: childId,
           delivery: "started",
         });
         expect(promptWith(all, "MORE-WORK")).toBeDefined();
@@ -484,17 +473,13 @@ describe.each(ENGINES)(
           "Rollback done.",
           ...SPARE_STEPS,
         );
-        // Injected fault: the first spawn's transaction fails at its commit,
-        // after it wrote the child's task.
         await failFirstCommit(
           testApp().sql,
-          "junior_conversations",
-          "new.parent_conversation_id is not null",
+          "junior_threads",
+          "new.parent_thread_id is not null",
         );
 
         await run();
-        // Past both engines' worker leases, so the heartbeat finds any task
-        // that waits with no wake.
         await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
         await fixture.heartbeat();
         await fixture.drain();
@@ -502,20 +487,16 @@ describe.each(ENGINES)(
         const prompts = fixture.model.agentPrompts();
         expect(rootResults(prompts, 1)).toEqual(["commit failed"]);
         const [retried] = rootResults(prompts, 2);
-        const childId = JSON.parse(retried!).conversation_id as string;
+        const childId = JSON.parse(retried!).thread_id as string;
         expect(
           await testApp()
             .sql.db()
-            .select({ id: juniorThreads.conversationId })
+            .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
-              eq(
-                juniorThreads.parentConversationId,
-                fixture.conversationId(THREAD_TS),
-              ),
+              eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)),
             ),
         ).toEqual([{ id: childId }]);
-        // The task runs once, in one request that holds it once.
         const task = prompts.filter((prompt) =>
           promptWith([prompt], "TASK-ROLLBACK"),
         );

@@ -1,7 +1,7 @@
 # @sentry/junior-plugin-api
 
 Types and helpers for Junior code plugins. Use `defineJuniorPlugin()` to
-declare a manifest, hooks, tasks, CLI commands, user pages, and conversation
+declare a manifest, hooks, tasks, CLI commands, user pages, and Thread
 events.
 
 ```bash

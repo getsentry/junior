@@ -1,16 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * Inbox item field check. An Inbox item stores only fields that every item
- * uses, and its subject: a `{ kind, id }` pair. The title, state, and link
- * of the subject come from the subject when Junior reads the item
- * (design/inbox.md). This check fails when a column of
- * `junior_inbox_items`, a field of the Inbox item payload, or a field of
- * its subject is not in `BASELINE`. The baseline-growth check lets the
- * baseline only shrink, so a new field needs a change of the design first.
- */
-
 const BASELINE = "scripts/inbox-item-fields-baseline.json";
 const SCHEMA = "packages/junior/src/db/schema/inbox-items.ts";
 const PAYLOAD_SCHEMA = "packages/junior/src/inbox/schema.ts";
@@ -18,10 +8,6 @@ const TABLE = "junior_inbox_items";
 const FIX =
   "An Inbox item stores only fields that every item uses, and its subject { kind, id }. Read a field that one subject kind uses, such as a state, a title, or a provider id, from the subject (design/inbox.md).";
 
-/**
- * Return the column names of the Inbox item table in the Drizzle schema
- * source: the names in the column object of its `pgTable` call.
- */
 export function schemaColumns(source) {
   const lines = source.split("\n");
   const start = lines.findIndex((line) => line.trim() === `"${TABLE}",`);
@@ -36,11 +22,6 @@ export function schemaColumns(source) {
   return columns;
 }
 
-/**
- * Return the keys of one `z.object({ ... })` in the payload schema source:
- * the keys at `indent` from the line that starts with `start` to the line
- * that closes the object.
- */
 function objectKeys(lines, start, indent) {
   const from = lines.findIndex((line) => line.startsWith(start));
   if (from === -1) return undefined;
@@ -55,7 +36,6 @@ function objectKeys(lines, start, indent) {
   return keys;
 }
 
-/** Return the payload fields and subject fields of the payload schema source. */
 export function payloadFields(source) {
   const lines = source.split("\n");
   return {
@@ -64,7 +44,6 @@ export function payloadFields(source) {
   };
 }
 
-/** Report each field that `allowed` does not list, and each stale entry. */
 export function compareFields(where, fields, allowed) {
   if (!fields) return [`${where}: the check cannot find these fields.`];
   const errors = fields
@@ -80,7 +59,6 @@ export function compareFields(where, fields, allowed) {
   return errors;
 }
 
-/** Check the table schema and the payload schema against the baseline. */
 export function run({ root }) {
   const baseline = JSON.parse(
     fs.readFileSync(path.join(root, BASELINE), "utf8"),

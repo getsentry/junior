@@ -6,7 +6,6 @@ import {
 } from "../schema/workspace";
 import { deleteWorkspace } from "../store";
 
-/** Delete one Workspace recipe. */
 export const deleteWorkspaceOperation = defineOperation({
   name: "deleteWorkspace",
   description: "Delete one workspace recipe.",

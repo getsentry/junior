@@ -32,11 +32,6 @@ export const noReplyToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Create the tool that ends a Turn with no reply. A person's Turn that
- * started a child agent cannot end quietly: the person would see no sign
- * that work goes on until the child's result arrives.
- */
 export function createNoReplyTool(turn: {
   personInput: boolean;
   state: ToolState;

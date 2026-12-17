@@ -7,25 +7,17 @@ type SqlFixture = {
   };
 };
 
-/**
- * Inbox item columns that the migrations keep for one release, for old
- * workers. The Drizzle schema no longer has them. Remove each name when its
- * follow-up migration drops the column.
- */
 export const RETIRED_INBOX_ITEM_COLUMNS: readonly string[] = [
-  // `20261126153100_inbox_item_subjects`
   "automation_id",
   "dedupe_key",
   "subject_title",
   "subject_title_parts",
   "subject_url",
-  // `20261126154025_inbox_item_owners`
   "provider",
   "provider_tenant_id",
   "visibility",
 ];
 
-/** Apply a contiguous slice of packaged core migrations. */
 export async function applyCoreMigrations(
   fixture: SqlFixture,
   coreMigrations: readonly MigrationMeta[],
@@ -39,10 +31,9 @@ export async function applyCoreMigrations(
   }
 }
 
-/** Insert one conversation row against a partial pre-actor_identity_id schema. */
 export async function insertLegacyThread(
   fixture: SqlFixture,
-  conversation: ReturnType<typeof buildJuniorSqlThread>,
+  thread: ReturnType<typeof buildJuniorSqlThread>,
 ): Promise<void> {
   await fixture.sql.execute(
     `INSERT INTO junior_conversations (
@@ -61,26 +52,25 @@ export async function insertLegacyThread(
        $1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11
      )`,
     [
-      conversation.conversationId,
-      conversation.source ?? null,
-      JSON.stringify(conversation.destination ?? null),
-      JSON.stringify(conversation.actor ?? null),
-      conversation.channelName ?? null,
-      conversation.title ?? null,
-      conversation.createdAt,
-      conversation.lastActivityAt,
-      conversation.updatedAt,
-      conversation.executionStatus,
-      conversation.rootConversationId ?? conversation.conversationId,
+      thread.threadId,
+      thread.source ?? null,
+      JSON.stringify(thread.destination ?? null),
+      JSON.stringify(thread.actor ?? null),
+      thread.channelName ?? null,
+      thread.title ?? null,
+      thread.createdAt,
+      thread.lastActivityAt,
+      thread.updatedAt,
+      thread.executionStatus,
+      thread.rootThreadId ?? thread.threadId,
     ],
   );
 }
 
-/** Insert one event row against a partial pre-actor_identity_id schema. */
 export async function insertLegacyThreadEvent(
   fixture: SqlFixture,
   event: {
-    conversationId: string;
+    threadId: string;
     createdAt: Date;
     historyVersion: number;
     payload: Record<string, unknown>;
@@ -101,7 +91,7 @@ export async function insertLegacyThreadEvent(
        $1, $2, $3, $4, $5, $6::jsonb, $7
      )`,
     [
-      event.conversationId,
+      event.threadId,
       event.seq,
       event.historyVersion,
       1,

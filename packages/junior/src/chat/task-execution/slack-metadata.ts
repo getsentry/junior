@@ -1,6 +1,3 @@
-// The Slack message and thread that the mailbox stores for a Slack input,
-// as the Chat SDK serializes them. Main's Slack worker and core's Slack
-// ingress both read it.
 import {
   type SerializedMessage,
   type SerializedThread as SerializedSlackThread,
@@ -9,12 +6,10 @@ import * as z from "zod";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
-import type { AgentInput } from "@/chat/task-execution/store";
+import type { AgentInput } from "@/chat/task-execution/inbound-message";
 
-const slackConversationRouteSchema = z.enum(["mention", "subscribed"]);
-export type SlackConversationRoute = z.output<
-  typeof slackConversationRouteSchema
->;
+const slackMessageRouteSchema = z.enum(["mention", "subscribed"]);
+export type SlackMessageRoute = z.output<typeof slackMessageRouteSchema>;
 
 const serializedDateSchema = z.iso.datetime();
 const mdastPointSchema = z
@@ -103,7 +98,6 @@ function hasMdastChildren(
   );
 }
 
-/** Validate every supported mdast node before restoring a serialized message. */
 function isFormattedContentNode(value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
@@ -348,15 +342,12 @@ const slackInstallationSchema = z
   })
   .strict() satisfies z.ZodType<SlackInstallationContext>;
 
-const slackConversationMessageMetadataBaseSchema = z.object({
-  // Ingress found the author on the allowed domains.
+const slackMessageMetadataBaseSchema = z.object({
   authorTrusted: z.literal(true).optional(),
   installation: slackInstallationSchema.optional(),
   message: serializedMessageSchema,
   platform: z.literal("slack"),
-  route: slackConversationRouteSchema,
-  // The message's `action_token`, sealed for it (`chat/slack/action-token.ts`).
-  // `message` and `thread` never hold the token itself.
+  route: slackMessageRouteSchema,
   sealedActionToken: z
     .string()
     .refine(isEncryptedSecret, "must be an encryption envelope")
@@ -364,9 +355,9 @@ const slackConversationMessageMetadataBaseSchema = z.object({
   thread: serializedSlackThreadSchema,
 });
 
-const slackConversationMessageMetadataSchema = z.union([
-  slackConversationMessageMetadataBaseSchema.strict(),
-  slackConversationMessageMetadataBaseSchema
+const slackMessageMetadataSchema = z.union([
+  slackMessageMetadataBaseSchema.strict(),
+  slackMessageMetadataBaseSchema
     .extend({
       kind: z.literal("event"),
       event: z
@@ -384,14 +375,11 @@ const slackConversationMessageMetadataSchema = z.union([
     .strict(),
 ]);
 
-export type SlackConversationMessageMetadata = z.output<
-  typeof slackConversationMessageMetadataSchema
->;
+export type SlackMessageMetadata = z.output<typeof slackMessageMetadataSchema>;
 
-/** Parse the serialized Slack message/thread envelope stored in the mailbox. */
 export function parseSlackMetadata(
   value: AgentInput["metadata"],
-): SlackConversationMessageMetadata | undefined {
-  const parsed = slackConversationMessageMetadataSchema.safeParse(value);
+): SlackMessageMetadata | undefined {
+  const parsed = slackMessageMetadataSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }

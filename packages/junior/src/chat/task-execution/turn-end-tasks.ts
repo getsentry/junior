@@ -1,8 +1,3 @@
-/**
- * The background work after a Turn ends: plugin session tasks and
- * Conversation metadata. A failure is logged, so this work never changes
- * the Turn's outcome.
- */
 import type { AppContext } from "@/app/context-types";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
@@ -17,14 +12,14 @@ import {
 async function runTask(
   app: AppContext,
   message: PluginTaskQueueMessage,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
   try {
     await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
-      conversationId,
+      threadId,
       pluginName: message.plugin,
       taskName: message.name,
       turnId,
@@ -32,26 +27,20 @@ async function runTask(
   }
 }
 
-/**
- * Run the work after one ended Turn. A completed Turn with session tasks
- * runs every session task, which includes metadata. Any other completed Turn
- * updates its metadata when its behavior asks for it, as a Thread's does.
- * With `send`, the tasks go to the plugin task queue instead of running here.
- */
 export async function runTurnEndTasks(args: {
   app: AppContext;
-  behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
+  behavior: Pick<TurnBehavior, "threadMetadata" | "sessionTasks">;
   completed: boolean;
-  conversationId: string;
+  threadId: string;
   send?: SendPluginTask;
   turnId: string;
 }): Promise<void> {
-  const { behavior, conversationId, turnId } = args;
-  const params = { conversationId, sessionId: turnId };
+  const { behavior, threadId, turnId } = args;
+  const params = { threadId, sessionId: turnId };
   const send =
     args.send ??
     (async (message: PluginTaskQueueMessage) => {
-      await runTask(args.app, message, conversationId, turnId);
+      await runTask(args.app, message, threadId, turnId);
     });
   if (args.completed && behavior.sessionTasks) {
     try {
@@ -61,14 +50,14 @@ export async function runTurnEndTasks(args: {
         error,
         "conversation.plugin.session_completion_task.failed",
         {
-          conversationId,
+          threadId,
           turnId,
         },
       );
     }
     return;
   }
-  if (args.completed && behavior.conversationMetadata) {
+  if (args.completed && behavior.threadMetadata) {
     await send({ ...THREAD_METADATA_TASK, params });
   }
 }

@@ -36,7 +36,6 @@ function isMetricTooltipLine(
   return Boolean(line);
 }
 
-/** List the recorded token types, such as input and output. */
 export function tokenTypeRows(summary: TokenUsageSummary): UsageCardRow[] {
   return (
     [
@@ -51,7 +50,6 @@ export function tokenTypeRows(summary: TokenUsageSummary): UsageCardRow[] {
   );
 }
 
-/** Add up the tokens and cost of all subagents, including auxiliary cost. */
 export function subagentUsage(
   childAgentTotals: ThreadChildAgentTotals | undefined,
 ): { cost: number; tokens: number } {
@@ -63,19 +61,10 @@ export function subagentUsage(
   };
 }
 
-/**
- * Cap the subagent part of a total to the total. Saved subagent usage can
- * run ahead of a total built from model calls, such as when a child's
- * transcript is gone.
- */
 export function subagentShare(part: number, total: number): number {
   return Math.min(Math.max(0, part), Math.max(0, total));
 }
 
-/**
- * Split a total that includes child agents into the part of this agent and the
- * part of its subagents. Return no lines when there are no subagents.
- */
 function agentSplitLines(
   childAgentTotals: ThreadChildAgentTotals | undefined,
   total: number,
@@ -88,13 +77,12 @@ function agentSplitLines(
     { value: "By agent", valueStyle: "heading" },
     { label: "this agent", value: format(total - subagents) },
     {
-      label: plural("child conversation", childAgentTotals.count),
+      label: plural("child thread", childAgentTotals.count),
       value: format(subagents),
     },
   ];
 }
 
-/** Drop the provider prefix from a model id, such as `openai/gpt-5`. */
 export function modelLabel(modelId: string): string {
   return modelId.split("/").at(-1) ?? modelId;
 }
@@ -110,16 +98,11 @@ function modelHeading(
   };
 }
 
-/** Rows shown before the rest of a list rolls into one "N more" line. */
 const MODEL_LIMIT = 4;
 const AUXILIARY_LIMIT = 3;
 
 type RankedRow = UsageCardRow & { amount: number };
 
-/**
- * Keep the largest rows and roll the rest into one "N more" line. A single
- * extra row shows as itself, since "1 more" saves no space.
- */
 function capRows(
   rows: RankedRow[],
   limit: number,
@@ -136,10 +119,6 @@ function capRows(
   };
 }
 
-/**
- * One row per model, largest first. The live model leads the list before it
- * reports usage.
- */
 function modelRows<Summary>(
   modelUsage: ThreadModelUsage[] | undefined,
   liveModelId: string | undefined,
@@ -172,7 +151,6 @@ function modelRows<Summary>(
   return rows;
 }
 
-/** Split a total that includes subagents into this agent's part and theirs. */
 function agentSplit(
   childAgentTotals: ThreadChildAgentTotals | undefined,
   total: number,
@@ -198,11 +176,6 @@ function usdFormat(digits: number): Intl.NumberFormat {
   });
 }
 
-/**
- * Format every amount on one cost card with the same precision, so the
- * decimal points line up down the column. An amount too small for that
- * precision keeps 4 digits instead of showing as zero.
- */
 export function costFormatter(total: number): (value: number) => string {
   const digits = total >= 10 ? 2 : total >= 1 ? 3 : 4;
   const format = usdFormat(digits);
@@ -266,7 +239,6 @@ function costTypeRows(
   );
 }
 
-/** Summarize cost. Return nothing until there is a cost to show. */
 function costCard(
   summary: CostUsageSummary | undefined,
   modelUsage: ThreadModelUsage[] | undefined,
@@ -321,18 +293,17 @@ function costCard(
   };
 }
 
-/** Name an auxiliary operation, such as memory recall or turn routing. */
 export function auxiliaryOperationLabel(
   operation: ThreadAuxiliaryCosts["operations"][number],
 ): string {
   const knownLabels: Readonly<Record<string, string>> = {
-    "junior/conversation_embedding": "Conversation embedding",
-    "junior/conversation_metadata": "Conversation metadata",
+    "junior/conversation_embedding": "Thread embedding",
+    "junior/conversation_metadata": "Thread metadata",
     "junior/cache_warmup": "Cache warmup",
     "junior/compaction": "Compaction",
     "junior/conversation_catch_up": "Catch-up",
-    "junior/conversation_search_embedding": "Conversation search",
-    "junior/conversation_title": "Conversation title",
+    "junior/conversation_search_embedding": "Thread search",
+    "junior/conversation_title": "Thread title",
     "junior/guardian_action_reviewed": "Guardian",
     "junior/image_generation": "Image generation",
     "junior/image_prompt_enrichment": "Image prompt",
@@ -357,7 +328,6 @@ export function auxiliaryOperationLabel(
   );
 }
 
-/** Render estimated model cost with a hoverable USD breakdown. */
 export function CostMetric(props: {
   align?: "left" | "right";
   auxiliaryCosts?: ThreadAuxiliaryCosts | undefined;
@@ -369,7 +339,6 @@ export function CostMetric(props: {
   summary: CostUsageSummary | undefined;
   tooltipPlacement?: "above" | "below" | undefined;
 }) {
-  // Model history can include calls not yet counted in saved Run totals.
   const summary = summarizeModelCost(props.modelUsage) ?? props.summary;
   const total = totalThreadCost(summary, props.auxiliaryCosts);
   if (!total && !props.live) return null;
@@ -401,7 +370,6 @@ export function CostMetric(props: {
   );
 }
 
-/** Render total token usage with a hoverable breakdown. */
 export function TokenMetric(props: {
   align?: "left" | "right";
   childAgentTotals?: ThreadChildAgentTotals | undefined;
@@ -434,7 +402,6 @@ export function TokenMetric(props: {
   );
 }
 
-/** Render a duration value with start/end timestamps in the tooltip. */
 export function DurationMetric(props: {
   align?: "left" | "right";
   childAgentTotals?: ThreadChildAgentTotals | undefined;
@@ -466,15 +433,11 @@ export function DurationMetric(props: {
   );
 }
 
-/**
- * Say how many subagents the tokens, cost, and runtime of a Conversation
- * include. Render nothing for a Conversation without subagents.
- */
 export function SubagentsMetric(props: {
   childAgentTotals: ThreadChildAgentTotals | undefined;
 }) {
   if (!props.childAgentTotals) return null;
-  const label = plural("child conversation", props.childAgentTotals.count);
+  const label = plural("child thread", props.childAgentTotals.count);
   return (
     <MetricValue
       tooltip={[
@@ -486,7 +449,6 @@ export function SubagentsMetric(props: {
   );
 }
 
-/** Render a tool-call count with top tool names and counts. */
 export function ToolCallsMetric(props: {
   align?: "left" | "right";
   live?: boolean;

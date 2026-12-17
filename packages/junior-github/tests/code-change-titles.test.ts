@@ -56,9 +56,7 @@ describe("code change title parts", () => {
       text: "New thing",
       type: "Feature",
     });
-    // The repository has no fix category, so the defaults do not apply.
     expect(parseCodeChangeTitle("fix: Bug", categories)).toBeUndefined();
-    // A breaking title still shows its marker.
     expect(parseCodeChangeTitle("wip!: Thing", categories)).toEqual({
       breaking: true,
       text: "Thing",
@@ -87,7 +85,6 @@ changelog:
     - title: Alternation
       commit_patterns: ["^(a|aa)*b"]
 `);
-    // A backtracking engine takes exponential time on these titles.
     const started = performance.now();
     expect(parseCodeChangeTitle("a".repeat(256), categories)).toBeUndefined();
     expect(
@@ -111,7 +108,6 @@ changelog:
     - title: Long
       commit_patterns: ["^${"a".repeat(201)}"]
 `);
-    // No usable category is left, so the defaults apply.
     expect(parseCodeChangeTitle("feat: Thing", categories)).toEqual({
       text: "Thing",
       type: "Feature",

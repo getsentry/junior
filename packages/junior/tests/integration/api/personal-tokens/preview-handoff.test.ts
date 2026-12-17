@@ -43,8 +43,8 @@ async function createPreviewAs(
     {},
     {
       app: testApp(),
-      conversationId: THREAD_ID,
-      destination: { platform: "local", conversationId: THREAD_ID },
+      threadId: THREAD_ID,
+      destination: { platform: "local", threadId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");
@@ -62,6 +62,7 @@ async function createPreviewAs(
         readFileToBuffer: unused,
         runCommand: unused,
         writeFiles: unused,
+        writeFileStream: unused,
       },
     },
     { toolState: createToolState() },

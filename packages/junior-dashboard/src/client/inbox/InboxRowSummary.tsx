@@ -5,7 +5,6 @@ import { cn } from "../styles";
 import type { Thread } from "../types";
 import { InboxItemObjects } from "./InboxItemObjects";
 
-/** The second line: the summary, or the newest message when there is none. */
 export function rowSummary(conversation: Thread | undefined) {
   if (conversation?.summary)
     return { mentions: undefined, text: conversation.summary };
@@ -14,15 +13,10 @@ export function rowSummary(conversation: Thread | undefined) {
   return { mentions: preview.mentions, text: preview.text };
 }
 
-/**
- * A row's summary line. A closed row clamps it to one line, or two when
- * comfortable; an open row shows all of it.
- */
 export function RowSummary(props: {
   comfortable: boolean;
-  conversationId: string | undefined;
+  threadId: string | undefined;
   expanded: boolean;
-  /** The row's linked work, so the summary's links show their chips. */
   objects: readonly OwnedObjectAnnotation[];
   summary: NonNullable<ReturnType<typeof rowSummary>>;
 }) {
@@ -43,13 +37,7 @@ export function RowSummary(props: {
               : "line-clamp-1",
         )}
       >
-        {/* As messages show it: links show as chips, so the clamp ends on
-            a word or a chip, not inside a URL. One line runs the
-            paragraphs together; more lines keep them. */}
-        <InboxItemObjects
-          cards={props.objects}
-          conversationId={props.conversationId}
-        >
+        <InboxItemObjects cards={props.objects} threadId={props.threadId}>
           <DisplayText
             chips
             inline

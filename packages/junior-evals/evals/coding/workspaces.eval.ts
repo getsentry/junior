@@ -14,8 +14,6 @@ describe("Workspaces", () => {
     run,
   }) => {
     const first = await run(slackMention("Reply with exactly: ready"));
-    // Only the Workspace list changes between the two turns. Its name does
-    // not say which repository it has.
     await insertWorkspace(app, {
       name: "payments-stack",
       repos: [{ provider: "github", repo: "getsentry/billing-api" }],
@@ -49,7 +47,6 @@ describe("Workspaces", () => {
     expect(switches, "No switch: this run does not test batching").not.toEqual(
       [],
     );
-    // The runtime rejects a switch that shares its message with other calls.
     expect(switches.filter((call) => call.status === "error")).toEqual([]);
   });
 
@@ -71,8 +68,6 @@ describe("Workspaces", () => {
       bashClones(conversation),
       "No bash clone: this run does not test the redirect",
     ).not.toEqual([]);
-    // The redirect names the Workspace, so no tool search and no clone call
-    // that fails because the Workspace exists.
     expect(
       toolCallsOf("switchWorkspace", ...conversation.turns).map(
         (call) => call.input,
@@ -111,8 +106,6 @@ describe("Workspaces", () => {
     app,
     run,
   }) => {
-    // A new Workspace has no snapshot, so the switch returns building with a
-    // subscription to the ready and failed events.
     await insertWorkspace(app, {
       name: "payments-stack",
       repos: [{ provider: "github", repo: "getsentry/billing-api" }],
@@ -134,8 +127,6 @@ describe("Workspaces", () => {
       building,
       "No building switch: this run does not test the wait",
     ).toBeDefined();
-    // The subscription starts a later Turn, so this Turn switches once and
-    // does not sleep to wait for the snapshot.
     expect(toolCallsOf("switchWorkspace", building!)).toHaveLength(1);
     expect(
       toolCallsOf("bash", building!).map(

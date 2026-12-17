@@ -1,6 +1,3 @@
-// A Slack Turn whose worker dies, on each engine: a new worker resumes it
-// from its last save, a Turn whose workers keep dying fails once with one
-// failure notice, and a stalled worker that comes back changes neither.
 import { describe, expect, it } from "vitest";
 import {
   heldReply,
@@ -10,12 +7,10 @@ import {
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** Lets each dead worker's lease end, `tries` times, as the heartbeat runs. */
 async function outliveWorkers(fixture: Fixture, tries: number) {
   for (let attempt = 0; attempt < tries; attempt++) {
     await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
@@ -25,7 +20,7 @@ async function outliveWorkers(fixture: Fixture, tries: number) {
 }
 
 async function turnEvents(fixture: Fixture, type: string) {
-  return (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+  return (await fixture.events(fixture.threadId(THREAD_TS))).filter(
     (event) => event.type === type,
   );
 }

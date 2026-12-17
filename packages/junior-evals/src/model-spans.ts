@@ -1,9 +1,3 @@
-/**
- * Gives each eval case the usage of its model calls, from Junior's model
- * spans. Each test is one Sentry conversation, so its background work counts
- * and other tests do not. `evals/github-actions.md` describes the report and
- * `SENTRY_DSN`.
- */
 import { randomUUID } from "node:crypto";
 import { afterEach, aroundEach } from "vitest";
 import * as Sentry from "@/chat/sentry";
@@ -13,8 +7,6 @@ import { JUDGE_PROMPT_NAME } from "./fixture/judge";
 
 type SpanJSON = ReturnType<typeof Sentry.spanToJSON>;
 
-// AI SDK calls that are not decisions record a `gen_ai.generate_content` span
-// for each model request.
 const MODEL_OPS = new Set([
   "gen_ai.chat",
   "gen_ai.decide",
@@ -35,7 +27,6 @@ function number(span: SpanJSON, key: string): number {
   return typeof value === "number" ? value : 0;
 }
 
-// AI SDK spans have the AI Gateway cost in USD under the SDK's key.
 function costUsd(span: SpanJSON): number {
   const value = span.attributes?.["app.cost.total_usd"];
   return typeof value === "number"
@@ -43,7 +34,6 @@ function costUsd(span: SpanJSON): number {
     : number(span, "gen_ai.cost.total_tokens");
 }
 
-/** Sum the model calls of one test in the vitest-evals usage shape. */
 function usageOf(calls: SpanJSON[]) {
   const sum = (key: string) =>
     calls.reduce((total, span) => total + number(span, key), 0);
@@ -81,11 +71,6 @@ function usageOf(calls: SpanJSON[]) {
   };
 }
 
-/**
- * Sends through the Roach proxy of the current test. The CI network jail
- * blocks direct requests, and the SDK reads the proxy only when it makes a
- * transport, so this makes one for each proxy.
- */
 function roachTransport(
   options: Parameters<typeof Sentry.makeNodeTransport>[0],
 ): ReturnType<typeof Sentry.makeNodeTransport> {
@@ -107,7 +92,6 @@ function roachTransport(
   };
 }
 
-// Files that share a worker share its client.
 if (!Sentry.getClient()) {
   const client = Sentry.init({
     ...createSentryOptions({}),
@@ -115,21 +99,14 @@ if (!Sentry.getClient()) {
     environment: "evals",
     tracesSampleRate: 1,
     transport: roachTransport,
-    // Default integrations patch Node and fetch for the whole worker. The
-    // AI integrations record the model spans that this file reads.
     defaultIntegrations: false,
     integrations: aiIntegrations(),
   });
   if (!client) throw new Error("model-spans: Sentry.init made no client");
-  // As the SDK's ConversationId integration does, which needs the defaults.
   client.on("spanStart", (span) => {
-    const conversationId =
-      Sentry.getIsolationScope().getScopeData().conversationId;
-    if (
-      conversationId &&
-      opOf(Sentry.spanToJSON(span))?.startsWith("gen_ai.")
-    ) {
-      span.setAttribute(CONVERSATION_ATTRIBUTE, conversationId);
+    const threadId = Sentry.getIsolationScope().getScopeData().conversationId;
+    if (threadId && opOf(Sentry.spanToJSON(span))?.startsWith("gen_ai.")) {
+      span.setAttribute(CONVERSATION_ATTRIBUTE, threadId);
     }
   });
   client.on("spanEnd", (span) => {
@@ -149,35 +126,33 @@ if (!Sentry.getClient()) {
   });
 }
 
-// Tests of one worker run one at a time.
 let testThreadId: string | undefined;
 
 aroundEach(async (runTest) => {
-  const conversationId = randomUUID();
-  testThreadId = conversationId;
-  callsByThread.set(conversationId, []);
+  const threadId = randomUUID();
+  testThreadId = threadId;
+  callsByThread.set(threadId, []);
   try {
     await Sentry.withIsolationScope(async (scope) => {
-      scope.setConversationId(conversationId);
+      scope.setConversationId(threadId);
       await runTest();
     });
   } finally {
-    callsByThread.delete(conversationId);
+    callsByThread.delete(threadId);
   }
 });
 
 afterEach(async ({ task }) => {
-  // Before Roach ends the session of the test and its proxy.
   if (dsn) await Sentry.flush(10_000);
-  const conversationId = testThreadId;
-  const calls = conversationId ? callsByThread.get(conversationId) : [];
+  const threadId = testThreadId;
+  const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;
-  if (!conversationId || !run || !calls?.length) return;
+  if (!threadId || !run || !calls?.length) return;
   const usage = usageOf(calls);
   run.usage = {
     ...run.usage,
     ...usage,
     metadata: { ...run.usage.metadata, ...usage.metadata },
   };
-  if (dsn) run.artifacts = { ...run.artifacts, conversationId };
+  if (dsn) run.artifacts = { ...run.artifacts, threadId };
 });

@@ -1,16 +1,8 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withSpan } from "@/chat/logging";
-import {
-  getSlackClient,
-  normalizeSlackConversationId,
-} from "@/chat/slack/client";
+import { getSlackClient, normalizeSlackChannelId } from "@/chat/slack/client";
 import type { AppContext } from "@/app/context-types";
 
-/**
- * Slack's assistant loading UI accepts both `status` and `loading_messages`,
- * but product policy keeps `status` stable and generic. User-visible progress
- * copy belongs in `loading_messages`.
- */
 export const SLACK_ASSISTANT_ACTIVE_STATUS = "is working on your request...";
 
 type AssistantStatusSender = (
@@ -18,12 +10,6 @@ type AssistantStatusSender = (
   loadingMessages?: string[],
 ) => Promise<void>;
 
-/**
- * Build a best-effort sender for Slack's assistant loading state.
- *
- * The `text` argument is internal progress copy. This transport maps it onto
- * Slack's loading surface and keeps the raw Slack `status` field fixed.
- */
 export function createSlackAdapterStatusSender(args: {
   channelId?: string | undefined;
   threadTs?: string | undefined;
@@ -37,8 +23,6 @@ export function createSlackAdapterStatusSender(args: {
       getStore: () => { token?: string } | undefined;
     };
   };
-  // Deferred timer callbacks may run after the adapter's ambient request
-  // context is gone, so bind the active installation token up front.
   const boundToken = getSlackAdapterRequestToken(adapter);
 
   return async (text, loadingMessages) => {
@@ -48,7 +32,7 @@ export function createSlackAdapterStatusSender(args: {
       return;
     }
 
-    const normalizedChannelId = normalizeSlackConversationId(channelId);
+    const normalizedChannelId = normalizeSlackChannelId(channelId);
     if (!normalizedChannelId) {
       return;
     }
@@ -78,11 +62,6 @@ export function createSlackAdapterStatusSender(args: {
   };
 }
 
-/**
- * Build a best-effort sender for Slack's assistant loading state over raw Web
- * API calls. As with the adapter-backed path, the dynamic copy goes to
- * `loading_messages` while `status` stays fixed and generic.
- */
 export function createSlackWebApiStatusSender(
   app: Pick<AppContext, "config">,
   args: {
@@ -97,7 +76,7 @@ export function createSlackWebApiStatusSender(
       return;
     }
 
-    const normalizedChannelId = normalizeSlackConversationId(channelId);
+    const normalizedChannelId = normalizeSlackChannelId(channelId);
     if (!normalizedChannelId) {
       return;
     }
@@ -127,8 +106,6 @@ export function createSlackWebApiStatusSender(
   };
 }
 
-// This call does not go through `withSlackRetries`, so it needs its own
-// `http.client` span. The span uses the same name and fields.
 async function withSetStatusSpan<T>(task: () => Promise<T>): Promise<T> {
   const method = "assistant.threads.setStatus";
   return await withSpan(

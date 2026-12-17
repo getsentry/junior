@@ -1,5 +1,3 @@
-// Parity cases for a person's stop from the dashboard, run on both Turn
-// engines, and of a stop of a Turn that waits for a sign-in.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
@@ -32,8 +30,7 @@ async function post(fixture: Fixture, path: string, body: unknown) {
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
 async function stop(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(`${path}/stop`, {
@@ -47,7 +44,6 @@ async function status(fixture: Fixture, path: string) {
   return ((await response.json()) as { status: unknown }).status;
 }
 
-// An MCP provider that each person signs in to.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -72,12 +68,10 @@ const searchBudget = {
 };
 
 const THREAD_TS = "1712345.000100";
-// The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
-/** The Conversation's visible messages and Turn rows, in order. */
-async function transcript(fixture: Fixture, conversationId: string) {
-  return (await fixture.events(conversationId)).flatMap((event) => {
+async function transcript(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).flatMap((event) => {
     if (event.type === "message") {
       return [
         `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
@@ -93,7 +87,6 @@ async function transcript(fixture: Fixture, conversationId: string) {
   });
 }
 
-/** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -101,7 +94,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE", "AFTER-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -109,8 +102,8 @@ async function runningThread(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    conversationId: first.conversationId,
-    path: threadPath(first.conversationId),
+    threadId: first.threadId,
+    path: threadPath(first.threadId),
     release: step.release,
   };
 }
@@ -121,7 +114,7 @@ describe.each(ENGINES)(
   (engine) => {
     describe("turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn", () => {
       it("ends the running Turn at its next step with no reply", async () => {
-        const { fixture, conversationId, path, release } =
+        const { fixture, threadId, path, release } =
           await runningThread(engine);
         const stopped = await stop(fixture, path);
         release();
@@ -129,7 +122,7 @@ describe.each(ENGINES)(
 
         expect(stopped.status).toBe("requested");
         expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
@@ -141,51 +134,49 @@ describe.each(ENGINES)(
       it("ends a first message that a stop drops before its Turn runs as cancelled", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("NEVER");
-        let conversationId = "";
+        let threadId = "";
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
-          await stop(fixture, threadPath(conversationId));
+          threadId = first.threadId;
+          await stop(fixture, threadPath(threadId));
         });
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
         ]);
       });
       it("still ends that message as cancelled when the stop's first try fails to save it", async () => {
-        // Injected fault: the first write of the stopped Turn's rows fails.
         await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("NEVER");
-        let conversationId = "";
+        let threadId = "";
         let firstStopFailed = false;
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
-          const path = threadPath(conversationId);
+          threadId = first.threadId;
+          const path = threadPath(threadId);
           await stop(fixture, path).catch(() => {
             firstStopFailed = true;
           });
-          // The person stops again after the first stop fails.
           await stop(fixture, path);
         });
-        expect(firstStopFailed).toBe(engine === "core");
+        expect(firstStopFailed).toBe(true);
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
@@ -195,10 +186,8 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:stop-cutoff-drops-earlier-person-input", () => {
       it("drops all waiting person input, also input sent after the stop time", async () => {
-        const { fixture, conversationId, path, release } =
+        const { fixture, threadId, path, release } =
           await runningThread(engine);
-        // The waiting input is sent after the stop's time. A wake that it
-        // sends is due by the input's clock, so the drain waits that long.
         vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2_000 });
         await post(fixture, `${path}/messages`, {
           idempotencyKey: "later",
@@ -214,7 +203,7 @@ describe.each(ENGINES)(
           "WEB-LATER",
         ]);
         expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "turn_completed: cancelled",
@@ -241,102 +230,36 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
-      // A stop that fails part way leaves the person's message to run.
-      // Core cancels in the stop's own commit, so its failure changes
-      // nothing, as a failed stop leaves main's message pending.
       it("runs a waiting message when the stop fails before it cancels", async () => {
-        // Injected fault: the stop's cancel fails. Core writes the stopped
-        // Turn's rows in it, and main its own stop of the queued work.
-        if (engine === "core") {
-          await failFirstEventInsert(
-            testApp().sql,
-            `new.type = 'turn_started'`,
-          );
-        }
+        await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
         const fixture = await createEngineFixture({ engine });
-        let failWrites = false;
-        const set = fixture.state.set.bind(fixture.state);
-        vi.spyOn(fixture.state, "set").mockImplementation(
-          async (key, value, ttlMs) => {
-            if (failWrites) throw new Error("state unavailable");
-            return set(key, value, ttlMs);
-          },
-        );
         fixture.model.reply("FIRST-DONE");
-        let conversationId = "";
+        let threadId = "";
         let stopError = "";
-        // Placement waits until the stop returns, so the message waits at
-        // the stop, and the drain then places it after the failed stop.
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "first",
             message: "WEB-FIRST",
             visibility: "private",
           });
-          conversationId = first.conversationId;
-          failWrites = engine === "main";
+          threadId = first.threadId;
           await fixture
-            .webRequest(`${threadPath(conversationId)}/stop`, {
+            .webRequest(`${threadPath(threadId)}/stop`, {
               method: "POST",
             })
             .catch((error: unknown) => {
               stopError = String(error);
             });
-          failWrites = false;
         });
         await fixture.drain();
 
         expect(stopError).toContain("returned 500");
         expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",
           "turn_completed: success",
-        ]);
-      });
-    });
-
-    describe("turn-lifecycle:stop-retry-after-save-returns-input", () => {
-      it("gives the stopped message back to a retry of a stop that failed after it saved", async () => {
-        const { fixture, conversationId, path, release } =
-          await runningThread(engine);
-        await post(fixture, `${path}/messages`, {
-          idempotencyKey: "later",
-          message: "WEB-LATER",
-        });
-        // Injected fault: the stop's first lock of the Conversation's state
-        // fails, after core's cut commits and before main's stop runs.
-        const mutationLock = `junior:conversation:v2:mutation:${conversationId}`;
-        let failLock = true;
-        const acquireLock = fixture.state.acquireLock.bind(fixture.state);
-        vi.spyOn(fixture.state, "acquireLock").mockImplementation(
-          async (key, ttlMs) => {
-            if (failLock && key === mutationLock) {
-              failLock = false;
-              throw new Error("state unavailable");
-            }
-            return acquireLock(key, ttlMs);
-          },
-        );
-        let stopError = "";
-        await stop(fixture, path).catch((error: unknown) => {
-          stopError = String(error);
-        });
-        const retried = await stop(fixture, path);
-        release();
-        await fixture.drain();
-
-        expect(failLock).toBe(false);
-        expect(stopError).toContain("returned 500");
-        expect(retried.stoppedMessages.map(({ text }) => text)).toEqual([
-          "WEB-LATER",
-        ]);
-        expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, conversationId)).toEqual([
-          "user: WEB-FIRST",
-          "turn_started",
-          "turn_completed: cancelled",
         ]);
       });
     });
@@ -352,13 +275,13 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget);
-        const { conversationId } = await post(fixture, "/api/conversations", {
+        const { threadId } = await post(fixture, "/api/threads", {
           idempotencyKey: "sign-in-ask",
           message: `/eval-auth Look up the budget.`,
           visibility: "private",
         });
         await fixture.drain();
-        const path = threadPath(conversationId);
+        const path = threadPath(threadId);
         const authorization = async () =>
           threadPendingMessagesReportSchema.parse(
             await (
@@ -393,7 +316,7 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(SLACK_STOP_ACK);
         const response = await fixture.dashboardRequest(
           SLACK_PERSON_EMAIL,
-          threadPath(fixture.conversationId(THREAD_TS)),
+          threadPath(fixture.threadId(THREAD_TS)),
         );
         expect(((await response.json()) as { status: unknown }).status).toBe(
           "stopped",

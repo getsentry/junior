@@ -20,7 +20,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
         instruction: "Send the weekly project summary",
       },
       kind: "scheduled",
-      lastConversationId: "scheduler:daily-ops-digest",
+      lastThreadId: "scheduler:daily-ops-digest",
       lastRunAt: "2026-08-06T16:00:00.000Z",
       lastRunStatus: "completed",
       nextRunAt: "2026-08-10T16:00:00.000Z",
@@ -75,7 +75,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
       id: "event-1",
       task: { kind: "instruction", instruction: "Summarize the closed issue" },
       kind: "event",
-      lastConversationId: "agent-dispatch:event-1",
+      lastThreadId: "agent-dispatch:event-1",
       lastRunAt: "2026-08-05T18:30:00.000Z",
       lastRunStatus: "completed",
       credentialMode: "creator",
@@ -144,7 +144,6 @@ export const automationReport: { automations: AutomationSummary[] } = {
   ],
 };
 
-/** Serve the Automation collection and direct details from the same fixture. */
 export async function mockAutomationApis(page: Page) {
   await page.route(/\/api\/automations(?:\?.*)?$/, async (route) => {
     await route.fulfill({

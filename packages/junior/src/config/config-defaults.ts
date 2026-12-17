@@ -1,12 +1,6 @@
-// The config defaults group: `createApp({ configDefaults })`, install-wide
-// defaults for plugin config keys.
 import * as z from "zod";
 import { optionCheck } from "@/config/fields";
 
-/**
- * Install-wide defaults keyed by plugin config key. They are cloned, so a
- * later change to the object that the host passed does not reach config.
- */
 export const configDefaultsSchema = z
   .unknown()
   .optional()

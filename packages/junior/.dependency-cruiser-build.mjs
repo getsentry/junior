@@ -1,9 +1,5 @@
 import config from "./.dependency-cruiser.mjs";
 
-// The `juniorNitro()` build runs without runtime env, such as DATABASE_URL.
-// This config reads imports from the compiled JavaScript, so a type-only
-// import does not count as a load.
-/** @type {import("dependency-cruiser").IConfiguration} */
 export default {
   forbidden: [
     {

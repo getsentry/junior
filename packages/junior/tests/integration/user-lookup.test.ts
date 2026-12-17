@@ -831,7 +831,7 @@ describe("userLookup", () => {
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          conversationId: "slack:C0TEST:1700000000.100000",
+          threadId: "slack:C0TEST:1700000000.100000",
           source: createSlackSource({
             teamId: "T0TEST",
             channelId: "C0TEST",

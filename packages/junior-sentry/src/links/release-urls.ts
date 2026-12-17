@@ -1,21 +1,11 @@
-/**
- * Sentry web URLs that name one release.
- *
- * Sentry shows a release at `releases/<version>/` and at
- * `explore/releases/<version>/`, in both org URL forms, with the tabs
- * `commits/`, `files-changed/`, and `builds/` under it. The version is one
- * URL-encoded path segment.
- */
 import type { ObjectLinkFilter } from "@sentry/junior-plugin-api";
 import { sentryOrgPath } from "./urls.js";
 
 const RELEASE_PAGES = ["releases", "explore/releases"];
 const RELEASE_TABS = ["commits", "files-changed", "builds"];
-// Sentry's list pages and redirects that sit where a version would.
 const NOT_VERSIONS = ["new-events", "all-events"];
 const PROJECT_ID_PATTERN = /^[1-9]\d{0,18}$/;
 
-/** Filters for the release pages and their tabs. */
 export const SENTRY_RELEASE_LINK_FILTERS: ObjectLinkFilter[] =
   RELEASE_PAGES.flatMap((page) =>
     ["*", "*/*"].flatMap((rest) => [
@@ -24,11 +14,9 @@ export const SENTRY_RELEASE_LINK_FILTERS: ObjectLinkFilter[] =
     ]),
   );
 
-/** A release that a Sentry URL names. */
 export interface SentryReleaseLink {
   org: string;
   version: string;
-  /** The project id that the page is filtered to, when it names one. */
   project?: string;
 }
 
@@ -41,10 +29,6 @@ function decodeVersion(segment: string): string | undefined {
   }
 }
 
-/**
- * Return the release that a Sentry URL names, or nothing for another page.
- * Run it after a filter matched.
- */
 export function parseSentryReleaseLink(
   url: URL,
 ): SentryReleaseLink | undefined {
@@ -62,7 +46,6 @@ export function parseSentryReleaseLink(
   if (NOT_VERSIONS.includes(encoded)) return undefined;
   const version = decodeVersion(encoded);
   if (!version) return undefined;
-  // A page filtered to one project shows that project's numbers.
   const projects = url.searchParams.getAll("project");
   const project =
     projects.length === 1 && PROJECT_ID_PATTERN.test(projects[0]!)

@@ -32,7 +32,7 @@ describe("conversation list authors", () => {
           slackUserId: "U-OWNER",
           teamId: "T1",
         },
-        conversationId: "slack:C1:dashboard-author",
+        threadId: "slack:C1:dashboard-author",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -81,7 +81,6 @@ describe("conversation list authors", () => {
             meta: {
               author: {
                 isBot: false,
-                // Web authors stored this id before they used the User id.
                 userId: legacyWebActorUserId(
                   "dashboard-participant@example.com",
                 ),
@@ -101,9 +100,7 @@ describe("conversation list authors", () => {
           actorIdentityId: juniorThreadEvents.actorIdentityId,
         })
         .from(juniorThreadEvents)
-        .where(
-          eq(juniorThreadEvents.conversationId, "slack:C1:dashboard-author"),
-        )
+        .where(eq(juniorThreadEvents.threadId, "slack:C1:dashboard-author"))
         .limit(1);
       expect(event?.actorIdentityId).toBe("identity-dashboard-participant");
 
@@ -117,12 +114,11 @@ describe("conversation list authors", () => {
             .from(juniorThreadParticipants)
             .where(
               eq(
-                juniorThreadParticipants.rootConversationId,
+                juniorThreadParticipants.rootThreadId,
                 "slack:C1:dashboard-author",
               ),
             )
         ).map((row) => row.userId);
-      // A message that does not start a Turn is context, not membership.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
       await eventStore.append("slack:C1:dashboard-author", [
@@ -137,8 +133,6 @@ describe("conversation list authors", () => {
           idempotencyKey: "turn:turn-dashboard-msg-1:started",
         },
       ]);
-      // A web Message adds nobody, even when it starts a Turn: a person
-      // joins on the web explicitly.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
       const feed = await readThreadFeedFromSql(testApp(), {
@@ -148,10 +142,8 @@ describe("conversation list authors", () => {
         },
         limit: 10,
       });
-      expect(feed.conversations).toEqual([]);
+      expect(feed.threads).toEqual([]);
 
-      // Only a Participant restores an archive, so a web Message from a
-      // person who is not one adds nobody and leaves it archived.
       await setArchivedAt(
         fixture.sql.db(),
         ["slack:C1:dashboard-author"],
@@ -189,7 +181,7 @@ describe("conversation list authors", () => {
       ]);
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
       expect(
-        (await store.get({ conversationId: "slack:C1:dashboard-author" }))
+        (await store.get({ threadId: "slack:C1:dashboard-author" }))
           ?.archivedAtMs,
       ).toBe(5_700);
     } finally {

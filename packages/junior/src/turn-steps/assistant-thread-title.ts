@@ -1,8 +1,3 @@
-// The Slack title of an assistant thread for a core Turn. Main starts the
-// title when it stores the input (chat/runtime/turn-preparation.ts:271) and
-// sets it beside its run, without waiting for it
-// (chat/providers/slack/turn.ts:1036-1054). Core queues it on the step that
-// reads the Turn's first inputs, so its own consumer owns it.
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -22,7 +17,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "./assistant-thread-title-topic";
 import { findTurnRequesterSource, readsFirstTurnInputs } from "./requester";
 
-type TitleMessage = { conversationId: string; turnId: string };
+type TitleMessage = { threadId: string; turnId: string };
 
 const titleTopic = signedTopic<TitleMessage>({
   topic: ASSISTANT_THREAD_TITLE_TOPIC,
@@ -30,7 +25,7 @@ const titleTopic = signedTopic<TitleMessage>({
     context: "junior.assistant_thread_title.v1",
     schema: z
       .object({
-        conversationId: z.string().min(1),
+        threadId: z.string().min(1),
         turnId: z.string().min(1),
         traceContext: z
           .object({ trace: z.string().min(1) })
@@ -40,7 +35,7 @@ const titleTopic = signedTopic<TitleMessage>({
       .strict(),
     signatureVersion: "v1",
     parts: (message) => [
-      message.conversationId,
+      message.threadId,
       message.turnId,
       message.traceContext?.trace ?? "",
     ],
@@ -48,18 +43,13 @@ const titleTopic = signedTopic<TitleMessage>({
   onRejected: (attributes) =>
     logWarn("slack.assistant_title.queue_message.rejected", attributes),
   attributes: (message) => ({
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
-/**
- * Queues the title of the requester's assistant thread, once per Turn. As
- * main reads the message's `thread_ts`, a top-level DM, whose thread is the
- * message itself, is no assistant thread and gets none. Nor does a channel.
- */
 export async function queueAssistantThreadTitle(
   ctx: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly unknown[],
 ): Promise<void> {
   if (!(await readsFirstTurnInputs(ctx, turn, inputs))) return;
@@ -69,22 +59,16 @@ export async function queueAssistantThreadTitle(
   try {
     await titleTopic.publish(
       ctx,
-      { conversationId: turn.conversationId, turnId: turn.turnId },
+      { threadId: turn.threadId, turnId: turn.turnId },
       { idempotencyKey: `assistant-thread-title:${turn.turnId}` },
     );
   } catch (error) {
-    // As main, a title that fails does not fail the Turn.
     logException(error, "conversation.title.task.failed", {
-      "gen_ai.conversation.id": turn.conversationId,
+      "gen_ai.conversation.id": turn.threadId,
     });
   }
 }
 
-/**
- * Reads the queued titles. Each sets the Slack title of its Turn's assistant
- * thread to the Conversation title, once per thread. As main, a failure is
- * logged and not tried again.
- */
 export function assistantThreadTitleConsumer(
   app: AppContext,
   engineCtx: Pick<
@@ -97,7 +81,7 @@ export function assistantThreadTitleConsumer(
       await syncAssistantThreadTitle(app, engineCtx, message);
     } catch (error) {
       logException(error, "conversation.title.task.failed", {
-        "gen_ai.conversation.id": message.conversationId,
+        "gen_ai.conversation.id": message.threadId,
       });
     }
   });
@@ -106,14 +90,14 @@ export function assistantThreadTitleConsumer(
 async function syncAssistantThreadTitle(
   app: AppContext,
   { executor }: Pick<EngineContext, "executor">,
-  { conversationId, turnId }: TitleMessage,
+  { threadId, turnId }: TitleMessage,
 ): Promise<void> {
   const source = await findTurnRequesterSource({ executor }, { turnId });
   if (source?.kind !== "slack" || !source.threadTs) return;
-  const conversation = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation, conversationId });
-  scheduleThreadTitle(app, { conversation, conversationId });
-  const title = await resolveThreadTitle(app, { conversationId });
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, { conversation: thread, threadId });
+  scheduleThreadTitle(app, { conversation: thread, threadId });
+  const title = await resolveThreadTitle(app, { threadId });
   if (!title) return;
   const { channelId, teamId, threadTs } = source;
   await runWithSlackInstallation(app, {

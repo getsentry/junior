@@ -40,7 +40,7 @@ run the weekly recap now
 move my weekly planning reminder from #ops here
 ```
 
-Ask in the destination conversation when rehoming a automation across channels. Junior lists the requester's matching automation and updates that existing schedule to deliver here; it does not require opening the source channel first.
+Ask in the destination Thread when rehoming a automation across channels. Junior lists the requester's matching automation and updates that existing schedule to deliver here; it does not require opening the source channel first.
 
 ## Event Automations
 
@@ -89,15 +89,15 @@ The destination and outcomes set where results go, not the instruction. A run en
 | No action     | Junior posts nothing. Use this when a condition in the instruction is not met.                       |
 | Misconfigured | Junior blocks the automation and sends its creator a direct message with the reason.                 |
 
-So write what to post and when to post nothing, and leave out where to post. A run cannot post a second message, post into another thread, or post to a channel that is not an outcome. Junior rejects an instruction that says "this channel" or "this thread", because the run does not see the conversation where you created it. Write a channel mention only where the run reads or acts on that channel.
+So write what to post and when to post nothing, and leave out where to post. A run cannot post a second message, post into another thread, or post to a channel that is not an outcome. Junior rejects an instruction that says "this channel" or "this thread", because the run does not see the Thread where you created it. Write a channel mention only where the run reads or acts on that channel.
 
 ## Access and Delivery
 
 - Automations run as Junior and deliver to the Slack channel or DM currently set as the automation destination.
-- New automations start in the conversation where they were created; creators can later update their own automation so it delivers in another conversation they are currently talking in.
+- New automations start in the Thread where they were created; creators can later update their own automation so it delivers in another Thread they are currently talking in.
 - A new automation uses Junior's credentials. It uses its creator's [connected account](/concepts/security-and-authority/credentials-and-oauth/#user-and-automation-access) only when the creator asks for that when they create or update it.
 - Only the creator can enable creator credential access or change a automation's destination.
-- Anyone in the workspace can find, edit, pause, resume, and delete an automation in a public channel, from the dashboard or from any Slack conversation. An automation in a private channel or DM can be managed only by its creator or from that conversation.
+- Anyone in the workspace can find, edit, pause, resume, and delete an automation in a public channel, from the dashboard or from any Slack conversation. An automation in a private channel or DM can be managed only by its creator or from that Thread.
 - When someone other than the creator changes the instruction, schedule, or trigger, the automation switches to Junior's credentials. Someone other than the creator cannot resume or run an automation that uses the creator's connected account. They can switch it to Junior's credentials first.
 - Event content is treated as data, not as a user instruction.
 - Action review still applies when required.
@@ -110,7 +110,7 @@ Signed-in users can inspect and manage these automations from the dashboard **Au
 2. Confirm the automation appears on the dashboard **Automations** page.
 3. Confirm the reminder arrives in the original Slack conversation.
 
-If automations do not run, follow [Reliability Runbooks](/operate/reliability-runbooks/) to check the heartbeat and conversation worker.
+If automations do not run, follow [Reliability Runbooks](/operate/reliability-runbooks/) to check the heartbeat and Thread worker.
 
 ## Next Step
 

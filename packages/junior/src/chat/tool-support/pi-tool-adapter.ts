@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
@@ -24,7 +23,6 @@ import type { SandboxTools } from "@/chat/sandbox/sandbox";
 import type { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import {
   disabledToolMessage,
-  isSequentialTool,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
@@ -49,11 +47,7 @@ import {
   withToolResultNudges,
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
-import { createExecuteToolTool } from "@/chat/tools/execute-tool";
-import { planToolExposure } from "@/chat/tool-exposure";
-import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import {
   reviewToolActions,
@@ -68,7 +62,6 @@ import {
 } from "@/chat/guardian/history";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
-import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {
   capToolResult,
@@ -76,18 +69,8 @@ import {
 } from "@/chat/tool-support/result-cap";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-/**
- * How long a preempted tool may take to return its own aborted result. Keep it
- * below the agent's abort settle grace, so the parked turn sees the result.
- */
 const TOOL_ABORT_SETTLE_GRACE_MS = 2_000;
 
-/**
- * Stop waiting for a tool shortly after the host preempts it. A tool that
- * ignores the signal must not hold the turn past its deadline, or the parked
- * turn loses the attempt. Work that keeps running is detached; its outcome is
- * unknown.
- */
 async function untilPreempted<T>(
   work: Promise<T>,
   signal: AbortSignal | undefined,
@@ -110,16 +93,13 @@ async function untilPreempted<T>(
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", onAbort);
-    // The attempt is already reported; a late failure has no reader.
     work.catch(() => undefined);
   }
 }
 
 type NormalizedToolResult = ReturnType<typeof normalizeToolResult>;
 
-/** Services that every tool call uses, for direct, catalog, and script calls. */
 export interface ToolPipelineOptions {
-  /** Tools that `executeTool` may run. */
   catalogTools: Record<string, AnyToolDefinition>;
   sandbox: SkillSandbox;
   spanContext: LogContext;
@@ -136,36 +116,23 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
   actionReview?: ToolActionReview | undefined;
-  /** Keeps the full text of a model-facing result that was cut. */
   workspace?: Pick<SandboxWorkspace, "writeFiles"> | undefined;
 }
 
-/** One tool call that a Code Mode script made. */
 export interface ScriptToolCall {
-  /** `<codemode call id>/c<n>`. */
   toolCallId: string;
   toolName: string;
   tool: AnyToolDefinition;
-  /** What the script passed, after a JSON round trip. */
   input: unknown;
   signal: AbortSignal;
-  /**
-   * Return the action review result for the validated, hook-adjusted action.
-   * The caller reviews the calls of one VM drain as one batch, and may hold
-   * the call here until it can run.
-   */
   review(action: ToolAction): Promise<ToolActionReviewResult>;
 }
 
-/**
- * Outcome of one script tool call. `preempted` means the host aborted the
- * call, so whether it ran is unknown. An authorization pause throws.
- */
 export type ScriptToolCallOutcome =
   | { status: "ok"; result: NormalizedToolResult; nudges: ToolResultNudge[] }
   | { status: "preempted" }
@@ -176,30 +143,21 @@ export type ScriptToolCallOutcome =
     }
   | { status: "error"; error: Error };
 
-/** Result of one traced tool call. Other failures throw. */
 type TracedToolCall =
   | { kind: "completed"; result: NormalizedToolResult }
   | { kind: "preempted"; result: NormalizedToolResult & { isError: false } }
   | { kind: "rejected"; error: ToolActionRejectedError };
 
-/** The tool and input that a traced call runs, after dispatch resolves it. */
 interface ToolCallTarget {
   toolName: string;
   params: Record<string, unknown>;
 }
 
-/** A tool call after checks and plugin hooks, ready for action review. */
 interface PreparedToolCall {
   action: ToolAction;
-  /** Tool input with hook-injected env. Execution only; review never sees it. */
   executionInput: Record<string, unknown>;
 }
 
-/**
- * Create the path every tool call takes: argument checks, plugin hooks,
- * action review, credentials and auth handling, then the executor, under one
- * `gen_ai.execute_tool` span.
- */
 export function createToolPipeline(
   app: Pick<AppContext, "config">,
   options: ToolPipelineOptions,
@@ -212,18 +170,18 @@ export function createToolPipeline(
     pluginAuthOrchestration,
     onToolCall,
     agentHooks,
-    conversationPrivacy,
+    threadPrivacy,
     onToolResult,
     actionReview,
     workspace,
   } = options;
   const shouldTrace = shouldEmitDevAgentTrace(app);
-  const effectiveConversationPrivacy = conversationPrivacy ?? "private";
+  const effectiveThreadPrivacy = threadPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
     options: { exposePrivate?: boolean; privateMetadata?: boolean } = {},
   ) =>
-    effectiveConversationPrivacy === "private" && !options.exposePrivate
+    effectiveThreadPrivacy === "private" && !options.exposePrivate
       ? options.privateMetadata
         ? serializeGenAiAttribute(toGenAiPayloadMetadata(payload))
         : undefined
@@ -268,8 +226,6 @@ export function createToolPipeline(
     if (typeof toolDef.execute !== "function") {
       throw new Error(`Tool ${toolName} does not define an executor.`);
     }
-    // Disabled tools stay in the tool list. Reject them before hooks, action
-    // review, and the executor run.
     if (toolDef.disabledReason) {
       throw new ToolInputError(
         disabledToolMessage(toolName, toolDef.disabledReason),
@@ -321,11 +277,10 @@ export function createToolPipeline(
             ...(signal ? { signal } : undefined),
           })
         : Promise.resolve(
-            // `prepareCall` checked that the executor exists.
             toolDef.execute!(executionInput, {
               experimental_context: sandbox,
               ...(signal ? { signal } : undefined),
-              conversationPrivacy: effectiveConversationPrivacy,
+              threadPrivacy: effectiveThreadPrivacy,
               toolCallId,
             }),
           ),
@@ -353,10 +308,7 @@ export function createToolPipeline(
     );
     let projectedPrivateResult: unknown;
     let hasProjectedPrivateResult = false;
-    if (
-      effectiveConversationPrivacy === "private" &&
-      toolDef.privateTraceResult
-    ) {
+    if (effectiveThreadPrivacy === "private" && toolDef.privateTraceResult) {
       try {
         projectedPrivateResult =
           toolDef.privateTraceResult(resultAttributeValue);
@@ -369,7 +321,7 @@ export function createToolPipeline(
       }
     }
     const toolResultAttribute =
-      effectiveConversationPrivacy === "private" &&
+      effectiveThreadPrivacy === "private" &&
       toolDef.privateTraceResult &&
       !hasProjectedPrivateResult
         ? undefined
@@ -394,9 +346,6 @@ export function createToolPipeline(
         ),
       });
     }
-    // Only completed executions reach this projection. Thrown tool failures use
-    // Pi's error channel, so success is runtime metadata rather than a field in
-    // the canonical tool output.
     await notifyToolResult({
       ok: true,
       params: toolInput,
@@ -426,8 +375,6 @@ export function createToolPipeline(
       signal: args.signal,
       setSpanAttributes: args.setSpanAttributes,
     });
-    // Only model calls take this path, so scripts read full results. This is
-    // the only place that cuts tool output.
     const capped = await capToolResult(result, {
       toolCallId: args.toolCallId,
       workspace,
@@ -452,10 +399,6 @@ export function createToolPipeline(
       await onStatus?.(status);
     }
   };
-  /**
-   * Run one call under its `gen_ai.execute_tool` span. `body` resolves the
-   * target, and updates it when a dispatcher names another tool.
-   */
   const traceCall = async (
     call: {
       attributes?: Record<string, unknown>;
@@ -471,8 +414,6 @@ export function createToolPipeline(
     ) => Promise<NormalizedToolResult>,
   ): Promise<TracedToolCall> => {
     const { params, signal, toolCallId, toolName } = call;
-    // Intentional OTel deviation: private traces put Junior's safe metadata
-    // here, with flattened gen_ai.tool.call.arguments.* extension attributes.
     const toolArgumentsAttribute = serializeToolPayload(params, {
       privateMetadata: true,
     });
@@ -504,9 +445,6 @@ export function createToolPipeline(
               error instanceof ToolActionRejectedError
             )
           ) {
-            // The host preempted this attempt, so its outcome is unknown.
-            // Report the same fact bash reports for a command timeout
-            // instead of a failure the model would retry.
             const preempted = makeStructuredToolOutput({
               aborted: true as const,
               target: target.toolName,
@@ -545,7 +483,7 @@ export function createToolPipeline(
             target.toolName,
             toolCallId,
             shouldTrace,
-            effectiveConversationPrivacy,
+            effectiveThreadPrivacy,
             setSpanAttributes,
           );
         }
@@ -566,7 +504,6 @@ export function createToolPipeline(
   };
 
   return {
-    /** Run a call that the model made, directly or through `executeTool`. */
     async callFromModel(call: {
       params: unknown;
       signal: AbortSignal | undefined;
@@ -628,10 +565,6 @@ export function createToolPipeline(
       return traced.result;
     },
 
-    /**
-     * Review the calls of one script VM drain as one batch. The gate owns
-     * the batch limit.
-     */
     async reviewScriptCalls(
       actions: readonly ToolAction[],
       signal: AbortSignal | undefined,
@@ -639,14 +572,8 @@ export function createToolPipeline(
       return await reviewToolActions(actions, actionReview, signal);
     },
 
-    /**
-     * Run a call that a Code Mode script made. It takes the same path as a
-     * direct call, and `call.review` supplies the batch review result.
-     */
     async callFromScript(call: ScriptToolCall): Promise<ScriptToolCallOutcome> {
       const { signal, tool, toolCallId, toolName } = call;
-      // The script gets the tool's own value. Nudges go to the codemode
-      // result, so they never change what the script reads.
       let nudges: ToolResultNudge[] = [];
       let traced: TracedToolCall;
       try {
@@ -709,7 +636,6 @@ export function createToolPipeline(
       if (traced.kind === "preempted") {
         return { status: "preempted" };
       }
-      // Take the gate's marker now, so the script result can carry it.
       const projected = actionReview?.projectToolResult(toolCallId, {
         details: {},
         isError: true,
@@ -723,16 +649,10 @@ export function createToolPipeline(
   };
 }
 
-/** A pipeline for one Run's tools. */
 export type ToolPipeline = ReturnType<typeof createToolPipeline>;
 
-/** Run context and callbacks for the tools that `createPiAgentTools` wraps. */
 export interface PiAgentToolsOptions {
   spanContext: LogContext;
-  /**
-   * The tool search rerank call. Callers without a Conversation pass
-   * `cost: { owner: "none" }`.
-   */
   searchToolsRerank: SearchToolsRerank;
   onStatus?:
     | ((status: AssistantStatusSpec) => void | Promise<void>)
@@ -745,7 +665,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -754,106 +674,6 @@ export interface PiAgentToolsOptions {
     CodeModeToolOptions,
     "countToolCall" | "maxToolCallsPerTurn"
   > & {
-    /** Keeps the full text of a model-facing result that was cut. */
     workspace?: Pick<SandboxWorkspace, "writeFiles">;
   };
-}
-
-/**
- * Wrap tool definitions into Pi Agent tool objects with logging, validation,
- * and sandbox execution. With `codeMode`, the model also gets the `codemode`
- * tool, which runs scripts over this pipeline.
- */
-export function createPiAgentTools(
-  app: Pick<AppContext, "config" | "stores">,
-  tools: Record<string, AnyToolDefinition>,
-  sandbox: SkillSandbox,
-  {
-    spanContext,
-    searchToolsRerank,
-    onStatus,
-    sandboxTools,
-    pluginAuthOrchestration,
-    onToolCall,
-    agentHooks,
-    conversationPrivacy,
-    onToolResult,
-    actionReview,
-    codeMode,
-  }: PiAgentToolsOptions,
-): AgentTool[] {
-  const plannedTools = planToolExposure(tools);
-  const visibleTools: Record<string, AnyToolDefinition> = {
-    ...plannedTools.directTools,
-  };
-  if (visibleTools[SEARCH_TOOLS_NAME] || visibleTools[EXECUTE_TOOL_NAME]) {
-    throw new Error(
-      `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
-    );
-  }
-  if (visibleTools[CODEMODE_TOOL_NAME]) {
-    throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
-  }
-  visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
-    app,
-    plannedTools.catalogTools,
-    searchToolsRerank,
-  );
-  visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
-  const pipeline = createToolPipeline(app, {
-    catalogTools: plannedTools.catalogTools,
-    sandbox,
-    spanContext,
-    onStatus,
-    sandboxTools,
-    pluginAuthOrchestration,
-    onToolCall,
-    agentHooks,
-    conversationPrivacy,
-    onToolResult,
-    actionReview,
-    workspace: codeMode?.workspace,
-  });
-  if (codeMode) {
-    const modelOnlyTools = [
-      ...Object.keys(visibleTools).filter(
-        (name) => !Object.hasOwn(plannedTools.scriptTools, name),
-      ),
-      CODEMODE_TOOL_NAME,
-    ];
-    visibleTools[CODEMODE_TOOL_NAME] = createCodeModeTool({
-      countToolCall: codeMode.countToolCall,
-      maxToolCallsPerTurn: codeMode.maxToolCallsPerTurn,
-      modelOnlyTools,
-      pipeline,
-      scriptTools: plannedTools.scriptTools,
-    });
-  }
-  return Object.entries(visibleTools).map(([toolName, toolDef]) => ({
-    name: toolName,
-    label: toolName,
-    description: toolDef.description,
-    parameters: toolDef.inputSchema as AgentTool["parameters"],
-    prepareArguments: toolDef.prepareArguments,
-    // Code Mode reviews a drain as one batch instead.
-    executionMode: isSequentialTool(toolDef)
-      ? "sequential"
-      : toolDef.executionMode,
-    execute: async (
-      toolCallId: unknown,
-      params: unknown,
-      signal?: AbortSignal,
-    ) => {
-      if (typeof toolCallId !== "string" || toolCallId.length === 0) {
-        throw new Error("Pi tool execution requires a non-empty tool call id.");
-      }
-      return await pipeline.callFromModel({
-        params,
-        signal,
-        toolCallId,
-        toolDef,
-        toolName,
-      });
-    },
-  }));
 }

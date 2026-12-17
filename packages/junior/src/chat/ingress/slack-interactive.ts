@@ -12,7 +12,6 @@ import {
   parseSlackInboxItemClick,
   SLACK_INBOX_ITEM_VIEW_ID,
 } from "@/chat/slack/inbox-item-card";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   handleSlackInboxItemClick,
   handleSlackInboxItemSubmission,
@@ -81,10 +80,6 @@ async function handleAppHomeDisconnect(
   );
 }
 
-/**
- * Handle Slack interactions from App Home, Inbox item cards, and dashboard
- * link previews: block actions and submitted forms.
- */
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
@@ -102,7 +97,6 @@ export async function handleSlackInteractivePayload(
   >,
   args: {
     adapter: SlackAdapter;
-    /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
     payload: SlackInteractivePayload;
     isAuthorAllowed: (userId: string) => Promise<boolean>;
@@ -110,7 +104,6 @@ export async function handleSlackInteractivePayload(
       message: Message,
       facts?: SlackInteractionInputFacts,
     ) => Promise<void>;
-    queue: ThreadWorkQueue;
     state: StateAdapter;
     userTokenStore: UserTokenStore;
   },

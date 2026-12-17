@@ -1,5 +1,3 @@
-// What a reply delivers: only cleaned text reaches Slack, a reply that was
-// already delivered is not run or posted again, and `noReply` posts nothing.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -59,7 +57,7 @@ describe.each(ENGINES)("Reply text on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         events
           .filter((event) => event.type === "message")

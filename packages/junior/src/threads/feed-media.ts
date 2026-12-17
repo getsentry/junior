@@ -7,13 +7,6 @@ import type { JuniorDatabase } from "@/db/db";
 import { isFileAttachment } from "@/chat/attachments/store";
 import { juniorAttachments, juniorThreads } from "@/db/schema";
 
-/**
- * A feed row column with the newest stored files of its Conversation, or
- * null when it has none. It is a scalar subquery on the row read, so media
- * costs no round trip of its own. Files are private content: show them
- * only where the viewer sees private content. Only file metadata leaves the
- * database.
- */
 export function feedMediaSql(
   db: JuniorDatabase,
 ): SQL<ThreadFeedMedia[] | null> {
@@ -27,7 +20,7 @@ export function feedMediaSql(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, juniorThreads.conversationId),
+        eq(juniorAttachments.threadId, juniorThreads.threadId),
         isFileAttachment,
         isNull(juniorAttachments.deleteRequestedAt),
       ),

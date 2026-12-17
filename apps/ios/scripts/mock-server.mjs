@@ -1,25 +1,17 @@
-// Serves the built dashboard with its mock reporting data, so the iOS app can
-// run against real API shapes without Slack, a database, or a sign-in. It
-// also serves a mock of the MCP server at `/api/mcp` and its OAuth endpoints.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { crc32, deflateSync } from "node:zlib";
-import { MCP_AVATAR_PREFIX } from "./mock-mcp-conversation.mjs";
-import { MCP_SCOPES, createMockMcpTools } from "./mock-mcp-tools.mjs";
+import { AVATAR_PREFIX } from "./mock-mcp-thread.mjs";
+import { createMockMcpTools } from "./mock-mcp-tools.mjs";
 
 process.env["DATABASE_URL"] ??= "postgres://localhost/junior-ios-mock";
 process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
   "ios:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
 
 const port = Number(process.env["PORT"] ?? 4317);
-// The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
-// first. The paths are literal so that `bundle-mock-server.mjs` can follow
-// them.
 const { createDashboardApp } =
   await import("../../../packages/junior-dashboard/dist/app.js");
-// The real API routes that the mocks do not replace read the app context, so
-// build one with the Junior package that the built dashboard imports.
 const { initSentry } =
   await import("../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/instrumentation.js");
 initSentry();
@@ -47,34 +39,33 @@ const app = createDashboardApp({
       return Response.redirect("https://accounts.google.com", 302);
     },
   },
-  mockConversations: true,
+  mockThreads: true,
 });
 
 const baseURL = `http://127.0.0.1:${port}`;
 
-const MCP_PATH = "/api/mcp";
-const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/api/mcp";
+const API_PATH = "/api";
+const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/api";
 const AUTHORIZATION_SERVER_METADATA_PATH =
-  "/.well-known/oauth-authorization-server";
-const AUTHORIZE_PATH = "/api/mcp/oauth/authorize";
-const TOKEN_PATH = "/api/mcp/oauth/token";
+  "/.well-known/oauth-authorization-server/api/oauth";
+const AUTHORIZE_PATH = "/api/oauth/authorize";
+const TOKEN_PATH = "/api/oauth/token";
 const urls = {
   authorize: `${baseURL}${AUTHORIZE_PATH}`,
-  issuer: baseURL,
-  resource: `${baseURL}${MCP_PATH}`,
+  issuer: `${baseURL}/api/oauth`,
+  resource: `${baseURL}${API_PATH}`,
   resourceMetadata: `${baseURL}${RESOURCE_METADATA_PATH}`,
   token: `${baseURL}${TOKEN_PATH}`,
 };
-const ALL_SCOPES = MCP_SCOPES.join(" ");
+const API_SCOPE = "api";
 
-// Screenshot runs launch the app with this token. It has every scope.
 const FIXED_ACCESS_TOKEN = "mock-access-token";
 const CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 const GRANT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const REFRESH_REUSE_GRACE_MS = 60 * 1000;
-const ACCESS_TOKEN_PREFIX = "jr_mcp_at_";
-const REFRESH_TOKEN_PREFIX = "jr_mcp_rt_";
+const ACCESS_TOKEN_PREFIX = "jr_api_at_";
+const REFRESH_TOKEN_PREFIX = "jr_api_rt_";
 const CODE_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE_MAX_LENGTH = 1_000;
@@ -89,27 +80,19 @@ const config = await (
   await app.fetch(new Request(`${baseURL}/api/config`))
 ).json();
 const serverVersion = config.version ?? "mock";
-const agentName = "Junior";
-const mcpTools = createMockMcpTools({ app, origin: baseURL });
-
-// Versions that `initialize` agrees to. Others get the default.
-const INITIALIZE_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
-const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
-// Versions that the SDK transport accepts in `mcp-protocol-version`.
-const HEADER_VERSIONS = [
-  "2025-11-25",
-  "2025-06-18",
-  "2025-03-26",
-  "2024-11-05",
-  "2024-10-07",
-];
+const tools = new Map(
+  createMockMcpTools({ app, origin: baseURL }).tools.map((tool) => [
+    tool.name,
+    tool,
+  ]),
+);
 
 function protectedResourceMetadata() {
   return {
     resource: urls.resource,
     authorization_servers: [urls.issuer],
     bearer_methods_supported: ["header"],
-    scopes_supported: [...MCP_SCOPES],
+    scopes_supported: [API_SCOPE],
   };
 }
 
@@ -118,7 +101,7 @@ function authorizationServerMetadata() {
     issuer: urls.issuer,
     authorization_endpoint: urls.authorize,
     token_endpoint: urls.token,
-    scopes_supported: [...MCP_SCOPES],
+    scopes_supported: [API_SCOPE],
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
@@ -128,15 +111,11 @@ function authorizationServerMetadata() {
   };
 }
 
-/** Known scopes in canonical order, or undefined for an unknown scope. */
-function parseScopes(value) {
+function isApiScope(value) {
   const names = value.split(" ").filter(Boolean);
-  if (names.length === 0) return undefined;
-  if (!names.every((name) => MCP_SCOPES.includes(name))) return undefined;
-  return MCP_SCOPES.filter((scope) => names.includes(scope));
+  return names.length > 0 && names.every((name) => name === API_SCOPE);
 }
 
-// The iOS app's redirect, or a loopback one for other local clients.
 function isAllowedRedirect(value) {
   if (value === "junior-ios://oauth/callback") return true;
   const url = URL.parse(value);
@@ -174,8 +153,6 @@ function authorizationRedirect(redirectUri, params, state) {
   });
 }
 
-// The real endpoint checks a CIMD client and then asks for Google sign-in
-// and consent. The mock accepts any client and approves at once.
 function handleAuthorize(request) {
   const params = new URL(request.url).searchParams;
   const clientId = params.get("client_id") ?? "";
@@ -210,9 +187,8 @@ function handleAuthorize(request) {
   if (state !== undefined && state.length > STATE_MAX_LENGTH) {
     return fail("invalid_request", "The state parameter is too long.");
   }
-  const scopes = parseScopes(params.get("scope")?.trim() || ALL_SCOPES);
-  if (!scopes) {
-    return fail("invalid_scope", `Use only these scopes: ${ALL_SCOPES}.`);
+  if (!isApiScope(params.get("scope")?.trim() || API_SCOPE)) {
+    return fail("invalid_scope", `Use only this scope: ${API_SCOPE}.`);
   }
   if (params.get("resource") !== urls.resource) {
     return fail("invalid_target", `The resource must be ${urls.resource}.`);
@@ -225,7 +201,7 @@ function handleAuthorize(request) {
     grantId: randomUUID(),
     redirectUri,
     resource: urls.resource,
-    scope: scopes.join(" "),
+    scope: API_SCOPE,
     used: false,
   });
   return authorizationRedirect(redirectUri, { code }, state);
@@ -305,7 +281,6 @@ function exchangeCode(form, clientId) {
   ) {
     return tokenError("invalid_grant", "The authorization code is not valid.");
   }
-  // A second use of a code revokes the grant that the first use created.
   if (record.used) {
     revokeGrant(record.grantId);
     return tokenError(
@@ -323,8 +298,6 @@ function exchangeCode(form, clientId) {
   });
 }
 
-// Each refresh token works once. A reuse in the grace window fails; a later
-// reuse revokes the whole grant.
 function refresh(form, clientId) {
   const refreshToken = form.get("refresh_token");
   if (!refreshToken) {
@@ -345,7 +318,7 @@ function refresh(form, clientId) {
     return invalid();
   }
   const scope = form.get("scope");
-  if (scope !== null && parseScopes(scope)?.join(" ") !== grant.scope) {
+  if (scope !== null && !isApiScope(scope)) {
     return tokenError(
       "invalid_scope",
       `Refresh keeps the granted scope: ${grant.scope}.`,
@@ -392,15 +365,13 @@ async function handleToken(request) {
   }
 }
 
-/** Return the scopes of a valid bearer token, or undefined. */
 function authenticate(token) {
-  if (token === FIXED_ACCESS_TOKEN) return [...MCP_SCOPES];
-  if (!token.startsWith(ACCESS_TOKEN_PREFIX)) return undefined;
+  if (token === FIXED_ACCESS_TOKEN) return true;
+  if (!token.startsWith(ACCESS_TOKEN_PREFIX)) return false;
   const record = accessTokens.get(token);
-  if (!record || record.expiresAtMs <= Date.now()) return undefined;
+  if (!record || record.expiresAtMs <= Date.now()) return false;
   const grant = readGrant(record.grantId);
-  if (!grant || grant.resource !== urls.resource) return undefined;
-  return parseScopes(grant.scope);
+  return grant !== undefined && grant.resource === urls.resource;
 }
 
 function typeName(value) {
@@ -413,8 +384,6 @@ function quoteOptions(options) {
   return options.map((option) => `"${option}"`).join("|");
 }
 
-// Parse tool arguments with Zod-like messages, so errors read like the SDK's
-// `Input validation error`. Unknown keys are dropped, as a Zod object does.
 function argumentIssue(field, value) {
   if (field.enum) {
     return field.enum.includes(value)
@@ -489,207 +458,112 @@ function parseArguments(fields, args) {
   return { issues, values };
 }
 
-function inputJsonSchema(fields) {
-  const properties = {};
-  const required = [];
-  for (const [name, field] of Object.entries(fields)) {
-    const property = { type: field.enum ? "string" : field.type };
-    if (field.enum) property.enum = field.enum;
-    const bound = { array: "Items", string: "Length" }[field.type];
-    if (field.min !== undefined) {
-      property[bound ? `min${bound}` : "minimum"] = field.min;
+const REST_ROUTES = [
+  ["GET", "/api/threads", "searchThreads"],
+  ["POST", "/api/threads", "createThread"],
+  ["POST", "/api/threads/archive", "archiveThreads"],
+  ["PATCH", "/api/threads/:threadId", "updateThread"],
+  ["GET", "/api/threads/:threadId/state", "getThread"],
+  ["GET", "/api/threads/:threadId/messages", "listThreadMessages"],
+  ["POST", "/api/threads/:threadId/messages", "sendMessage"],
+  ["PUT", "/api/threads/:threadId/read-position", "markThreadRead"],
+  ["POST", "/api/threads/:threadId/stop", "stopThread"],
+  ["DELETE", "/api/threads/:threadId/queued-messages", "cancelQueuedMessages"],
+  ["PATCH", "/api/threads/:threadId/pin", "pinThread"],
+  ["DELETE", "/api/threads/:threadId/participants/me", "leaveThread"],
+  ["POST", "/api/attachment-uploads", "createAttachmentUpload"],
+  ["GET", "/api/inbox-items", "searchInboxItems"],
+  ["GET", "/api/inbox-items/:id", "getInboxItem", ({ item }) => item],
+  ["GET", "/api/automations", "searchAutomations"],
+  [
+    "GET",
+    "/api/automations/:id",
+    "getAutomation",
+    ({ automation }) => automation,
+  ],
+  [
+    "GET",
+    "/api/automations/:id/executions",
+    "getAutomation",
+    ({ runs }) => ({ executions: runs }),
+  ],
+].map(([method, path, tool, respond]) => ({
+  method,
+  segments: path.split("/"),
+  tool,
+  respond: respond ?? ((result) => result),
+}));
+
+function matchRoute(method, pathname) {
+  const segments = pathname.split("/");
+  for (const route of REST_ROUTES) {
+    if (route.method !== method || route.segments.length !== segments.length) {
+      continue;
     }
-    if (field.max !== undefined) {
-      property[bound ? `max${bound}` : "maximum"] = field.max;
+    const params = {};
+    const matches = route.segments.every((expected, index) => {
+      if (!expected.startsWith(":")) return expected === segments[index];
+      params[expected.slice(1)] = decodeURIComponent(segments[index]);
+      return true;
+    });
+    if (matches) return { route, params };
+  }
+  return undefined;
+}
+
+function queryValue(field, value) {
+  if (field?.type === "integer" && /^-?\d+$/.test(value)) return Number(value);
+  if (field?.type === "boolean" && (value === "true" || value === "false")) {
+    return value === "true";
+  }
+  return value;
+}
+
+async function requestArguments(request, tool) {
+  if (request.method === "GET") {
+    const args = {};
+    for (const [name, value] of new URL(request.url).searchParams) {
+      args[name] = queryValue(tool.input[name], value);
     }
-    if (field.items) property.items = field.items;
-    if (field.datetime) property.format = "date-time";
-    if (field.pattern) property.pattern = field.pattern.source;
-    if (field.default !== undefined) property.default = field.default;
-    if (field.description) property.description = field.description;
-    properties[name] = property;
-    if (!field.optional && field.default === undefined) required.push(name);
+    return args;
   }
-  const schema = {
-    $schema: "http://json-schema.org/draft-07/schema#",
-    type: "object",
-    properties,
-  };
-  if (required.length > 0) schema.required = required;
-  return schema;
+  const text = await request.text();
+  return text ? JSON.parse(text) : {};
 }
 
-function writeInstructions() {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
-}
-
-function readInstructions() {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. They cannot send a message or start agent work. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
-}
-
-function rpcHttpError(status, code, message) {
-  return Response.json(
-    { jsonrpc: "2.0", error: { code, message }, id: null },
-    { status },
-  );
-}
-
-function isRpcMessage(message) {
-  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") {
-    return false;
-  }
-  if (typeof message.method === "string") return true;
-  return "id" in message && ("result" in message || "error" in message);
-}
-
-function toolError(text) {
-  return { content: [{ type: "text", text }], isError: true };
-}
-
-async function callTool(granted, params) {
-  const tool = granted.find((candidate) => candidate.name === params.name);
-  if (!tool) return toolError(`Tool ${params.name} not found`);
-  const args = params.arguments ?? {};
-  const { issues, values } =
-    args && typeof args === "object" && !Array.isArray(args)
-      ? parseArguments(tool.input, args)
-      : {
-          issues: [
-            `Invalid input: expected object, received ${typeName(args)}`,
-          ],
-          values: {},
-        };
-  if (issues.length > 0) {
-    return toolError(
-      `Input validation error: Invalid arguments for tool ${tool.name}: ${issues.join("\n")}`,
-    );
-  }
-  let structured;
-  try {
-    structured = await tool.run(values);
-  } catch (error) {
-    // The SDK turns a thrown tool failure into a tool error too.
-    return toolError(error instanceof Error ? error.message : String(error));
-  }
-  // Undefined fields drop out, as the real tools spread them in only when set.
-  const structuredContent = JSON.parse(JSON.stringify(structured));
-  return {
-    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
-    structuredContent,
-  };
-}
-
-async function answerRpc(message, scopes) {
-  const granted = mcpTools.tools.filter((tool) => scopes.includes(tool.scope));
-  const result = (value) => ({ jsonrpc: "2.0", id: message.id, result: value });
-  const error = (code, text) => ({
-    jsonrpc: "2.0",
-    id: message.id,
-    error: { code, message: text },
-  });
-  const params = message.params ?? {};
-  switch (message.method) {
-    case "initialize":
-      if (typeof params.protocolVersion !== "string") {
-        return error(-32602, "Invalid params: protocolVersion is required");
-      }
-      return result({
-        protocolVersion: INITIALIZE_VERSIONS.includes(params.protocolVersion)
-          ? params.protocolVersion
-          : DEFAULT_PROTOCOL_VERSION,
-        capabilities: { tools: { listChanged: true } },
-        serverInfo: { name: "junior", version: serverVersion },
-        instructions: scopes.includes("conversations:write")
-          ? writeInstructions()
-          : readInstructions(),
-      });
-    case "ping":
-      return result({});
-    case "tools/list":
-      return result({
-        tools: granted.map((tool) => ({
-          name: tool.name,
-          title: tool.title,
-          description: tool.description,
-          inputSchema: inputJsonSchema(tool.input),
-          annotations: tool.annotations,
-        })),
-      });
-    case "tools/call":
-      if (typeof params.name !== "string") {
-        return error(-32602, "Invalid params: name is required");
-      }
-      return result(await callTool(granted, params));
-    default:
-      return error(-32601, "Method not found");
-  }
-}
-
-/** Answer one POST like the SDK's stateless JSON Streamable HTTP transport. */
-async function handleMcpRpc(request, scopes) {
-  const accept = request.headers.get("accept") ?? "";
-  if (
-    !accept.includes("application/json") ||
-    !accept.includes("text/event-stream")
-  ) {
-    return rpcHttpError(
-      406,
-      -32000,
-      "Not Acceptable: Client must accept both application/json and text/event-stream",
-    );
-  }
-  const contentType = request.headers.get("content-type") ?? "";
-  if (contentType.split(";")[0].trim().toLowerCase() !== "application/json") {
-    return rpcHttpError(
-      415,
-      -32000,
-      "Unsupported Media Type: Content-Type must be application/json",
-    );
-  }
-  let body;
-  try {
-    body = JSON.parse(await request.text());
-  } catch {
-    return rpcHttpError(400, -32700, "Parse error: Invalid JSON");
-  }
-  const messages = Array.isArray(body) ? body : [body];
-  if (!messages.every(isRpcMessage)) {
-    return rpcHttpError(400, -32700, "Parse error: Invalid JSON-RPC message");
-  }
-  const initializing = messages.some(
-    (message) => message.method === "initialize",
-  );
-  if (initializing && messages.length > 1) {
-    return rpcHttpError(
-      400,
-      -32600,
-      "Invalid Request: Only one initialization request is allowed",
-    );
-  }
-  const headerVersion = request.headers.get("mcp-protocol-version");
-  if (
-    !initializing &&
-    headerVersion !== null &&
-    !HEADER_VERSIONS.includes(headerVersion)
-  ) {
-    return rpcHttpError(
-      400,
-      -32000,
-      `Bad Request: Unsupported protocol version: ${headerVersion} (supported versions: ${HEADER_VERSIONS.join(", ")})`,
-    );
-  }
-  const requests = messages.filter(
-    (message) => typeof message.method === "string" && "id" in message,
-  );
-  // Notifications and responses get no body.
-  if (requests.length === 0) return new Response(null, { status: 202 });
-  const responses = [];
-  for (const message of requests) {
-    responses.push(await answerRpc(message, scopes));
-  }
-  return Response.json(responses.length === 1 ? responses[0] : responses, {
+function restJson(body, status = 200) {
+  return Response.json(body, {
+    status,
     headers: { "x-junior-version": serverVersion },
   });
+}
+
+async function runTool(name, args) {
+  const tool = tools.get(name);
+  const { issues, values } = parseArguments(tool.input, args);
+  if (issues.length > 0) throw new Error(issues.join("\n"));
+  return JSON.parse(JSON.stringify(await tool.run(values)));
+}
+
+async function countWaitingItems() {
+  const { items } = await runTool("searchInboxItems", { limit: 100 });
+  return items.filter((item) => item.needsViewer).length;
+}
+
+async function handleRest(request, route, params) {
+  const tool = tools.get(route.tool);
+  try {
+    const args = {
+      ...(await requestArguments(request, tool)),
+      ...params,
+    };
+    return restJson(route.respond(await runTool(route.tool, args)));
+  } catch (error) {
+    return restJson(
+      { error: error instanceof Error ? error.message : String(error) },
+      400,
+    );
+  }
 }
 
 function unauthorized(sentToken) {
@@ -698,13 +572,11 @@ function unauthorized(sentToken) {
     status: 401,
     headers: {
       "cache-control": "no-store",
-      "www-authenticate": `Bearer ${error}resource_metadata="${urls.resourceMetadata}", scope="${ALL_SCOPES}"`,
+      "www-authenticate": `Bearer ${error}resource_metadata="${urls.resourceMetadata}", scope="${API_SCOPE}"`,
     },
   });
 }
 
-// Every mock profile photo: a 64px PNG with a blue to violet gradient, so a
-// screenshot tells it apart from the initials circle.
 function mockPhotoPng() {
   const size = 64;
   const rows = Buffer.alloc(size * (1 + size * 3));
@@ -736,34 +608,34 @@ function mockPhotoPng() {
 }
 const MOCK_PHOTO = mockPhotoPng();
 
-function handleAvatar(request) {
-  const token = request.headers
-    .get("authorization")
-    ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!(token && authenticate(token))) return unauthorized(token !== undefined);
-  return new Response(MOCK_PHOTO, {
-    headers: {
-      "cache-control": "private, max-age=31536000, immutable",
-      "content-type": "image/png",
-    },
-  });
+function bearerToken(request) {
+  return request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
 }
 
-async function handleMcp(request) {
-  const token = request.headers
-    .get("authorization")
-    ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const scopes = token ? authenticate(token) : undefined;
-  if (!scopes) return unauthorized(token !== undefined);
-  // The stateless transport has no session to stream or delete.
-  if (request.method !== "POST") {
-    return new Response(null, { status: 405, headers: { allow: "POST" } });
+async function handleApi(request, pathname) {
+  const token = bearerToken(request);
+  if (!authenticate(token)) return unauthorized(true);
+  if (pathname.startsWith(AVATAR_PREFIX) && request.method === "GET") {
+    return new Response(MOCK_PHOTO, {
+      headers: {
+        "cache-control": "private, max-age=31536000, immutable",
+        "content-type": "image/png",
+      },
+    });
   }
-  return await handleMcpRpc(request, scopes);
+  if (pathname === "/api/people/me" && request.method === "GET") {
+    return restJson({ email: "dev@example.com", name: "Dashboard User" });
+  }
+  if (pathname === "/api/inbox-items/count" && request.method === "GET") {
+    return restJson({ needsViewer: await countWaitingItems() });
+  }
+  const match = matchRoute(request.method, pathname);
+  return match
+    ? await handleRest(request, match.route, match.params)
+    : restJson({ error: "Not found." }, 404);
 }
 
-/** Answer an MCP or OAuth path, or return undefined for the dashboard. */
-function routeMcp(request) {
+function route(request) {
   const { pathname } = new URL(request.url);
   const notFound = () => new Response("404 Not Found", { status: 404 });
   switch (pathname) {
@@ -779,13 +651,9 @@ function routeMcp(request) {
       return request.method === "GET" ? handleAuthorize(request) : notFound();
     case TOKEN_PATH:
       return request.method === "POST" ? handleToken(request) : notFound();
-    case MCP_PATH:
-      return ["GET", "POST", "DELETE"].includes(request.method)
-        ? handleMcp(request)
-        : notFound();
     default:
-      return pathname.startsWith(MCP_AVATAR_PREFIX) && request.method === "GET"
-        ? handleAvatar(request)
+      return bearerToken(request) !== undefined && pathname.startsWith("/api/")
+        ? handleApi(request, pathname)
         : undefined;
   }
 }
@@ -804,7 +672,7 @@ createServer((req, res) => {
     body: hasBody ? Readable.toWeb(req) : undefined,
     duplex: hasBody ? "half" : undefined,
   });
-  void Promise.resolve(routeMcp(request) ?? app.fetch(request))
+  void Promise.resolve(route(request) ?? app.fetch(request))
     .then(async (response) => {
       res.statusCode = response.status;
       for (const [name, value] of response.headers) res.setHeader(name, value);
@@ -815,5 +683,5 @@ createServer((req, res) => {
       res.end(error instanceof Error ? error.stack : String(error));
     });
 }).listen(port, "127.0.0.1", () => {
-  console.log(`Junior mock dashboard and MCP server on ${baseURL}`);
+  console.log(`Junior mock dashboard and REST API on ${baseURL}`);
 });

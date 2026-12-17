@@ -1,4 +1,3 @@
-/** Own the operations that read code analytics. */
 import * as z from "zod";
 import { throwApiError } from "../http";
 import {
@@ -18,7 +17,6 @@ import { readCodeOverview } from "./overview";
 import { readCodeRepository } from "./repository";
 import { readCodeChangeSearchFromSql } from "./search.query";
 
-/** Read code activity across the tracked repositories. */
 export const getCodeOverviewOperation = defineOperation({
   name: "getCodeOverview",
   description: "Read code activity across the tracked repositories.",
@@ -30,7 +28,6 @@ export const getCodeOverviewOperation = defineOperation({
   api: { method: "GET", path: "/api/code" },
 });
 
-/** Find tracked code changes that a Message can link to. */
 export const searchCodeChangesOperation = defineOperation({
   name: "searchCodeChanges",
   description: "Find tracked code changes that a message can link to.",
@@ -43,7 +40,6 @@ export const searchCodeChangesOperation = defineOperation({
   api: { method: "GET", path: "/api/code/changes/search" },
 });
 
-/** Read code activity, changes, and Workspaces for one repository. */
 export const getCodeRepositoryOperation = defineOperation({
   name: "getCodeRepository",
   description: "Read code activity and changes for one repository.",
@@ -60,7 +56,6 @@ export const getCodeRepositoryOperation = defineOperation({
   api: { method: "GET", path: "/api/code/repositories/:repositoryId" },
 });
 
-/** Every code analytics operation. */
 export const codeOperations: readonly SignedInOperation[] = [
   getCodeOverviewOperation,
   searchCodeChangesOperation,

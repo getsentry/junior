@@ -12,36 +12,28 @@ import {
 import { threadPath } from "./threadRoutes";
 import { FeedThreads } from "./feedThreads";
 
-/**
- * Show the parents of a child Conversation as links, root first, then
- * `current`, the page title. The title carries its own `aria-current`. The
- * mobile header already shows the title, so it may be left out. The agent
- * tree labels a Thread with its task title, so a Thread in the feed
- * uses its own title, like the sidebar.
- */
 export function ThreadBreadcrumb(props: {
   current?: ReactNode;
-  /** Agent tree of the page, root first, the page itself last. */
   nodes: readonly ThreadAgentTreeNode[];
 }) {
   const feedThreads = useContext(FeedThreads);
   const items = props.nodes.slice(0, -1).map((node) => ({
-    conversationId: node.conversationId,
+    threadId: node.threadId,
     label:
       (node.kind === "thread"
-        ? feedThreads.get(node.conversationId)?.displayTitle
+        ? feedThreads.get(node.threadId)?.displayTitle
         : undefined) ?? node.label,
   }));
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList>
         {items.map((item, index) => (
-          <Fragment key={item.conversationId}>
+          <Fragment key={item.threadId}>
             {index > 0 ? <BreadcrumbSeparator /> : null}
             <BreadcrumbItem className="shrink-[2]">
               <BreadcrumbLink
                 className="max-w-[16rem]"
-                render={<Link to={threadPath(item.conversationId)} />}
+                render={<Link to={threadPath(item.threadId)} />}
                 title={item.label}
               >
                 {item.label}

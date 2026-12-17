@@ -1,6 +1,3 @@
-// All dashboard date, time, and duration formatting lives here. The dashboard
-// UI is English only, so every label uses this locale in every browser. A
-// Spanish browser must not get "hace 5 minutos" in an English UI.
 const LOCALE = "en-US";
 
 const SECOND_MS = 1_000;
@@ -10,8 +7,6 @@ const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 const MONTH_MS = 30 * DAY_MS;
 
-// Days are the largest unit: idle and runtime thresholds count days, and
-// narrow Intl writes months as `m`, which reads like minutes.
 const DURATION_UNITS: Array<[Intl.DurationFormatUnit, number]> = [
   ["days", DAY_MS],
   ["hours", HOUR_MS],
@@ -19,8 +14,6 @@ const DURATION_UNITS: Array<[Intl.DurationFormatUnit, number]> = [
   ["seconds", SECOND_MS],
 ];
 
-// Months and years use average lengths. A relative label only needs the
-// nearest unit, not calendar math.
 const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["year", 365 * DAY_MS],
   ["month", MONTH_MS],
@@ -30,7 +23,6 @@ const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["minute", MINUTE_MS],
 ];
 
-// The fields that `Date.prototype.toLocaleString` shows by default.
 const DATE_AND_TIME: Intl.DateTimeFormatOptions = {
   day: "numeric",
   hour: "numeric",
@@ -45,7 +37,6 @@ const relativeTimeFormat = new Intl.RelativeTimeFormat(LOCALE, {
   numeric: "auto",
 });
 
-/** Read the viewer's own browser timezone, used for absolute timestamps and charts. */
 export function getDashboardTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -54,10 +45,6 @@ export function getDashboardTimeZone(): string {
   }
 }
 
-/**
- * Build an English date formatter in the dashboard timezone, unless `options`
- * name another. Use it to reuse one formatter or to read `formatToParts`.
- */
 export function dateTimeFormat(
   options: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
@@ -77,10 +64,6 @@ function toTime(value: Date | number | string | undefined): number | undefined {
   return time !== undefined && Number.isFinite(time) ? time : undefined;
 }
 
-/**
- * Format an absolute date or time in the dashboard timezone, unless `options`
- * name another. Returns `none` for a missing or invalid time.
- */
 export function formatTime(
   value: Date | number | string | undefined,
   options: Intl.DateTimeFormatOptions = DATE_AND_TIME,
@@ -89,7 +72,6 @@ export function formatTime(
   return time === undefined ? "none" : dateTimeFormat(options).format(time);
 }
 
-/** Format transcript event timestamps independently from conversation start. */
 export function formatMessageTimestamp(
   value: number | undefined,
   includeDate = false,
@@ -103,7 +85,6 @@ export function formatMessageTimestamp(
   );
 }
 
-/** Format canonical local and UTC values for a transcript timestamp. */
 export function formatTranscriptTimestampDetails(value: number): {
   local: string;
   utc: string;
@@ -118,7 +99,6 @@ export function formatTranscriptTimestampDetails(value: number): {
   };
 }
 
-/** Return the UTC midnight of the calendar day that holds `time` in `timeZone`. */
 export function calendarDay(time: number, timeZone: string): number {
   const parts = dateTimeFormat({
     day: "numeric",
@@ -134,7 +114,6 @@ export function calendarDay(time: number, timeZone: string): number {
   );
 }
 
-/** Count the calendar days from `time` to `nowDay` (a `calendarDay` value). */
 export function calendarDaysAgo(
   time: number,
   nowDay: number,
@@ -143,7 +122,6 @@ export function calendarDaysAgo(
   return Math.round((nowDay - calendarDay(time, timeZone)) / DAY_MS);
 }
 
-// Show the year only when it is not the current year.
 function otherYear(
   time: number,
   nowMs: number,
@@ -153,11 +131,6 @@ function otherYear(
   return year(time) === year(nowMs) ? undefined : { year: "numeric" };
 }
 
-/**
- * Format a transcript message time for its author row. Messages from today
- * show the time; older ones add the date, and the year when it differs, so
- * the rows of an old Conversation do not all read "3 months ago".
- */
 export function formatTranscriptMessageTime(
   value: number | undefined,
   nowMs = Date.now(),
@@ -181,10 +154,6 @@ export function formatTranscriptMessageTime(
   });
 }
 
-/**
- * Format an activity time as a short age for dense lists: `now`, `12m`, `3h`,
- * `2d`, `3w`, then a month and day.
- */
 export function formatCompactAge(value: string, nowMs = Date.now()): string {
   const time = toTime(value);
   if (time === undefined) return "";
@@ -196,11 +165,6 @@ export function formatCompactAge(value: string, nowMs = Date.now()): string {
   return formatTime(time, { day: "numeric", month: "short" });
 }
 
-/**
- * Format an activity time as the day it happened: the clock time today,
- * `Yesterday`, the weekday within a week, then the month and day. The year
- * shows only when it is not the current year.
- */
 export function formatActivityDay(
   value: string,
   nowMs = Date.now(),
@@ -234,10 +198,6 @@ function formatUnit(unit: "millisecond" | "second", value: number): string {
   }).format(value);
 }
 
-/**
- * Format milliseconds as compact units: `999ms` and `3.5s` below a minute,
- * then the largest `maxUnits` non-zero units, such as `2h 5m` or `9d 17h`.
- */
 export function formatDuration(
   value: number | undefined,
   maxUnits = 2,
@@ -261,14 +221,12 @@ export function formatDuration(
   return durationFormat.format(duration);
 }
 
-/** Format a duration that is empty when no time was recorded. */
 export function formatRuntime(durationMs: number | undefined): string {
   return durationMs !== undefined && durationMs >= 1
     ? formatDuration(durationMs)
     : "";
 }
 
-/** Format the elapsed duration between two transcript event timestamps. */
 export function formatElapsedDuration(
   startedAt: number | undefined,
   endedAt: number | undefined,
@@ -283,10 +241,6 @@ export function formatElapsedDuration(
   return formatDuration(endedAt - startedAt);
 }
 
-/**
- * Format a time relative to now, such as `5 minutes ago`, `yesterday`, or
- * `in 2 hours`. Returns `fallback` for a missing or invalid time.
- */
 export function formatRelativeTime(
   value: number | string | undefined,
   fallback = "not updated yet",

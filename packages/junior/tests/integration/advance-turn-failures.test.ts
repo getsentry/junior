@@ -20,10 +20,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// How a step's failures end or retry the Turn, and what core reports to the
-// host for each. step-telemetry.test.ts has the host's names for them.
-
-/** A `captureFailure` that keeps each report and answers with `reference`. */
 function recordReports(reference?: string) {
   const reports: FailureReport[] = [];
   return {
@@ -97,8 +93,6 @@ describe("advanceTurn when a step fails", () => {
     const failure = new Error("The model settings could not be read");
     const modelSettings = vi.fn(() => Promise.reject(failure));
     const { reports, captureFailure } = recordReports("reference-1");
-    // Each try but the last queues the Turn again and sends the wake of the
-    // next. The last ends the Turn.
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       await engine.advance({ modelSettings, captureFailure });
     }
@@ -117,7 +111,7 @@ describe("advanceTurn when a step fails", () => {
     expect(engine.sentWakes()).toBe(MAX_ATTEMPTS - 1);
     expect(reports.at(-1)).toEqual({
       kind: "attempts_exhausted",
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId,
       attempts: MAX_ATTEMPTS,
     });
@@ -213,7 +207,6 @@ describe("advanceTurn when a step fails", () => {
       userText("How many Turns?"),
       storedReply(reply),
     ]);
-    // The wake's loop runs the next step, so the step sends no wake.
     expect(engine.sentWakes()).toBe(retryWakes);
   });
 });

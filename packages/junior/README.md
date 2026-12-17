@@ -13,7 +13,7 @@ pnpm add @sentry/junior hono
 `plugins.ts`:
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins([]);
 ```

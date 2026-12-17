@@ -1,6 +1,4 @@
-// Side-effect tools that run twice for one request, on each engine: a create
-// call that runs again after its worker died, and a call that a later step
-// of the Turn repeats with the same input.
+import { createHash } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -22,10 +20,8 @@ import {
 const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
-/** A deferred tool's call, through executeTool, with a fixed call id. */
 const call = (
   name: string,
   args: Record<string, unknown>,
@@ -41,7 +37,6 @@ const call = (
   ],
 });
 
-/** The text of each tool result that the model read, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): string[] {
   return prompts.flatMap((prompt) => {
     const last = prompt.messages.at(-1);
@@ -65,7 +60,6 @@ const REMINDER = {
 const REPLAY_SKIPPED =
   "This call was interrupted before its result was saved, so it may have run. Check its effect before you call it again.";
 
-/** The ids of the stored Automations, sorted. */
 async function automationIds(): Promise<string[]> {
   const rows = await testApp()
     .sql.db()
@@ -79,8 +73,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
     it("makes one Automation when its worker dies after the create and the call runs again", async () => {
       let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
       let lost = false;
-      // The worker dies after the create commits its Automation, before
-      // the Turn saves the call's result.
       const crash = defineJuniorPlugin({
         manifest: {
           name: "crash",
@@ -97,8 +89,6 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       });
       fixture = await createEngineFixture({ engine, plugins: [crash] });
       const create = call("createAutomation", REMINDER, "toolu_create");
-      // The model's next request repeats the call with its id, as a replay
-      // of it does.
       fixture.model.reply(create, create, "Done.");
       await fixture.mention({ text: "Remind us tomorrow.", ts: THREAD_TS });
       await fixture.drain();
@@ -109,11 +99,9 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       const automations = await automationIds();
       expect(lost).toBe(true);
       expect(automations).toHaveLength(1);
-      // Main asks the model again with no result. Core does not run the
-      // executeTool call again, and says that it may have run.
       const [automation] = automations;
       expect(toolResults(fixture.model.agentPrompts())).toEqual([
-        ...(engine === "core" ? [REPLAY_SKIPPED] : []),
+        REPLAY_SKIPPED,
         expect.stringContaining(`"id":"${automation}"`),
       ]);
     });
@@ -174,6 +162,37 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       expect(second).toEqual({ ...first, deduplicated: true });
       expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
       expect(getCapturedSlackApiCalls("canvases.access.set")).toHaveLength(1);
+    });
+
+    it("creates a canvas once when a later step repeats a create with a body larger than an index row", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({ engine });
+      queueSlackApiResponse("canvases.create", {
+        body: canvasesCreateOk({ canvasId: "F_CANVAS_1" }),
+      });
+      queueSlackApiResponse("canvases.access.set", {
+        body: canvasesAccessSetOk(),
+      });
+      queueSlackApiResponse("files.info", {
+        body: filesInfoOk({
+          fileId: "F_CANVAS_1",
+          permalink: "https://example.invalid/F_CANVAS_1",
+        }),
+      });
+      const markdown = Array.from({ length: 120 }, (_, line) =>
+        createHash("sha256").update(String(line)).digest("hex"),
+      ).join("\n");
+      const create = call("slackCanvasCreate", { title: "Report", markdown });
+      fixture.model.reply(create, create, "Done.");
+      await fixture.mention({ text: "Make a report canvas.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [first, second] = toolResults(fixture.model.agentPrompts()).map(
+        (result) => JSON.parse(result) as Record<string, unknown>,
+      );
+      expect(first).toMatchObject({ canvas_id: "F_CANVAS_1" });
+      expect(second).toEqual({ ...first, deduplicated: true });
+      expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
     });
 
     it("adds list items once when a later step repeats the add", async () => {

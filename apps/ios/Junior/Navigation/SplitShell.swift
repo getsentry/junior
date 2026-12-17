@@ -2,7 +2,7 @@ import JuniorComponents
 import JuniorState
 import SwiftUI
 
-/// The dashboard's wide layout (`ConversationWorkspace.tsx`): the place's
+/// The dashboard's wide layout (`ThreadWorkspace.tsx`): the place's
 /// list beside the open item. Opening an item from the list replaces the
 /// open item; links inside it push over it in its own stack.
 struct SplitShell<Content: View>: View {
@@ -43,8 +43,8 @@ struct SplitShell<Content: View>: View {
     if let route = window.path.first {
       // A new identity per item, so each screen loads its own item.
       RouteScreen(route: route, column: .detailRoot).id(route)
-    } else if window.place == .conversations {
-      NewConversationPane()
+    } else if window.place == .threads {
+      NewThreadPane()
     } else {
       Tokens.bg.ignoresSafeArea().toolbar(.hidden, for: .navigationBar)
     }

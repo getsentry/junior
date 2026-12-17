@@ -1,5 +1,3 @@
-// The automated-Turn limit: automated Turns in a row with no person Turn
-// hold the Conversation's Events, with one notice, until a person writes.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -20,7 +18,6 @@ const NOTICE =
 const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
-/** A Conversation whose Events have reached the limit. */
 async function reachLimit(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -28,7 +25,7 @@ async function reachLimit(engine: Engine) {
   });
   const timerFires = async (intent: string) => {
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent,
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -61,7 +58,7 @@ describe.each(ENGINES)(
           NOTICE,
         ]);
         expect(
-          limitNotices(await fixture.events(fixture.conversationId(THREAD_TS))),
+          limitNotices(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toHaveLength(1);
       });
 
@@ -79,7 +76,7 @@ describe.each(ENGINES)(
         );
         for (const intent of ["Check the deploy.", "Check it again."]) {
           await fixture.timerFires({
-            conversationId: fixture.conversationId(THREAD_TS),
+            threadId: fixture.threadId(THREAD_TS),
             intent,
           });
           await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -116,11 +113,8 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: core keeps held input as Conversation notes, each
-    // cut at the note limit, as getsentry/junior#4554 does for main. Main
-    // gives the next Turn all of it as Turn input.
     describe("turn-lifecycle:held-input-bounded-as-notes", () => {
-      it("gives the next Turn a held Event in full on main, and as a note cut at its limit on core", async () => {
+      it("gives the next Turn a held Event as a note cut at its limit", async () => {
         const { fixture, timerFires } = await reachLimit(engine);
         await timerFires(`Check the rollout. ${"step ".repeat(120)}LAST-STEP`);
 
@@ -136,10 +130,8 @@ describe.each(ENGINES)(
           "\n",
         );
         expect(prompt).toContain("Check the rollout.");
-        expect(prompt.includes("LAST-STEP")).toBe(engine === "main");
-        expect(prompt.includes("Automatic updates were paused")).toBe(
-          engine === "core",
-        );
+        expect(prompt).not.toContain("LAST-STEP");
+        expect(prompt).toContain("Automatic updates were paused");
       });
     });
   },

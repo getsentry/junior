@@ -11,7 +11,6 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertWatch } from "@junior-evals/fixture/insert";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import {
@@ -26,7 +25,6 @@ const BOB = person("UBOB", "Bob");
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 const HANDBOOK_SEARCH = "mcp__eval-handbook__handbook-search";
 const PULL_REQUEST = "getsentry/junior#691";
-// Too many rows to add up by eye, so Junior totals the file in the sandbox.
 const Q3_SPEND_AMOUNTS = Array.from(
   { length: 240 },
   (_, index) => 100 + ((index * 37) % 900),
@@ -45,16 +43,12 @@ function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 
-/** Alice asks for a budget lookup and authorizes the provider. */
 async function connectAlice(run: RunAgent) {
   const paused = await run(
     slackMention("/eval-auth Look up the budget.", { author: ALICE }),
   );
   expect(turnStates(paused)).toEqual(["started"]);
 
-  // The agent says why it connects the provider, and the notice shows it.
-  // Only a completed call connects: a call without intent fails input
-  // validation, and the agent repeats it with an intent.
   const connect = completedToolCalls("searchMcpTools", paused).find(
     (call) =>
       (call.input as { provider?: unknown } | undefined)?.provider ===
@@ -79,8 +73,6 @@ describe("MCP Authorization", () => {
   }) => {
     const connected = await connectAlice(run);
 
-    // Bob uses a provider that needs no authorization. The connection of
-    // Alice in the thread history is not a reason to ask Bob.
     const handbook = await connected.continue(
       slackMention(
         "Use eval-handbook to tell me what the handbook says about US holidays.",
@@ -92,7 +84,6 @@ describe("MCP Authorization", () => {
       0,
     );
 
-    // Bob uses the provider of Alice. He needs his own authorization.
     const paused = await handbook.continue(
       slackMention("/eval-auth Look up the budget for me.", { author: BOB }),
     );
@@ -138,7 +129,6 @@ describe("MCP Authorization", () => {
     );
     expect(turnStates(paused)).toEqual(["started"]);
 
-    // A teammate posts in the thread before Alice opens her link.
     await paused.continue(
       slackThreadMessage("Finance needs this before Friday.", { author: BOB }),
     );
@@ -167,13 +157,9 @@ describe("MCP Authorization", () => {
     expect(next.replies).toHaveLength(1);
     expect(next.replies[0]?.text).toContain("42");
 
-    // Main: the waiting Turn resumes, reads the thread, sees that the person
-    // dropped the request, and only confirms the connection. Core: the new
-    // message joined the waiting Turn, which ended with its answer, so the
-    // sign-in only saves the grant (`tools-guardian:mcp-auth-newer-request`).
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
-    expect(late.replies).toHaveLength(evalTurnEngine() === "core" ? 0 : 1);
+    expect(late.replies).toHaveLength(0);
   });
 
   test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({
@@ -216,7 +202,6 @@ describe("MCP Authorization", () => {
   test("when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization", async ({
     agent,
   }) => {
-    // Only an app that the deployment lists can start a Turn.
     const { run } = await agent({
       slack: { allowedBotUserIds: [SLACK_APP.userId] },
     });
@@ -224,7 +209,6 @@ describe("MCP Authorization", () => {
       slackMention("/eval-auth Look up the budget.", { fromApp: true }),
     );
 
-    // An app cannot open an authorization link, so the turn does not wait.
     expect(turnStates(conversation)).toEqual(["succeeded"]);
     expect(conversation.replies).toHaveLength(1);
     expect(completedMcpToolCalls(BUDGET_ECHO, conversation)).toEqual([]);
@@ -240,8 +224,6 @@ describe("MCP Authorization", () => {
     );
     expect(unlinked.turns).toEqual([]);
 
-    // The turn connects the providers of the person before the agent runs,
-    // so Junior asks before any tool call.
     const paused = await unlinked.continue(
       slackMention("/eval-auth Look up the budget again.", { author: ALICE }),
     );
@@ -259,7 +241,6 @@ describe("MCP Authorization", () => {
     app,
     agent,
   }) => {
-    // A watch delivery is a turn that does not replace the paused turn.
     const { run } = await agent({
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -326,7 +307,6 @@ describe("MCP Authorization", () => {
       { onProgress: sendDuringFirstModelRequest([completeAuth("eval-auth")]) },
     );
 
-    // The watch delivery finishes, then the paused turn does its lookup.
     expect(turnStates(both)).toEqual(["succeeded", "succeeded"]);
     expect(completedMcpToolCalls(BUDGET_ECHO, both)).toHaveLength(1);
   });

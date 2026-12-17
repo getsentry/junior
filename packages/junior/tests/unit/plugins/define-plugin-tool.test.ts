@@ -39,7 +39,6 @@ describe("definePluginTool", () => {
       readOnlyHint: true,
     });
     const input = tool.prepareArguments?.({ query: "errors" });
-    // This `guardian` reads nothing, so it gets no context.
     const call = await tool.guardian?.(input!, {} as GuardianContext);
     expect(call?.target).toBe("search:errors");
   });
@@ -78,7 +77,7 @@ describe("definePluginTool", () => {
     const parsed = tool.prepareArguments?.({ count: "3" });
     expect(parsed).toEqual({ count: 3 });
 
-    const ctx = { conversationId: "local:test" } as never;
+    const ctx = { threadId: "local:test" } as never;
     await tool.execute?.(parsed as { count: number }, {}, ctx);
     expect(execute).toHaveBeenCalledWith({ count: 3 }, {}, ctx);
   });

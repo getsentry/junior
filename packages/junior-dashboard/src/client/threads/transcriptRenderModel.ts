@@ -18,15 +18,9 @@ import type {
   TranscriptViewTextPart,
   TranscriptViewToolCallPart,
 } from "../types";
+import { isThreadCard } from "./liveThreadCard";
 import { memoryRecallContent } from "./turnContext";
 
-/**
- * True for the parent Event message that delivers a child's agent update,
- * or a child's result from an earlier release, when the child's Thread card
- * or Task line is in `cardChildIds`. That card already shows the outcome, so
- * the message stays only for its Turn's recalled memories, folded into
- * activity. False for an update from a Watch or one whose card is unloaded.
- */
 export function isChildResultMessage(
   message: Pick<
     TranscriptViewMessage,
@@ -45,14 +39,25 @@ export function isChildResultMessage(
   );
 }
 
-/** The children whose Thread card or Task line the messages hold. */
 export function childCardIds(
   messages: readonly Pick<TranscriptViewMessage, "parts">[],
 ): Set<string> {
   const ids = new Set<string>();
   for (const message of messages) {
     for (const part of message.parts) {
-      if (part.type === "subagent") ids.add(part.childConversationId);
+      if (part.type === "subagent") ids.add(part.childThreadId);
+    }
+  }
+  return ids;
+}
+
+function threadCardIds(
+  messages: readonly Pick<TranscriptViewMessage, "cards">[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const card of message.cards ?? []) {
+      if (card.kind === "object" && isThreadCard(card)) ids.add(card.key);
     }
   }
   return ids;
@@ -92,6 +97,7 @@ export type RenderedSubagentEntry = {
   key: string;
   kind: "subagent";
   part: TranscriptViewSubagentPart;
+  replyCard: boolean;
   timestamp?: number | undefined;
 };
 
@@ -134,18 +140,17 @@ export type RenderedTranscriptEntry = (
   | RenderedSubagentEntry
   | RenderedToolEntry
 ) & {
-  /** Event sequence of the source message. Pending sends have none. */
   seq?: number;
 };
 
 export type TranscriptViewMode = "raw" | "rich";
 
-/** Flatten canonical dashboard messages into their reachable display rows. */
 export function groupTranscriptMessages(
   messages: TranscriptViewMessage[],
 ): RenderedTranscriptEntry[] {
   const entries: RenderedTranscriptEntry[] = [];
   const cardChildIds = childCardIds(messages);
+  const replyCardIds = threadCardIds(messages);
 
   for (const message of messages) {
     if (
@@ -160,8 +165,6 @@ export function groupTranscriptMessages(
     let textGroup = 0;
     const flushMessage = () => {
       if (textParts.length === 0) return;
-      // Keep the original message object when the whole body is one text
-      // group so memoized message rows can skip work on unchanged history.
       const nextMessage =
         textGroup === 0 && textParts.length === message.parts.length
           ? message
@@ -205,6 +208,7 @@ export function groupTranscriptMessages(
           kind: "subagent",
           ...source,
           part,
+          replyCard: replyCardIds.has(part.childThreadId),
           timestamp: message.timestamp,
         });
       } else if (part.type === "structured_event") {
@@ -256,7 +260,6 @@ export function groupTranscriptMessages(
   return entries;
 }
 
-/** Build the plain-text clipboard/raw view for one canonical message. */
 export function messageRawText(message: TranscriptViewMessage): string {
   const body = message.parts
     .map((part) => {

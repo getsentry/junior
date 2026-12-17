@@ -4,7 +4,6 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/** Deferred tool catalog source for operator tools. */
 const OPERATOR_TOOL_SOURCE = {
   id: "operator",
   description:
@@ -16,7 +15,6 @@ const MAX_ROW_LIMIT = 200;
 
 const paramSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
-/** Find the Postgres SQLSTATE code that marks a statement the caller can fix. */
 function findSqlState(
   error: unknown,
 ): { code: string; message: string } | undefined {
@@ -32,14 +30,12 @@ function findSqlState(
 export const runOperatorSqlToolDefinition = zodToolDefinition({
   exposure: "deferred",
   source: OPERATOR_TOOL_SOURCE,
-  executionMode: "sequential",
   annotations: {
     destructiveHint: true,
     idempotentHint: false,
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // The database of this deployment, which only its operators read.
   guardian: () => ({
     target: { ref: "this deployment's database", audience: "internal" },
   }),
@@ -72,14 +68,6 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Build the operator SQL tool. The registry offers it when the app enables
- * `operator-tools`.
- *
- * It bypasses every Conversation privacy gate, so `createTools` leaves it out
- * of public Conversations. Its results never reach a public transcript or a
- * public summary.
- */
 export function createRunOperatorSqlTool(app: Pick<AppContext, "sql">) {
   return zodTool({
     ...runOperatorSqlToolDefinition,

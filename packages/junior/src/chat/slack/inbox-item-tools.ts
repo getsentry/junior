@@ -3,19 +3,12 @@ import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { InboxItemToolServices } from "@/inbox/tool-support";
 import type { ProviderTenant } from "@/threads/access";
 import { createSlackActor } from "@/chat/actor";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { readActorIdentityFromSql } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { parseSlackUserId } from "./ids";
 
 const SLACK_MENTION = /^<@([A-Z0-9]+)(?:\|[^>]*)?>$/;
 
-/**
- * Find the Junior User of a Slack mention, such as `<@U123>` or `U123`, in
- * one Slack workspace. Return undefined when the text is not a Slack user.
- * Throw a `ToolInputError` when the person has no Junior User in the
- * workspace of `tenant`, so an agent assigns them by email instead.
- */
 export async function findSlackMentionedUserId(
   app: Pick<AppContext, "sql" | "state">,
   text: string,
@@ -41,22 +34,15 @@ export async function findSlackMentionedUserId(
   return user.id;
 }
 
-/**
- * The Slack services of the Inbox item tools: Slack mentions resolve to
- * Users, and Slack cards show each change. A Slack Turn has the token of its
- * workspace. Other runs use the default bot token.
- */
 export function createSlackInboxItemToolServices(
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  queue: () => ThreadWorkQueue,
 ): InboxItemToolServices {
   return {
     findMentionedUserId: (text, tenant) =>
       findSlackMentionedUserId(app, text, tenant),
-    queue,
     show: createInboxItemShow(app),
   };
 }

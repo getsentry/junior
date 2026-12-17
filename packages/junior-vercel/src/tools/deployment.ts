@@ -72,7 +72,6 @@ function projectLookupUrl(project: string, team?: string): string {
   return url.toString();
 }
 
-/** Resolve and return the resource identity for one Vercel deployment. */
 export const vercelDeploymentTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -97,7 +96,6 @@ export const vercelDeploymentTool = definePluginTool({
     const parsed = await readJson(response);
     if (!response.ok) {
       const message = `Vercel project lookup failed with HTTP ${response.status}`;
-      // Missing project is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
         throw new PluginToolInputError(
           `${message}. Check project, and set team when the project belongs to a team.`,
@@ -107,8 +105,6 @@ export const vercelDeploymentTool = definePluginTool({
     }
     const projectId = z.object({ id: vercelProjectIdSchema }).parse(parsed).id;
     const commitSha = input.commit_sha?.toLowerCase();
-    // Preserve the previous commit-watch default so one-shot SHA watches stay
-    // production-scoped unless the caller names another target.
     const deploymentTarget =
       input.target ?? (commitSha ? ("production" as const) : undefined);
     const subscribable = vercelDeploymentSubscribable({

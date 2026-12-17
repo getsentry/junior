@@ -7,27 +7,25 @@ import {
 import { catchUpOnThread } from "../catch-up";
 import { threadIdInput } from "./inputs";
 
-/** Summarize a range of one Conversation for the viewer. */
 export const catchUpOnThreadOperation = defineOperation({
-  name: "catchUpOnConversation",
+  name: "catchUpOnThread",
   description:
     "Summarize what happened in a range of a conversation that you can read.",
   input: threadCatchUpBodySchema.extend(threadIdInput),
   output: threadCatchUpSchema,
   annotations: { ...readAnnotations, idempotentHint: false },
-  run: (viewer, { conversationId, ...range }, services) => {
-    // Count catch-up readers in Sentry.
+  run: (viewer, { threadId, ...range }, services) => {
     setSentryUser({ id: viewer.id });
     return catchUpOnThread(
       services.app,
       viewer,
-      conversationId,
+      threadId,
       range,
       services.app.config.bot.fastModelId,
     );
   },
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/catch-up",
+    path: "/api/threads/:threadId/catch-up",
   },
 });

@@ -16,7 +16,6 @@ import { fetchDashboardJson, put } from "../../http";
 const queryKey = ["dashboard", "gateway-providers"] as const;
 const PATH = "/api/gateway-providers";
 
-/** Null when every listed provider is checked, which leaves routing as is. */
 function enabledFromDraft(
   providers: string[],
   checked: ReadonlySet<string>,
@@ -26,10 +25,6 @@ function enabledFromDraft(
     : providers.filter((provider) => checked.has(provider));
 }
 
-/**
- * Let an admin pick the upstream providers that AI Gateway may route agent
- * model calls to, and show which providers each model then uses.
- */
 export function GatewayProvidersSection() {
   const query = useQuery({
     queryKey,

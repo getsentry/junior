@@ -5,11 +5,10 @@ import { describe, expect, it } from "vitest";
 import { threadDetailQueryKey } from "../src/client/threads/queries";
 import { onScreenThreadIds } from "../src/client/versions";
 
-/** Cache an idle detail for each id and mount it, as a card on screen does. */
 function mountDetails(client: QueryClient, ids: string[]) {
   for (const id of ids) {
     const queryKey = threadDetailQueryKey(id);
-    client.setQueryData(queryKey, { conversationId: id, events: [] });
+    client.setQueryData(queryKey, { threadId: id, events: [] });
     new QueryObserver(client, { enabled: false, queryKey }).subscribe(() => {});
   }
 }

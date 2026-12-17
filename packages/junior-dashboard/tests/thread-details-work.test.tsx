@@ -15,7 +15,7 @@ function thread(
 ): ThreadChildAgent {
   return {
     archivedAt: null,
-    conversationId: `internal:${title.toLowerCase().replaceAll(" ", "-")}`,
+    threadId: `internal:${title.toLowerCase().replaceAll(" ", "-")}`,
     cumulativeDurationMs: 0,
     kind: "thread",
     lastResult: "done",
@@ -53,7 +53,6 @@ describe("a child Conversation's state", () => {
       thread("Map plan IDs"),
       thread("Check refund webhooks", { status: "working" }),
       thread("Backfill invoice IDs", { watching: true }),
-      // Its own run ended, but a nested child still works.
       thread("Close the books", { treeState: "working" }),
       thread("Reconcile Stripe balances", {
         lastResult: "failed",
@@ -100,9 +99,7 @@ describe("a child Conversation's state", () => {
         eventStatus: "blocked",
         text: "Needs repo access.",
       }),
-      // A progress update is not a reason.
       update(2, { eventIdentifier: "internal:a", text: "Still working." }),
-      // A Watch delivered this update, so it says nothing about the child.
       update(3, {
         eventIdentifier: "internal:b",
         eventStatus: "failed",

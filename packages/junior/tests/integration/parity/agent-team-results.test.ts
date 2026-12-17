@@ -1,5 +1,3 @@
-// What a parent of child agents gets as each child reports: its result
-// input, the siblings it waits on, and the dashboard markers, on each engine.
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -23,12 +21,9 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
-import { mainRace } from "../../fixtures/engine-cases";
 
-// Past main's work lease, and past core's lease and the sweep's stall time.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
-/** The child that the root's first startAgent result names. */
 function startedChild(prompt: AgentPrompt): string {
   const [first] = prompt.messages.flatMap((message) =>
     Array.isArray(message.content)
@@ -37,16 +32,15 @@ function startedChild(prompt: AgentPrompt): string {
         )
       : [],
   );
-  return JSON.parse(first!).conversation_id;
+  return JSON.parse(first!).thread_id;
 }
 
-/** The outcomes of each subagent marker in the root, by child name. */
 async function markerOutcomes(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<Record<string, unknown[][]>> {
-  const markers = (
-    await fixture.events(fixture.conversationId(THREAD_TS))
-  ).filter(({ type }) => type.startsWith("subagent_"));
+  const markers = (await fixture.events(fixture.threadId(THREAD_TS))).filter(
+    ({ type }) => type.startsWith("subagent_"),
+  );
   const outcomes: Record<string, unknown[][]> = {};
   for (const { type, payload } of markers) {
     if (type !== "subagent_started") {
@@ -83,7 +77,6 @@ describe.each(ENGINES)(
         );
 
         await run();
-        // A result waits out the Event window.
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
@@ -91,7 +84,7 @@ describe.each(ENGINES)(
         const result = promptWith(prompts, "FINAL-TEXT\n</agent-result>");
         const input = messageTexts(result!).at(-1)!;
         expect(input).toMatch(
-          /^<agent-result conversation_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
+          /^<agent-result thread_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
         );
         expect(input).not.toContain("EARLY-TEXT");
         expect(
@@ -107,12 +100,10 @@ describe.each(ENGINES)(
           engine,
           calls(startAgent({ task: "TASK-LOST." })),
         );
-        // Main gives up after its retries, and core after its last attempt.
         fixture.model.replyIn("TASK-LOST", ...Array(8).fill(LOST_WORKER));
 
         await run();
         for (let tries = 0; tries < 7; tries++) {
-          // Injected fault: each try's worker died, and its lease ends.
           await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
           await fixture.heartbeat();
           await fixture.drain();
@@ -133,8 +124,6 @@ describe.each(ENGINES)(
     });
 
     describe("agent-teams:lead-child-update-starts-turn", () => {
-      // The engine fixture has no Lead. A Lead is a root parent, and neither
-      // engine reads the parent's kind for an update.
       it("starts a root parent's Turn for a done result, with the noReply reminder", async () => {
         const { fixture, run } = await delegate(
           engine,
@@ -158,9 +147,6 @@ describe.each(ENGINES)(
 
     describe("agent-teams:result-still-works-is-message", () => {
       it("sends a child's final text as a message while its helper's result waits, then its result", async () => {
-        // The lead ends its first Turn only once its helper's Turn has ended,
-        // so the helper's result waits out its Event window in the lead's
-        // inbox.
         const lead = heldReply("LEAD-STARTED");
         const { fixture, run } = await delegate(
           { engine, limits: { maxAgentDepth: 1 } },
@@ -173,7 +159,7 @@ describe.each(ENGINES)(
                 fixture.model.agentPrompts(),
                 "TASK-LEAD",
               );
-              const helper = JSON.parse(started!).conversation_id;
+              const helper = JSON.parse(started!).thread_id;
               expect(
                 (await fixture.events(helper)).map(({ type }) => type),
               ).toContain("turn_completed");
@@ -181,8 +167,6 @@ describe.each(ENGINES)(
             { timeout: 10_000 },
           )
           .then(() => lead.release());
-        // A later request of the lead holds its earlier texts, so the newest
-        // text routes first.
         fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
         fixture.model.replyIn(
           "TASK-LEAD",
@@ -221,20 +205,13 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Nothing holds the lead, so its helper can end first, and the lead's
-      // final text is still a message. Each run covers another end order.
-      // Main can lose the helper's update between `conversation-turn.ts:789`
-      // and `turn-lifecycle.ts:215`.
       it.each([1, 2, 3])(
         "sends a child's final text as a message when its helper ends first (run %i)",
-        mainRace(engine),
         async () => {
           const { fixture, run } = await delegate(
             { engine, limits: { maxAgentDepth: 1 } },
             calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
           );
-          // A later request of the lead holds its earlier texts, so the newest
-          // text routes first.
           fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
           fixture.model.replyIn(
             "TASK-LEAD",
@@ -275,8 +252,6 @@ describe.each(ENGINES)(
       );
 
       it("gives a child's message and its result that wait together as one message", async () => {
-        // The root's Turn runs on until the child's Turn has ended, so the
-        // child's message and result wait together in the root's inbox.
         const root = heldReply("Started.");
         const fixture = await createEngineFixture({ engine });
         fixture.model.replyIn(
@@ -297,7 +272,7 @@ describe.each(ENGINES)(
                 fixture.model.agentPrompts(),
                 PERSON_TEXT,
               );
-              const child = JSON.parse(started!).conversation_id;
+              const child = JSON.parse(started!).thread_id;
               expect(
                 (await fixture.events(child)).map(({ type }) => type),
               ).toContain("turn_completed");
@@ -338,9 +313,7 @@ describe.each(ENGINES)(
           "SLOW-DONE",
           ...SPARE_STEPS,
         );
-        // The slow child goes on only once the fast child's result reached
-        // the root, which ends the fast child's marker first.
-        const root = fixture.conversationId(THREAD_TS);
+        const root = fixture.threadId(THREAD_TS);
         void vi
           .waitFor(
             async () => {
@@ -444,7 +417,6 @@ describe.each(ENGINES)(
 
       it("ends a stopped child's running and waiting markers as aborted", async () => {
         const child = heldReply(calls(listAgents));
-        // The message waits behind the child's held Turn.
         const message = heldReply(calls(messageAgent("halt", "MORE-HALT")));
         void child.requested.then(() => message.release());
         const { fixture, run } = await delegate(
@@ -453,7 +425,7 @@ describe.each(ENGINES)(
           message.step,
           calls(
             executeTool("stopAgent", (prompt) => ({
-              conversation_id: startedChild(prompt),
+              thread_id: startedChild(prompt),
             })),
           ),
           {
@@ -472,35 +444,6 @@ describe.each(ENGINES)(
         expect(await markerOutcomes(fixture)).toEqual({
           halt: [["aborted"], ["aborted"]],
         });
-      });
-    });
-
-    describe("agent-teams:child-stop-across-flip", () => {
-      it("ends a stopped child's markers as aborted when the stop comes after a flip", async () => {
-        const child = heldReply(calls(listAgents));
-        const { fixture, run } = await delegate(
-          { engine, flippable: true },
-          calls(startAgent({ task: "TASK-HALT.", name: "halt" })),
-          calls(
-            executeTool("stopAgent", (prompt) => {
-              fixture.flipEngine();
-              return { conversation_id: startedChild(prompt) };
-            }),
-          ),
-          {
-            text: () => {
-              fixture.model.releaseHeld();
-              return "Stopped.";
-            },
-          },
-        );
-        fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
-
-        await run();
-        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-
-        expect(await markerOutcomes(fixture)).toEqual({ halt: [["aborted"]] });
       });
     });
   },

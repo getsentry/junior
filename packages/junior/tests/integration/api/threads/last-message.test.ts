@@ -13,27 +13,26 @@ async function resolveViewer(email: string) {
   return viewer;
 }
 
-async function recordActivity(conversationId: string, nowMs: number) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId,
-    destination: { platform: "local", conversationId },
+async function recordActivity(threadId: string, nowMs: number) {
+  await testApp().stores.threads.recordActivity({
+    threadId,
+    destination: { platform: "local", threadId },
     nowMs,
     source: "internal",
-    title: conversationId,
+    title: threadId,
     visibility: "private",
   });
 }
 
 let nextMessage = 0;
 
-/** Append one Junior Message and return its time. */
 async function appendMessage(
-  conversationId: string,
+  threadId: string,
   message: { progress?: boolean },
 ): Promise<string> {
   const index = nextMessage++;
   const createdAtMs = 10_000 + index;
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       createdAtMs,
       data: {
@@ -50,70 +49,67 @@ async function appendMessage(
 
 async function feedSummary(
   viewer: Awaited<ReturnType<typeof resolveViewer>>,
-  conversationId: string,
+  threadId: string,
 ) {
   const feeds = await Promise.all([
     readThreadFeed(testApp(), { viewer }),
     readThreadFeed(testApp(), { status: "archived", viewer }),
   ]);
   const summary = feeds
-    .flatMap((feed) => feed.conversations)
-    .find((conversation) => conversation.conversationId === conversationId);
-  if (!summary) throw new Error(`missing ${conversationId} in feed`);
+    .flatMap((feed) => feed.threads)
+    .find((thread) => thread.threadId === threadId);
+  if (!summary) throw new Error(`missing ${threadId} in feed`);
   return summary;
 }
 
 describe("conversation feed last Message", () => {
   it("does not move the last Message for a progress ack", async () => {
-    const conversationId = "local:test:last-message-progress";
-    await recordActivity(conversationId, 1_000);
+    const threadId = "local:test:last-message-progress";
+    await recordActivity(threadId, 1_000);
     const viewer = await resolveViewer("progress-reader@example.com");
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: conversationId,
+        rootThreadId: threadId,
         userId: viewer.id,
       });
-    const replyAt = await appendMessage(conversationId, {});
+    const replyAt = await appendMessage(threadId, {});
 
-    // A progress ack only says that work continues.
-    await appendMessage(conversationId, { progress: true });
-    await expect(feedSummary(viewer, conversationId)).resolves.toMatchObject({
+    await appendMessage(threadId, { progress: true });
+    await expect(feedSummary(viewer, threadId)).resolves.toMatchObject({
       lastMessageAt: replyAt,
     });
   });
 
   it("stores the last Message and reads events when a row has none", async () => {
-    const conversationId = "local:test:last-message-unstored";
-    await recordActivity(conversationId, 1_000);
+    const threadId = "local:test:last-message-unstored";
+    await recordActivity(threadId, 1_000);
     const viewer = await resolveViewer("unstored-reader@example.com");
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: conversationId,
+        rootThreadId: threadId,
         userId: viewer.id,
       });
-    const replyAt = await appendMessage(conversationId, {});
-    // The append stores the time, so the feed reads no events for it.
+    const replyAt = await appendMessage(threadId, {});
     const [stored] = await testApp()
       .sql.db()
       .select({ lastMessageAt: juniorThreads.lastMessageAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     expect(stored?.lastMessageAt?.toISOString()).toBe(replyAt);
 
-    // Rows written before the stored time have none.
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ lastMessageAt: null })
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
 
-    await expect(feedSummary(viewer, conversationId)).resolves.toMatchObject({
+    await expect(feedSummary(viewer, threadId)).resolves.toMatchObject({
       lastMessageAt: replyAt,
     });
   });

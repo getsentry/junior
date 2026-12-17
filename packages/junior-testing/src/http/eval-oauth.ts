@@ -3,17 +3,14 @@ const EVAL_OAUTH_PATH_PREFIX = "/junior-eval-oauth";
 const EVAL_OAUTH_ACCESS_TOKEN = "eval-oauth-access-token";
 let authenticatedIdentityRequests = 0;
 
-/** Clear captured eval OAuth HTTP fixture state between test scenarios. */
 export function resetTestEvalOAuthHttpFixtures(): void {
   authenticatedIdentityRequests = 0;
 }
 
-/** Return the number of identity requests authorized with the issued token. */
 export function readTestEvalOAuthIdentityRequests(): number {
   return authenticatedIdentityRequests;
 }
 
-/** Intercept eval OAuth fixture HTTP traffic for test scenarios. */
 export async function interceptTestEvalOauthHttp(input: {
   provider: string;
   request: Request;

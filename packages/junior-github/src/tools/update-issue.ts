@@ -109,7 +109,6 @@ function nonEmptyString(value: string | undefined, name: string): string {
   return value.trim();
 }
 
-/** Update mutable issue metadata while preserving runtime-owned body attribution. */
 export const gitHubUpdateIssueTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -127,11 +126,11 @@ export const gitHubUpdateIssueTool = definePluginTool({
     _options,
     ctx: {
       actor?: Actor | undefined;
-      conversationId?: string | undefined;
+      threadId?: string | undefined;
       egress: PluginEgress;
       log: PluginLogger;
       events: ToolRegistrationHookContext["events"];
-      conversationLink?: { url: string };
+      threadLink?: { url: string };
       resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
       source?: Source | undefined;
     },
@@ -151,7 +150,6 @@ export const gitHubUpdateIssueTool = definePluginTool({
       update.body !== undefined || update.assign_requester
         ? await resolveGitHubRequester(ctx)
         : undefined;
-    // Check before any write, so a failed assignment changes nothing.
     const assignee = update.assign_requester
       ? linkedGitHubLogin(requesterPerson(requester)?.user)
       : undefined;
@@ -177,8 +175,8 @@ export const gitHubUpdateIssueTool = definePluginTool({
                 requester,
                 currentBody,
               ),
-              nonEmptyString(ctx.conversationId, "conversationId"),
-              ctx.conversationLink?.url,
+              nonEmptyString(ctx.threadId, "threadId"),
+              ctx.threadLink?.url,
               currentBody,
             ),
           }
@@ -201,7 +199,6 @@ export const gitHubUpdateIssueTool = definePluginTool({
       }
     }
     if (assignee) {
-      // This endpoint adds assignees. A PATCH with `assignees` replaces them.
       const response = await githubApi(ctx.egress, {
         operation: "github.issue.assign",
         method: "POST",
@@ -211,7 +208,6 @@ export const gitHubUpdateIssueTool = definePluginTool({
       parsed = response.body;
       if (!response.ok) {
         const message = `GitHub issue assignment failed with HTTP ${response.status}: ${githubErrorMessage(parsed)}`;
-        // A missing issue or an invalid assignee is a wrong target.
         if (response.status === 404 || response.status === 422) {
           throw new PluginToolInputError(
             `${message}. Check repo and issue, and fix any field that GitHub names.`,
@@ -221,8 +217,6 @@ export const gitHubUpdateIssueTool = definePluginTool({
       }
     }
     const providerResult = providerIssueSchema.parse(parsed);
-    // GitHub ignores an assignee who cannot be assigned in the repo. Logins
-    // are case-insensitive.
     if (
       assignee &&
       !providerResult.assignees.some(

@@ -1,6 +1,3 @@
-// Event Automations on each engine: a Turn creates them with the event
-// tools, and a provider's Events run them, once for each Event, within the
-// Slack workspace of the bot and the run limit of each Automation.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -24,7 +21,6 @@ const NO_REPLY: AgentStep = {
   toolCalls: [{ name: "noReply", arguments: {} }],
 };
 
-/** A deferred tool's call, through executeTool. Lazy args read ids later. */
 const call = (
   name: string,
   args: Record<string, unknown> | (() => Record<string, unknown>),
@@ -41,7 +37,6 @@ const call = (
   ],
 });
 
-/** An event Automation on deploys, which posts nothing. */
 const createOnDeploys = (
   instruction: string,
   trigger: Record<string, unknown> = {},
@@ -58,7 +53,6 @@ const createOnDeploys = (
     },
   });
 
-/** The first tool result of the prompt's last message, parsed. */
 function firstResult(prompt: AgentPrompt | undefined): unknown {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
@@ -73,7 +67,6 @@ function firstResult(prompt: AgentPrompt | undefined): unknown {
 
 const idSchema = z.object({ automation: z.object({ id: z.string() }) });
 
-/** The ids of the Automations that the Turn's createAutomation calls made. */
 function createdIds(prompts: readonly AgentPrompt[]): string[] {
   return prompts.flatMap((prompt) => {
     const parsed = idSchema.safeParse(firstResult(prompt));
@@ -152,7 +145,6 @@ describe.each(ENGINES)(
             },
           },
         });
-        // Only the prod Event ran it.
         expect(fixture.model.agentRequests()).toBe(6);
         const [id] = createdIds(fixture.model.agentPrompts());
         expect(await fixture.automationRuns(id!)).toHaveLength(1);
@@ -176,7 +168,6 @@ describe.each(ENGINES)(
         const [summary, notes, other] = createdIds(
           fixture.model.agentPrompts(),
         );
-        // That Automation belongs to another Slack workspace.
         await testApp()
           .sql.db()
           .update(juniorAutomations)
@@ -190,18 +181,17 @@ describe.each(ENGINES)(
           scopes: ["deploy-7", "service-web"],
         };
         await deliverDeploy(fixture, delivery);
-        // The provider delivers it again.
         await deliverDeploy(fixture, delivery);
 
         expect(fixture.model.agentRequests()).toBe(6);
         expect(await fixture.automationRuns(summary!)).toHaveLength(1);
         expect(await fixture.automationRuns(notes!)).toHaveLength(1);
         expect(await fixture.automationRuns(other!)).toEqual([]);
-        const conversations = [
-          ...(await fixture.automationRunConversations(summary!)),
-          ...(await fixture.automationRunConversations(notes!)),
+        const threads = [
+          ...(await fixture.automationRunThreads(summary!)),
+          ...(await fixture.automationRunThreads(notes!)),
         ];
-        expect(new Set(conversations).size).toBe(2);
+        expect(new Set(threads).size).toBe(2);
       });
     });
 
@@ -236,7 +226,6 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "also post notes", ts: "sibling" });
         await fixture.drain();
         const [, sibling] = createdIds(fixture.model.agentPrompts());
-        // The third Event is past the first Automation's limit only.
         fixture.model.reply(NO_REPLY);
         await deliver("deploy-3");
         const db = testApp().sql.db();
@@ -268,7 +257,6 @@ describe.each(ENGINES)(
             text: expect.stringContaining("limit of 2 runs per minute"),
           }),
         ]);
-        // Three Turns of two steps, then five runs of one step each.
         expect(fixture.model.agentRequests()).toBe(11);
         expect(await fixture.automationRuns(limited!)).toHaveLength(3);
         expect(await fixture.automationRuns(sibling!)).toHaveLength(2);

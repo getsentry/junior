@@ -14,8 +14,8 @@ async function executeTool<TInput>(tool: any, input: TInput) {
   return await tool.execute(input, {} as any);
 }
 
-const ids = (result: { runs: Array<{ conversation_id: string }> }) =>
-  result.runs.map((run) => run.conversation_id);
+const ids = (result: { runs: Array<{ thread_id: string }> }) =>
+  result.runs.map((run) => run.thread_id);
 
 describe("listAutomationRuns", () => {
   it("lists the other runs of its own Automation in any channel it may read", async () => {
@@ -27,9 +27,9 @@ describe("listAutomationRuns", () => {
       status?: "completed" | "failed";
       visibility?: "private" | "public";
     }) => {
-      const conversationId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId,
+      const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -41,12 +41,12 @@ describe("listAutomationRuns", () => {
         visibility: args.visibility ?? "public",
       });
       await recordAutomationExecution(testApp(), args.automationId, {
-        conversationId,
+        threadId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
         ...(args.status ? { status: args.status } : undefined),
       });
-      return conversationId;
+      return threadId;
     };
     for (const id of ["sched_digest", "sched_other"]) {
       await seedMcpAutomation(testApp(), {
@@ -61,7 +61,6 @@ describe("listAutomationRuns", () => {
     const app = patchConfig(testApp(), {
       dashboard: { baseURL: "https://junior.example.com" },
     });
-    // The Automation moved from COLD to CNEW.
     const oldRun = await recordRun({
       automationId: "sched_digest",
       channelId: "COLD",
@@ -89,12 +88,11 @@ describe("listAutomationRuns", () => {
       channelId: "CNEW",
       minutesAgo: 0,
     });
-    // A child agent of the current run lists its root's Automation.
     const child = "agent:digest-child";
-    await app.stores.conversations.createChild({
-      childConversationId: child,
+    await app.stores.threads.createChild({
+      childThreadId: child,
       kind: "task",
-      parentConversationId: currentRun,
+      parentThreadId: currentRun,
       source: "slack",
       title: "Check for covering work",
     });
@@ -102,7 +100,7 @@ describe("listAutomationRuns", () => {
     const result = await executeTool(
       createListAutomationRunsTool({
         app,
-        conversationId: child,
+        threadId: child,
         db: app.sql.db(),
       }),
       {},
@@ -110,19 +108,19 @@ describe("listAutomationRuns", () => {
 
     expect(result.runs).toEqual([
       {
-        conversation_id: newRun,
+        thread_id: newRun,
         run_at: expect.any(String),
         status: "completed",
         title: "Digest in CNEW",
         url: `https://junior.example.com/conversations/${encodeURIComponent(newRun)}`,
       },
-      expect.objectContaining({ conversation_id: oldRun, status: "failed" }),
+      expect.objectContaining({ thread_id: oldRun, status: "failed" }),
     ]);
     await expect(
       executeTool(
         createListAutomationRunsTool({
           app,
-          conversationId: oldRun,
+          threadId: oldRun,
           db: app.sql.db(),
         }),
         {
@@ -132,10 +130,9 @@ describe("listAutomationRuns", () => {
         },
       ),
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
-    // Outside a run, an id names the Automation.
     const outside = createListAutomationRunsTool({
       app,
-      conversationId: "slack:CNEW:no-run",
+      threadId: "slack:CNEW:no-run",
       db: app.sql.db(),
     });
     await expect(

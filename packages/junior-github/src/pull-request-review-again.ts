@@ -1,18 +1,3 @@
-/**
- * Whether a reviewer's change request on a Junior pull request is ready for
- * their review again.
- *
- * Only an explicit signal asks again: Junior marks every comment of the
- * reviewer's latest change request addressed or declined with the feedback
- * tool. For the requester, a comment-only review counts as a change request
- * (`webhooks/pull-request-next-action.ts`), so their comment-only reviews
- * after their latest decision count too. Pushes, base-branch syncs,
- * comments, and replies never ask on their own. The ask also waits until
- * the required checks of the head commit pass.
- * GitHub sends no webhook for a reaction, so the feedback tool reads this
- * when it marks a comment. When the checks have not passed yet, it saves a
- * held ask, and the check suite webhook reads this again.
- */
 import type { PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -20,22 +5,12 @@ import {
   PULL_REQUEST_REVIEW_AGAIN,
 } from "./graphql-documents.js";
 
-/**
- * One GitHub API read: a GraphQL query when `body` is set, else a REST GET.
- * It returns the response body and throws when GitHub rejects the read.
- */
 export type GitHubRead = (request: {
-  body?: unknown;
+  body: unknown;
   operation: string;
   path: string;
 }) => Promise<unknown>;
 
-/**
- * `ready`: ask the reviewer again now. `checks`: every comment is marked,
- * but the required checks have not passed. `none`: do not ask, because
- * GitHub already asks them, their latest review is not a change request, or
- * a comment of it is not marked.
- */
 export type ReviewAgainReadiness = "checks" | "none" | "ready";
 
 const reactorsSchema = z.object({
@@ -65,8 +40,7 @@ const checkContextSchema = z.discriminatedUnion("__typename", [
   }),
 ]);
 
-// The fields of the `RequiredChecks` GraphQL fragment.
-const requiredChecksSchema = z.object({
+export const requiredChecksSchema = z.object({
   baseRef: z
     .object({
       refUpdateRule: z
@@ -76,6 +50,21 @@ const requiredChecksSchema = z.object({
             .nullable(),
         })
         .nullable(),
+      rules: z.object({
+        nodes: z.array(
+          z
+            .object({
+              parameters: z
+                .object({
+                  requiredStatusChecks: z
+                    .array(z.object({ context: z.string() }))
+                    .optional(),
+                })
+                .nullable(),
+            })
+            .nullable(),
+        ),
+      }),
     })
     .nullable(),
   baseRefName: z.string().min(1),
@@ -154,30 +143,12 @@ const reviewAgainSchema = z.object({
   }),
 });
 
-// Rulesets that apply to a branch. Only status check rules matter here.
-const branchRulesSchema = z.array(
-  z.object({
-    parameters: z
-      .object({
-        required_status_checks: z
-          .array(z.object({ context: z.string() }))
-          .optional(),
-      })
-      .optional(),
-    type: z.string(),
-  }),
-);
-
-// The reactions that mark a comment addressed or declined, by GraphQL name.
 const MARKED_CONTENTS = new Set(["THUMBS_DOWN", "THUMBS_UP"]);
 
-// A check run that completed with one of these conclusions does not block a
-// merge. Every other conclusion does.
 const PASSING_CONCLUSIONS = new Set(["NEUTRAL", "SKIPPED", "SUCCESS"]);
 
 type CheckContext = z.output<typeof checkContextSchema>;
 
-/** Return whether one check run or commit status passes, fails, or waits. */
 export function checkContextState(
   context: CheckContext,
 ): "failing" | "passing" | "pending" {
@@ -204,10 +175,6 @@ function markedBy(
   );
 }
 
-/**
- * Return whether every required check passes. A required check that has
- * not reported yet waits, so the ask does not go out before CI starts.
- */
 function requiredChecksPass(
   required: Set<string>,
   contexts: CheckContext[],
@@ -222,7 +189,6 @@ function requiredChecksPass(
             : context.context) === name,
       )
       .map(checkContextState);
-    // More than 100 checks hide some, so a missing check can still exist.
     if (states.length === 0 && incomplete) return false;
     if (states.length === 0 || states.some((state) => state !== "passing")) {
       return false;
@@ -233,28 +199,12 @@ function requiredChecksPass(
 
 type FeedbackReview = z.output<typeof feedbackReviewSchema>;
 
-/**
- * Return the reviews whose comments Junior must mark before it asks again,
- * oldest first, or undefined when there is no feedback to answer. The
- * feedback is the reviewer's latest change request. For the requester
- * (`commentsCount`), it also takes their comment-only reviews after their
- * latest approval or change request. After an approval, only the
- * comment-only reviews after a later ask count, so a comment on an
- * approved pull request does not ask again. For others, a comment-only
- * review is left out, so a reply to Junior does not hide their change
- * request. `decided` is read on its own, so a long discussion does not
- * hide an approval. A long discussion can push older comments out of
- * `comments`. Junior answers each comment as it comes, so it asks once the
- * comments it reads are marked, and the discussion does not stall.
- */
 async function feedbackReviews(
   decided: FeedbackReview | undefined,
   comments: FeedbackReview[],
   askedAt: number,
   commentsCount: () => Promise<boolean>,
 ): Promise<FeedbackReview[] | undefined> {
-  // A dismissed review resets the decision, as an approval stands, so only
-  // comments after a later ask count (`requesterFeedback`).
   const decidedAt =
     decided?.state === "APPROVED" || decided?.state === "DISMISSED"
       ? Date.parse(decided.submittedAt ?? "")
@@ -272,26 +222,11 @@ async function feedbackReviews(
   return changeRequest ? [decided] : undefined;
 }
 
-/**
- * Read whether `reviewer`'s latest change request on a pull request is
- * ready for their review again. The comments of a change request are its
- * inline comments and its body. An empty body counts only when the review
- * has no inline comments.
- */
 export async function readReviewAgainReadiness(
   read: GitHubRead,
   target: {
     botUserId: number;
-    /**
-     * Whether the reviewer is the requester, whose comment-only reviews count
-     * as a change request. Read only when the reviewer's latest review is
-     * comment-only.
-     */
     isRequester?: (() => Promise<boolean>) | undefined;
-    /**
-     * The comment that the caller just marked. It counts as marked, because
-     * GitHub's GraphQL read can lag behind a reaction that was just added.
-     */
     marked?: { id: number; kind: "review" | "review_body" } | undefined;
     name: string;
     number: number;
@@ -337,7 +272,6 @@ export async function readReviewAgainReadiness(
     const comments = review.comments.nodes.filter(
       (comment) => comment !== null,
     );
-    // A comment past the first 100 cannot be read, so it counts as open.
     if (comments.length < review.comments.totalCount) return "none";
     const bodyMarked =
       justMarked(review.databaseId, "review_body") ||
@@ -351,33 +285,20 @@ export async function readReviewAgainReadiness(
     );
     if (!commentsMarked) return "none";
   }
-  return (await readRequiredChecksPass(read, target, pull))
-    ? "ready"
-    : "checks";
+  return pullRequestRequiredChecksPass(pull) ? "ready" : "checks";
 }
 
-async function readRequiredChecksPass(
-  read: GitHubRead,
-  target: { name: string; owner: string },
+export function pullRequestRequiredChecksPass(
   pull: z.output<typeof requiredChecksSchema>,
-): Promise<boolean> {
-  const { name, owner } = target;
-  const rules = branchRulesSchema.parse(
-    await read({
-      operation: "github.repo.branch-rules.get",
-      path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/rules/branches/${encodeURIComponent(pull.baseRefName)}?per_page=100`,
-    }),
-  );
+): boolean {
   const required = new Set<string>([
     ...(pull.baseRef?.refUpdateRule?.requiredStatusCheckContexts ?? []).filter(
       (context): context is string => Boolean(context),
     ),
-    ...rules.flatMap((rule) =>
-      rule.type === "required_status_checks"
-        ? (rule.parameters?.required_status_checks ?? []).map(
-            (check) => check.context,
-          )
-        : [],
+    ...(pull.baseRef?.rules.nodes ?? []).flatMap(
+      (rule) =>
+        rule?.parameters?.requiredStatusChecks?.map((check) => check.context) ??
+        [],
     ),
   ]);
   const rollup = pull.commits.nodes[0]?.commit.statusCheckRollup;
@@ -391,10 +312,6 @@ async function readRequiredChecksPass(
   );
 }
 
-/**
- * Read whether every required check of a pull request's head commit
- * passes, so an ask for a review does not go out before CI is green.
- */
 export async function readGitHubRequiredChecksPass(
   read: GitHubRead,
   target: { name: string; number: number; owner: string },
@@ -410,25 +327,20 @@ export async function readGitHubRequiredChecksPass(
       path: "/graphql",
     }),
   ).data.repository.pullRequest;
-  return await readRequiredChecksPass(read, target, pull);
+  return pullRequestRequiredChecksPass(pull);
 }
 
-// A held ask waits for the checks of one fix, which take hours at most.
-// After this time, only a new mark asks.
 const HELD_ASK_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 const heldAskSchema = z.object({
   at: z.iso.datetime(),
-  // `handled`: the checks passed, but GitHub did not take the request.
   reason: z.enum(["checks", "handled"]),
   reviewer: z.string().min(1),
-  // The comment whose mark made the ask, so a lagging read still counts it.
   marked: z
     .object({ id: z.number(), kind: z.enum(["review", "review_body"]) })
     .optional(),
 });
 
-/** A review ask that waits for the required checks to pass. */
 export type GitHubHeldReviewAsk = z.output<typeof heldAskSchema>;
 
 function heldAskKey(target: {
@@ -438,7 +350,6 @@ function heldAskKey(target: {
   return `pull-request-review-again:${target.repositoryFullName.toLowerCase()}#${target.number}`;
 }
 
-/** Save the review ask that waits for the checks of one pull request. */
 export async function holdGitHubReviewAsk(
   state: PluginState,
   target: { number: number; repositoryFullName: string },
@@ -451,7 +362,6 @@ export async function holdGitHubReviewAsk(
   );
 }
 
-/** Return the review ask that waits for the checks of one pull request. */
 export async function readHeldGitHubReviewAsk(
   state: PluginState,
   target: { number: number; repositoryFullName: string },
@@ -460,10 +370,6 @@ export async function readHeldGitHubReviewAsk(
   return saved.success ? saved.data : undefined;
 }
 
-/**
- * Drop the held review ask of one pull request. With `reviewer`, drop it
- * only when it is for that reviewer.
- */
 export async function dropHeldGitHubReviewAsk(
   state: PluginState,
   target: { number: number; repositoryFullName: string },
@@ -476,32 +382,19 @@ export async function dropHeldGitHubReviewAsk(
   await state.delete(heldAskKey(target));
 }
 
-/**
- * Why Junior asked a reviewer: `handled` when the last comment was marked
- * and the checks already passed, `checks` when passing checks released a
- * held ask, `question` when a Junior comment asked the requester.
- */
 export type GitHubReviewAskReason = "checks" | "handled" | "question";
 
-// The tool asks on GitHub, and GitHub's review request webhook shows the
-// item. Until then, the mark only needs to outlive that delivery.
 const ASKED_TTL_MS = 60 * 60 * 1000;
 
-// Each sync writes the whole item again, so a shown mark stays and keeps
-// the item's text until the requester acts. A review ask seldom stays open
-// longer. After that, the item shows the general text.
 const SHOWN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const askedSchema = z.object({
   at: z.iso.datetime(),
-  // Unset means `handled`.
   reason: z.enum(["handled", "question"]).optional(),
   reviewer: z.string().min(1),
-  /** The item shows the ask, so a later sync does not push it again. */
   shown: z.boolean().optional(),
 });
 
-/** A review that a Junior tool asked for, until the requester acts. */
 export type GitHubReviewAsked = z.output<typeof askedSchema>;
 
 function askedKey(target: {
@@ -511,7 +404,6 @@ function askedKey(target: {
   return `pull-request-review-asked:${target.repositoryFullName.toLowerCase()}#${target.number}`;
 }
 
-/** Record that a Junior tool asked `reviewer` on one pull request. */
 export async function markGitHubReviewAsked(
   state: PluginState,
   target: { number: number; repositoryFullName: string },
@@ -524,7 +416,6 @@ export async function markGitHubReviewAsked(
   );
 }
 
-/** Return the review that a Junior tool asked for on one pull request. */
 export async function readGitHubReviewAsked(
   state: PluginState,
   target: { number: number; repositoryFullName: string },

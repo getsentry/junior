@@ -1,5 +1,3 @@
-// A person asks a Quick question about one of Junior's delivered replies,
-// and its hidden fork goes on from that reply, on each engine.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type AgentPrompt, messageTexts } from "../../fixtures/ai-gateway";
@@ -7,16 +5,15 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// The web viewer asks a Quick question about the reply with this text.
-async function fork(fixture: Fixture, conversationId: string, text: string) {
-  const reply = (await fixture.events(conversationId)).find(
+async function fork(fixture: Fixture, threadId: string, text: string) {
+  const reply = (await fixture.events(threadId)).find(
     ({ type, payload }) =>
       type === "message" &&
       payload["role"] === "assistant" &&
       payload["text"] === text,
   );
   const response = await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/quick-questions`,
+    `/api/threads/${encodeURIComponent(threadId)}/quick-questions`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -27,11 +24,9 @@ async function fork(fixture: Fixture, conversationId: string, text: string) {
       }),
     },
   );
-  return ((await response.json()) as { conversationId: string }).conversationId;
+  return ((await response.json()) as { threadId: string }).threadId;
 }
 
-// The provider caches a request prefix of tools, system prompt, and
-// messages. Pi moves its cache breakpoint on each request, so leave it out.
 function cachedPrefix(prompt: AgentPrompt, messageCount: number): string {
   return JSON.stringify(
     {
@@ -50,27 +45,25 @@ describe.each(ENGINES)(
     describe("delivery:reader-fork-delivered-reply", () => {
       it("forks at a delivered reply without later Turns, and forks that fork at its reply", async () => {
         const fixture = await createEngineFixture({ engine });
-        // Later requests hold earlier texts, so the newest text routes first.
         fixture.model.replyIn("WHAT-NOW", "NESTED-ANSWER");
         fixture.model.replyIn("CHANGE-IT", "CODENAME-BIRCH");
         fixture.model.replyIn("LATER-TURN", "LATER-REPLY");
         fixture.model.reply("CODENAME-MAPLE");
         const sourceId = await fixture.webMessage({ text: "SET-MAPLE" });
         await fixture.drain();
-        // The fork is at the first reply, so it does not know this Turn.
         await fixture.webMessage({
           text: "LATER-TURN",
-          conversationId: sourceId,
+          threadId: sourceId,
         });
         await fixture.drain();
 
         const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
-        await fixture.webMessage({ text: "CHANGE-IT", conversationId: forkId });
+        await fixture.webMessage({ text: "CHANGE-IT", threadId: forkId });
         await fixture.drain();
         const nestedId = await fork(fixture, forkId, "CODENAME-BIRCH");
         await fixture.webMessage({
           text: "WHAT-NOW",
-          conversationId: nestedId,
+          threadId: nestedId,
         });
         await fixture.drain();
 
@@ -105,11 +98,11 @@ describe.each(ENGINES)(
         fixture.model.reply("CODENAME-MAPLE");
         await fixture.mention({ text: "SET-MAPLE", ts: "100" });
         await fixture.drain();
-        const sourceId = fixture.conversationId("100");
+        const sourceId = fixture.threadId("100");
         const [source] = fixture.model.agentPrompts();
 
         const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
-        await fixture.webMessage({ text: "CHANGE-IT", conversationId: forkId });
+        await fixture.webMessage({ text: "CHANGE-IT", threadId: forkId });
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();

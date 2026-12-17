@@ -1,11 +1,4 @@
 import type { StateAdapter } from "chat";
-/**
- * Conversation projection orchestration.
- *
- * Materializes Pi agent history and derived run facts such as connected
- * providers. Storage and commit lifecycle stay in the conversations domain;
- * the Pi adapter owns event reduction and opaque-message validation.
- */
 import type { AppContext } from "@/app/context-types";
 import { isDeepStrictEqual } from "node:util";
 import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
@@ -25,12 +18,7 @@ import {
 } from "@/threads/structured-events";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import {
-  claimProviderThread,
-  type ProviderThreadReference,
-} from "@/threads/sql/bindings";
 import { withThreadEventLock } from "@/thread-events/lock";
-import { startLocationSlackThread } from "@/threads/sql/location";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
   projectThreadEvents,
@@ -38,11 +26,7 @@ import {
   type PiThreadProjection,
 } from "@/chat/pi/thread-events";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { ThreadState } from "@/chat/state/thread";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { appendThreadMessages } from "./messages";
 
-/** Distinct MCP providers one credential subject connected in the given events, sorted. */
 function connectedMcpProvidersFromEvents(
   events: ThreadEvent[],
   credentialSubjectId: string,
@@ -63,28 +47,19 @@ function isUserMessage(message: PiMessage): boolean {
   return (message as { role?: unknown }).role === "user";
 }
 
-/** A checkpoint tried to replace already committed agent history. */
-export class AgentHistoryBranchError extends Error {
-  constructor(conversationId: string) {
+class AgentHistoryBranchError extends Error {
+  constructor(threadId: string) {
     super(
-      `Agent history for ${conversationId} changed before its committed boundary`,
+      `Agent history for ${threadId} changed before its committed boundary`,
     );
     this.name = "AgentHistoryBranchError";
   }
 }
 
-/** Snapshot Pi's JSON message without changing text or nested object order. */
 function normalizeDurableMessage(message: PiMessage): PiMessage {
   return piMessageSchema.parse(JSON.parse(JSON.stringify(message)));
 }
 
-/**
- * Identity used for append-only prefix checks.
- *
- * Pi may mutate already-committed assistant envelopes in place (usage,
- * stopReason, provider metadata). Append checkpoints must still accept the
- * new suffix when role, timestamp, and durable content match.
- */
 function durableMessageIdentity(message: PiMessage): unknown {
   const record = message as {
     role?: unknown;
@@ -94,7 +69,6 @@ function durableMessageIdentity(message: PiMessage): unknown {
     toolName?: unknown;
     isError?: unknown;
   };
-  // A system message is never changed after it is sent, so all of it counts.
   if (record.role === "system") {
     return message;
   }
@@ -115,13 +89,6 @@ function durableMessageIdentity(message: PiMessage): unknown {
   };
 }
 
-/**
- * Count how much of `current` is a durable prefix of `next`.
- *
- * Returns `current.length` only when every committed message still matches by
- * durable identity. A shorter `next` or a content/role/timestamp change is a
- * branch that only compaction may perform.
- */
 function countDurablePrefix(current: PiMessage[], next: PiMessage[]): number {
   if (next.length < current.length) {
     return countMatchingDeepPrefix(current, next);
@@ -152,14 +119,6 @@ function countMatchingDeepPrefix(
   return limit;
 }
 
-/**
- * Resolve the aligned provenance to persist for `nextMessages`.
- *
- * Explicit per-message provenance always wins; otherwise the unchanged prefix
- * reuses its committed provenance, new messages default to unauthored context,
- * and any new-user-message default (the turn author's instruction) attaches to
- * the last new user message — the current turn's input.
- */
 function resolveCommitProvenance(args: {
   existing: Pick<PiThreadProjection, "messages" | "provenance">;
   nextMessages: PiMessage[];
@@ -201,9 +160,6 @@ function resolveCommitProvenance(args: {
         "trailing commit provenance cannot exceed committed messages",
       );
     }
-    // A redelivered Turn can commit input that is already committed. That
-    // input keeps its committed provenance; only new messages take the
-    // trailing provenance.
     const start = provenance.length - args.trailingMessageProvenance.length;
     for (const [offset, entry] of args.trailingMessageProvenance.entries()) {
       if (start + offset >= matchingPrefix) {
@@ -215,14 +171,10 @@ function resolveCommitProvenance(args: {
 }
 
 interface ScopedThread {
-  conversationId: string;
+  threadId: string;
 }
 
-/**
- * Pi projection of one history version through `throughSeq`, as read from
- * the event store. A checkpoint commit can reuse it as its committed base.
- */
-export interface StoredProjection extends PiThreadEventProjection {
+interface StoredProjection extends PiThreadEventProjection {
   historyVersion: number;
   throughSeq: number;
 }
@@ -236,57 +188,36 @@ function storedProjection(events: ThreadEvent[]): StoredProjection {
   };
 }
 
-/** Load current Pi context with aligned provenance and source event sequences. */
 export async function loadThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadEventProjection> {
-  const events = await app.stores.events.loadCurrentHistory(
-    args.conversationId,
-  );
+  const events = await app.stores.events.loadCurrentHistory(args.threadId);
   return projectThreadEvents(events);
 }
 
-/** Load the active Pi projection before a conversation's next request. */
 export async function openThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadProjection> {
-  const events = await app.stores.events.loadCurrentHistory(
-    args.conversationId,
-  );
+  const events = await app.stores.events.loadCurrentHistory(args.threadId);
   return projectThreadEvents(events);
 }
 
-/**
- * Load a turn's committed Pi projection from the durable event store.
- *
- * The record stays pinned to the history version containing its committed
- * boundary, so later compaction cannot rewrite what a stale record resumes
- * from. Unfinished records (`includeTail`) also see that version's tail so
- * parked input appended after the last safe boundary is model-visible. Terminal records
- * reproduce exactly the boundary they committed by cutting at `committedSeq`.
- * Returns undefined when the committed boundary no longer exists (purged
- * history) so callers fail closed.
- */
 export async function loadTurnProjection(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     committedSeq: number;
     includeTail: boolean;
   },
 ): Promise<StoredProjection | undefined> {
   const eventStore = app.stores.events;
-  // A record that committed no messages materializes the live projection, the
-  // same way count-based records with a zero cursor did.
   if (args.committedSeq < 0) {
-    return storedProjection(
-      await eventStore.loadCurrentHistory(args.conversationId),
-    );
+    return storedProjection(await eventStore.loadCurrentHistory(args.threadId));
   }
   const historyEvents = await eventStore.loadHistoryContaining(
-    args.conversationId,
+    args.threadId,
     args.committedSeq,
     args.includeTail ? undefined : args.committedSeq,
   );
@@ -296,18 +227,15 @@ export async function loadTurnProjection(
   return storedProjection(historyEvents);
 }
 
-/** Load MCP providers the credential subject connected in this conversation. */
 export async function loadConnectedMcpProviders(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     credentialSubjectId: string;
   },
 ): Promise<string[]> {
-  // Every turn start calls this. Load only connection events: a long
-  // Conversation's full log holds every compaction's replacement history.
   const events = await app.stores.events.loadEventsOfType(
-    args.conversationId,
+    args.threadId,
     "mcp_provider_connected",
   );
   return connectedMcpProvidersFromEvents(events, args.credentialSubjectId);
@@ -318,136 +246,43 @@ function messageTimestamp(message: PiMessage): number {
   return typeof timestamp === "number" ? timestamp : Date.now();
 }
 
-/**
- * Append newly stable native history items.
- *
- * Checkpoints are append-only against the durable identity of the committed
- * prefix (role, timestamp, content; tool results also match call id; system
- * messages match in full). A shorter history or a true content branch is
- * rejected — only compaction may intentionally replace active model history.
- * In-place Pi mutations of already committed assistant envelopes
- * (usage/stopReason) do not block the suffix.
- */
 export async function commitMessages(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     messages: PiMessage[];
-    /** Explicit per-message provenance aligned one-to-one with `messages`. */
     provenance?: ThreadMessageProvenance[];
-    /** Explicit provenance for the trailing newly committed messages. */
     trailingMessageProvenance?: ThreadMessageProvenance[];
-    /** Default applied to the last new user message when no explicit array. */
     newMessageProvenance?: ThreadMessageProvenance;
-    /**
-     * Structured plugin context committed atomically with this turn's input.
-     */
     turnContext?: {
       contexts: PluginTurnContext[];
       turnId: string;
     };
-    /** SQL authority for the atomic commit; defaults to `app.sql`. */
     executor?: JuniorSqlDatabase;
-    /**
-     * Projection read before the commit; the commit then reads only later
-     * events.
-     */
     storedProjection?: StoredProjection;
   },
 ): Promise<{
   committedSeq: number;
   historyVersion: number;
-  /** Event sequence for every projected agent history item. */
   messageSeqs: number[];
-  /** Normalized durable messages committed as exact model history. */
   messages: PiMessage[];
   provenance: ThreadMessageProvenance[];
 }> {
   const executor = args.executor ?? app.sql;
-  return await withThreadEventLock(executor, args.conversationId, async () =>
+  return await withThreadEventLock(executor, args.threadId, async () =>
     executor.transaction(
       async () => await commitMessagesLocked(args, executor, app.state),
     ),
   );
 }
 
-/**
- * Commit an accepted agent reply and its visible message in causal order.
- *
- * The destination has already accepted the reply. One transaction prevents
- * reporting from observing the visible reply before the agent message that
- * produced it.
- */
-export async function commitAcceptedReply(
-  app: Pick<AppContext, "sql" | "state">,
-  args: {
-    agentMessage?: AssistantMessage;
-    conversation: ThreadState;
-    conversationMessageId: string;
-    conversationId: string;
-    providerConversationBindings?: ProviderThreadReference[] | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  const executor = app.sql;
-  await withThreadEventLock(executor, args.conversationId, async () =>
-    executor.transaction(async () => {
-      if (args.agentMessage) {
-        const agentMessage = normalizeDurableMessage(args.agentMessage);
-        await createSqlThreadEventStore(executor, app.state).append(
-          args.conversationId,
-          [
-            {
-              idempotencyKey: `message:${args.conversationMessageId}:agent`,
-              data: historyItemFromPiMessage(agentMessage, contextProvenance),
-              createdAtMs: messageTimestamp(agentMessage),
-            },
-          ],
-        );
-      }
-      await appendThreadMessages(
-        createSqlThreadEventStore(executor, app.state),
-        {
-          conversation: args.conversation,
-          conversationId: args.conversationId,
-          ...(args.repliedAtMs === undefined
-            ? undefined
-            : { repliedAtMs: args.repliedAtMs }),
-        },
-      );
-      /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
-      for (const reference of args.providerConversationBindings ?? []) {
-        const binding = { conversationId: args.conversationId, ...reference };
-        // A Conversation claims its thread when it starts. A reply into a
-        // thread that another Conversation started in leaves it with that one.
-        if (await claimProviderThread(executor, binding)) {
-          await startLocationSlackThread(executor, binding);
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
-    }),
-  );
-}
-
-/**
- * Load the current projection under the commit lock.
- *
- * Within one history version, projection only appends. So an earlier stored
- * projection plus the projection of every later event is the current one
- * while all later events belong to its version. A later event in a newer
- * version means a history replacement, so read the current history again.
- */
 async function loadCurrentProjection(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
   base: StoredProjection | undefined,
 ): Promise<StoredProjection> {
   if (base) {
-    const later = await eventStore.loadEventsAfter(
-      conversationId,
-      base.throughSeq,
-    );
-    // Only a full read puts in the source rows of a History base.
+    const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
     if (
       later.every(
         (event) =>
@@ -466,7 +301,7 @@ async function loadCurrentProjection(
       };
     }
   }
-  return storedProjection(await eventStore.loadCurrentHistory(conversationId));
+  return storedProjection(await eventStore.loadCurrentHistory(threadId));
 }
 
 async function commitMessagesLocked(
@@ -477,7 +312,7 @@ async function commitMessagesLocked(
   const eventStore = createSqlThreadEventStore(executor, state);
   const current = await loadCurrentProjection(
     eventStore,
-    args.conversationId,
+    args.threadId,
     args.storedProjection,
   );
   const nextLocalMessages = args.messages.map(normalizeDurableMessage);
@@ -515,7 +350,7 @@ async function commitMessagesLocked(
           content: context.content,
         },
       })) ?? [];
-    const appendedEvents = await eventStore.append(args.conversationId, [
+    const appendedEvents = await eventStore.append(args.threadId, [
       ...newMessages.map((message, index) => ({
         data: historyItemFromPiMessage(
           message,
@@ -542,18 +377,13 @@ async function commitMessagesLocked(
       provenance: nextLocalProvenance,
     };
   }
-  throw new AgentHistoryBranchError(args.conversationId);
+  throw new AgentHistoryBranchError(args.threadId);
 }
 
-/**
- * Append one host fact once. The idempotency key dedupes across every history
- * version, as the readers do. Rows written before these keys existed have
- * none, so a matching keyless row also counts.
- */
 async function appendHostFactOnce(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     data: ThreadEventData & {
       type:
         | "mcp_provider_connected"
@@ -567,7 +397,7 @@ async function appendHostFactOnce(
 ): Promise<void> {
   const eventStore = app.stores.events;
   const events = await eventStore.loadEventsOfType(
-    args.conversationId,
+    args.threadId,
     args.data.type,
   );
   if (
@@ -578,7 +408,7 @@ async function appendHostFactOnce(
   ) {
     return;
   }
-  await eventStore.append(args.conversationId, [
+  await eventStore.append(args.threadId, [
     {
       idempotencyKey: args.idempotencyKey,
       data: args.data,
@@ -587,17 +417,16 @@ async function appendHostFactOnce(
   ]);
 }
 
-/** Record a successful MCP provider connection for one credential subject without duplicating it. */
 export async function recordMcpProviderConnected(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     provider: string;
     credentialSubjectId: string;
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: `mcp_provider_connected:${args.provider}:${args.credentialSubjectId}`,
     data: {
       type: "mcp_provider_connected",
@@ -611,16 +440,15 @@ export async function recordMcpProviderConnected(
   });
 }
 
-/** Record once that `loadSkill` loaded a manual-only skill in this Conversation. */
 export async function recordSkillLoaded(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     skillName: string;
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: `skill_loaded:${args.skillName}`,
     data: { type: "skill_loaded", skillName: args.skillName },
     isSameFact: (data) =>
@@ -628,13 +456,12 @@ export async function recordSkillLoaded(
   });
 }
 
-/** Load the manual-only skills that `loadSkill` loaded in this Conversation. */
 export async function loadThreadSkillNames(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
-    conversationId,
+    threadId,
     "skill_loaded",
   );
   return [
@@ -646,14 +473,10 @@ export async function loadThreadSkillNames(
   ];
 }
 
-/**
- * Record that an OAuth/MCP authorization link was delivered or reused. A core
- * Turn sets `link`, so each new link of the same request gets its own event.
- */
 export async function recordAuthorizationRequested(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     kind: AuthorizationKind;
     provider: string;
     actorId: string;
@@ -668,7 +491,7 @@ export async function recordAuthorizationRequested(
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: args.link
       ? `authorization_requested:${args.authorizationId}:${args.link.expiresAtMs}`
       : `authorization_requested:${args.authorizationId}`,
@@ -687,21 +510,19 @@ export async function recordAuthorizationRequested(
   });
 }
 
-/** Record completed authorization as a chronological host observation for Pi. */
 export async function recordAuthorizationCompleted(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     kind: AuthorizationKind;
     provider: string;
     actorId: string;
     authorizationId: string;
-    /** A core request's link expiry: the completion closes that request. */
     expiresAtMs?: number;
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey:
       args.expiresAtMs === undefined
         ? `authorization_completed:${args.authorizationId}`
@@ -723,7 +544,7 @@ type AuthenticationLinkedArgs = {
   accountLabel?: string;
   actorId: string;
   authorizationId?: string;
-  conversationId: string;
+  threadId: string;
   provider: string;
   providerLabel?: string;
   turnId?: string;
@@ -743,7 +564,6 @@ function authenticationLinkedIdempotencyKey(args: {
   );
 }
 
-/** Record a successful conversation-bound account link as host transcript metadata. */
 export async function recordAuthenticationLinked(
   app: Pick<AppContext, "stores">,
   args: AuthenticationLinkedArgs,
@@ -757,7 +577,7 @@ export async function recordAuthenticationLinked(
       : undefined),
     ...(args.providerLabel ? { providerLabel: args.providerLabel } : undefined),
   });
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: authenticationLinkedIdempotencyKey(args),
@@ -773,11 +593,10 @@ export async function recordAuthenticationLinked(
   ]);
 }
 
-/** Record a model-backed subscribed reply route, including no-reply outcomes. */
 export async function recordSubscribedReplyRoute(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     costUsd: number;
     reason: string;
     runId: string;
@@ -785,7 +604,7 @@ export async function recordSubscribedReplyRoute(
     shouldUnsubscribe?: boolean;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:passive_reply_routed:${args.runId}`,
       createdAtMs: Date.now(),
@@ -807,19 +626,17 @@ export async function recordSubscribedReplyRoute(
   ]);
 }
 
-/** Record a host-observed parent tool start without adding it to Pi replay. */
 export async function recordToolExecutionStarted(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     createdAtMs?: number;
-    /** Writes the start once per key. Undefined writes it each time. */
     idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "tool_execution_started",
@@ -832,10 +649,9 @@ export async function recordToolExecutionStarted(
   ]);
 }
 
-/** Stable write key so retries do not mint duplicate delivery rows. */
 function attachmentsDeliveredIdempotencyKey(args: {
   attachments: Array<{ id: string }>;
-  conversationId: string;
+  threadId: string;
   toolCallId?: string;
   turnId?: string;
 }): string {
@@ -852,7 +668,7 @@ function attachmentsDeliveredIdempotencyKey(args: {
     );
   }
   return (
-    `attachments_delivered:${args.conversationId}:` +
+    `attachments_delivered:${args.threadId}:` +
     args.attachments
       .map((attachment) => attachment.id)
       .sort()
@@ -860,7 +676,6 @@ function attachmentsDeliveredIdempotencyKey(args: {
   );
 }
 
-/** Record files delivered for humans without adding them to Pi replay. */
 export async function recordAttachmentsDelivered(
   app: Pick<AppContext, "stores">,
   args: {
@@ -870,19 +685,18 @@ export async function recordAttachmentsDelivered(
       filename: string;
       id: string;
     }>;
-    conversationId: string;
+    threadId: string;
     createdAtMs?: number;
     toolCallId?: string;
     turnId?: string;
   },
 ): Promise<void> {
   if (args.attachments.length === 0) return;
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
-      // Retries after a successful Slack upload must not create duplicate rows.
       idempotencyKey: attachmentsDeliveredIdempotencyKey({
         attachments: args.attachments,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         ...(args.toolCallId ? { toolCallId: args.toolCallId } : undefined),
         ...(args.turnId ? { turnId: args.turnId } : undefined),
       }),
@@ -902,11 +716,10 @@ export async function recordAttachmentsDelivered(
   ]);
 }
 
-/** Record one privacy-safe Guardian decision before the reviewed action continues. */
 export async function recordGuardianActionReviewed(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     toolCallId: string;
     toolName: string;
@@ -916,7 +729,7 @@ export async function recordGuardianActionReviewed(
     reason?: string | undefined;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "guardian_action_reviewed",

@@ -12,78 +12,76 @@ const testApp = useAppContext();
 const THREAD_ID = "slack:C123:1700000000.000300";
 
 function threadIds(structuredContent: unknown): string[] {
-  return (
-    structuredContent as { conversations: { conversationId: string }[] }
-  ).conversations.map((conversation) => conversation.conversationId);
+  return (structuredContent as { threads: { threadId: string }[] }).threads.map(
+    (thread) => thread.threadId,
+  );
 }
 
-describe("archiveConversations MCP tool", () => {
+describe("archiveThreads MCP tool", () => {
   it("archives a Conversation for the viewer and restores it", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const call = await connectMcpTools();
     const lastSeenAt = (
-      (await call("getConversation", { conversationId: THREAD_ID }))
-        .structuredContent as { conversation: { lastSeenAt: string } }
-    ).conversation.lastSeenAt;
+      (await call("getThread", { threadId: THREAD_ID })).structuredContent as {
+        thread: { lastSeenAt: string };
+      }
+    ).thread.lastSeenAt;
 
-    const archived = await call("archiveConversations", {
-      conversations: [{ conversationId: THREAD_ID, lastSeenAt }],
+    const archived = await call("archiveThreads", {
+      threads: [{ threadId: THREAD_ID, lastSeenAt }],
     });
-    const active = await call("searchConversations");
-    const archivedList = await call("searchConversations", {
+    const active = await call("searchThreads");
+    const archivedList = await call("searchThreads", {
       status: "archived",
     });
-    const restored = await call("archiveConversations", {
+    const restored = await call("archiveThreads", {
       archived: false,
-      conversations: [{ conversationId: THREAD_ID, lastSeenAt }],
+      threads: [{ threadId: THREAD_ID, lastSeenAt }],
     });
 
     expect(archived.structuredContent).toEqual({
-      conversations: [
-        { archivedAt: expect.any(String), conversationId: THREAD_ID },
-      ],
+      threads: [{ archivedAt: expect.any(String), threadId: THREAD_ID }],
     });
     expect(threadIds(active.structuredContent)).toEqual([]);
     expect(threadIds(archivedList.structuredContent)).toEqual([THREAD_ID]);
     expect(restored.structuredContent).toEqual({
-      conversations: [{ archivedAt: null, conversationId: THREAD_ID }],
+      threads: [{ archivedAt: null, threadId: THREAD_ID }],
     });
   });
 
   it("archives a Thread and its children without archiving its root", async () => {
     const threadId = "agent:mcp-archive-thread";
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: threadId,
+    await testApp().stores.threads.createChild({
+      childThreadId: threadId,
       kind: "thread",
-      parentConversationId: THREAD_ID,
+      parentThreadId: THREAD_ID,
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: `${threadId}:task`,
+    await testApp().stores.threads.createChild({
+      childThreadId: `${threadId}:task`,
       kind: "task",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
     });
     const call = await connectMcpTools();
-    const readConversation = async (conversationId: string) =>
+    const readThread = async (threadId: string) =>
       (
-        (await call("getConversation", { conversationId }))
-          .structuredContent as {
-          conversation: { archivedAt?: string; lastSeenAt: string };
+        (await call("getThread", { threadId })).structuredContent as {
+          thread: { archivedAt?: string; lastSeenAt: string };
         }
-      ).conversation;
+      ).thread;
 
-    const lastSeenAt = (await readConversation(threadId)).lastSeenAt;
+    const lastSeenAt = (await readThread(threadId)).lastSeenAt;
     await expect(
-      call("archiveConversations", {
-        conversations: [{ conversationId: threadId, lastSeenAt }],
+      call("archiveThreads", {
+        threads: [{ threadId, lastSeenAt }],
       }),
     ).resolves.toMatchObject({
       isError: true,
@@ -94,49 +92,45 @@ describe("archiveConversations MCP tool", () => {
         },
       ],
     });
-    const archived = await call("archiveConversations", {
+    const archived = await call("archiveThreads", {
       applyToChildren: true,
-      conversations: [{ conversationId: threadId, lastSeenAt }],
+      threads: [{ threadId, lastSeenAt }],
     });
 
     expect(archived.structuredContent).toEqual({
-      conversations: [
-        { archivedAt: expect.any(String), conversationId: threadId },
-      ],
+      threads: [{ archivedAt: expect.any(String), threadId }],
     });
-    for (const conversationId of [threadId, `${threadId}:task`]) {
-      expect((await readConversation(conversationId)).archivedAt).toEqual(
-        expect.any(String),
-      );
+    for (const id of [threadId, `${threadId}:task`]) {
+      expect((await readThread(id)).archivedAt).toEqual(expect.any(String));
     }
-    expect((await readConversation(THREAD_ID)).archivedAt).toBeUndefined();
+    expect((await readThread(THREAD_ID)).archivedAt).toBeUndefined();
   });
 
   it("refuses a stale lastSeenAt and another person's Conversation", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
     const call = await connectMcpTools();
 
-    const stale = await call("archiveConversations", {
-      conversations: [
+    const stale = await call("archiveThreads", {
+      threads: [
         {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           lastSeenAt: new Date(0).toISOString(),
         },
       ],
     });
-    const hidden = await call("archiveConversations", {
-      conversations: [
+    const hidden = await call("archiveThreads", {
+      threads: [
         {
-          conversationId: "slack:C123:1700000000.000400",
+          threadId: "slack:C123:1700000000.000400",
           lastSeenAt: new Date().toISOString(),
         },
       ],
@@ -144,37 +138,37 @@ describe("archiveConversations MCP tool", () => {
 
     expect(stale).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation received new activity." }],
+      content: [{ type: "text", text: "Thread received new activity." }],
     });
     expect(hidden).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 
   it("keeps done Conversations that had activity during the wait time", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const call = await connectMcpTools();
 
-    const result = await call("archiveConversations", { filter: "done" });
-    const listed = await call("searchConversations");
+    const result = await call("archiveThreads", { filter: "done" });
+    const listed = await call("searchThreads");
 
-    expect(result.structuredContent).toEqual({ conversations: [] });
+    expect(result.structuredContent).toEqual({ threads: [] });
     expect(threadIds(listed.structuredContent)).toEqual([THREAD_ID]);
   });
 
   it("takes either conversations or the done filter", async () => {
     const call = await connectMcpTools();
 
-    await expect(call("archiveConversations", {})).resolves.toMatchObject({
+    await expect(call("archiveThreads", {})).resolves.toMatchObject({
       isError: true,
     });
     await expect(
-      call("archiveConversations", { archived: false, filter: "done" }),
+      call("archiveThreads", { archived: false, filter: "done" }),
     ).resolves.toMatchObject({ isError: true });
   });
 });

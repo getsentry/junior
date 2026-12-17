@@ -67,10 +67,7 @@ const contradictedMemoryCacheSchema = z
 const extractedMemoryCacheSchema = z.union([
   z
     .object({
-      // Only cache entries written before contradiction checks lack it.
       contradicted: z.array(contradictedMemoryCacheSchema).max(5).default([]),
-      // Only cache entries written before Junior recorded plugin model cost
-      // have it. Junior records that cost now.
       costUsd: z.number().finite().nonnegative().optional(),
       memories: z.array(extractedMemorySchema).max(5),
     })
@@ -82,7 +79,6 @@ const extractedMemoryCacheSchema = z.union([
     .transform((memories) => ({ contradicted: [], memories })),
 ]);
 
-/** Subject for a passively extracted memory, or drop when unproven. */
 type MemorySubjectTarget = "drop" | "user" | "conversation";
 
 function recordCapturedMemory(
@@ -92,7 +88,6 @@ function recordCapturedMemory(
 ): void {
   const capturedIds = new Set(captured.map((memory) => memory.id));
   for (const memory of result.archived ?? []) {
-    // A memory captured and replaced in the same Turn is in neither list.
     if (!capturedIds.has(memory.id)) {
       archived.push(archivedMemory(memory, "superseded"));
     }
@@ -111,7 +106,6 @@ function recordCapturedMemory(
   }
 }
 
-/** A cited entry is a run-actor durable instruction evidence entry. */
 function isRunActorInstruction(entry: PluginRunTranscriptEntry): boolean {
   return (
     entry.type === "message" &&
@@ -121,7 +115,6 @@ function isRunActorInstruction(entry: PluginRunTranscriptEntry): boolean {
   );
 }
 
-/** A cited entry is valid public conversation evidence for shared knowledge. */
 function isThreadEvidence(entry: PluginRunTranscriptEntry): boolean {
   if (entry.type === "toolResult") {
     return !entry.isError && Boolean(entry.text?.trim());
@@ -141,7 +134,6 @@ function isThreadEvidence(entry: PluginRunTranscriptEntry): boolean {
   );
 }
 
-/** Resolve the deduplicated cited transcript entries, failing on bad indices. */
 function citedEntries(
   indices: number[],
   transcript: PluginRunTranscriptEntry[],
@@ -162,16 +154,6 @@ function citedEntries(
   return { valid: entries.length > 0, entries };
 }
 
-/**
- * Verify an extracted memory against runtime-owned provenance on its cited
- * evidence. This is a deterministic authority boundary, not a model decision:
- * personal preferences require a single-actor run whose citations are all
- * run-actor instructions, conversation knowledge requires run-actor instruction
- * or valid public conversation evidence, and anything unproven (including
- * missing provenance) is dropped. Multi-actor runs interleave first-person
- * statements from different people, so they never store a preference regardless
- * of citations; a personal preference can wait for a single-actor run.
- */
 function routeExtractedMemory(
   memory: ExtractedMemory,
   transcript: PluginRunTranscriptEntry[],
@@ -182,7 +164,6 @@ function routeExtractedMemory(
     return "drop";
   }
   if (memory.kind === "preference") {
-    // Only a run attributed to exactly one human run actor may store a preference.
     const exactlyOneHumanRunActor =
       run.actorUserId !== undefined &&
       run.actor !== undefined &&
@@ -192,7 +173,6 @@ function routeExtractedMemory(
     if (!exactlyOneHumanRunActor) {
       return "drop";
     }
-    // Never downgrade an unproven first-person preference to conversation subject.
     return cited.entries.every(isRunActorInstruction) ? "user" : "drop";
   }
   return cited.entries.every(
@@ -202,12 +182,6 @@ function routeExtractedMemory(
     : "drop";
 }
 
-/**
- * Verify a reported contradiction against runtime-owned provenance, as
- * routeExtractedMemory does for a new memory. Knowledge and procedures need
- * user or tool evidence. A preference needs its own User's instruction in a
- * single-actor run.
- */
 function canRetireMemory(
   memory: { kind: ExtractedMemory["kind"]; subjectKey: string | null },
   contradicted: ContradictedMemory,
@@ -280,24 +254,17 @@ async function getTaskExtraction(
   return extraction;
 }
 
-/**
- * Extract and store memories from a completed session plugin task.
- *
- * Memory owns learning after a run and reads only the plugin run data.
- * Explicit memory tools stay separate so retries do not reinterpret user
- * requests.
- */
 export async function processMemorySession(
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
-  // TODO(dcramer): Replace this hardcoded Source check when a plugin Run can
-  // state whether passive memory extraction should run.
+  /*
+   * TODO(dcramer): Replace this hardcoded Source check when a plugin Run can
+   * state whether passive memory extraction should run.
+   */
   if (!isPersonSource(run.source)) {
     return;
   }
-  // Memory tool turns already own memory management or recall; do not reinterpret
-  // recalled memory output as fresh passive-learning evidence.
   if (
     run.transcript.some(
       (entry) =>
@@ -307,7 +274,6 @@ export async function processMemorySession(
     return;
   }
   const sourceKey = getSourceKey(run.source);
-  // All memory is public, so a private Conversation never creates memory.
   if (!sourceKey || run.source.visibility !== "public") {
     return;
   }
@@ -324,7 +290,7 @@ export async function processMemorySession(
   }
 
   const runtimeContext = memoryRuntimeContextSchema.parse({
-    conversationId: run.conversationId,
+    threadId: run.threadId,
     ...(run.locationId ? { locationId: run.locationId } : undefined),
     ...(run.actor ? { actor: run.actor } : undefined),
     source: run.source,
@@ -357,9 +323,6 @@ export async function processMemorySession(
   const archived: ReturnType<typeof archivedMemory>[] = [];
   const results = new Map<number, CreateMemoryResult>();
   for (const [index, memory] of extraction.memories.entries()) {
-    // The routing gate stays even though extraction is also actor-gated:
-    // getTaskExtraction caches extraction output for 7 days, so a retry can replay
-    // preference proposals cached before this gate existed.
     const target = routeExtractedMemory(memory, transcript, run);
     if (target === "drop") {
       continue;
@@ -367,7 +330,7 @@ export async function processMemorySession(
     const input = passiveInput(run.runId, memory, sourceKey, target);
     if (target === "conversation") {
       // oxlint-disable-next-line no-await-in-loop -- Write in order, so a later memory dedupes against an earlier one.
-      const result = await store.createConversationMemory(input);
+      const result = await store.createThreadMemory(input);
       results.set(index, result);
       recordCapturedMemory(captured, archived, result);
       continue;
@@ -381,7 +344,7 @@ export async function processMemorySession(
     ...(await retireContradictedMemories({
       auditKey: `session:${sourceKey}:${run.runId}`,
       contradicted: extraction.contradicted,
-      conversationId: runtimeContext.conversationId,
+      threadId: runtimeContext.threadId,
       db,
       results,
       run,
@@ -393,7 +356,6 @@ export async function processMemorySession(
   );
 }
 
-/** Read the active memories that recall put into this Turn's prompt. */
 async function loadRecalledMemories(context: PluginTaskContext, db: MemoryDb) {
   const ids = (
     await context.turnEvents.list({ eventName: "memories_recalled" })
@@ -406,14 +368,10 @@ async function loadRecalledMemories(context: PluginTaskContext, db: MemoryDb) {
   }));
 }
 
-/**
- * Archive recalled memories that the Turn's cited evidence contradicts. When
- * a memory captured in the same Turn states the current fact, link it.
- */
 async function retireContradictedMemories(args: {
   auditKey: string;
   contradicted: ContradictedMemory[];
-  conversationId: string | undefined;
+  threadId: string | undefined;
   db: MemoryDb;
   results: Map<number, CreateMemoryResult>;
   run: PluginRunContext;
@@ -444,12 +402,11 @@ async function retireContradictedMemories(args: {
       contradicted.replacementIndex === null
         ? undefined
         : args.results.get(contradicted.replacementIndex)?.memory;
-    // A new memory that resolved to this one confirms it.
     if (replacement?.id === row.id) continue;
     // oxlint-disable-next-line no-await-in-loop -- At most five bounded writes, each with its own replacement.
     const [archivedRow] = await retireMemoryRows(db, {
       auditKey: args.auditKey,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       ids: [row.id],
       nowMs,
       reason: "contradicted",

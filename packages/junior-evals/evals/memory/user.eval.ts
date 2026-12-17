@@ -57,7 +57,6 @@ describe("User Memory", () => {
     app,
     run,
   }) => {
-    // Use short SF/PT wording without an IANA token or "current time" phrase.
     const timezone = "Located in San Francisco and uses Pacific Time (PT).";
     await insertMemory(app, { content: timezone });
 
@@ -206,7 +205,6 @@ describe("User Memory", () => {
     app,
     agent,
   }) => {
-    // A plausible memory that does not apply: the failed call was a read.
     await insertMemory(app, {
       content:
         "Their docs connection does not have write access, so page edits fail.",

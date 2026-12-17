@@ -1,5 +1,3 @@
-// A person's input after a stop ends it, on each engine: the stopped
-// Conversation and its child agents run again, and so do later Events.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -24,11 +22,10 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-async function status(fixture: Fixture, conversationId: string) {
-  const response = await fixture.webRequest(threadPath(conversationId), {});
+async function status(fixture: Fixture, threadId: string) {
+  const response = await fixture.webRequest(threadPath(threadId), {});
   return ((await response.json()) as { status: unknown }).status;
 }
 
@@ -43,7 +40,6 @@ describe.each(ENGINES)(
         fixture.model.reply(first, "AGAIN-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await first.requested;
-        // The stop aborts the held model request.
         await fixture.stopButton({ eventTs: STOP_TS, threadTs: THREAD_TS });
         await fixture.drain();
 
@@ -54,7 +50,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
         await fixture.timerFires({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           intent: "TIMER-AFTER",
         });
         await settle(fixture);
@@ -78,7 +74,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         await fixture.webRequest(`${threadPath(rootId)}/stop`, {
           method: "POST",
         });
@@ -87,7 +83,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-AGAIN",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await settle(fixture);
 

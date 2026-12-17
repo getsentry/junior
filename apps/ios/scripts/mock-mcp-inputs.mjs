@@ -1,7 +1,3 @@
-// The annotations and input fields that the mock MCP tools share, the same
-// as the real tools in `packages/junior/src/api/mcp/tools` and the operations
-// in `packages/junior/src/<feature>/operations`.
-
 export const READ_ONLY = {
   destructiveHint: false,
   idempotentHint: true,
@@ -17,11 +13,10 @@ export const SEND = {
   readOnlyHint: false,
 };
 
-export const conversationId = {
+export const threadId = {
   type: "string",
   min: 1,
-  description:
-    "Conversation id from searchConversations or createConversation.",
+  description: "Thread id from searchThreads or createThread.",
 };
 export const messageText = {
   type: "string",
@@ -37,7 +32,7 @@ export const uploadIds = {
   description:
     "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
 };
-export const conversationTitle = {
+export const threadTitle = {
   type: "string",
   trim: true,
   min: 1,

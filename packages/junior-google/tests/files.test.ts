@@ -26,22 +26,42 @@ const SEARCH_DOC = {
 function toolsFor(email: string | undefined, ...responses: Response[]) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
+  const streamed: Array<{ bytes: number; content: Buffer; path: string }> = [];
+  const sandbox = {
+    root: "/sandbox",
+    run: vi.fn(async () => ({ exitCode: 0, stderr: "", stdout: "" })),
+    writeFile: vi.fn(async () => undefined),
+    writeFileStream: vi.fn(
+      async (input: {
+        bytes: number;
+        open(): Promise<ReadableStream<Uint8Array>>;
+        path: string;
+      }) => {
+        streamed.push({
+          bytes: input.bytes,
+          content: Buffer.from(
+            await new Response(await input.open()).arrayBuffer(),
+          ),
+          path: input.path,
+        });
+      },
+    ),
+  };
   const tools = bindPluginTools(googlePlugin().hooks!.tools!(), {
     egress: { fetch: withReadCheck(fetch, [DOC_ID, SHEET_ID, SLIDES_ID]) },
+    sandbox,
     users: {
       resolveActor: async () => (email ? { user: { email } } : undefined),
       resolveTimezone: async () => "America/Los_Angeles",
     },
   } as never);
-  return { fetch, tools };
+  return { fetch, sandbox, streamed, tools };
 }
 
-/** Slides API text with one run. */
 function slidesText(content: string) {
   return { textElements: [{ textRun: { content } }] };
 }
 
-/** One Slides text box. */
 function textBox(content: string, objectId?: string) {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Slides API field.
   return { objectId, shape: { text: slidesText(content) } };
@@ -127,13 +147,11 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       (index) => fetch.mock.calls[index][0],
     );
     expect(get.operation).toBe("google.drive.file.get");
-    // The edit tools check this revision before they change the Doc.
     expect(revision.operation).toBe("google.docs.document.get");
     expect(exported.operation).toBe("google.drive.file.export");
     expect(new URL(exported.request.url).pathname).toBe(
       `/drive/v3/files/${DOC_ID}/export`,
     );
-    // Google needs the resource key of an older Doc shared by link.
     for (const call of [get, revision, exported]) {
       expect(call.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
         `${DOC_ID}/0-key`,
@@ -174,8 +192,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       next_page_token: "page-2",
     });
 
-    // Reading needs only Drive. Before an admin enables the Docs API, the
-    // text still comes back, without a revision for the edit tools.
     const noDocsApi = docsTools(
       Response.json({
         id: DOC_ID,
@@ -195,7 +211,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
         headers: { "content-type": "text/markdown" },
       }),
     );
-    // A bare file id takes its type from Drive.
     const unrevised = await run(noDocsApi.tools, "readGoogleFile", {
       file: DOC_ID,
     });
@@ -204,7 +219,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
   });
 
   it("reads a file only for a requester who can open it", async () => {
-    // Each requester opens the Doc through one kind of share, or none.
     const shares: Record<string, string> = {
       "alice@example.com": "'alice@example.com' in readers",
       "carol@example.com": "visibility = 'domainWithLink'",
@@ -220,8 +234,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
           if (query !== null) {
             const share = email ? shares[email] : undefined;
             const found = !!share && query.includes(share);
-            // Many files share a common name, so Drive can list this one
-            // on a later page.
             if (found && email === "page@other.com") {
               return url.searchParams.get("pageToken") === "p2"
                 ? Response.json({ files: [{ id: DOC_ID }] })
@@ -266,7 +278,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
         content: "# Q4 plan",
       });
     }
-    // Drive lists an older Doc shared by link only with its resource key.
     const keyed = readAs("link@other.com");
     await expect(
       keyed.read(
@@ -282,8 +293,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
         `${DOC_ID}/0-key`,
       );
     }
-    // A domain share opens the Doc only for the domain that owns it. A share
-    // with a group names nobody, so it does not count.
     for (const email of ["eve@other.com", "eng-member@example.com"]) {
       const { fetch, read } = readAs(email);
       await expect(read()).rejects.toThrow(
@@ -296,8 +305,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(readAs(undefined).read()).rejects.toThrow(
       "The requester's email is unknown",
     );
-    // Errors before the requester check say nothing about the file, not
-    // even its type.
     const pdf = { ...SEARCH_DOC, mimeType: "application/pdf" };
     for (const email of ["eve@other.com", undefined]) {
       const error: Error = await readAs(email, pdf)
@@ -312,9 +319,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(unknown.tools, "searchGoogleFiles", { query: "plan" }),
     ).rejects.toThrow("paste a link");
-    // Without the requester's email, Junior never searches.
     expect(unknown.fetch).not.toHaveBeenCalled();
-    // Domain-findable files are not findable for someone outside the company.
     const outside = toolsFor("eve@other.com");
     await expect(
       run(outside.tools, "searchGoogleFiles", { query: "plan" }),
@@ -328,7 +333,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "searchGoogleFiles", { query: "plan" }),
     ).rejects.toThrow("Google rejected the search.");
-    // A rejected query is not retried without the requester's terms.
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -351,8 +355,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
         ],
       }),
     );
-    // A shared-drive file shows only when it names the requester. A file
-    // owned outside the allowed domains, or without owner data, never shows.
     const search = await run(tools, "searchGoogleFiles", { query: "plan" });
     expect(
       (search as { files: { file_id: string }[] }).files.map(
@@ -371,8 +373,8 @@ describe("Google Docs, Sheets, and Slides tools", () => {
       }),
       Response.json({
         id: DOC_ID,
-        mimeType: "application/pdf",
-        name: "Scan",
+        mimeType: "application/vnd.google-apps.drawing",
+        name: "Org chart",
       }),
       Response.json({
         id: DOC_ID,
@@ -395,7 +397,6 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(hidden).rejects.toThrow(
       `Your Google account (${ACCOUNT_EMAIL}) cannot open this file`,
     );
-    // A Docs link must open a Doc, even when Drive has another type.
     await expect(
       run(tools, "readGoogleFile", {
         file: `https://docs.google.com/document/d/${DOC_ID}/edit`,
@@ -404,9 +405,8 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID }),
     ).rejects.toThrow(
-      '"Scan" is not a Google Doc or Google Slides presentation or Google Sheet (application/pdf).',
+      '"Org chart" is not a Google Doc or Google Slides presentation or Google Sheet (application/vnd.google-apps.drawing).',
     );
-    // A range is only for a Sheet, so the Doc is not read.
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID, range: "A1:B2" }),
     ).rejects.toThrow('"Q4 plan" is not a Google Sheet, so it has no range.');
@@ -414,6 +414,62 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     await expect(
       run(tools, "readGoogleFile", { file: DOC_ID }),
     ).rejects.toThrow("An admin must reconnect it");
+  });
+
+  it("streams any other Drive file into the sandbox", async () => {
+    const pptx = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+    const { fetch, streamed, tools } = docsTools(
+      Response.json({
+        id: SLIDES_ID,
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        name: "Offsite deck.pptx",
+        size: "4",
+        webViewLink: `https://docs.google.com/presentation/d/${SLIDES_ID}/edit`,
+      }),
+      new Response(pptx, {
+        headers: { "content-type": "application/octet-stream" },
+      }),
+    );
+
+    const result = await run(tools, "readGoogleFile", {
+      file: `https://docs.google.com/presentation/d/${SLIDES_ID}/edit?rtpof=true&resourcekey=0-key`,
+    });
+
+    const directory = `/sandbox/google-files/${SLIDES_ID}`;
+    const path = `${directory}/Offsite_deck.pptx`;
+    expect(result).toMatchObject({
+      path,
+      title: "Offsite deck.pptx",
+      type: "file",
+    });
+    const download = fetch.mock.calls[1][0];
+    expect(download.operation).toBe("google.drive.file.download");
+    expect(new URL(download.request.url).searchParams.get("alt")).toBe("media");
+    expect(download.request.headers.get("X-Goog-Drive-Resource-Keys")).toBe(
+      `${SLIDES_ID}/0-key`,
+    );
+    expect(streamed).toEqual([{ bytes: 4, content: Buffer.from(pptx), path }]);
+
+    fetch.mockResolvedValueOnce(
+      Response.json({ id: SLIDES_ID, mimeType: "video/mp4", name: "Demo.mp4" }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('Google reported no size for "Demo.mp4".');
+
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        id: SLIDES_ID,
+        mimeType: "video/mp4",
+        name: "Meet recording",
+        size: "3000000000",
+      }),
+    );
+    await expect(
+      run(tools, "readGoogleFile", { file: SLIDES_ID }),
+    ).rejects.toThrow('"Meet recording" is larger than 2 GiB');
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("reads every tab of a Sheet as CSV, and the text and notes of each slide", async () => {

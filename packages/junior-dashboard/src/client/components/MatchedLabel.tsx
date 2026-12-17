@@ -1,4 +1,3 @@
-/** Show `label` with the matched characters emphasized. */
 export function MatchedLabel(props: {
   label: string;
   matches?: number[] | undefined;
