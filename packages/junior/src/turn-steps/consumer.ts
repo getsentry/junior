@@ -41,9 +41,9 @@ import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
 import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import {
-  compat__seedSlackThreadMessages,
-  compat__trimSlackThreadMessages,
-} from "./compat__slack-thread-backfill";
+  seedSlackThreadMessages,
+  trimSlackThreadMessages,
+} from "./slack-thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
@@ -242,13 +242,13 @@ export async function turnWakeConsumer(
             turn,
           );
           await refreshEventDestinations(app, engineCtx, turn, inputs);
-          await compat__seedSlackThreadMessages(
+          await seedSlackThreadMessages(
             { executor: engineCtx.executor, app },
             turn,
             inputs,
           );
           await compat__writeInputMessages(engineCtx, turn, inputs);
-          await compat__trimSlackThreadMessages(
+          await trimSlackThreadMessages(
             { executor: engineCtx.executor, app },
             bot,
             turn,
