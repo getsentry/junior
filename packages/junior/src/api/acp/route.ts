@@ -163,13 +163,27 @@ function canonicalJson(value: unknown): unknown {
   );
 }
 
+function paramsWithoutMcpServers(params: unknown): unknown {
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("mcpServers" in params)
+  ) {
+    return params ?? null;
+  }
+  return { ...params, mcpServers: [] };
+}
+
 function requestKey(call: AcpCall & { id: acp.JsonRpcId }): string {
   const id =
     call.id === null
       ? "null"
       : `${typeof call.id}:${stableHex(String(call.id))}`;
   const payload = JSON.stringify(
-    canonicalJson({ method: call.method, params: call.params ?? null }),
+    canonicalJson({
+      method: call.method,
+      params: paramsWithoutMcpServers(call.params),
+    }),
   );
   return `${id}:${stableHex(payload)}`;
 }

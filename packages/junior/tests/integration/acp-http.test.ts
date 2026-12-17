@@ -9,6 +9,7 @@ import {
   initializeRequest,
   createAcpTestApp,
   withAcpClient,
+  withRawAcpConnection,
 } from "../fixtures/acp-http";
 import { useAppContext } from "../fixtures/app-context";
 import { useAcceptingQueue } from "../fixtures/accepting-queue";
@@ -320,6 +321,39 @@ describe("remote ACP HTTP", () => {
       state: harness.state,
     });
 
+    const retriedSessions = await withRawAcpConnection(appContext, {
+      app,
+      email: harness.actor.email,
+      run: async (request) => {
+        await request(0, acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        });
+        await request("auth", acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
+        const setup = { cwd: "/client/workspace" };
+        return [
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [
+              {
+                command: "example",
+                args: [],
+                env: [{ name: "TOKEN", value: "private-sentinel" }],
+                name: "example",
+              },
+            ],
+          }),
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [],
+          }),
+        ];
+      },
+      state: harness.state,
+    });
+
     const configOptions = [
       {
         category: "model",
@@ -333,6 +367,7 @@ describe("remote ACP HTTP", () => {
     expect(result.session.configOptions).toEqual(configOptions);
     expect(result.loaded).toEqual({ configOptions });
     expect(result.selected).toEqual({ configOptions });
+    expect(retriedSessions[1]).toEqual(retriedSessions[0]);
     expect(result.promptErrors).toHaveLength(4);
     expect(result.promptErrors).toEqual([
       expect.objectContaining({ code: -32602 }),
