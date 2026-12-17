@@ -344,8 +344,9 @@ lose their connection.
 
 When a request needs sign-in and the client supports URL elicitation, the client
 shows the sign-in request. When it does not, the command opens the sign-in page
-in your browser and shows the verification code in a desktop notification. It
-also writes the code to `~/.config/junior/acp-bridge.log`. The command keeps the
+in your browser and shows the verification code in a desktop notification. In
+the two cases, the command writes the sign-in URL and the verification code to
+`~/.config/junior/acp-bridge.log`. The command keeps the
 signed-in connection in `~/.config/junior`, in a file that only your user can
 read. The connection is valid for 24 hours. When a live stream ends during a
 request, the command opens it again, and a prompt in progress continues on the

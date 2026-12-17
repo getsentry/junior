@@ -7,6 +7,14 @@ export type AcpSignIn = (request: {
   url: string;
 }) => Promise<void>;
 
+export function signInLogLine(request: {
+  message?: string | undefined;
+  url: string;
+}): string {
+  const code = request.message?.match(VERIFICATION_CODE)?.[0];
+  return `Sign in at ${request.url}${code ? ` with verification code ${code}` : ""}`;
+}
+
 function launch(command: string, args: string[]): void {
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
   child.on("error", () => undefined);
@@ -20,9 +28,7 @@ export function createDesktopSignIn(log: (line: string) => void): AcpSignIn {
       throw new Error(`The sign-in URL has protocol ${url.protocol}`);
     }
     const code = request.message?.match(VERIFICATION_CODE)?.[0];
-    log(
-      `Sign in at ${url.href}${code ? ` with verification code ${code}` : ""}`,
-    );
+    log(signInLogLine({ ...request, url: url.href }));
     const notice = code
       ? `Enter verification code ${code}`
       : "Finish sign-in in your browser";

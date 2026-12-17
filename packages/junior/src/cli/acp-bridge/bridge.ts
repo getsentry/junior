@@ -7,7 +7,7 @@ import {
   type StoredAcpConnection,
 } from "./connection-store";
 import { sleep } from "../../api/acp/sleep";
-import type { AcpSignIn } from "./sign-in";
+import { signInLogLine, type AcpSignIn } from "./sign-in";
 
 const CONNECTION_HEADER = "Acp-Connection-Id";
 const SESSION_HEADER = "Acp-Session-Id";
@@ -338,6 +338,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         ...message,
         params: { ...parsed.data, requestId: owner.id },
       });
+      const request = urlElicitationSchema.safeParse(message.params);
+      if (request.success) options.log(signInLogLine(request.data));
       return;
     }
     void (async () => {
