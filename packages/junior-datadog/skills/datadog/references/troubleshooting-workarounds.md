@@ -45,4 +45,4 @@ Use this reference when Pup commands fail or return unexpected results.
 ## Read-only scope
 
 - This skill intentionally uses only read-oriented Pup commands.
-- If the user asks to create a notebook, edit a monitor, mute an alert, submit a metric, or resolve an incident, stop and tell them those actions are not in scope.
+- If the user asks to create a notebook, edit a monitor, mute an alert, submit a metric, or resolve an incident, do not use Pup. Use another available tool that can write to Datadog, as the Guardrails section in `SKILL.md` says. Do not tell the user that the change is impossible before you check.

@@ -1,6 +1,6 @@
 ---
 name: datadog
-description: Query live Datadog telemetry (logs, metrics, traces, spans, monitors, incidents, dashboards, services, hosts) through Datadog's Pup CLI. Use when users ask to investigate production behavior in Datadog, including searching logs, checking monitor status, inspecting traces or spans, looking up incidents, finding services, or correlating metrics. Do not use it for Sentry issues, repository/source-code work, or ticketing.
+description: Query live Datadog telemetry (logs, metrics, traces, spans, monitors, incidents, dashboards, services, hosts) through Datadog's Pup CLI. Use when users ask to investigate production behavior in Datadog, including searching logs, checking monitor status, inspecting traces or spans, looking up incidents, finding services, or correlating metrics. Do not use it for Datadog changes such as downtimes or muting monitors, Sentry issues, repository/source-code work, or ticketing.
 ---
 
 # Datadog Operations
@@ -61,7 +61,8 @@ Load references conditionally based on the request:
 
 ## Guardrails
 
-- Read-only only in this skill. Do not create, edit, mute, delete, import, submit, or resolve monitors, incidents, notebooks, dashboards, SLOs, metrics, API keys, RUM resources, or other Datadog objects.
+- Pup is read-only here. Do not run Pup commands that create, edit, mute, delete, import, submit, or resolve Datadog objects.
+- Pup being read-only does not mean Junior cannot change Datadog. When the user asks for a change, such as a downtime or a muted monitor, look at the other available tools first, such as a Datadog MCP provider's code execution or write tool. If one can make the change, use it. Say that you cannot make the change only when no available tool can, or when the write call fails with a permission error.
 - Log, RUM, APM, and incident payloads can contain PII or sensitive customer data. Quote only the minimum needed to answer the question. Do not paste full raw log bodies or span payloads when a summary plus a deep link is enough.
 - If Pup returns `403`, `permission denied`, or similar, stop and tell the user the Datadog credentials could not access the requested resource. Do not guess at missing RBAC scopes.
 - If Datadog responds with `429 Too Many Requests`, wait briefly and retry the same query once. If it still fails, report the throttle and stop.

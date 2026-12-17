@@ -33,7 +33,7 @@ Do not run write commands, even with `--read-only` present:
 - `create`, `update`, `delete`, `import`, `submit`, `cancel`, `mute`, `resolve`, or any command that writes a JSON file to Datadog.
 - API key, app key, user, org policy, security, SLO, dashboard, monitor, incident, notebook, RUM metric, retention filter, playlist, or workflow mutations.
 
-If a user asks for a mutation, stop and explain that this skill is read-only.
+If a user asks for a mutation, do not use Pup. Use another available tool that can write to Datadog, as the Guardrails section in `SKILL.md` says.
 
 ## Operation patterns
 
