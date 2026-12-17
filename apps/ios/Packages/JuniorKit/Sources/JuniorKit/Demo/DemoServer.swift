@@ -84,6 +84,9 @@ public actor DemoServer {
     case .pinThread: return try pin(arguments)
     case .updateThread: return try update(arguments)
     case .leaveThread: return try leave(arguments)
+    case .startLiveActivity:
+      let index = try threadIndex(arguments)
+      return .object(["threadId": .string(threads[index].id)])
     case .markThreadRead:
       let index = try threadIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? threads[index].lastSeq
