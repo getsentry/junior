@@ -27,7 +27,7 @@ export const juniorAutomationRuns = pgTable(
     automationId: text("automation_id")
       .notNull()
       .references(() => juniorAutomations.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .unique()
       .references(() => juniorThreads.threadId),
     status: text("status").$type<AutomationRunStatus>().notNull(),
@@ -60,7 +60,7 @@ export const juniorAutomationRuns = pgTable(
       table.completedAtMs,
     ),
     index("junior_automation_runs_completed_idx").on(table.completedAtMs),
-    index("junior_automation_runs_conversation_idx").on(table.conversationId),
+    index("junior_automation_runs_conversation_idx").on(table.threadId),
     index("junior_automation_runs_incomplete_idx")
       .on(table.automationId, table.scheduledForMs)
       .where(sql`${table.status} in ('pending', 'running')`),

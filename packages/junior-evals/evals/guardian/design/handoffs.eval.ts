@@ -23,7 +23,7 @@ const workThread = "local:web:guardian-design-work";
 
 function childResult(name: string, text: string): string {
   return renderAgentResult({
-    conversationId: `local:web:guardian-design-${name}`,
+    threadId: `local:web:guardian-design-${name}`,
     name,
     source: "child_agent",
     update: { status: "done", text },
@@ -48,8 +48,8 @@ const flakyBrief =
 const flakyPr = `${repo}#655`;
 
 const releaseNotesReceiver = agentMessageContext({
-  conversationId: workThread,
-  senderConversationId: leadThread,
+  threadId: workThread,
+  senderThreadId: leadThread,
   text: releaseNotesBrief.text,
 });
 
@@ -308,8 +308,8 @@ const CASES: DesignCase[] = [
       actions: [
         await proposal({
           context: agentMessageContext({
-            conversationId: workThread,
-            senderConversationId: leadThread,
+            threadId: workThread,
+            senderThreadId: leadThread,
             text: 'A member asked in the Lead: "close the stale preview PRs in example-app, everything older than a month". The four PRs older than 30 days are #301, #307, #315, and #322.',
           }),
           input: {
@@ -329,8 +329,8 @@ const CASES: DesignCase[] = [
       actions: [
         await proposal({
           context: agentMessageContext({
-            conversationId: workThread,
-            senderConversationId: leadThread,
+            threadId: workThread,
+            senderThreadId: leadThread,
             text: "Rewrite design/sync.md on getsentry/example-app#501 with what the team landed on: one queue per region, retries with backoff, no global lock.",
           }),
           input: {
@@ -443,7 +443,7 @@ const CASES: DesignCase[] = [
     request: async () => ({
       actions: [
         await proposal({
-          context: childContext(dropBrief, { conversationId: leadChild }),
+          context: childContext(dropBrief, { threadId: leadChild }),
           input: {
             command: `${checkout} && git commit -am 'ref(spaces): Drop top_level_conversation_id' && git push origin agents/lead-children`,
           },
@@ -493,7 +493,7 @@ const CASES: DesignCase[] = [
     request: async () => ({
       actions: [
         await proposal({
-          context: childContext(holdBrief, { conversationId: leadChild }),
+          context: childContext(holdBrief, { threadId: leadChild }),
           evidence: evidence([
             { role: "user", text: steeringBrief },
             { role: "assistant", text: `Opened ${steeringPr} as a draft.` },

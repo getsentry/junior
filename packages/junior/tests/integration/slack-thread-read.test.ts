@@ -127,7 +127,7 @@ describe("slackThreadRead", () => {
       "slack:C0AHB7N2JCR:1700000000.123456",
     ]) {
       await store.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -138,11 +138,11 @@ describe("slackThreadRead", () => {
       });
     }
     await store.bindProviderConversation({
-      conversationId: "automation-run:1",
+      threadId: "automation-run:1",
       provider: "slack",
       providerDestinationId: "C0AHB7N2JCR",
       providerTenantId: "T123",
-      providerConversationId: "1700000000.123456",
+      providerThreadId: "1700000000.123456",
     });
     queueSlackApiResponse("conversations.replies", {
       body: threadsRepliesPage({
@@ -431,7 +431,7 @@ describe("slackThreadRead", () => {
 
   it("does not trust stale persisted public visibility when live Slack proof fails", async () => {
     await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C0STALE:1700000000.100000",
+      threadId: "slack:C0STALE:1700000000.100000",
       channelName: "was-public",
       destination: {
         platform: "slack",

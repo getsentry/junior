@@ -138,7 +138,7 @@ describe.each(ENGINES)(
           messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
         ).toContain("Use pnpm.");
         const stored = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter((event) => event.type === "turn_context");
         expect(stored.map(({ payload }) => payload)).toEqual([
           expect.objectContaining({
@@ -187,7 +187,7 @@ describe.each(ENGINES)(
         }
         expect(fixture.model.agentRequests()).toBe(2);
         const stored = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter((event) => event.type === "turn_context");
         expect(stored.map(({ payload }) => payload["content"])).toEqual([
           { memories: [{ id: "memory-1", content: "Note 1." }] },

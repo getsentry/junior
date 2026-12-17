@@ -176,8 +176,8 @@ function catalogToolDefinitions(app: AppContext) {
     {
       app: app,
       turnTools: rootTurnTools,
-      conversationId: THREAD_ID,
-      destination: { platform: "local", conversationId: THREAD_ID },
+      threadId: THREAD_ID,
+      destination: { platform: "local", threadId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");

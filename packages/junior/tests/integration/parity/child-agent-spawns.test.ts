@@ -263,7 +263,7 @@ describe.each(ENGINES)(
               .from(juniorThreads)
               .where(eq(juniorThreads.threadId, threadId))
           )[0]!.id;
-        const personId = await actorOf(fixture.conversationId(THREAD_TS));
+        const personId = await actorOf(fixture.threadId(THREAD_TS));
         expect(personId).not.toBeNull();
         expect(await actorOf(childId)).toBe(personId);
         const person = { email: "testuser@example.com", slackUserId: "U0TEST" };
@@ -408,7 +408,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "AFTER-STOP",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await fixture.drain();
 
@@ -494,10 +494,7 @@ describe.each(ENGINES)(
             .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
-              eq(
-                juniorThreads.parentThreadId,
-                fixture.conversationId(THREAD_TS),
-              ),
+              eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)),
             ),
         ).toEqual([{ id: childId }]);
         const task = prompts.filter((prompt) =>

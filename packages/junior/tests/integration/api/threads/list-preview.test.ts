@@ -20,16 +20,16 @@ describe("conversation list API activity preview", () => {
         "slack:C123:prose": `x < y ${"words ".repeat(100)}`,
         "slack:C123:emoji": `${"b".repeat(398)}😀 rest`,
       };
-      for (const [index, [conversationId, text]] of Object.entries(
+      for (const [index, [threadId, text]] of Object.entries(
         messages,
       ).entries()) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
         });
-        await testApp().stores.events.append(conversationId, [
+        await testApp().stores.events.append(threadId, [
           {
             createdAtMs: 1_000 + index,
             data: {

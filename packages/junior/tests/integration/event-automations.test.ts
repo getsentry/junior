@@ -89,10 +89,10 @@ describe("event automations", () => {
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
-      conversationId: "test:event-annotations",
+      threadId: "test:event-annotations",
       destination: {
         platform: "local",
-        conversationId: "test:event-annotations",
+        threadId: "test:event-annotations",
       },
       source: "local",
       nowMs: Date.now(),
@@ -125,13 +125,13 @@ describe("event automations", () => {
     });
     await configured.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "U123", teamId },
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       source: "internal",
       nowMs: 1,
       visibility: "public",
     });
-    const taskContext = { ...context(configured), conversationId: threadId };
+    const taskContext = { ...context(configured), threadId };
     const created = await createTask(
       configured,
       "Review fixes.",
@@ -197,7 +197,7 @@ describe("event automations", () => {
     );
     await sendSlackReply(configured, {
       channelId: "C123",
-      conversationId: threadId,
+      threadId,
       text: "Updated the trigger.",
       cards,
     });
@@ -236,7 +236,7 @@ describe("event automations", () => {
       assistantName: configured.config.bot.name,
       cards,
       conversation: coerceThreadState({}),
-      conversationId: threadId,
+      threadId,
       sessionId: "turn-card",
       text: "Updated the trigger.",
       userMessageId: "user-card",
@@ -286,10 +286,10 @@ describe("event automations", () => {
       { nowMs: Date.now(), queue, teamId },
     );
     const [record] = queue.sentRecords();
-    const runThreadId = record!.conversationId;
+    const runThreadId = record!.threadId;
     expect(await db.select().from(juniorAutomationRuns)).toEqual([
       expect.objectContaining({
-        conversationId: runThreadId,
+        threadId: runThreadId,
         status: "running",
       }),
     ]);
@@ -298,7 +298,7 @@ describe("event automations", () => {
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "Two review comments need an answer.",
-      conversationIds: [runThreadId],
+      threadIds: [runThreadId],
       kind: "notice",
       nowMs: Date.now(),
       subject: { id: "review:1174", kind: "question" },
@@ -401,8 +401,8 @@ describe("event automations", () => {
 
     expect(queue.sentRecords()).toHaveLength(3);
     const dispatches = await Promise.all(
-      queue.sentRecords().map(async ({ conversationId }) => {
-        const id = conversationId.replace(/^agent-dispatch:/, "");
+      queue.sentRecords().map(async ({ threadId }) => {
+        const id = threadId.replace(/^agent-dispatch:/, "");
         return await getDispatchRecord(appContext, id);
       }),
     );
@@ -456,7 +456,7 @@ describe("event automations", () => {
         expect.objectContaining({
           id,
           automationVersion: 1,
-          conversationId: `agent-dispatch:${id}`,
+          threadId: `agent-dispatch:${id}`,
           status: "running",
         }),
       ),
@@ -468,7 +468,7 @@ describe("event automations", () => {
     await state.delete(getDispatchStorageKey(lostId!));
     await db
       .update(juniorAutomationRuns)
-      .set({ conversationId: null })
+      .set({ threadId: null })
       .where(eq(juniorAutomationRuns.id, lostId!));
     await runScheduledAutomationHeartbeat(appContext, {
       conversationWorkQueue: queue,
@@ -487,7 +487,7 @@ describe("event automations", () => {
       expect.objectContaining({ id: completedId, status: "completed" }),
       expect.objectContaining({
         id: lostId,
-        conversationId: `agent-dispatch:${lostId}`,
+        threadId: `agent-dispatch:${lostId}`,
         errorMessage: "Event automation dispatch record is missing.",
         status: "failed",
       }),
@@ -574,16 +574,16 @@ describe("event automations", () => {
         { queue, teamId },
       );
 
-      const { conversationId } = queue.sentRecords()[0]!;
-      expect(conversationId).toBeDefined();
+      const { threadId } = queue.sentRecords()[0]!;
+      expect(threadId).toBeDefined();
       await expect(
         appContext.stores.conversations.get({
-          conversationId: conversationId,
+          threadId,
         }),
       ).resolves.toMatchObject({ kind: "automation" });
       const dispatch = await getDispatchRecord(
         appContext,
-        conversationId.replace(/^agent-dispatch:/, ""),
+        threadId.replace(/^agent-dispatch:/, ""),
       );
       const destination = { platform: "slack", teamId, channelId };
       expect(dispatch?.destination).toEqual(destination);

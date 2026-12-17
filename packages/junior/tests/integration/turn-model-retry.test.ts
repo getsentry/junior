@@ -306,7 +306,7 @@ describe("advanceTurn after a failed model request", () => {
     const send = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
       ({ turnId: aheadId } = await createTurn(harness.engineCtx, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         priority: TURN_PRIORITY.supersede,
       }));
       return send(...args);
@@ -363,7 +363,7 @@ describe("advanceTurn after a failed model request", () => {
       notBefore: expect.any(Date),
     });
 
-    await publishWake(harness.engineCtx, harness.conversationId);
+    await publishWake(harness.engineCtx, harness.threadId);
     await harness.runWake();
 
     await expect(modelCalls()).resolves.toHaveLength(1);

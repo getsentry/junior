@@ -51,12 +51,11 @@ async function agentMessageTarget(
   input: MessageAgentInput,
 ): Promise<string | undefined> {
   if (input.to === PARENT_AGENT_TARGET) {
-    return (await readChildThreadSender(app, senderThreadId))
-      ?.parentConversationId;
+    return (await readChildThreadSender(app, senderThreadId))?.parentThreadId;
   }
   return (
     (await findChildAgentThreadId(app, {
-      parentConversationId: senderThreadId,
+      parentThreadId: senderThreadId,
       target: input.to,
     })) ?? input.to
   );

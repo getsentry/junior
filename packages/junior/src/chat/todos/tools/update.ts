@@ -140,27 +140,24 @@ function outputTodoWithAssignee(todo: Todo) {
 
 async function resolveTodoAssignee(
   app: Pick<AppContext, "sql" | "state">,
-  context: Pick<ToolRuntimeContext, "conversationId">,
+  context: Pick<ToolRuntimeContext, "threadId">,
   value: string,
   findMentionedUserId: FindMentionedUserId,
 ): Promise<StoredTodoAssignee> {
   const text = value.trim();
-  if (
-    text.toLowerCase() === SELF_TODO_ASSIGNEE ||
-    text === context.conversationId
-  ) {
-    return { conversationId: context.conversationId };
+  if (text.toLowerCase() === SELF_TODO_ASSIGNEE || text === context.threadId) {
+    return { threadId: context.threadId };
   }
   const childThreadId = await findChildAgentThreadId(app, {
-    parentConversationId: context.conversationId,
+    parentThreadId: context.threadId,
     target: text,
   });
-  if (childThreadId) return { conversationId: childThreadId };
+  if (childThreadId) return { threadId: childThreadId };
   if (text.includes("@")) {
     const db = app.sql.db();
-    const tenant = (
-      await readThreadAccessFromSql(db, [context.conversationId])
-    ).get(context.conversationId)?.tenant;
+    const tenant = (await readThreadAccessFromSql(db, [context.threadId])).get(
+      context.threadId,
+    )?.tenant;
     const person = await resolveAssignee(
       app,
       db,
@@ -213,7 +210,7 @@ async function splitParentUpdates(
 
 async function updateTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
-  context: Pick<ToolRuntimeContext, "conversationId">,
+  context: Pick<ToolRuntimeContext, "threadId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
 ): Promise<z.input<typeof updateTodosOutputSchema>> {
@@ -224,12 +221,12 @@ async function updateTodos(
   const executor = app.sql;
   const split = await splitParentUpdates(
     app,
-    context.conversationId,
+    context.threadId,
     input.update ?? [],
   );
   const update = split.own;
   if (add.length + update.length + remove.length + split.parent.size === 0) {
-    const todos = await listTodos(app, executor, context.conversationId);
+    const todos = await listTodos(app, executor, context.threadId);
     return {
       todos: todos
         .filter((todo) => isOpenTodoStatus(todo.status))
@@ -239,7 +236,7 @@ async function updateTodos(
   const own =
     add.length + update.length + remove.length > 0
       ? await changeTodos(app, executor, {
-          conversationId: context.conversationId,
+          threadId: context.threadId,
           nowMs: Date.now(),
           change: {
             add: await Promise.all(
@@ -272,7 +269,7 @@ async function updateTodos(
   const closedForParent =
     split.parent.size > 0
       ? await closeTodosForChild(app, executor, {
-          childConversationId: context.conversationId,
+          childThreadId: context.threadId,
           nowMs: Date.now(),
           statuses: split.parent,
         })
@@ -297,7 +294,7 @@ async function updateTodos(
 
 export function createUpdateTodosTool(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
-  context: Pick<ToolRuntimeContext, "conversationId"> | undefined,
+  context: Pick<ToolRuntimeContext, "threadId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {
   return definePluginTool({
@@ -318,18 +315,13 @@ export function createUpdateTodosTool(
       _options,
       ctx: ToolRegistrationHookContext | void,
     ) => {
-      const threadId = context?.conversationId ?? ctx?.threadId;
+      const threadId = context?.threadId ?? ctx?.threadId;
       if (!threadId) {
         throw new PluginToolInputError(
           "This Turn has no conversation, so it has no To-dos.",
         );
       }
-      return await updateTodos(
-        app,
-        { conversationId: threadId },
-        findMentionedUserId,
-        input,
-      );
+      return await updateTodos(app, { threadId }, findMentionedUserId, input);
     },
   });
 }

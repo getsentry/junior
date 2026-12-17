@@ -64,7 +64,7 @@ describe("createApp dashboard links", () => {
 
     expect(
       buildSlackReplyFooter(created.context, {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
       items: [

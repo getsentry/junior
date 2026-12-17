@@ -10,8 +10,8 @@ export const getThreadOutlineOperation = defineOperation({
   input: threadIdOnly,
   output: threadOutlineSchema,
   annotations: readAnnotations,
-  run: async (viewer, { threadId: conversationId }, services) => {
-    const outline = await readThreadOutline(services.app, conversationId, {
+  run: async (viewer, { threadId }, services) => {
+    const outline = await readThreadOutline(services.app, threadId, {
       viewer,
     });
     if (!outline) throwApiError(404, "Thread not found.");

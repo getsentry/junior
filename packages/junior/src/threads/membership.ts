@@ -31,7 +31,7 @@ function memberParticipantRow(
 ) {
   const rows = subqueries
     .select({
-      rootConversationId: juniorThreadParticipants.rootThreadId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   return "userId" in member
@@ -78,7 +78,7 @@ export function threadVisibleTo(
 export function threadIsMemberRoot(member: ThreadMember): SQL {
   const participating = subqueries
     .select({
-      conversationId: juniorThreadParticipants.rootThreadId,
+      threadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   const memberRoots =
@@ -124,7 +124,7 @@ export async function readMemberParticipants(
     .select({
       pinnedAt: juniorThreadParticipants.pinnedAt,
       pinPosition: juniorThreadParticipants.pinPosition,
-      rootConversationId: juniorThreadParticipants.rootThreadId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   const rows =
@@ -142,7 +142,7 @@ export async function readMemberParticipants(
           );
   return new Map(
     rows.map((row) => [
-      row.rootConversationId,
+      row.rootThreadId,
       viewerMarksFromParticipant(row) ?? {},
     ]),
   );
@@ -180,7 +180,7 @@ export async function threadIdsWithParticipantUser(
   }
   const rows = await db
     .select({
-      rootConversationId: juniorThreadParticipants.rootThreadId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants)
     .where(
@@ -189,5 +189,5 @@ export async function threadIdsWithParticipantUser(
         inArray(juniorThreadParticipants.rootThreadId, [...threadIds]),
       ),
     );
-  return new Set(rows.map((row) => row.rootConversationId));
+  return new Set(rows.map((row) => row.rootThreadId));
 }

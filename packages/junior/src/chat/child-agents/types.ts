@@ -20,9 +20,9 @@ export const PARENT_AGENT_TARGET = "parent";
 
 export const agentBindingSchema = z
   .object({
-    childConversationId: exactStringSchema,
+    childThreadId: exactStringSchema,
     name: agentNameSchema,
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
   })
   .strict();
 
@@ -35,7 +35,7 @@ export const spawnChildAgentInputSchema = z
     idempotencyKey: exactStringSchema,
     input: exactStringSchema,
     kind: z.enum(CHILD_AGENT_KINDS).default("task"),
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
     parentToolCallId: exactStringSchema,
     agentType: agentTypeSchema.optional(),
     fork: z.literal(true).optional(),
@@ -47,8 +47,8 @@ export const spawnChildAgentInputSchema = z
 export type AgentBinding = z.output<typeof agentBindingSchema>;
 export type ChildAgentSender = {
   agentName?: string;
-  childConversationId: string;
-  parentConversationId: string;
+  childThreadId: string;
+  parentThreadId: string;
   parentIsRoot?: true;
   title?: string;
 };
@@ -57,7 +57,7 @@ export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
 export type ChildAgent = {
   agentName?: string;
   archivedAtMs?: number;
-  childConversationId: string;
+  childThreadId: string;
   kind: ChildAgentKind;
   lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
   running: boolean;

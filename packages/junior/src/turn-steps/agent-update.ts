@@ -59,7 +59,7 @@ function agentUpdateKey(turnId: string): string {
 export async function recordAgentUpdate(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const turn = await findTurn(engineCtx, message.turnId);
   const endedAt = turn?.endedAt;
@@ -68,7 +68,7 @@ export async function recordAgentUpdate(
   }
   const { executor } = engineCtx;
   const [sender, watchIds] = await Promise.all([
-    readChildThreadSender(app, turn.conversationId),
+    readChildThreadSender(app, turn.threadId),
     findTurnWatchIds(app, engineCtx, turn, endedAt),
   ]);
   if (!sender && watchIds.length === 0) {
@@ -80,7 +80,7 @@ export async function recordAgentUpdate(
     ...update,
     stillWorks:
       update.status === "done" &&
-      (await childAgentStillWorks(app, turn.conversationId)),
+      (await childAgentStillWorks(app, turn.threadId)),
     actor: parentResultActor(
       requester.payload.actor,
       inputSource(requester.source).kind,
@@ -88,7 +88,7 @@ export async function recordAgentUpdate(
   };
   const idempotencyKey = agentUpdateKey(turn.turnId);
   await createSqlThreadEventStore(executor, engineCtx.state).append(
-    turn.conversationId,
+    turn.threadId,
     [
       {
         idempotencyKey,
@@ -111,7 +111,7 @@ export async function recordAgentUpdate(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
@@ -123,8 +123,8 @@ export async function recordAgentUpdate(
       ? [
           {
             eventSeq: row.seq,
-            destination: threadDestination(sender.parentConversationId),
-            destinationKey: threadDestinationKey(sender.parentConversationId),
+            destination: threadDestination(sender.parentThreadId),
+            destinationKey: threadDestinationKey(sender.parentThreadId),
           },
         ]
       : []),
@@ -144,7 +144,7 @@ async function findTurnWatchIds(
 ): Promise<string[]> {
   const watches = await findUpdateWatches(
     app,
-    turn.conversationId,
+    turn.threadId,
     endedAt.getTime(),
     engineCtx.state,
   );
@@ -171,7 +171,7 @@ async function turnUpdate(
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
   if (turn.failureReason === WORKER_LOST_FAILURE_REASON) {
     const thread = await app.stores.conversations.get({
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
     });
     if (!thread) {
       throw new Error(`No Thread for Turn ${turn.turnId}`);
@@ -199,11 +199,7 @@ async function turnUpdate(
   if (answer) {
     return { status: "done", text: answer.reply.text };
   }
-  const replies = await findTurnReplies(
-    engineCtx,
-    turn.conversationId,
-    turn.turnId,
-  );
+  const replies = await findTurnReplies(engineCtx, turn.threadId, turn.turnId);
   const last = replies.at(-1);
   return { status: "done", text: (last && replyText(last)) ?? "" };
 }

@@ -45,7 +45,7 @@ export const juniorMemoryMemories = pgTable(
     }).notNull(),
     sourceKey: text("source_key").notNull(),
     locationId: text("location_id"),
-    conversationId: text("conversation_id"),
+    threadId: text("conversation_id"),
     idempotencyKey: text("idempotency_key"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
@@ -169,7 +169,7 @@ export const juniorMemorySignals = pgTable(
       .references(() => juniorMemoryMemories.id, { onDelete: "cascade" }),
     signal: text("signal", { enum: MEMORY_SIGNALS }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
-    conversationId: text("conversation_id"),
+    threadId: text("conversation_id"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
   },
   (table) => [

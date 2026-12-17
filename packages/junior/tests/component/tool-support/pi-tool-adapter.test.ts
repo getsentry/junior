@@ -41,12 +41,12 @@ function actionReview(
   return createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: "local:tool-review",
+      threadId: "local:tool-review",
       ...guardianAppDeps(testApp(), "local:tool-review"),
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: "local:tool-review",
+        threadId: "local:tool-review",
       },
       userIntent: () => userIntent,
     },

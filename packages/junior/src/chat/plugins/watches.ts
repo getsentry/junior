@@ -61,7 +61,7 @@ export function createPluginWatches(
         );
       }
       const subscription = await createWatch(app, {
-        conversationId: threadId,
+        threadId,
         creator: creator ? { ...creator, plugin: pluginName } : undefined,
         events: input.events,
         expiresAtMs: Date.now() + RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
@@ -96,7 +96,7 @@ export function createPluginThreadWatches(
     ...createPluginWatches(app, plugin, threadId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
-      const watches = await listWatches(app, { conversationId: threadId });
+      const watches = await listWatches(app, { threadId });
       return watches.some(
         (watch) =>
           watch.namespace === plugin.manifest.name &&

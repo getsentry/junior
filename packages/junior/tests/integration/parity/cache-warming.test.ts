@@ -83,7 +83,7 @@ async function cacheState(fixture: Fixture) {
   return await fixture.state.get<{
     endedTurns: number;
     idle: { generation: string; sinceMs: number; warm?: unknown };
-  }>(`${KEY_PREFIX}:conversation:${fixture.conversationId(THREAD_TS)}`);
+  }>(`${KEY_PREFIX}:conversation:${fixture.threadId(THREAD_TS)}`);
 }
 
 async function seedReturns(fixture: Fixture, key: string, gapMs = 420_000) {
@@ -287,7 +287,7 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
       const compactions = async () =>
-        (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+        (await fixture.events(fixture.threadId(THREAD_TS))).filter(
           (event) => event.type === "compaction",
         );
       return { fixture, compactions };

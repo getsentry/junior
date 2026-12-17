@@ -110,7 +110,7 @@ export const GUARDIAN_ACTOR = {
 
 const context = {
   actor: GUARDIAN_ACTOR,
-  conversationId: "slack:CGUARDIAN:1700000000.100000",
+  threadId: "slack:CGUARDIAN:1700000000.100000",
   conversationPrivacy: "public",
   destination: {
     platform: "slack",
@@ -258,7 +258,7 @@ export async function agentActionFacts(
       input,
       {
         app,
-        conversationIds: async () => [],
+        threadIds: async () => [],
         plugins: {
           registrations: app.plugins,
           catalog: app.catalog,

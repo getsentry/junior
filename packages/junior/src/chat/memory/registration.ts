@@ -48,7 +48,7 @@ function memoryToolContext(
   const agent = createMemoryAgent(ctx.model);
   return {
     agent,
-    ...(ctx.threadId ? { conversationId: ctx.threadId } : undefined),
+    ...(ctx.threadId ? { threadId: ctx.threadId } : undefined),
     ...(ctx.actor ? { actor: ctx.actor } : undefined),
     db: memoryDb(ctx.db),
     ...(ctx.embedder ? { embedder: ctx.embedder } : undefined),
@@ -157,9 +157,7 @@ export function createMemoryRegistration(
         ? {
             async userPrompt(ctx) {
               return await createMemoryPromptContributions({
-                ...(ctx.threadId
-                  ? { conversationId: ctx.threadId }
-                  : undefined),
+                ...(ctx.threadId ? { threadId: ctx.threadId } : undefined),
                 ...(ctx.actor ? { actor: ctx.actor } : undefined),
                 db: memoryDb(ctx.db),
                 embedder: ctx.embedder,

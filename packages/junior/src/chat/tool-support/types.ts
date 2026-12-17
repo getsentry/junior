@@ -78,12 +78,12 @@ interface BaseToolRuntimeContext {
   conversationWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
-  conversationId: string;
+  threadId: string;
   turnId?: string;
   requesterMessageId?: string | undefined;
   turnTools: TurnBehavior["tools"];
   listedTools?: TurnBehavior["tools"];
-  parentConversationId?: string;
+  parentThreadId?: string;
   location?: Location;
   forkPromptLocation?: SlackLocation | undefined;
   /*

@@ -21,7 +21,7 @@ export function engineQueue(
 
 export type RecordTurnEnd = (
   ctx: { executor: JuniorSqlDatabase },
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ) => Promise<void>;
 
 export type EngineLogEvent =

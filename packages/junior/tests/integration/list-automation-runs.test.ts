@@ -29,7 +29,7 @@ describe("listAutomationRuns", () => {
     }) => {
       const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
       await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -41,7 +41,7 @@ describe("listAutomationRuns", () => {
         visibility: args.visibility ?? "public",
       });
       await recordAutomationExecution(testApp(), args.automationId, {
-        conversationId: threadId,
+        threadId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
         ...(args.status ? { status: args.status } : undefined),
@@ -90,9 +90,9 @@ describe("listAutomationRuns", () => {
     });
     const child = "agent:digest-child";
     await app.stores.conversations.createChild({
-      childConversationId: child,
+      childThreadId: child,
       kind: "task",
-      parentConversationId: currentRun,
+      parentThreadId: currentRun,
       source: "slack",
       title: "Check for covering work",
     });
@@ -100,7 +100,7 @@ describe("listAutomationRuns", () => {
     const result = await executeTool(
       createListAutomationRunsTool({
         app,
-        conversationId: child,
+        threadId: child,
         db: app.sql.db(),
       }),
       {},
@@ -120,7 +120,7 @@ describe("listAutomationRuns", () => {
       executeTool(
         createListAutomationRunsTool({
           app,
-          conversationId: oldRun,
+          threadId: oldRun,
           db: app.sql.db(),
         }),
         {
@@ -132,7 +132,7 @@ describe("listAutomationRuns", () => {
     ).resolves.toSatisfy((page) => ids(page).join() === currentRun);
     const outside = createListAutomationRunsTool({
       app,
-      conversationId: "slack:CNEW:no-run",
+      threadId: "slack:CNEW:no-run",
       db: app.sql.db(),
     });
     await expect(

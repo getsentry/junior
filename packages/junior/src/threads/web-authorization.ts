@@ -1,12 +1,13 @@
 import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 
 export interface WebAuthorizationState extends OAuthAuthorizationRequest {
   actorId: string;
-  conversationId: string;
+  threadId: string;
   turnId?: string;
 }
 
@@ -16,13 +17,13 @@ function authorizationKey(threadId: string, actorId: string): string {
 
 export function createWebAuthorization(
   app: { state: StateAdapter },
-  args: { actorId: string; conversationId: string; turnId?: string },
+  args: { actorId: string; threadId: string; turnId?: string },
 ) {
   return {
     createState: async () => randomUUID(),
     deliver: async (request: OAuthAuthorizationRequest) => {
       await app.state.set(
-        authorizationKey(args.conversationId, args.actorId),
+        authorizationKey(args.threadId, args.actorId),
         JSON.stringify({ ...request, ...args } satisfies WebAuthorizationState),
         request.expiresInMs,
       );
@@ -34,18 +35,20 @@ export async function getWebAuthorization(
   app: { state: StateAdapter },
   args: {
     actorId: string;
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<WebAuthorizationState | undefined> {
   const value = await app.state.get(
-    authorizationKey(args.conversationId, args.actorId),
+    authorizationKey(args.threadId, args.actorId),
   );
   if (typeof value !== "string") return undefined;
   try {
-    const parsed = JSON.parse(value) as Partial<WebAuthorizationState>;
+    const parsed = readLegacyThreadKeys(
+      JSON.parse(value) as Partial<WebAuthorizationState>,
+    );
     if (
       parsed.actorId !== args.actorId ||
-      parsed.conversationId !== args.conversationId ||
+      parsed.threadId !== args.threadId ||
       typeof parsed.authorizationUrl !== "string" ||
       typeof parsed.label !== "string" ||
       typeof parsed.completionText !== "string"
@@ -62,8 +65,8 @@ export async function deleteWebAuthorization(
   app: { state: StateAdapter },
   args: {
     actorId: string;
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<void> {
-  await app.state.delete(authorizationKey(args.conversationId, args.actorId));
+  await app.state.delete(authorizationKey(args.threadId, args.actorId));
 }

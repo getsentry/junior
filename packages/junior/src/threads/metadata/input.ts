@@ -47,7 +47,7 @@ async function readReportEventsThrough(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_PAGE_SIZE,
     });
     pages.unshift(page.events);
@@ -70,7 +70,7 @@ export async function threadMetadataInputFromSql(
 ): Promise<ThreadMetadataInput> {
   const db = app.sql.db();
   const thread = await createSqlStore(app.sql, app.state).get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
     throw new Error(`Thread ${threadId} is unavailable`);
@@ -93,7 +93,7 @@ export async function threadMetadataInputFromSql(
         juniorCodeRepositories,
         eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
       )
-      .where(arrayContains(juniorCodeChanges.conversationIds, [threadId])),
+      .where(arrayContains(juniorCodeChanges.threadIds, [threadId])),
   ]);
   const location = thread.location;
   return {

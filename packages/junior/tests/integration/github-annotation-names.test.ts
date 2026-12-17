@@ -62,7 +62,7 @@ async function heartbeat(): Promise<number> {
 
 async function thread(app: AppContext, id: string): Promise<string> {
   await app.stores.conversations.recordActivity({
-    conversationId: id,
+    threadId: id,
     destination: slackDestination,
     nowMs: 1_000,
     source: "slack",
@@ -87,7 +87,7 @@ async function saveLegacyAnnotation(
     .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
-      threadId: threadId,
+      threadId,
       createdAt: new Date(1_000),
       key: row.key,
       kind: row.kind,
@@ -147,7 +147,7 @@ async function runTool(
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async () =>

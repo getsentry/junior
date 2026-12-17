@@ -251,7 +251,7 @@ describe("createPluginAuthOrchestration", () => {
     const tokens = tokenStore();
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       actor: TEST_ACTOR,
@@ -339,7 +339,7 @@ describe("createPluginAuthOrchestration", () => {
 
   it("sends a fresh link when the pending auth belongs to a previous session", async () => {
     await upsertTurnRecord(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId: "run_old",
       sliceId: 1,
       source: createLocalSource(THREAD_ID),
@@ -351,7 +351,7 @@ describe("createPluginAuthOrchestration", () => {
 
     const orchestration = createPluginAuthOrchestration(testApp(), {
       abortAgent: vi.fn(),
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       actor: TEST_ACTOR,
@@ -372,7 +372,7 @@ describe("createPluginAuthOrchestration", () => {
 
     const [link] = directAuthorizationLinks();
     expect(await sentOAuthState(link!)).toMatchObject({
-      resumeConversationId: THREAD_ID,
+      resumeThreadId: THREAD_ID,
       resumeSessionId: "run_new",
     });
     expect(recordPendingAuth).toHaveBeenCalledWith(

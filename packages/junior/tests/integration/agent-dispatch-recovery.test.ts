@@ -97,7 +97,7 @@ describe("agent dispatch recovery", () => {
     const unresumable = await createDispatch(testApp(), "resume-failure");
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-      conversationId: getDispatchThreadId(unresumable),
+      threadId: getDispatchThreadId(unresumable),
       dispatchId: unresumable.id,
       messages: [
         {
@@ -308,7 +308,7 @@ describe("agent dispatch recovery", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: `agent-dispatch:${dispatch.id}`,
+        threadId: `agent-dispatch:${dispatch.id}`,
         idempotencyKey: `agent-dispatch:${dispatch.id}`,
       },
     ]);

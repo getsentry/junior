@@ -13,13 +13,8 @@ export const steerQueuedMessagesOperation = defineOperation({
   input: steerThreadPendingMessagesBodySchema.extend(threadIdInput),
   output: steerThreadPendingMessagesResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    steerThreadPendingMessagesForViewer(
-      services.app,
-      viewer,
-      conversationId,
-      body,
-    ),
+  run: (viewer, { threadId, ...body }, services) =>
+    steerThreadPendingMessagesForViewer(services.app, viewer, threadId, body),
   api: {
     method: "POST",
     path: "/api/threads/:threadId/queued-messages/steer",

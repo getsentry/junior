@@ -18,7 +18,7 @@ function makeInput(
     text: "hello",
     hasAttachments: false,
     isExplicitMention: false,
-    context: { conversationId: "slack:C123:1700000000.000" },
+    context: { threadId: "slack:C123:1700000000.000" },
     ...overrides,
   };
 }

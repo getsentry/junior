@@ -203,9 +203,7 @@ async function findViewerWebAuthorization(
 ) {
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
   const authorizations = await Promise.all(
-    actorIds.map((actorId) =>
-      getWebAuthorization(app, { actorId, conversationId: threadId }),
-    ),
+    actorIds.map((actorId) => getWebAuthorization(app, { actorId, threadId })),
   );
   return authorizations.find((authorization) => authorization !== undefined);
 }

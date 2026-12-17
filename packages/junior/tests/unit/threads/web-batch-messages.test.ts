@@ -18,7 +18,7 @@ function webMessage(
   return webThreadMessage(
     buildWebInboundMessage({
       actor,
-      conversationId: "local:web:batch",
+      threadId: "local:web:batch",
       message: `Message ${messageId}`,
       messageId,
       ...(reviewItemChange ? { reviewItemChange } : undefined),

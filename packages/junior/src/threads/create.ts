@@ -63,7 +63,7 @@ export async function requireWebMessageThread(
     return createThreadId({ actorEmail: viewer.email, idempotencyKey });
   }
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
     throwApiError(404, "Thread not found.");
@@ -118,7 +118,7 @@ export async function createThreadForViewer(
   const uploads = await verifyUploads(
     app.sql,
     {
-      conversationId: await requireWebMessageThread(
+      threadId: await requireWebMessageThread(
         app,
         viewer,
         undefined,
@@ -142,9 +142,7 @@ export async function createThreadForViewer(
         uploads,
         ...(body.title ? { title: body.title } : undefined),
         ...(visibility ? { visibility } : undefined),
-        ...(spaceRoot
-          ? { spaceRootConversationId: spaceRoot.conversationId }
-          : undefined),
+        ...(spaceRoot ? { spaceRootThreadId: spaceRoot.threadId } : undefined),
       },
       {
         conversationStore: app.stores.conversations,
@@ -180,7 +178,7 @@ export async function appendThreadMessageForViewer(
   const uploads = await verifyUploads(
     app.sql,
     {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },
@@ -193,7 +191,7 @@ export async function appendThreadMessageForViewer(
       app,
       {
         actor,
-        conversationId: threadId,
+        threadId,
         delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
@@ -208,7 +206,7 @@ export async function appendThreadMessageForViewer(
     );
   const applyAccepted = async () => {
     await closeInboxItemsAnsweredByReply(app, {
-      conversationId: threadId,
+      threadId,
       delivery: {
         queue: services.queue,
         show: createInboxItemShow(app, () => app.slackAdapter()),
@@ -231,7 +229,7 @@ export async function appendThreadMessageForViewer(
       });
       if (
         await compat__webMessageSaved(app, {
-          conversationId: threadId,
+          threadId,
           messageId,
         })
       ) {

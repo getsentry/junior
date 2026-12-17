@@ -97,7 +97,7 @@ function mergeOperations(
 async function sumOperationCosts(
   db: JuniorDatabase,
   ranges: readonly SeqRange[],
-): Promise<Array<OperationSums & { conversationId: string }>> {
+): Promise<Array<OperationSums & { threadId: string }>> {
   const namespace = sql<string>`CASE
     WHEN ${juniorThreadEvents.type} = 'structured_event'
       THEN ${juniorThreadEvents.payload}->>'namespace'
@@ -113,7 +113,7 @@ async function sumOperationCosts(
   const cost = eventCost();
   return await db
     .select({
-      conversationId: juniorThreadEvents.threadId,
+      threadId: juniorThreadEvents.threadId,
       costUsd: sql<number>`round(sum(${cost}), 12)::double precision`.mapWith(
         Number,
       ),
@@ -142,20 +142,18 @@ async function readOperationsByThread(
   watermarks: readonly ThreadEventWatermark[],
 ): Promise<Map<string, OperationSums[]>> {
   const latest = new Map<string, { seq: number; originMs: number }>();
-  for (const { conversationId, seq, originMs } of watermarks) {
+  for (const { threadId, seq, originMs } of watermarks) {
     if (seq !== null && originMs !== null) {
-      latest.set(conversationId, { seq, originMs });
+      latest.set(threadId, { seq, originMs });
     }
   }
   const state = app.state;
   const watermarkEntries = [...latest];
   const cachedValues = await getStateValues(
     state,
-    watermarkEntries.map(([conversationId]) =>
-      auxiliaryCostCacheKey(conversationId),
-    ),
+    watermarkEntries.map(([threadId]) => auxiliaryCostCacheKey(threadId)),
   );
-  const entries = watermarkEntries.map(([conversationId, watermark], index) => {
+  const entries = watermarkEntries.map(([threadId, watermark], index) => {
     const cached = auxiliaryCostCacheSchema.safeParse(cachedValues[index]).data;
     const base =
       cached &&
@@ -163,33 +161,33 @@ async function readOperationsByThread(
       cached.originMs === watermark.originMs
         ? cached
         : undefined;
-    return { base, conversationId, watermark };
+    return { base, threadId, watermark };
   });
-  const ranges = entries.flatMap(({ base, conversationId, watermark }) =>
+  const ranges = entries.flatMap(({ base, threadId, watermark }) =>
     watermark.seq > (base?.seq ?? -1)
-      ? [{ conversationId, fromSeq: base?.seq ?? -1, toSeq: watermark.seq }]
+      ? [{ threadId, fromSeq: base?.seq ?? -1, toSeq: watermark.seq }]
       : [],
   );
   const deltas = ranges.length > 0 ? await sumOperationCosts(db, ranges) : [];
 
   const result = new Map<string, OperationSums[]>();
   const writes: Array<{ key: string; value: AuxiliaryCostCache }> = [];
-  for (const { base, conversationId, watermark } of entries) {
+  for (const { base, threadId, watermark } of entries) {
     if (base && base.seq === watermark.seq) {
-      result.set(conversationId, base.operations);
+      result.set(threadId, base.operations);
       continue;
     }
     const operations = [
       ...mergeOperations([
         ...(base?.operations ?? []),
-        ...deltas.flatMap(({ conversationId: deltaId, ...operation }) =>
-          deltaId === conversationId ? [operation] : [],
+        ...deltas.flatMap(({ threadId: deltaId, ...operation }) =>
+          deltaId === threadId ? [operation] : [],
         ),
       ]).values(),
     ];
-    result.set(conversationId, operations);
+    result.set(threadId, operations);
     writes.push({
-      key: auxiliaryCostCacheKey(conversationId),
+      key: auxiliaryCostCacheKey(threadId),
       value: { ...watermark, operations },
     });
   }
@@ -207,17 +205,17 @@ export async function readThreadAuxiliaryCostsFromSql(
   const watermarks = await readSubtreeEventWatermarks(db, scope);
   const operationsByThread = await readOperationsByThread(app, db, watermarks);
   const membersByScope = new Map<string, string[]>();
-  for (const { scopeConversationId, conversationId } of watermarks) {
-    const members = membersByScope.get(scopeConversationId) ?? [];
-    members.push(conversationId);
-    membersByScope.set(scopeConversationId, members);
+  for (const { scopeThreadId, threadId } of watermarks) {
+    const members = membersByScope.get(scopeThreadId) ?? [];
+    members.push(threadId);
+    membersByScope.set(scopeThreadId, members);
   }
 
   const result = new Map<string, ThreadTreeAuxiliaryCosts>();
-  for (const [scopeConversationId, members] of membersByScope) {
+  for (const [scopeThreadId, members] of membersByScope) {
     let childAgentCostUsd = 0;
     for (const member of members) {
-      if (member === scopeConversationId) continue;
+      if (member === scopeThreadId) continue;
       for (const operation of operationsByThread.get(member) ?? []) {
         childAgentCostUsd = addCostUsd(childAgentCostUsd, operation.costUsd);
       }
@@ -232,7 +230,7 @@ export async function readThreadAuxiliaryCostsFromSql(
         compareText(left.name, right.name),
     );
     if (operations.length === 0) continue;
-    result.set(scopeConversationId, {
+    result.set(scopeThreadId, {
       total: {
         costUsd: operations.reduce(
           (total, operation) => addCostUsd(total, operation.costUsd),

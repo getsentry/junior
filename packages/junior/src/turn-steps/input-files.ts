@@ -71,7 +71,7 @@ export function stepInputsLoader(
           files.set(
             input.inputId,
             await slackFileParts(input, payload.slackFiles, {
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               turnId: turn.turnId,
               modelImages,
               actorId:
@@ -90,7 +90,7 @@ export function stepInputsLoader(
               omittedImageAttachmentCount: 0,
               userAttachments: await loadInputAttachments(app, {
                 attachments: payload.storedAttachments,
-                conversationId: turn.conversationId,
+                threadId: turn.threadId,
                 modelImages,
                 storage: attachmentStorage,
               }),
@@ -118,7 +118,7 @@ export function stepInputsLoader(
     input: UnreadInput,
     slackFiles: SlackFile[],
     context: {
-      conversationId: string;
+      threadId: string;
       turnId: string;
       modelImages: ModelImageCount;
       actorId: string | undefined;
@@ -131,14 +131,14 @@ export function stepInputsLoader(
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
     const thread = coerceThreadState(undefined);
-    thread.vision = await loadThreadVisionCache(app, context.conversationId);
+    thread.vision = await loadThreadVisionCache(app, context.threadId);
     await hydrateThreadMessages(app, {
       conversation: thread,
-      conversationId: context.conversationId,
+      threadId: context.threadId,
     });
     const userAttachments: AgentAttachment[] = (
       await vision.resolveUserAttachments(attachments, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
         conversation: thread,

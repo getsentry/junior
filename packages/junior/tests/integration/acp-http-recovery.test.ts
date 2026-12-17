@@ -751,9 +751,9 @@ describe("remote ACP recovery", () => {
     });
     const threadId = `local:acp:${"1".repeat(32)}`;
     const user = await signedInViewer(testApp(), harness.actor.email);
-    await threads.create({ conversationId: threadId, user });
+    await threads.create({ threadId, user });
     const first = await threads.prompt({
-      conversationId: threadId,
+      threadId,
       idempotencyKey: "first",
       text: "Finish the first Turn.",
       user,
@@ -774,7 +774,7 @@ describe("remote ACP recovery", () => {
     await expect(
       threads.readTurn({
         afterCursor: first.afterCursor,
-        conversationId: threadId,
+        threadId,
         messageId: first.messageId,
         turnId: first.turnId,
       }),
@@ -783,7 +783,7 @@ describe("remote ACP recovery", () => {
     });
 
     const second = await threads.prompt({
-      conversationId: threadId,
+      threadId,
       idempotencyKey: "second",
       text: "Keep the next Turn active.",
       user,
@@ -792,7 +792,7 @@ describe("remote ACP recovery", () => {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
     await createTurnLifecycle(testApp()).start({
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],
       surface: "api",
@@ -802,7 +802,7 @@ describe("remote ACP recovery", () => {
     await expect(
       threads.readTurn({
         afterCursor: first.afterCursor,
-        conversationId: threadId,
+        threadId,
         messageId: first.messageId,
         turnId: first.turnId,
       }),

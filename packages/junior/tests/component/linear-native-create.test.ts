@@ -121,12 +121,12 @@ describe("Linear MCP create annotations", () => {
           beforeToolCall: async (input) =>
             await pluginHooks.beforeMcpTool({
               ...input,
-              conversationId: threadId,
+              threadId,
             }),
           onToolSuccess: async (input) => {
             return await pluginHooks.afterMcpTool({
               ...input,
-              conversationId: threadId,
+              threadId,
             });
           },
         },
@@ -134,8 +134,8 @@ describe("Linear MCP create annotations", () => {
 
       try {
         await builtApp.stores.conversations.recordActivity({
-          destination: { platform: "local" as const, conversationId: threadId },
-          conversationId: threadId,
+          destination: { platform: "local" as const, threadId },
+          threadId,
           nowMs: Date.now(),
           source: "local",
           title: "Linear MCP create annotations",
@@ -192,7 +192,7 @@ describe("Linear MCP create annotations", () => {
         ]);
         await sendSlackReply(builtApp, {
           channelId: "C123",
-          conversationId: threadId,
+          threadId,
           text: "Created the issue.",
           cards: createResult.cards,
         });
@@ -336,7 +336,7 @@ describe("Linear MCP create annotations", () => {
         onToolSuccess: async (input) => {
           return await pluginHooks.afterMcpTool({
             ...input,
-            conversationId: threadId,
+            threadId,
           });
         },
       },
@@ -344,8 +344,8 @@ describe("Linear MCP create annotations", () => {
 
     try {
       await builtApp.stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId: threadId },
-        conversationId: threadId,
+        destination: { platform: "local" as const, threadId },
+        threadId,
         nowMs: Date.now(),
         source: "local",
         title: "Linear MCP create hook failure",

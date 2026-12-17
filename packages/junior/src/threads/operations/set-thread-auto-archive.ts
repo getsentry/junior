@@ -10,8 +10,8 @@ export const setThreadAutoArchiveOperation = defineOperation({
   input: threadAutoArchiveSchema.extend(threadIdInput),
   output: threadAutoArchiveSchema,
   annotations: writeAnnotations,
-  run: (viewer, { autoArchive, threadId: conversationId }, services) =>
-    setThreadAutoArchive(services.app, viewer, conversationId, autoArchive),
+  run: (viewer, { autoArchive, threadId }, services) =>
+    setThreadAutoArchive(services.app, viewer, threadId, autoArchive),
   api: {
     method: "PATCH",
     path: "/api/threads/:threadId/auto-archive",

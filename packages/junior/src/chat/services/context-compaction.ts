@@ -76,7 +76,7 @@ export interface ActiveContextCompactionArgs {
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   appendedLater?: PiMessage[] | undefined;
-  conversationId: string;
+  threadId: string;
   modelId: string;
   contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
@@ -436,7 +436,7 @@ async function loadRetainedUserMessages(
   pendingMessages: PiMessage[],
 ) {
   const projection = await loadThreadProjection(args.app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   const pendingKeys = new Set(pendingMessages.map(retainedMessageKey));
   let pendingStart = projection.messages.findIndex((message) =>
@@ -558,7 +558,7 @@ export async function compactActiveContextIfNeeded(
     const plan = await planActiveCompaction(args, summarize, source, budget);
     if (!("replacement" in plan)) return plan;
     args.signal?.throwIfAborted();
-    const result = await write(args.app, args.conversationId, plan, "summary");
+    const result = await write(args.app, args.threadId, plan, "summary");
     if (result.compacted) {
       const { details } = plan.replacement.data;
       setSpanAttributes({
@@ -618,7 +618,7 @@ async function planActiveCompaction(
   const pending = pendingMessages.map((entry) => entry.message);
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
-      ? await loadLastInstruction(args.app, args.conversationId)
+      ? await loadLastInstruction(args.app, args.threadId)
       : undefined;
   const instructionTimestamp = (
     (retainedInstruction?.message ?? pending[0]) as
@@ -690,7 +690,7 @@ async function planActiveCompaction(
       await appendPluginCompactionContext(
         args.app,
         renderCompactionSummary(summary),
-        args.conversationId,
+        args.threadId,
       ),
     ),
     provenance: contextProvenance,

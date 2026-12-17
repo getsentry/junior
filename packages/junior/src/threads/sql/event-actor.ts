@@ -44,7 +44,7 @@ export async function loadThreadSlackTenantIds(
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       provider: juniorDestinations.provider,
       providerTenantId: juniorDestinations.providerTenantId,
       sessionSource: juniorThreads.sessionSource,
@@ -58,7 +58,7 @@ export async function loadThreadSlackTenantIds(
   const tenants = new Map<string, string>();
   for (const row of rows) {
     const tenantId = threadSlackTenantId(row);
-    if (tenantId) tenants.set(row.conversationId, tenantId);
+    if (tenantId) tenants.set(row.threadId, tenantId);
   }
   return tenants;
 }
@@ -162,7 +162,7 @@ export async function resolveEventActorIdentityId(
   app: { state: StateAdapter },
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     data: ThreadEventData;
     nowMs: number;
   },
@@ -194,10 +194,7 @@ export async function resolveEventActorIdentityId(
   }
 
   if (isSlackUserId(userId)) {
-    const tenantId = await loadThreadSlackTenantId(
-      executor,
-      args.conversationId,
-    );
+    const tenantId = await loadThreadSlackTenantId(executor, args.threadId);
     if (!tenantId) {
       return await findIdentityIdByProviderSubject(executor, {
         provider: "slack",

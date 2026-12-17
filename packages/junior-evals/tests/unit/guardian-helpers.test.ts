@@ -20,11 +20,11 @@ describe("guardian eval helpers", () => {
     expect(snapshot).toEqual({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:guardian-eval",
+        threadId: "local:guardian-eval",
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: "local:guardian-eval",
+          threadId: "local:guardian-eval",
         },
         userIntent: "Delete preview-18.",
       },

@@ -37,8 +37,8 @@ describe("conversation rename API", () => {
     const threadId = "local:test:rename";
     const store = testApp().stores.conversations;
     await store.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1_000,
       source: "internal",
       title: "Generated title",
@@ -89,7 +89,7 @@ describe("conversation rename API", () => {
     expect(detail.status).toBe(200);
 
     await store.recordActivity({
-      conversationId: threadId,
+      threadId,
       nowMs: 2_000,
       title: "Another generated title",
     });

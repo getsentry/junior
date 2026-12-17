@@ -20,7 +20,7 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         await expect(
           fixture.conversationMetadata(threadId),
         ).resolves.toMatchObject({ title: expect.any(String) });
@@ -72,9 +72,7 @@ describe.each(ENGINES)(
         await fixture.directMessage({ text: REQUEST, ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(
-          fixture.conversationId(THREAD_TS, "dm"),
-        );
+        const events = await fixture.events(fixture.threadId(THREAD_TS, "dm"));
         expect(
           events
             .filter(
@@ -98,7 +96,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
         await expect(
-          fixture.conversationMetadata(fixture.conversationId(THREAD_TS)),
+          fixture.conversationMetadata(fixture.threadId(THREAD_TS)),
         ).resolves.toMatchObject({ title: expect.any(String) });
       });
     });

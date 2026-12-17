@@ -45,14 +45,14 @@ export async function stopChildAgent(
     | "stores"
   >,
   args: {
-    childConversationId: string;
-    parentConversationId: string;
+    childThreadId: string;
+    parentThreadId: string;
     state?: StateAdapter;
     sentAtMs?: number;
   },
 ): Promise<{ stopped: boolean } | undefined> {
   const wasStopped =
-    (await getThreadStoppedAtMs(app, args.childConversationId)) !== undefined;
+    (await getThreadStoppedAtMs(app, args.childThreadId)) !== undefined;
   const threadIds = await lockOwnedChildAgentTree(app, args);
   if (!threadIds) {
     return undefined;
@@ -64,7 +64,7 @@ export async function stopChildAgent(
   });
   await dropUnreadLoopReplies(
     app,
-    [args.parentConversationId, ...threadIds],
+    [args.parentThreadId, ...threadIds],
     threadIds,
     args.state ?? app.state,
   );
@@ -157,19 +157,16 @@ async function dropUnreadLoopReplies(
   await mapBounded(mailboxIds, async (threadId) => {
     await dropWaitingAgentUpdates(app, threadId, stoppedIds);
     const messages =
-      (await getThreadWorkState({ conversationId: threadId, state }))
-        ?.messages ?? [];
+      (await getThreadWorkState({ threadId, state }))?.messages ?? [];
     const inboundMessageIds = messages.flatMap((message) => {
       const sender = readInboundMessageSender(message);
-      return sender &&
-        !isStopResult(message) &&
-        stopped.has(sender.conversationId)
+      return sender && !isStopResult(message) && stopped.has(sender.threadId)
         ? [message.inboundMessageId]
         : [];
     });
     if (inboundMessageIds.length > 0) {
       await dropPendingMessages(app, {
-        conversationId: threadId,
+        threadId,
         inboundMessageIds,
         state,
       });
@@ -248,7 +245,7 @@ export async function reportPersonStopToParent(
     return;
   }
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
     return;
@@ -280,12 +277,9 @@ async function findMailboxCutWorkActor(
   threadId: string,
   state: StateAdapter,
 ): Promise<Actor | undefined> {
-  const work = await getThreadWorkState({ conversationId: threadId, state });
+  const work = await getThreadWorkState({ threadId, state });
   const runId = work?.execution.runId;
-  if (
-    runId &&
-    (await hasThreadStop({ conversationId: threadId, runId, state }))
-  ) {
+  if (runId && (await hasThreadStop({ threadId, runId, state }))) {
     return undefined;
   }
   const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
@@ -318,7 +312,7 @@ async function lockAgentThreadTree(
     }
     const rows = await executor
       .db()
-      .select({ childConversationId: juniorThreads.threadId })
+      .select({ childThreadId: juniorThreads.threadId })
       .from(juniorThreads)
       .where(
         and(
@@ -327,7 +321,7 @@ async function lockAgentThreadTree(
         ),
       );
     parents = rows
-      .map((row) => row.childConversationId)
+      .map((row) => row.childThreadId)
       .filter((id) => !threadIds.includes(id));
     threadIds.push(...parents);
   }
@@ -344,8 +338,8 @@ async function withChildAgentsCreatedAfter(
   const links = await app.sql
     .db()
     .select({
-      childConversationId: juniorThreads.threadId,
-      parentConversationId: juniorThreads.parentThreadId,
+      childThreadId: juniorThreads.threadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(
@@ -362,10 +356,10 @@ async function withChildAgentsCreatedAfter(
   for (let index = 0; index < kept.length; index += 1) {
     for (const link of links) {
       if (
-        link.parentConversationId === kept[index] &&
-        !kept.includes(link.childConversationId)
+        link.parentThreadId === kept[index] &&
+        !kept.includes(link.childThreadId)
       ) {
-        kept.push(link.childConversationId);
+        kept.push(link.childThreadId);
       }
     }
   }
@@ -375,24 +369,22 @@ async function withChildAgentsCreatedAfter(
 async function lockOwnedChildAgentTree(
   app: Pick<AppContext, "sql">,
   args: {
-    childConversationId: string;
-    parentConversationId: string;
+    childThreadId: string;
+    parentThreadId: string;
   },
 ): Promise<string[] | undefined> {
   const [child] = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.threadId, args.childConversationId),
-        eq(juniorThreads.parentThreadId, args.parentConversationId),
+        eq(juniorThreads.threadId, args.childThreadId),
+        eq(juniorThreads.parentThreadId, args.parentThreadId),
         isNotNull(juniorThreads.agentConfig),
       ),
     );
-  return child
-    ? await lockChildAgentTree(app, args.childConversationId)
-    : undefined;
+  return child ? await lockChildAgentTree(app, args.childThreadId) : undefined;
 }
 
 async function lockChildAgentTree(

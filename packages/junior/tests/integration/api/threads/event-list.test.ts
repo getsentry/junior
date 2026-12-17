@@ -15,8 +15,8 @@ const testApp = useAppContext();
 
 async function recordThread(threadId: string): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId: threadId },
-    conversationId: threadId,
+    destination: { platform: "local" as const, threadId },
+    threadId,
     nowMs: 1,
     source: "internal",
     title: "Paged conversation",
@@ -134,7 +134,7 @@ describe("conversation event list API", () => {
           type: "subagent_started",
           subagentInvocationId: "invocation-1",
           subagentKind: "review",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
         },
         createdAtMs: 5,
       },
@@ -475,10 +475,10 @@ describe("conversation event list API", () => {
     const threadId = "local:test:paged-subagent";
     await recordThread(threadId);
     await testApp().stores.conversations.createChild({
-      childConversationId: "child-before-page",
+      childThreadId: "child-before-page",
       kind: "thread",
       nowMs: 2,
-      parentConversationId: threadId,
+      parentThreadId: threadId,
     });
     await testApp().stores.events.append(threadId, [
       {
@@ -486,7 +486,7 @@ describe("conversation event list API", () => {
           type: "subagent_started",
           subagentInvocationId: "invocation-before-page",
           subagentKind: "advisor",
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           parentToolCallId: "advisor-before-page",
         },
         createdAtMs: 2,
@@ -540,7 +540,7 @@ describe("conversation event list API", () => {
           type: "subagent_started",
           subagentInvocationId: "invocation-far",
           subagentKind: "advisor",
-          childConversationId: "child-far",
+          childThreadId: "child-far",
         },
         createdAtMs: 1,
       },
@@ -663,12 +663,12 @@ describe("conversation event list API", () => {
     const tampered = `${previousCursor.slice(0, -1)}${
       previousCursor.endsWith("a") ? "b" : "a"
     }`;
-    for (const [conversationId, cursor] of [
+    for (const [threadId, cursor] of [
       [firstThreadId, tampered],
       [secondThreadId, previousCursor],
     ] as const) {
       const response = await app.request(
-        `http://localhost/api/threads/${conversationId}/events?before=${encodeURIComponent(cursor)}`,
+        `http://localhost/api/threads/${threadId}/events?before=${encodeURIComponent(cursor)}`,
       );
       expect(response.status).toBe(400);
       expect(apiErrorSchema.parse(await response.json())).toEqual({
@@ -695,7 +695,7 @@ describe("conversation event list API", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",

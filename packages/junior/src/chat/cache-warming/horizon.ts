@@ -5,7 +5,7 @@ import { sendCacheWarmup } from "./queue";
 export async function sendCacheWarmingHorizon(
   app: Pick<AppContext, "config" | "queue">,
   input: {
-    conversationId: string;
+    threadId: string;
     generation: string;
     sinceMs: number;
     horizonMs: number;
@@ -17,7 +17,7 @@ export async function sendCacheWarmingHorizon(
     app,
     {
       kind: "horizon",
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       generation: input.generation,
       ...(input.step > 1 ? { step: input.step } : undefined),
     },

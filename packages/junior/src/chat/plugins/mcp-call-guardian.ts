@@ -19,7 +19,7 @@ export async function mcpCallGuardian(args: {
   provider: string;
   toolName: string;
   input: unknown;
-  conversationIds(): Promise<string[]>;
+  threadIds(): Promise<string[]>;
 }): Promise<ActionDescription> {
   const prefix = `mcp__${args.provider}__`;
   const tool = args.toolName.startsWith(prefix)
@@ -35,7 +35,7 @@ export async function mcpCallGuardian(args: {
         parsed.success ? parsed.data : {},
         guardianContext(args.app, {
           plugin: args.provider,
-          conversationIds: args.conversationIds,
+          threadIds: args.threadIds,
         }),
       ),
     );

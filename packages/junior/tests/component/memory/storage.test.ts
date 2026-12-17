@@ -458,7 +458,7 @@ function slackContext(
   const threadTs = overrides.threadTs ?? "1718800000.000000";
   const actorUserId = overrides.userId ?? "U123";
   return {
-    conversationId: `slack:${channelId}:${threadTs}`,
+    threadId: `slack:${channelId}:${threadTs}`,
     locationId: `location:${teamId}:${channelId}`,
     actor: {
       platform: "slack" as const,
@@ -486,16 +486,16 @@ function slackDestination(context: ReturnType<typeof slackContext>) {
 
 function apiContext(
   overrides: {
-    conversationId?: string;
+    threadId?: string;
     email?: string;
     userId?: string;
     visibility?: "public" | "private";
   } = {},
 ) {
-  const threadId = overrides.conversationId ?? "local:web:memory-dashboard";
+  const threadId = overrides.threadId ?? "local:web:memory-dashboard";
   const email = overrides.email ?? "memory@example.com";
   return {
-    conversationId: threadId,
+    threadId,
     actor: {
       platform: "web" as const,
       userId: overrides.userId ?? `dashboard:${email}`,
@@ -506,12 +506,10 @@ function apiContext(
   };
 }
 
-function localContext(
-  overrides: { conversationId?: string; userId?: string } = {},
-) {
-  const threadId = overrides.conversationId ?? "local:junior:memory-test";
+function localContext(overrides: { threadId?: string; userId?: string } = {}) {
+  const threadId = overrides.threadId ?? "local:junior:memory-test";
   return {
-    conversationId: threadId,
+    threadId,
     actor: {
       platform: "local" as const,
       userId: overrides.userId ?? "local-user",
@@ -552,7 +550,7 @@ function completedRun(
   return {
     actorUserId: runtime.userId,
     completedAtMs: TEST_NOW_MS,
-    threadId: runtime.conversationId,
+    threadId: runtime.threadId,
     destination: slackDestination(runtime),
     transcript: [
       instructionMessage("I prefer terse PR summaries."),
@@ -1803,7 +1801,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: privateContext.userId,
-                threadId: privateContext.conversationId,
+                threadId: privateContext.threadId,
                 destination: slackDestination(privateContext),
                 locationId: privateContext.locationId,
                 transcript: [
@@ -1838,7 +1836,7 @@ describe("memory plugin storage", () => {
       },
     ]);
     const runtime = apiContext({
-      conversationId: "local:web:memory-public-dashboard",
+      threadId: "local:web:memory-public-dashboard",
       email: "dashboard@example.com",
       visibility: "public",
     });
@@ -1852,10 +1850,10 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: runtime.userId,
-                threadId: runtime.conversationId,
+                threadId: runtime.threadId,
                 destination: {
                   platform: "local",
-                  conversationId: runtime.conversationId,
+                  threadId: runtime.threadId,
                 },
                 transcript: [
                   instructionMessage(
@@ -1879,7 +1877,7 @@ describe("memory plugin storage", () => {
           content: "Prefers short dashboard answers.",
           scope: "public",
           scopeKey: "public",
-          sourceKey: runtime.conversationId,
+          sourceKey: runtime.threadId,
           sourcePlatform: "web",
           subjectKey: runtime.userId,
           kind: "preference",
@@ -1945,10 +1943,10 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actorUserId: runtime.userId,
-                threadId: runtime.conversationId,
+                threadId: runtime.threadId,
                 destination: {
                   platform: "local",
-                  conversationId: runtime.conversationId,
+                  threadId: runtime.threadId,
                 },
                 transcript: [
                   instructionMessage(
@@ -1997,7 +1995,7 @@ describe("memory plugin storage", () => {
           run: {
             async load() {
               return completedRun({
-                threadId: runtime.conversationId,
+                threadId: runtime.threadId,
                 destination: slackDestination(runtime),
                 actor,
                 actors: [actor],
@@ -2298,7 +2296,7 @@ describe("memory plugin storage", () => {
             async load() {
               return completedRun({
                 actor: runtime.actor,
-                threadId: runtime.conversationId,
+                threadId: runtime.threadId,
                 destination: slackDestination(runtime),
                 source: runtime.source,
                 transcript: [
@@ -2388,7 +2386,7 @@ describe("memory plugin storage", () => {
       );
 
       expect(publicMemory.memory).toMatchObject({
-        conversationId: slackContext().conversationId,
+        threadId: slackContext().threadId,
         scope: "public",
         subjectType: "conversation",
       });
@@ -2451,8 +2449,8 @@ describe("memory plugin storage", () => {
       });
       const api = createMemoryApi({
         threadEvents: {
-          async list({ threadId: conversationId, eventName }) {
-            if (conversationId === "missing") return undefined;
+          async list({ threadId, eventName }) {
+            if (threadId === "missing") return undefined;
             if (eventName === "memories_recalled") {
               return [
                 {
@@ -4025,7 +4023,7 @@ INSERT INTO junior_memory_memories (
       expect(reviewedRequests[0]).toMatchObject({
         content: "I prefer terse status updates.",
         runtimeContext: {
-          conversationId: "slack:C123:1718800000.000000",
+          threadId: "slack:C123:1718800000.000000",
           actor: {
             platform: "slack",
             teamId: "T123",
@@ -4291,7 +4289,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4387,7 +4385,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4448,7 +4446,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4553,7 +4551,7 @@ INSERT INTO junior_memory_memories (
       const emitted: PluginThreadEventValue[] = [];
       const result = await createMemoryRegistration().hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db,
@@ -4637,7 +4635,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4687,7 +4685,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
-          threadId: context.conversationId,
+          threadId: context.threadId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4730,7 +4728,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
-          threadId: context.conversationId,
+          threadId: context.threadId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4790,7 +4788,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
-          threadId: context.conversationId,
+          threadId: context.threadId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4827,7 +4825,7 @@ INSERT INTO junior_memory_memories (
       await expect(
         plugin.hooks?.userPrompt?.({
           ...context,
-          threadId: context.conversationId,
+          threadId: context.threadId,
           destination: slackDestination(context),
           users: memoryUsers(context.userId),
           db: memoryDb(fixture),
@@ -4869,7 +4867,7 @@ INSERT INTO junior_memory_memories (
       const plugin = createMemoryRegistration();
       const result = await plugin.hooks?.userPrompt?.({
         ...context,
-        threadId: context.conversationId,
+        threadId: context.threadId,
         destination: slackDestination(context),
         users: memoryUsers(context.userId),
         db: memoryDb(fixture),
@@ -4977,7 +4975,7 @@ INSERT INTO junior_memory_memories (
 
       const otherThreadStore = createMemoryStore(
         memoryDb(fixture),
-        localContext({ conversationId: "local:junior:other-memory-test" }),
+        localContext({ threadId: "local:junior:other-memory-test" }),
         { now: () => nowMs },
       );
       await expect(otherThreadStore.listMemories({})).resolves.toEqual([
@@ -5515,7 +5513,7 @@ INSERT INTO junior_memory_memories (
         memoryDb(fixture).select().from(memorySqlSchema.juniorMemorySignals),
       ).resolves.toEqual([
         {
-          conversationId: context.conversationId,
+          threadId: context.threadId,
           idempotencyKey: "memory-test:knowledge-duplicate",
           memoryId: oldMemory.memory.id,
           observedAtMs: TEST_NOW_MS + 2,

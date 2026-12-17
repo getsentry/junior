@@ -21,7 +21,7 @@ export type ThreadTreeRead = {
 
 const ROLL_UP_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
-const scopeId = threadSubtreeColumns.scopeConversationId;
+const scopeId = threadSubtreeColumns.scopeThreadId;
 const status = juniorThreads.status;
 const rollUp = sql<ThreadReportStatus>`case
   ${sql.join(
@@ -45,11 +45,11 @@ function treeRows<T extends Record<string, SQL>>(
   columns: T,
 ) {
   return db
-    .select({ conversationId: scopeId, ...columns })
+    .select({ threadId: scopeId, ...columns })
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
     .where(
       or(eq(juniorThreads.threadId, scopeId), isNull(juniorThreads.archivedAt)),
@@ -63,7 +63,7 @@ export async function readThreadRollUps(
 ): Promise<Map<string, ThreadReportStatus>> {
   if (threadIds.length === 0) return new Map();
   const rows = await treeRows(db, threadIds, { treeState: rollUp });
-  return new Map(rows.map((row) => [row.conversationId, row.treeState]));
+  return new Map(rows.map((row) => [row.threadId, row.treeState]));
 }
 
 export function rollUpNeedsPerson(
@@ -75,7 +75,7 @@ export function rollUpNeedsPerson(
     rootThreadId,
     db
       .select({
-        rootConversationId: sql<string>`coalesce(${member.rootThreadId}, ${member.threadId})`,
+        rootThreadId: sql<string>`coalesce(${member.rootThreadId}, ${member.threadId})`,
       })
       .from(member)
       .where(
@@ -98,11 +98,11 @@ export async function readThreadTreeStates(
     watchable,
   });
   const watched = await listThreadsWithWatches(app, {
-    conversationIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
+    threadIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
   });
   return new Map(
     rows.map((row) => [
-      row.conversationId,
+      row.threadId,
       {
         treeState: row.treeState,
         watching: (row.watchable ?? []).some((id) => watched.has(id)),

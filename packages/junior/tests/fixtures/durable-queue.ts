@@ -66,13 +66,13 @@ export async function expectTerminalTurn(
   );
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
   });
   expect(thread.processing.activeTurnId).toBeUndefined();
   expect(thread.processing.pendingAuth).toBeUndefined();
   await expect(
     getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: q.state,
     }),
   ).resolves.toMatchObject({ needsRun: false, messages: [] });
@@ -124,7 +124,7 @@ export async function expectAssistantInSql(
   expect(
     (
       await loadThreadProjection(app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       })
     ).messages,
   ).toEqual(
@@ -177,7 +177,7 @@ export async function expectAnotherPersonsTurn(
   expect(thread.processing.activeTurnId).toBeUndefined();
   await expect(
     getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: q.state,
     }),
   ).resolves.toMatchObject({ needsRun: false, messages: [] });
@@ -188,13 +188,13 @@ export async function expireDeadWorkerLease(
 ): Promise<void> {
   const { app } = q;
   await requestThreadWork(app, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: SLACK_DESTINATION,
     nowMs: 1_000,
     state: q.state,
   });
   await startThreadWork(app, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     nowMs: 1_000,
     state: q.state,
   });
