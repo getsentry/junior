@@ -14,7 +14,7 @@ import type { ThreadState } from "@/chat/state/thread";
 
 export type DeliveryResult = {
   providerMessageId?: string;
-  providerConversationBindings?: ProviderThreadReference[];
+  providerThreadBindings?: ProviderThreadReference[];
 };
 
 /*
@@ -71,8 +71,7 @@ export async function commitAssistantMessage(
         conversation: args.conversation,
         threadMessageId,
         threadId: args.threadId,
-        providerConversationBindings:
-          args.deliveryResult?.providerConversationBindings,
+        providerThreadBindings: args.deliveryResult?.providerThreadBindings,
       }),
     );
   } catch (error) {

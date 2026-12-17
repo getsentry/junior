@@ -58,9 +58,9 @@ function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
   return {
     createChild: vi.fn(),
     get: vi.fn(async () => undefined),
-    getConversationIdByProviderConversation: vi.fn(async () => undefined),
-    bindProviderConversation: vi.fn(),
-    claimProviderConversation: vi.fn(),
+    getThreadIdByProviderThread: vi.fn(async () => undefined),
+    bindProviderThread: vi.fn(),
+    claimProviderThreadOwner: vi.fn(),
     getDestinationVisibility: vi.fn(async () => undefined),
     recordDestinationVisibility: vi.fn(),
     getRunMetrics: vi.fn(async () => undefined),

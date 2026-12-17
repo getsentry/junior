@@ -306,7 +306,7 @@ describe("durable queue contract", () => {
         surface: "slack",
       });
       await expect(
-        store.getConversationIdByProviderConversation({
+        store.getThreadIdByProviderThread({
           provider: "slack",
           providerDestinationId: SLACK_DESTINATION.channelId,
           providerTenantId: SLACK_DESTINATION.teamId,

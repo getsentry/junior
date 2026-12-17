@@ -239,17 +239,17 @@ export class SqlStore implements ThreadStore {
     this.app = { state };
   }
 
-  async getConversationIdByProviderConversation(
+  async getThreadIdByProviderThread(
     args: ProviderThreadReference,
   ): Promise<string | undefined> {
     return await getThreadIdByProviderThread(this.executor, args);
   }
 
-  async bindProviderConversation(args: ProviderThreadBinding): Promise<void> {
+  async bindProviderThread(args: ProviderThreadBinding): Promise<void> {
     await bindProviderThread(this.executor, args);
   }
 
-  async claimProviderConversation(
+  async claimProviderThreadOwner(
     args: ProviderThreadBinding & { atMs: number },
   ): Promise<string> {
     const { atMs, ...binding } = args;
@@ -270,8 +270,8 @@ export class SqlStore implements ThreadStore {
     title?: string;
   }): Promise<void> {
     const nowMs = args.nowMs ?? now();
-    await this.withConversationMutation(args.parentThreadId, async () => {
-      await this.withConversationMutation(args.childThreadId, async () => {
+    await this.withThreadMutation(args.parentThreadId, async () => {
+      await this.withThreadMutation(args.childThreadId, async () => {
         const existing = await this.get({
           threadId: args.childThreadId,
         });
@@ -339,7 +339,7 @@ export class SqlStore implements ThreadStore {
     const nowMs = args.nowMs ?? now();
     const activityAtMs = args.activityAtMs ?? nowMs;
     const sessionSource = normalizeSessionSource(args.sessionSource);
-    await this.withConversationMutation(args.threadId, async () => {
+    await this.withThreadMutation(args.threadId, async () => {
       const stored = await this.readConversationRow(args.threadId);
       const existing = stored ? threadFromRow(stored) : undefined;
       if (args.destination) {
@@ -400,7 +400,7 @@ export class SqlStore implements ThreadStore {
     if (args.metrics && !args.execution.runId) {
       throw new Error("Thread Run metrics require a Run id");
     }
-    await this.withConversationMutation(args.threadId, async () => {
+    await this.withThreadMutation(args.threadId, async () => {
       const existingRow = await this.readConversationRow(args.threadId);
       const existing = existingRow ? threadFromRow(existingRow) : undefined;
       if (!existing && !args.destination) {
@@ -620,7 +620,7 @@ export class SqlStore implements ThreadStore {
     };
   }
 
-  private async withConversationMutation<T>(
+  private async withThreadMutation<T>(
     threadId: string,
     callback: () => Promise<T>,
   ): Promise<T> {

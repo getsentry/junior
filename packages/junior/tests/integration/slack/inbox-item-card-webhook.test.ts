@@ -145,7 +145,7 @@ describe("Slack webhook: Inbox item cards", () => {
       reviewItemId: item.id,
     });
     await expect(
-      testApp().stores.threads.getConversationIdByProviderConversation({
+      testApp().stores.threads.getThreadIdByProviderThread({
         provider: "slack",
         providerThreadId: "1712345.0001",
         providerDestinationId: "C123",
@@ -198,7 +198,7 @@ describe("Slack webhook: Inbox item cards", () => {
       source: "slack",
       visibility: "public",
     });
-    await testApp().stores.threads.bindProviderConversation({
+    await testApp().stores.threads.bindProviderThread({
       threadId: run,
       provider: "slack",
       providerThreadId: "1712345.0001",

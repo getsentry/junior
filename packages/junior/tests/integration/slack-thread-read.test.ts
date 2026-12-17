@@ -139,7 +139,7 @@ describe("slackThreadRead", () => {
         source: "slack",
       });
     }
-    await store.bindProviderConversation({
+    await store.bindProviderThread({
       threadId: "automation-run:1",
       provider: "slack",
       providerDestinationId: "C0AHB7N2JCR",

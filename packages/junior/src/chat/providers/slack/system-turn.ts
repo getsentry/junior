@@ -59,7 +59,7 @@ export function createSlackSystemTurnDelivery(
       ...(providerMessageId ? { providerMessageId } : undefined),
       ...(providerThreadId
         ? {
-            providerConversationBindings: [
+            providerThreadBindings: [
               {
                 provider: "slack",
                 providerDestinationId: location.channelId,

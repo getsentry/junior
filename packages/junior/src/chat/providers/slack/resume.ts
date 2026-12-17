@@ -570,7 +570,7 @@ async function resumeSlackTurnInContext(
             destination?.platform === "slack" &&
             providerThreadIds.length > 0
               ? {
-                  providerConversationBindings: providerThreadIds.map(
+                  providerThreadBindings: providerThreadIds.map(
                     (providerThreadId) => ({
                       provider: "slack",
                       providerDestinationId: destination.channelId,

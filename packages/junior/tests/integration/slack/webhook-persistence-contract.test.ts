@@ -354,7 +354,7 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await threadStore.bindProviderConversation({
+    await threadStore.bindProviderThread({
       threadId,
       provider: "slack",
       providerDestinationId: "C123",
@@ -460,7 +460,7 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await threadStore.bindProviderConversation({
+    await threadStore.bindProviderThread({
       threadId,
       provider: "slack",
       providerDestinationId: "C123",

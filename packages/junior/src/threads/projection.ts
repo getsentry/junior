@@ -291,7 +291,7 @@ export async function commitAcceptedReply(
     conversation: ThreadState;
     threadMessageId: string;
     threadId: string;
-    providerConversationBindings?: ProviderThreadReference[] | undefined;
+    providerThreadBindings?: ProviderThreadReference[] | undefined;
     repliedAtMs?: number;
   },
 ): Promise<void> {
@@ -322,7 +322,7 @@ export async function commitAcceptedReply(
         },
       );
       /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
-      for (const reference of args.providerConversationBindings ?? []) {
+      for (const reference of args.providerThreadBindings ?? []) {
         const binding = { threadId: args.threadId, ...reference };
         if (await claimProviderThread(executor, binding)) {
           await startLocationSlackThread(executor, binding);
