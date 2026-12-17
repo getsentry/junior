@@ -4,7 +4,6 @@ import {
   createSlackActor,
   isActorUserId,
   parseActorUserId,
-  parseStoredSlackActor,
   toStoredSlackActor,
 } from "@/chat/actor";
 
@@ -135,37 +134,6 @@ describe("actor", () => {
     expect(() => createSlackActor("", "U039RR91S", null)).toThrow(
       "Slack actor requires team and user ids",
     );
-  });
-
-  it("parses canonical serialized Slack actors without repair", () => {
-    expect(
-      parseStoredSlackActor({
-        email: "david@example.com",
-        fullName: "David Cramer",
-        platform: "slack",
-        slackUserId: "U039RR91S",
-        slackUserName: "dcramer",
-        teamId: "T123",
-      }),
-    ).toEqual({
-      email: "david@example.com",
-      fullName: "David Cramer",
-      platform: "slack",
-      slackUserId: "U039RR91S",
-      slackUserName: "dcramer",
-      teamId: "T123",
-    });
-    expect(
-      parseStoredSlackActor({
-        slackUserId: " U039RR91S ",
-      }),
-    ).toBeUndefined();
-    expect(
-      parseStoredSlackActor({
-        platform: "slack",
-        slackUserId: "U039RR91S",
-      }),
-    ).toBeUndefined();
   });
 
   it("converts runtime actors to durable Slack actor state", () => {

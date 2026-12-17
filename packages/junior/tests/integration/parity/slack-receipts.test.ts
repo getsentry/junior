@@ -318,7 +318,7 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:stop-sent-before-received-after", () => {
       describe("turn-lifecycle:stop-dropped-input-clears-receipt", () => {
-        it("runs a mention sent before the stop on main, and drops it with its receipt on core", async () => {
+        it("drops a mention sent before the stop with its receipt", async () => {
           const fixture = await startRunningTurn(engine);
           fixture.slackTs(LAST_TS);
           await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
@@ -331,12 +331,9 @@ describe.each(ENGINES)(
           });
           await fixture.drain();
 
-          const runs = engine === "main";
-          expect(fixture.model.agentRequests()).toBe(runs ? 2 : 1);
-          expect(fixture.slackPosts(THREAD_TS).includes("Later.")).toBe(runs);
-          expect(fixture.slackReactionsShown(LAST_TS)).toEqual(
-            runs ? COMPLETED : [],
-          );
+          expect(fixture.model.agentRequests()).toBe(1);
+          expect(fixture.slackPosts(THREAD_TS)).not.toContain("Later.");
+          expect(fixture.slackReactionsShown(LAST_TS)).toEqual([]);
         });
       });
     });

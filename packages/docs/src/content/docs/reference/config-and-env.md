@@ -83,10 +83,6 @@ the variable is already set. Do not set this variable for a deployed app.
 `createApp({ queue: { apiUrl } })` sets the same URL in code. It wins over
 the variable.
 
-`JUNIOR_TURN_ENGINE` sets the Turn engine: `core`, the default, or `main`. A
-later release removes `main`. `createApp({ turnEngine })` sets the same value
-in code. It wins over the variable.
-
 `createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
 It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
 

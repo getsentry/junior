@@ -4,7 +4,6 @@ import { mapBounded } from "@/fan-out";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as z from "zod";
-import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { threadLastTurnOutcomeSql } from "@/threads/sql/status";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
@@ -19,17 +18,6 @@ import {
   juniorThreadEvents,
   juniorThreads,
 } from "@/db/schema";
-import { listActiveMailboxTurnIds } from "@/chat/task-execution/mailbox-turn";
-import {
-  getThreadWorkStates,
-  type InboundMessage,
-} from "@/chat/task-execution/store";
-import type { ChildMessage } from "./child-message";
-import {
-  isDroppedChildInput,
-  readChildInputDropFacts,
-  type ChildInputDropFacts,
-} from "./child-input";
 import type { ChildAgent } from "./types";
 
 const childThreadKindSchema = z.enum(["thread", "task"]);
@@ -73,27 +61,9 @@ export async function listChildAgents(
       ),
     )
     .limit(CHILD_AGENT_LIST_LIMIT);
-  const ids = rows.map((row) => row.threadId);
-  const [workStates, mailboxTurnIds] = await Promise.all([
-    getThreadWorkStates(app, ids),
-    listActiveMailboxTurnIds(app, ids),
-  ]);
-  const pendingInput = (threadId: string) =>
-    workStates.get(threadId)?.execution.pendingMessages ?? [];
-  const dropFacts = await readChildInputDropFacts(
-    app,
-    rows.flatMap((row) => (row.stoppedAt ? [] : pendingInput(row.threadId))),
-  );
   const children = rows.map((row): ChildAgent => {
     const kind = childThreadKindSchema.parse(row.kind);
-    const running =
-      !row.stoppedAt &&
-      (row.coreWork ||
-        runsOnThreadLoop(
-          pendingInput(row.threadId),
-          mailboxTurnIds.get(row.threadId) ?? [],
-          dropFacts,
-        ));
+    const running = !row.stoppedAt && row.coreWork;
     const outcome = row.lastTurnOutcome;
     const lastResult =
       outcome === "failed"
@@ -139,58 +109,6 @@ export async function listOpenChildAgents(
   return (await listChildAgents(app, parentThreadId))
     .filter((child) => child.running)
     .map((child) => child.childThreadId);
-}
-
-function runsOnThreadLoop(
-  pending: readonly InboundMessage[],
-  mailboxTurnIds: readonly string[],
-  dropFacts: ChildInputDropFacts,
-): boolean {
-  return (
-    mailboxTurnIds.length > 0 ||
-    pending.some((message) => !isDroppedChildInput(message, dropFacts))
-  );
-}
-
-async function listAnsweredLoopChildren(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  children: readonly ChildAgent[],
-  parentMessages: readonly ChildMessage[],
-): Promise<string[]> {
-  if (children.length === 0 || parentMessages.length === 0) {
-    return [];
-  }
-  const ids = children.map((child) => child.childThreadId);
-  const [mailboxTurnIds, workStates] = await Promise.all([
-    listActiveMailboxTurnIds(app, ids),
-    getThreadWorkStates(app, ids),
-  ]);
-  return ids.filter((id) => {
-    const turnIds = new Set([
-      ...(mailboxTurnIds.get(id) ?? []),
-      ...(workStates.get(id)?.execution.pendingMessages ?? []).map((message) =>
-        buildDeterministicTurnId(message.inboundMessageId),
-      ),
-    ]);
-    return parentMessages.some(
-      ({ sender }) => sender.threadId === id && turnIds.has(sender.turnId),
-    );
-  });
-}
-
-export async function listUnreportedSiblingAgents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  parentThreadId: string,
-  childThreadId: string,
-  parentMessages: readonly ChildMessage[],
-): Promise<ChildAgent[]> {
-  const running = (await listChildAgents(app, parentThreadId)).filter(
-    (child) => child.childThreadId !== childThreadId && child.running,
-  );
-  const answered = new Set(
-    await listAnsweredLoopChildren(app, running, parentMessages),
-  );
-  return running.filter((child) => !answered.has(child.childThreadId));
 }
 
 export async function listUnreportedCoreSiblingAgents(

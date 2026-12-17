@@ -3,7 +3,7 @@ import type {
   InboundMessageSenders,
 } from "@/chat/task-execution/message-sender";
 
-export type ChildMessage = {
+type ChildMessage = {
   inboundMessageId: string;
   sender: InboundMessageSender;
 };

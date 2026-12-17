@@ -5,7 +5,6 @@ import {
   slackChannelMessageEvent,
   type SlackChannelMessageAuthor,
 } from "@/chat/slack/channel-message-events";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SlackInboundEvent } from "./slack-payload";
 
 export async function ingestChannelMessage(
@@ -26,7 +25,6 @@ export async function ingestChannelMessage(
   args: {
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
-    queue: ThreadWorkQueue;
     teamId?: string | undefined;
   },
 ): Promise<void> {
@@ -47,6 +45,6 @@ export async function ingestChannelMessage(
   await ingestEventAutomations(
     app,
     { ...channelMessage, namespace: SLACK_EVENT_NAMESPACE },
-    { queue: args.queue, teamId: args.teamId },
+    { teamId: args.teamId },
   );
 }

@@ -97,7 +97,6 @@ async function startRecorder(
     {
       userActor: source ? isPersonSource(source) : false,
       idleNeedsPendingWork: behavior.idleNeedsPendingWork,
-      engine: "core",
     },
     {
       platform: turnPromptPlatform(location, behavior.promptMode),

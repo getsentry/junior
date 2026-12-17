@@ -7,7 +7,6 @@ export const JUNIOR_RETENTION_ROUTE = "/api/internal/retention";
 export const JUNIOR_RETENTION_CRON_SCHEDULE = "45 * * * *";
 export const JUNIOR_AUTO_ARCHIVE_ROUTE = "/api/internal/auto-archive";
 export const JUNIOR_AUTO_ARCHIVE_CRON_SCHEDULE = "17 * * * *";
-export const JUNIOR_THREAD_WORK_CALLBACK_ROUTE = "/api/internal/agent/continue";
 export const JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE = "/api/internal/plugin/tasks";
 export const JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE =
   "/api/internal/workspace/snapshots";

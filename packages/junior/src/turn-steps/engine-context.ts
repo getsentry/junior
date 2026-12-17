@@ -20,7 +20,7 @@ import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
 import { compat__engineLogRecords } from "./compat__engine-telemetry";
-import { compat__wakeTopic } from "./compat__wake-topic";
+import { turnWakeTopic } from "./wake-topic";
 
 export type HostEngineContext = EngineContext & {
   state: StateAdapter;
@@ -69,7 +69,7 @@ export function createEngineContext(
     executor: app.sql,
     queue: engineQueue(
       app.queue,
-      compat__wakeTopic(app.config.queue.threadWorkTopic),
+      turnWakeTopic(app.config.queue.threadWorkTopic),
     ),
     state: app.state,
     log: engineLogger,

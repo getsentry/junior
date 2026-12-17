@@ -37,7 +37,6 @@ import {
 } from "@/delivery/reply-failed";
 import { deliverToWatch } from "@/delivery/watch";
 import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type DeliveryApp = Pick<
@@ -108,7 +107,6 @@ export async function deliverThread(
   threadId: string,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<void> {
   const pending = await executor
     .db()
@@ -133,7 +131,6 @@ export async function deliverThread(
       { threadId, destinationKey },
       delivery,
       botName,
-      compat__mainWorkQueue,
     );
     if (held) {
       return;
@@ -181,17 +178,9 @@ export function deliveryRetryConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   return readDeliveryRetryMessages(engineCtx, ({ threadId }) =>
-    deliverThread(
-      app,
-      engineCtx,
-      threadId,
-      delivery,
-      botName,
-      compat__mainWorkQueue,
-    ),
+    deliverThread(app, engineCtx, threadId, delivery, botName),
   );
 }
 
@@ -210,21 +199,13 @@ async function deliverStream(
   stream: DeliveryStream,
   delivery: Delivery,
   botName: string,
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<boolean> {
   const settledTurnIds = new Set<string>();
   let held = false;
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Rows go out one at a time, in event order.
     const next = await executor.transaction(() =>
-      sendNextRow(
-        app,
-        { executor, state },
-        stream,
-        delivery,
-        botName,
-        compat__mainWorkQueue,
-      ),
+      sendNextRow(app, { executor, state }, stream, delivery, botName),
     );
     if (next.kind === "watch") {
       // oxlint-disable-next-line no-await-in-loop -- After the pick's commit.
@@ -305,7 +286,6 @@ async function sendNextRow(
   { threadId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
@@ -368,12 +348,7 @@ async function sendNextRow(
     };
   }
   if (toThread.success) {
-    return await sendToThread(
-      app,
-      { executor },
-      { ...row, threadId },
-      compat__mainWorkQueue,
-    );
+    return await sendToThread(app, { executor }, { ...row, threadId });
   }
   if (
     (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
@@ -542,7 +517,6 @@ async function sendToThread(
   app: DeliveryApp,
   { executor }: Pick<HostEngineContext, "executor">,
   row: { id: string; threadId: string; eventSeq: number; turnId: string },
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
   const [event] = await db
@@ -558,15 +532,11 @@ async function sendToThread(
       ),
     );
   const result = event
-    ? await deliverToThread(
-        app,
-        {
-          threadId: row.threadId,
-          turnId: row.turnId,
-          event: { ...event.payload, type: event.type },
-        },
-        compat__mainWorkQueue,
-      )
+    ? await deliverToThread(app, {
+        threadId: row.threadId,
+        turnId: row.turnId,
+        event: { ...event.payload, type: event.type },
+      })
     : ({ state: "failed", error: "The event is not an agent update" } as const);
   const now = new Date();
   await db

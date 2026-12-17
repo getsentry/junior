@@ -9,7 +9,6 @@ import {
 } from "@/chat/events/catalog";
 import { findMatchingWatches, type Watch } from "@/chat/events/store";
 import { logException } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 export const AGENT_RESOURCE_TYPE = "agent";
 
@@ -106,7 +105,6 @@ export async function publishAgentUpdate(
   key: UpdateKey,
   options: {
     nowMs?: number;
-    queue: ThreadWorkQueue;
     skip?: () => Promise<boolean>;
     starter?: Actor | false;
     state?: StateAdapter | undefined;
@@ -125,7 +123,6 @@ export async function publishAgentUpdate(
       threadId,
       key,
       nowMs,
-      queue: options.queue,
       state: options.state,
       update: readUpdate,
     });
@@ -145,7 +142,6 @@ export async function publishAgentUpdate(
       threadId,
       eventKey,
       nowMs,
-      queue: options.queue,
       state: options.state,
       update: ready,
       watches,

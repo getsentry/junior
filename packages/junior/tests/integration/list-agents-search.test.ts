@@ -16,11 +16,13 @@ import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
-import { slackSpawnInput } from "../fixtures/child-agents";
+import {
+  prepareSlackParentThread,
+  slackSpawnInput,
+} from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
 import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
-import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
 import {
@@ -29,10 +31,14 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { createTestApp } from "../fixtures/test-app";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 function pluginRetrievalModels() {
   return {
@@ -84,22 +90,21 @@ describe("listAgents query", () => {
       visibility: "private",
     });
     const requester = await recordPublic("CREQUEST", "Planning");
-    const harness = await createHarness(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     let child: string;
     try {
       child = await startChildAgent(testApp(), {
         actor: slackSpawnInput.actor,
-        threadStore: harness.threadStore,
+        threadStore,
         idempotencyKey: "launch-child",
         kind: "thread",
         nowMs: Date.parse("2026-06-01T12:00:00.000Z"),
         parentThreadId: requester,
-        queue: harness.queue,
-        state: harness.state,
+        state: testApp().state,
         title: "Launch decision follow-up",
       });
     } finally {
-      await harness.close();
+      await fixture.close();
     }
     const person = await signedInViewer(
       testApp(),

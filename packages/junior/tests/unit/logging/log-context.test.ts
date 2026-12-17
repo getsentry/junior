@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   getBoundLogAttributes,
   runWithLogAttributes,
-  updateLogAttributes,
 } from "@/chat/log-context";
 
 describe("log context", () => {
@@ -50,18 +49,6 @@ describe("log context", () => {
     );
 
     expect(seen).toEqual(["first", "second"]);
-    expect(getBoundLogAttributes()).toEqual({});
-  });
-
-  it("updates the current operation, and the update ends with it", async () => {
-    await runWithLogAttributes({ "app.request.id": "request" }, async () => {
-      updateLogAttributes({ "app.run.id": "run" });
-      expect(getBoundLogAttributes()).toEqual({
-        "app.request.id": "request",
-        "app.run.id": "run",
-      });
-    });
-
     expect(getBoundLogAttributes()).toEqual({});
   });
 });

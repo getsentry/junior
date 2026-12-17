@@ -21,12 +21,15 @@ import {
   slackParentThreadId,
 } from "../../../fixtures/child-agents";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 import { createTestApp } from "../../../fixtures/test-app";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const NOW_MS = Date.now();
 
@@ -75,6 +78,7 @@ describe("conversation watches API", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      queue: { apiUrl: queueUrl() },
     });
     const { threadStore } = await prepareSlackParentThread(createdApp.context);
     const reviewer = {
@@ -85,7 +89,6 @@ describe("conversation watches API", () => {
         idempotencyKey: "watches-reviewer",
         nowMs: NOW_MS,
         parentThreadId: slackParentThreadId,
-        queue: createThreadWorkQueueTestAdapter(),
       }),
     };
     await createWatch(

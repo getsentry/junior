@@ -22,7 +22,6 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -816,11 +815,7 @@ export function createTools(
     automation: automationToolContext(context),
     automationDisabledReason: automationToolsDisabledReason(context),
     inboxItemServices: once(() =>
-      createSlackInboxItemToolServices(
-        context.app,
-        () =>
-          context.threadWorkQueue ?? createVercelThreadWorkQueue(context.app),
-      ),
+      createSlackInboxItemToolServices(context.app),
     ),
     catalogTools: () => planToolExposure(tools).catalogTools,
   };

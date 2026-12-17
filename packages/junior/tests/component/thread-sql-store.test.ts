@@ -1,17 +1,8 @@
-import { createWebSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { ensureThreadRow } from "@/threads/sql/thread-row";
 import { createSqlStore } from "@/threads/sql/store";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import {
-  appendInboundMessage,
-  drainThreadMailbox,
-  requestAnotherSlice,
-  startThreadWork,
-} from "@/chat/task-execution/store";
-
-import { upsertTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
   juniorThreads,
   juniorDestinations,
@@ -20,7 +11,7 @@ import {
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { readThreadFeedFromSql } from "@/threads/list";
-import { THREAD_ID, inboundMessage } from "../fixtures/thread-work";
+import { SLACK_DESTINATION, THREAD_ID } from "../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
   createJuniorSqlFixture,
@@ -41,7 +32,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         threadId: "agent-dispatch:dispatch-1",
-        destination: inboundMessage("binding").destination,
+        destination: SLACK_DESTINATION,
         nowMs: 1_000,
       });
 
@@ -102,7 +93,7 @@ describe("conversation SQL store", () => {
       ]) {
         await store.recordActivity({
           threadId,
-          destination: inboundMessage(threadId).destination,
+          destination: SLACK_DESTINATION,
           nowMs: 1_000,
         });
       }
@@ -177,7 +168,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         threadId: "kind-root",
-        destination: inboundMessage("activity").destination,
+        destination: SLACK_DESTINATION,
         nowMs: 1,
       });
       await store.createChild({
@@ -303,7 +294,7 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      const destination = inboundMessage("activity").destination;
+      const destination = SLACK_DESTINATION;
 
       await store.recordExecution({
         threadId: THREAD_ID,
@@ -532,7 +523,7 @@ describe("conversation SQL store", () => {
 
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("identity").destination,
+        destination: SLACK_DESTINATION,
         actor: {
           platform: "slack",
           slackUserId: "U456",
@@ -651,7 +642,7 @@ describe("conversation SQL store", () => {
 
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("unlinked").destination,
+        destination: SLACK_DESTINATION,
         actor: {
           fullName: "Unlinked User",
           platform: "slack",
@@ -760,7 +751,7 @@ describe("conversation SQL store", () => {
 
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("identity-fill").destination,
+        destination: SLACK_DESTINATION,
         actor: {
           platform: "slack",
           slackUserId: "U123",
@@ -771,7 +762,7 @@ describe("conversation SQL store", () => {
       });
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("identity-fill").destination,
+        destination: SLACK_DESTINATION,
         actor: {
           email: "Casey@Example.com",
           fullName: "Casey Example",
@@ -812,7 +803,7 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      const destination = inboundMessage("session-source").destination;
+      const destination = SLACK_DESTINATION;
 
       await store.recordActivity({
         threadId: THREAD_ID,
@@ -870,7 +861,7 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      const destination = inboundMessage("visibility").destination;
+      const destination = SLACK_DESTINATION;
 
       await store.recordActivity({
         threadId: THREAD_ID,
@@ -954,7 +945,7 @@ describe("conversation SQL store", () => {
 
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("unsigned").destination,
+        destination: SLACK_DESTINATION,
         nowMs: 1_000,
       });
       const thread = await store.get({
@@ -980,7 +971,7 @@ describe("conversation SQL store", () => {
       ).resolves.not.toHaveProperty("visibility");
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("signed").destination,
+        destination: SLACK_DESTINATION,
         visibility: "public",
         nowMs: 3_000,
       });
@@ -1150,7 +1141,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        destination: inboundMessage("exec-fresh").destination,
+        destination: SLACK_DESTINATION,
         execution: {
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
@@ -1201,7 +1192,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 500,
-        destination: inboundMessage("exec-metrics").destination,
+        destination: SLACK_DESTINATION,
         execution: {
           runId: "run-opaque",
           status: "running",
@@ -1345,7 +1336,7 @@ ORDER BY metric
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        destination: inboundMessage("exec-timestamps").destination,
+        destination: SLACK_DESTINATION,
         execution: {
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
@@ -1393,7 +1384,7 @@ ORDER BY metric
 
       await store.recordActivity({
         threadId: THREAD_ID,
-        destination: inboundMessage("created-at").destination,
+        destination: SLACK_DESTINATION,
         nowMs: 5_000,
       });
       await store.recordExecution({
@@ -1428,7 +1419,7 @@ ORDER BY metric
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        destination: inboundMessage("active-target").destination,
+        destination: SLACK_DESTINATION,
         execution: { status: "running", updatedAtMs: 1_500 },
         metrics: null,
         lastActivityAtMs: 1_500,
@@ -1461,7 +1452,7 @@ ORDER BY metric
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        destination: inboundMessage("completed-target").destination,
+        destination: SLACK_DESTINATION,
         execution: {
           runId: "run-completed",
           status: "idle",
@@ -1483,144 +1474,6 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
-      await fixture.close();
-    }
-  });
-
-  it("keeps fresh SQL progress over stale turn-session state", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      vi.useFakeTimers({ now: 600_000 });
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: inboundMessage("hung-target").destination,
-        execution: {
-          runId: "run-hung",
-          status: "running",
-          updatedAtMs: 600_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 600_000,
-        updatedAtMs: 600_000,
-      });
-      await upsertTurnRecord(testApp(), {
-        source: createWebSource(THREAD_ID),
-        threadStore: store,
-        threadId: THREAD_ID,
-        destination: inboundMessage("hung-target").destination,
-        lastProgressAtMs: 1_000,
-        piMessages: [],
-        turnId: "turn-hung",
-        sliceId: 1,
-        state: "running",
-        surface: "slack",
-      });
-
-      await expect(
-        readThreadFeedFromSql(testApp(), { limit: 1 }),
-      ).resolves.toMatchObject({
-        threads: [
-          expect.objectContaining({
-            threadId: THREAD_ID,
-            lastProgressAt: new Date(600_000).toISOString(),
-            lastSeenAt: new Date(600_000).toISOString(),
-            status: "working",
-          }),
-        ],
-      });
-    } finally {
-      vi.useRealTimers();
-      await fixture.close();
-    }
-  });
-
-  it("stores a paused execution as paused", async () => {
-    const fixture = await createJuniorSqlFixture();
-
-    try {
-      const state = testApp().state;
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      const message = inboundMessage("slice");
-      await appendInboundMessage(testApp(), {
-        message,
-        threadStore: store,
-        nowMs: 1_000,
-        state,
-      });
-      const lease = await startThreadWork(testApp(), {
-        threadId: THREAD_ID,
-        threadStore: store,
-        nowMs: 2_000,
-        state,
-      });
-      if (lease.status !== "acquired") {
-        throw new Error("expected a lease");
-      }
-      await requestAnotherSlice(testApp(), {
-        threadId: THREAD_ID,
-        threadStore: store,
-        destination: message.destination,
-        leaseToken: lease.leaseToken,
-        nowMs: 3_000,
-        state,
-      });
-
-      const [row] = await fixture.sql
-        .db()
-        .select({ executionStatus: juniorThreads.executionStatus })
-        .from(juniorThreads)
-        .where(eq(juniorThreads.threadId, THREAD_ID));
-      expect(row?.executionStatus).toBe("paused");
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("mirrors mailbox drains into SQL execution progress", async () => {
-    const fixture = await createJuniorSqlFixture();
-
-    try {
-      const state = testApp().state;
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      await appendInboundMessage(testApp(), {
-        message: inboundMessage("drain-sql"),
-        threadStore: store,
-        nowMs: 1_000,
-        state,
-      });
-      const lease = await startThreadWork(testApp(), {
-        threadId: THREAD_ID,
-        threadStore: store,
-        nowMs: 2_000,
-        state,
-      });
-      expect(lease.status).toBe("acquired");
-      if (lease.status !== "acquired") {
-        throw new Error("Expected conversation work lease");
-      }
-
-      await drainThreadMailbox(testApp(), {
-        threadId: THREAD_ID,
-        threadStore: store,
-        handle: async () => {},
-        leaseToken: lease.leaseToken,
-        nowMs: 3_000,
-        state,
-      });
-
-      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
-        execution: {
-          status: "running",
-          updatedAtMs: 3_000,
-        },
-      });
-    } finally {
       await fixture.close();
     }
   });

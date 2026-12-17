@@ -577,7 +577,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
   });
 
   describe("model-prompt:provider-retry-shared-deadline", () => {
-    it("counts rejections across a retried model request on main only", async () => {
+    it("counts rejections per model request", async () => {
       serveCiMcp();
       const fixture = await createEngineFixture({
         engine,
@@ -596,7 +596,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
       await fixture.drain();
 
-      expect(lastHitLimit(fixture)).toBe(engine === "main");
+      expect(lastHitLimit(fixture)).toBe(false);
       expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
     });
   });
@@ -761,7 +761,7 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
               'Updated system prompt section "active-mcp-catalogs"',
             ),
           ),
-        ).toBe(engine === "core");
+        ).toBe(true);
       });
     });
   });

@@ -8,12 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__wakeCoreAfterMainRun } from "@/chat/task-execution/compat__core-exclusion";
-import {
-  completeThreadWork,
-  requestThreadWork,
-  startThreadWork,
-} from "@/chat/task-execution/store";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -222,53 +216,6 @@ describe("Turn sweep", () => {
     await sweep([]);
 
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toHaveLength(1);
-  });
-
-  it("keeps one wake for an input that main's Run holds, however often the sweep finds it", async () => {
-    const app = harness.withAppQueue(testApp());
-    const { threadId } = harness;
-    await requestThreadWork(app, {
-      threadId,
-      destination: harness.destination,
-      state: app.state,
-    });
-    const run = await startThreadWork(app, {
-      threadId,
-      state: app.state,
-    });
-    if (run.status !== "acquired") throw new Error("Expected main's lease");
-    await harness.append({ text: "How many Turns?" });
-    harness.queue.drop(TURN_WAKE_TOPIC);
-    await db()
-      .update(juniorTurnInbox)
-      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
-      .where(eq(juniorTurnInbox.threadId, threadId));
-
-    const pendingWakes: number[] = [];
-    for (let round = 0; round < 6; round += 1) {
-      await sweep([]);
-      await harness.queue.runUntilIdle(TURN_WAKE_TOPIC);
-      pendingWakes.push(harness.queue.pending(TURN_WAKE_TOPIC).length);
-      await harness.advanceTime(5 * 60);
-      await db()
-        .update(juniorTurnInbox)
-        .set({
-          createdAt: sql`${juniorTurnInbox.createdAt} - interval '5 minutes'`,
-        })
-        .where(eq(juniorTurnInbox.threadId, threadId));
-    }
-    expect(Math.max(...pendingWakes)).toBe(1);
-
-    await completeThreadWork(app, {
-      threadId,
-      leaseToken: run.leaseToken,
-      state: app.state,
-    });
-    await compat__wakeCoreAfterMainRun(app, threadId, Date.now());
-    await harness.runUntilIdle();
-    expect(harness.sends()).toEqual([
-      { text: "Three.", destination: harness.destination },
-    ]);
   });
 
   it("runs an input whose intake wake failed, once it stayed unplaced", async () => {

@@ -246,7 +246,7 @@ describe.each(ENGINES)(
           }),
         );
         const [, timer] = await fixture.turnInputs(threadId);
-        expect(Boolean(timer?.turnId)).toBe(engine === "core");
+        expect(timer?.turnId).toBeTruthy();
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         release();
         await fixture.drain();
@@ -527,12 +527,11 @@ describe.each(ENGINES)(
         };
       }
 
-      it("runs a mention 1 µs after a Slack stop on main, and drops it on core", async () => {
+      it("drops a mention 1 µs after a Slack stop", async () => {
         const { turns, posts } = await mentionAfterStop("1µs");
 
-        const runs = engine === "main";
-        expect(turns).toHaveLength(runs ? 2 : 1);
-        expect(posts.includes("ready")).toBe(runs);
+        expect(turns).toHaveLength(1);
+        expect(posts).not.toContain("ready");
       });
 
       it("runs a mention 1 ms after a Slack stop", async () => {

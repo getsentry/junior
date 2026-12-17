@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { Event, EventData } from "@sentry/junior-plugin-api";
-import type { StateAdapter } from "chat";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   collectEventAutomationMatchKeys,
@@ -18,8 +17,6 @@ import {
   hasInboxSnoozeMatch,
 } from "@/inbox/snoozes/triggers";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/fan-out";
 
 const WATCH_MATCH_CONCURRENCY = 4;
@@ -50,16 +47,9 @@ export function createEventAppPublisher(
     | "state"
     | "stores"
   >,
-  args: {
-    threadWork: () => {
-      queue?: ThreadWorkQueue;
-      state?: StateAdapter | undefined;
-    };
-  },
 ): EventAppPublisher {
   return {
     async hasMatch(events) {
-      const work = args.threadWork();
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [subscriptions, tasks, snoozed] = await Promise.all([
         mapBounded(
@@ -70,7 +60,6 @@ export function createEventAppPublisher(
               eventType: event.eventType,
               namespace: event.namespace,
               identifier: event.identifier,
-              state: work.state,
             }),
           WATCH_MATCH_CONCURRENCY,
         ),
@@ -90,14 +79,12 @@ export function createEventAppPublisher(
       );
     },
     async neededMatchKeys(input) {
-      const work = args.threadWork();
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
         collectEventMatchKeys(app, {
           eventTypes: input.eventTypes,
           identifiers: input.identifiers,
           namespace: input.namespace,
-          state: work.state,
         }),
         eventAutomationTeamId
           ? collectEventAutomationMatchKeys(app.sql.db(), {
@@ -118,18 +105,13 @@ export function createEventAppPublisher(
       return [...new Set([...watchKeys, ...taskKeys, ...snoozeKeys])].sort();
     },
     async publish(event) {
-      const work = args.threadWork();
-      const queue = work.queue ?? createVercelThreadWorkQueue(app);
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
         ingestEvent(app, event, {
-          queue,
           slackTeamId: eventAutomationTeamId,
-          state: work.state,
         }),
         eventAutomationTeamId
           ? ingestEventAutomations(app, event, {
-              queue,
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve(),

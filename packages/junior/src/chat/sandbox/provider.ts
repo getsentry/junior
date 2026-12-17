@@ -9,10 +9,6 @@ import type {
 } from "@/chat/plugins/types";
 import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import {
-  SandboxCallTimeoutError,
-  findInErrorChain,
-} from "@/chat/sandbox/errors";
-import {
   createVercelSandboxProvider,
   vercelSandboxSdk,
 } from "@/chat/sandbox/vercel/provider";
@@ -65,20 +61,4 @@ export function createSandboxProvider(
   return app.config.sandbox.provider === "docker"
     ? createDockerSandboxProvider(app)
     : createVercelSandboxProvider(app, vercelSandboxSdk);
-}
-
-export function isRetryableSandboxFailure(
-  app: Pick<AppContext, "sandboxProvider">,
-  error: unknown,
-): boolean {
-  const errors = app.sandboxProvider.errors;
-  return (
-    findInErrorChain(
-      error,
-      (candidate) => candidate instanceof SandboxCallTimeoutError,
-    ) ||
-    errors.isTransient(error) ||
-    errors.isUnavailable(error) ||
-    errors.isCommandStreamInterrupted(error)
-  );
 }

@@ -43,7 +43,6 @@ const CUT_OFF_CALL_HISTORY: Record<
   Engine,
   { calls: string[]; results: Array<{ isError: boolean; content: string }> }
 > = {
-  main: { calls: [], results: [] },
   core: {
     calls: ["bash"],
     results: [

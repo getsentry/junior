@@ -21,12 +21,13 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
-  appendAndEnqueueInboundMessage,
-  appendAndEnqueueExclusiveInboundMessage,
   type InboundMessage,
   type InboundMessageDelivery,
+} from "@/chat/task-execution/inbound-message";
+import {
+  appendAndEnqueueInboundMessage,
+  appendAndEnqueueExclusiveInboundMessage,
 } from "@/chat/task-execution/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
 import type { ArtifactComments } from "@/artifacts/comments";
@@ -37,7 +38,6 @@ type EnqueueOptions = {
   attachmentStorage?: AttachmentStorage;
   threadStore?: ThreadStore | undefined;
   nowMs?: number;
-  queue: ThreadWorkQueue;
   state?: StateAdapter;
 };
 
@@ -385,9 +385,6 @@ export async function appendAndEnqueueWebMessage(
         }),
       }),
       threadStore: options.threadStore,
-      nowMs,
-      queue: options.queue,
-      state: options.state ?? app.state,
     });
   let result: Awaited<ReturnType<typeof enqueueTo>>;
   try {

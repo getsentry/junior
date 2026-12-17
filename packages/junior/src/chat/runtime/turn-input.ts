@@ -20,7 +20,7 @@ export interface TurnToolInvocation {
   toolName: string;
 }
 
-export interface QueuedTurnMessage extends TurnMessageText {
+interface QueuedTurnMessage extends TurnMessageText {
   explicitMention: boolean;
   message: Message;
 }

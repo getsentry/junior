@@ -6,7 +6,6 @@ import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
@@ -97,7 +96,6 @@ export async function turnWakeConsumer(
     tools,
     attachmentStorage,
     delivery,
-    compat__mainWorkQueue,
   }: {
     app: AppContext;
     client: ModelClientFactory;
@@ -105,7 +103,6 @@ export async function turnWakeConsumer(
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
-    compat__mainWorkQueue: ThreadWorkQueue;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -263,7 +260,7 @@ export async function turnWakeConsumer(
         withStepContext: deliverAfterStep(
           app,
           engineCtx,
-          { delivery, botName: bot.name, compat__mainWorkQueue },
+          { delivery, botName: bot.name },
           compat__touchDetailAfterStep(engineCtx, (turn, run) => {
             claimedTurnId = turn.turnId;
             setSpanAttributes({ "app.turn.id": turn.turnId });

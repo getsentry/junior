@@ -428,45 +428,41 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    it.runIf(engine === "core")(
-      "keeps a steering message steered when the Turn it joined waits for a restored provider's sign-in first",
-      async () => {
-        const { fixture, approveLatest } = await budgetFixture(engine);
-        const step = heldReply(call("systemTime", {}));
-        fixture.model.reply(searchBudget, searchBudget, DONE, step, DONE);
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
-        await approveLatest();
+    it("keeps a steering message steered when the Turn it joined waits for a restored provider's sign-in first", async () => {
+      const { fixture, approveLatest } = await budgetFixture(engine);
+      const step = heldReply(call("systemTime", {}));
+      fixture.model.reply(searchBudget, searchBudget, DONE, step, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await approveLatest();
 
-        await fixture.mention({
-          text: "check the deploy",
-          ts: "1712345.000200",
-          threadTs: THREAD_TS,
-        });
-        await step.requested;
-        revokeEvalMcpGrant();
-        const steer = "actually check the other service";
-        await fixture.mention({
-          text: steer,
-          ts: "1712345.000300",
-          threadTs: THREAD_TS,
-        });
-        step.release();
-        await fixture.drain();
-        expect(fixture.model.agentPrompts()).toHaveLength(4);
+      await fixture.mention({
+        text: "check the deploy",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await step.requested;
+      revokeEvalMcpGrant();
+      const steer = "actually check the other service";
+      await fixture.mention({
+        text: steer,
+        ts: "1712345.000300",
+        threadTs: THREAD_TS,
+      });
+      step.release();
+      await fixture.drain();
+      expect(fixture.model.agentPrompts()).toHaveLength(4);
 
-        await approveLatest();
+      await approveLatest();
 
-        const prompts = fixture.model.agentPrompts().map(messageTexts);
-        expect(prompts).toHaveLength(5);
-        const turnContexts = (texts: string[]) =>
-          texts.filter((text) => text.includes("<runtime-turn-context>"))
-            .length;
-        expect(turnContexts(prompts[4]!)).toBe(turnContexts(prompts[3]!));
-        expect(prompts[4]!.at(-1)).toContain(steer);
-        expect(prompts[4]!.at(-1)).not.toContain("author_name=");
-      },
-    );
+      const prompts = fixture.model.agentPrompts().map(messageTexts);
+      expect(prompts).toHaveLength(5);
+      const turnContexts = (texts: string[]) =>
+        texts.filter((text) => text.includes("<runtime-turn-context>")).length;
+      expect(turnContexts(prompts[4]!)).toBe(turnContexts(prompts[3]!));
+      expect(prompts[4]!.at(-1)).toContain(steer);
+      expect(prompts[4]!.at(-1)).not.toContain("author_name=");
+    });
 
     it("answers a Turn that comes while another waits on its restored provider, with no new link", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);

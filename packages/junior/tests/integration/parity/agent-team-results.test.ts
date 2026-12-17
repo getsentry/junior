@@ -21,7 +21,6 @@ import {
   type AgentPrompt,
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
-import { mainRace } from "../../fixtures/engine-cases";
 
 const WORKER_LEASE_GONE_SECONDS = 601;
 
@@ -208,7 +207,6 @@ describe.each(ENGINES)(
 
       it.each([1, 2, 3])(
         "sends a child's final text as a message when its helper ends first (run %i)",
-        mainRace(engine),
         async () => {
           const { fixture, run } = await delegate(
             { engine, limits: { maxAgentDepth: 1 } },
@@ -446,35 +444,6 @@ describe.each(ENGINES)(
         expect(await markerOutcomes(fixture)).toEqual({
           halt: [["aborted"], ["aborted"]],
         });
-      });
-    });
-
-    describe("agent-teams:child-stop-across-flip", () => {
-      it("ends a stopped child's markers as aborted when the stop comes after a flip", async () => {
-        const child = heldReply(calls(listAgents));
-        const { fixture, run } = await delegate(
-          { engine, flippable: true },
-          calls(startAgent({ task: "TASK-HALT.", name: "halt" })),
-          calls(
-            executeTool("stopAgent", (prompt) => {
-              fixture.flipEngine();
-              return { thread_id: startedChild(prompt) };
-            }),
-          ),
-          {
-            text: () => {
-              fixture.model.releaseHeld();
-              return "Stopped.";
-            },
-          },
-        );
-        fixture.model.replyIn("TASK-HALT", child.step, ...SPARE_STEPS);
-
-        await run();
-        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-
-        expect(await markerOutcomes(fixture)).toEqual({ halt: [["aborted"]] });
       });
     });
   },

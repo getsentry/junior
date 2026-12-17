@@ -23,7 +23,6 @@ export async function startEvalCoreQueue(
       return await args.fetch(request);
     },
   });
-  if (!turnQueue) return undefined;
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
   const wokenThreadIds: string[] = [];

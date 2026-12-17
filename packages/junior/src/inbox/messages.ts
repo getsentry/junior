@@ -16,7 +16,6 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 import {
   formatUserInputAnswer,
@@ -207,7 +206,6 @@ async function sendOne(
     threadId: string;
     item: InboxItem;
     nowMs: number;
-    queue: ThreadWorkQueue;
     text: string;
   },
 ): Promise<void> {
@@ -241,7 +239,7 @@ async function sendOne(
           message: args.text,
           reviewItemChange: record,
         },
-        { nowMs: args.nowMs, queue: args.queue },
+        { nowMs: args.nowMs },
       );
       return;
     }
@@ -257,7 +255,6 @@ async function sendOne(
     },
   };
   await appendAndEnqueueInboundMessage(app, {
-    state: app.state,
     message: {
       threadId: args.threadId,
       createdAtMs: args.nowMs,
@@ -273,8 +270,6 @@ async function sendOne(
       receivedAtMs: args.nowMs,
       source: "event",
     },
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
   });
 }
 
@@ -288,7 +283,6 @@ export async function sendInboxItemMessages(
     exceptThreadId?: string | undefined;
     item: InboxItem;
     nowMs: number;
-    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const threadIds = (await openThreadIds(app, args.item.threadIds)).filter(

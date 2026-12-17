@@ -1,4 +1,5 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { setTimeout as sleep } from "node:timers/promises";
 import { and, eq, gte } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
@@ -104,15 +105,12 @@ async function devServerCallback(
   const noBackgroundWork = () => {
     throw new Error("The relay starts no background work");
   };
-  const options = { botName: devServer.config.bot.name };
+  const options = {
+    botName: devServer.config.bot.name,
+    engineCtx: createEngineContext(devServer),
+  };
   return signIn.kind === "mcp"
-    ? await mcpOAuthCallback(
-        devServer,
-        request,
-        signIn.provider,
-        noBackgroundWork,
-        options,
-      )
+    ? await mcpOAuthCallback(devServer, request, signIn.provider, options)
     : await pluginOAuthCallback(
         devServer,
         request,

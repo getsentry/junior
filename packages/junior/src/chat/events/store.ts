@@ -290,12 +290,6 @@ class InvalidWatchRecordError extends Error {
   }
 }
 
-export function isInvalidWatchRecordError(
-  error: unknown,
-): error is InvalidWatchRecordError {
-  return error instanceof InvalidWatchRecordError;
-}
-
 function parseSubscription(value: unknown): Watch | undefined {
   if (value === undefined || value === null) {
     return undefined;

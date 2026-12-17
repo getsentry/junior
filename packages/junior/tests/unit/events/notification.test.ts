@@ -7,7 +7,7 @@ import {
   timerWatchCredentialSubject,
 } from "@/chat/events/notification";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import type { InboundMessage } from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
 

@@ -5,11 +5,7 @@ import {
   type AgentTool,
   type ThinkingLevel,
 } from "@earendil-works/pi-agent-core";
-import {
-  getInitialSystemMessage,
-  getSystemMessageText,
-  type Tool,
-} from "@earendil-works/pi-ai";
+import { type Tool } from "@earendil-works/pi-ai";
 import {
   buildAgentModelRequest,
   CONTEXT_COMPACTION_PROMPT_NAME,
@@ -66,9 +62,7 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-export function lastRequestInputSize(
-  messages: AgentMessage[],
-): number | undefined {
+function lastRequestInputSize(messages: AgentMessage[]): number | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "assistant") {
@@ -77,25 +71,6 @@ export function lastRequestInputSize(
     }
   }
   return undefined;
-}
-
-export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
-  const { messages, thinkingLevel, tools } = agent.state;
-  const leading = getInitialSystemMessage(messages);
-  return {
-    systemPrompt: leading ? getSystemMessageText(leading) : "",
-    thinkingLevel,
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      // oxlint-disable-next-line typescript/no-unsafe-assignment
-      parameters: tool.parameters,
-      ...(tool.constrainedSampling === undefined
-        ? undefined
-        : { constrainedSampling: tool.constrainedSampling }),
-    })),
-  };
 }
 
 function mayRequest(

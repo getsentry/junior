@@ -7,7 +7,7 @@ import { mswServer } from "../msw/server";
 
 const WAIT_MS = 10_000;
 
-export function createEngineHolds({ core }: { core: boolean }) {
+export function createEngineHolds() {
   let wakeGate: Promise<void> | undefined;
   const routeRan: Array<() => void> = [];
 
@@ -20,7 +20,6 @@ export function createEngineHolds({ core }: { core: boolean }) {
   };
 
   const nextPassiveRoute = async () => {
-    if (!core) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       new Promise<void>((resolve) => routeRan.push(resolve)),

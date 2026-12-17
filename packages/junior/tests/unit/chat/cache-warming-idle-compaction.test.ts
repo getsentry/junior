@@ -135,7 +135,6 @@ async function endTurn(threadId: string, requestContext = context) {
         hasParent: false,
         personInput: true,
       }).idleNeedsPendingWork,
-      engine: "main",
     },
     definitionsKey,
   );

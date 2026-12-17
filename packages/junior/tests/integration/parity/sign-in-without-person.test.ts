@@ -75,11 +75,8 @@ const MCP_PROVIDER = {
   error: "MCP provider connect failed",
 };
 
-function modelResult(
-  engine: (typeof ENGINES)[number],
-  { via, error }: { via: string; error: string },
-): string {
-  if (engine !== "core" || via !== SANDBOX_COMMAND.via) return error;
+function modelResult({ via, error }: { via: string; error: string }): string {
+  if (via !== SANDBOX_COMMAND.via) return error;
   const output = JSON.stringify({
     cwd: "/vercel/sandbox",
     exit_code: 0,
@@ -119,7 +116,7 @@ describe.each(ENGINES)(
           await fixture.drain();
 
           expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
-            modelResult(engine, path),
+            modelResult(path),
           ]);
           expect(await fixture.automationRuns(automationId)).toEqual([
             {
@@ -176,7 +173,7 @@ describe.each(ENGINES)(
           await fixture.drain();
 
           expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
-            modelResult(engine, path),
+            modelResult(path),
           ]);
           expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
           expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);

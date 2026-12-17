@@ -1,7 +1,6 @@
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import type { ThreadMessage } from "@/chat/state/thread";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -11,14 +10,6 @@ import type { HostEngineContext } from "./engine-context";
 const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 
 const KEPT_AS_NOTE = "compat__keptAsNote";
-
-export function compat__keptAsNote({
-  meta,
-}: Pick<ThreadMessage, "meta">): boolean {
-  return (
-    meta !== undefined && KEPT_AS_NOTE in meta && meta[KEPT_AS_NOTE] === true
-  );
-}
 
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

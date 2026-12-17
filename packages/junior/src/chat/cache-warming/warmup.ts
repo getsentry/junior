@@ -6,7 +6,6 @@ import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
-import type { TurnEngine } from "@/chat/configuration/compat__turn-engine";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -98,7 +97,6 @@ interface WarmState {
 
 interface IdlePeriod {
   generation: string;
-  engine?: TurnEngine;
   sinceMs: number;
   warm?: WarmState;
   prefixTokens?: number;
@@ -232,7 +230,6 @@ async function startIdlePeriod(
   const idle: IdlePeriod = {
     generation: randomUUID(),
     sinceMs: request.startedAtMs,
-    engine: turn.engine,
   };
   const definitions = await publishDefinitions(app, state, definitionsKey);
   const prefixTokens = cachedPrefixTokens(message);
@@ -347,7 +344,6 @@ async function recordSavings(
       warmed:
         idle.warm !== undefined && idle.warm.snapshotSkipReason === undefined,
       outcome: idlePeriodOutcome(gap, savings, warmups),
-      engine: idle.engine,
     },
   );
 }
@@ -457,7 +453,6 @@ export async function stopIdleWarmups(
 export interface CacheWarmingTurn {
   userActor: boolean;
   idleNeedsPendingWork: boolean;
-  engine: TurnEngine;
 }
 
 export async function runCacheWarmup(
@@ -521,7 +516,7 @@ export async function runCacheWarmup(
   await withSpan(
     "cache_warming.warmup",
     "cache_warming.warmup",
-    { threadId, modelId: warm.modelId, turnEngine: idle.engine },
+    { threadId, modelId: warm.modelId },
     async (setSpanAttributes) => {
       const setOutcome = (
         outcome: string,

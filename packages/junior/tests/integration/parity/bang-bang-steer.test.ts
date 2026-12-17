@@ -73,24 +73,19 @@ describe.each(ENGINES)("`!!` replies on %s", { timeout: 60_000 }, (engine) => {
       expect(posts).toEqual(["FIRST-DONE"]);
     });
 
-    it("answers both messages on core where main's decision skips another person's `!!` reply", async () => {
+    it("answers both messages when the decision would skip another person's `!!` reply", async () => {
       const { requests, starts, posts } = await replyWhileRunning(
         engine,
         { text: "!! BANG-OTHER", user: OTHER_USER },
         "stay_quiet",
       );
 
-      const answers = engine === "core";
-      expect(starts).toBe(answers ? 2 : 1);
-      expect(requests).toEqual(
-        answers
-          ? [
-              [true, false],
-              [true, true],
-            ]
-          : [[true, false]],
-      );
-      expect(posts).toEqual(answers ? ["FIRST-DONE"] : []);
+      expect(starts).toBe(2);
+      expect(requests).toEqual([
+        [true, false],
+        [true, true],
+      ]);
+      expect(posts).toEqual(["FIRST-DONE"]);
     });
   });
 });

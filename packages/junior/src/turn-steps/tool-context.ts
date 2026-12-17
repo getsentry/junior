@@ -25,17 +25,11 @@ import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInDeps } from "./auth-gate";
 import { throwAuthRequired } from "./auth-signal";
-import {
-  compat__coreChildInbox,
-  compat__messageOnTargetEngine,
-  compat__spawnOnTargetEngine,
-} from "./compat__agent-intake";
-import { appendCoreAgentInput } from "./ingress";
+import { appendCoreAgentInput, coreTurnInbox } from "./ingress";
 import { inputProvenance, type TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -46,14 +40,7 @@ import {
 import { openSlackActionToken } from "@/chat/slack/action-token";
 import { readTurnThread } from "./turn-behavior";
 
-const NO_WORK_QUEUE: ThreadWorkQueue = {
-  send: async () => {
-    throw new Error("Core Turns have no conversation work queue");
-  },
-};
-
 export type TurnToolDeps = SignInDeps & {
-  compat__mainWorkQueue: ThreadWorkQueue;
   sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;
 };
@@ -119,7 +106,6 @@ export async function buildTurnToolContext(
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
     app: deps.app,
-    threadWorkQueue: NO_WORK_QUEUE,
     threadId: turn.threadId,
     watchCreator: watchCreatorFor({
       actor,
@@ -228,26 +214,18 @@ function agentToolsFor(
     credentialContext,
     turnId: turn.turnId,
   };
-  const turnInbox = compat__coreChildInbox(deps.app);
-  const queue = deps.compat__mainWorkQueue;
+  const turnInbox = coreTurnInbox(deps.app);
   const spawn = canStartChildAgents(agents, maxAgentDepth)
-    ? compat__spawnOnTargetEngine(deps.app, turn.threadId, {
-        core: bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox }),
-        main: bindSpawnAgent(deps.app, run, { maxAgentDepth, queue }),
-      })
+    ? bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? compat__messageOnTargetEngine(deps.app, turn.threadId, {
-        core: bindMessageAgent(deps.app, run, {
-          agentInbox: async (message, childActor) =>
-            await appendCoreAgentInput(deps.app, message, {
-              childActor,
-              senderTurnId: turn.turnId,
-            }),
-          queue: NO_WORK_QUEUE,
-          turnInbox,
-        }),
-        main: bindMessageAgent(deps.app, run, { queue }),
+    ? bindMessageAgent(deps.app, run, {
+        agentInbox: async (message, childActor) =>
+          await appendCoreAgentInput(deps.app, message, {
+            childActor,
+            senderTurnId: turn.turnId,
+          }),
+        turnInbox,
       })
     : undefined;
   return {

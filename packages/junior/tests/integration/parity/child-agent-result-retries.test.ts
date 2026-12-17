@@ -35,7 +35,7 @@ describe.each(ENGINES)(
   { timeout: 120_000 },
   (engine) => {
     describe("agent-teams:result-starter-delivery-retries", () => {
-      it("tries a failed delivery to the starter again on core; main loses it", async () => {
+      it("tries a failed delivery to the starter again", async () => {
         await failFirstEventInsert(
           testApp().sql,
           `new.type = 'subagent_ended'`,
@@ -57,14 +57,13 @@ describe.each(ENGINES)(
         const ended = (
           await fixture.events(fixture.threadId(THREAD_TS))
         ).filter(({ type }) => type === "subagent_ended");
-        const delivered = engine === "core";
         const statuses = resultsWith(roots.at(-1), "RETRIED-DONE").map(
           (result) => /status="(\w+)"/.exec(result)?.[1],
         );
-        expect(statuses).toEqual(delivered ? ["done"] : []);
-        expect(ended.map(({ payload }) => payload["outcome"])).toEqual(
-          delivered ? ["success"] : [],
-        );
+        expect(statuses).toEqual(["done"]);
+        expect(ended.map(({ payload }) => payload["outcome"])).toEqual([
+          "success",
+        ]);
       });
 
       it("sends the starter its child's result when a delivery to another Watch fails", async () => {
