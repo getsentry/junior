@@ -8,12 +8,12 @@ export function slackReactionRenderer(
   app: Pick<AppContext, "config" | "sql">,
   message: {
     channelId: string;
-    conversationId: string;
+    threadId: string;
     messageTs: SlackMessageTs;
   },
 ): ReactionRenderer {
   return async (emoji) => {
-    if (await isThreadDeliveryPaused(app, message.conversationId)) return false;
+    if (await isThreadDeliveryPaused(app, message.threadId)) return false;
     await addReactionToMessage(app, {
       channelId: message.channelId,
       timestamp: message.messageTs,

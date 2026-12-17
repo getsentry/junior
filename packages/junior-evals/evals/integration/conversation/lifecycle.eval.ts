@@ -200,7 +200,7 @@ describe("Lifecycle and Resilience", () => {
         conversation.replies.filter((message) => /Dana/.test(message.text)),
       ).toHaveLength(1);
       const steered = (
-        await savedAgentHistory(app, conversation.conversationId)
+        await savedAgentHistory(app, conversation.threadId)
       ).filter(
         (item) =>
           item.type === "user_message" && item.text.includes(steeredText),

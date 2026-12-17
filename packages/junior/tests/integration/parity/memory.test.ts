@@ -68,7 +68,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: STATED, ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(capturedMemories(events)).toEqual([
         {
           archived: [],
@@ -91,9 +91,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: STATED, ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(
-        fixture.conversationId(THREAD_TS, "dm"),
-      );
+      const events = await fixture.events(fixture.threadId(THREAD_TS, "dm"));
       expect(events.map(({ type }) => type)).toContain("message");
       expect(capturedMemories(events)).toEqual([]);
     });
@@ -269,7 +267,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(capturedMemories(events)).toEqual([
         {
           archived: [expect.objectContaining({ content: PREFERENCE })],

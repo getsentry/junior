@@ -198,13 +198,13 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       { type: "text", text: "The object is ready; the later update failed." },
     ]),
   );
-  const { conversationId } = await harness.start({
+  const { threadId } = await harness.start({
     idempotencyKey: "objects-1",
     message: "Show the object.",
   });
   await harness.drain();
   expect(saveInputs[0]).toEqual({ status: "open" });
-  const history = await patched.stores.events.loadHistory(conversationId);
+  const history = await patched.stores.events.loadHistory(threadId);
   const message = history.find(
     (event) => event.data.type === "message" && event.data.role === "assistant",
   );
@@ -234,7 +234,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     expect(result["details"]).not.toHaveProperty("objectAnnotations");
   }
 
-  const stored = await listThreadAnnotations(patched.sql.db(), conversationId);
+  const stored = await listThreadAnnotations(patched.sql.db(), threadId);
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
   await expect(
@@ -246,16 +246,14 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
         subjectKind: juniorThreadAnnotations.subjectKind,
       })
       .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.threadId, conversationId)),
+      .where(eq(juniorThreadAnnotations.threadId, threadId)),
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);
-  await expect(
-    loadPendingMessageCards(patched, conversationId),
-  ).resolves.toEqual([]);
+  await expect(loadPendingMessageCards(patched, threadId)).resolves.toEqual([]);
   await sendSlackReply(patched, {
     channelId: "C123",
-    conversationId,
+    threadId,
     text: "The object is ready.",
     cards,
   });
@@ -357,7 +355,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   ];
   await sendSlackReply(patched, {
     channelId: "C123",
-    conversationId,
+    threadId,
     text: "Linked work",
     cards: mixedCards,
   });
@@ -464,7 +462,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   const noDashboard = patchConfig(patched, { dashboard: undefined });
   await sendSlackReply(noDashboard, {
     channelId: "C123",
-    conversationId,
+    threadId,
     text: "Linked work",
     cards: [mixedCards[0]!, { ...mixedCards[1]!, url: null }],
   });
@@ -485,9 +483,9 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
 
   liveStatus = "merged";
   await expect(
-    loadPendingMessageCards(withDashboard, conversationId),
+    loadPendingMessageCards(withDashboard, threadId),
   ).resolves.toEqual([]);
-  const saved = await withDashboard.stores.events.loadHistory(conversationId);
+  const saved = await withDashboard.stores.events.loadHistory(threadId);
   expect(saved.find((event) => event.seq === message?.seq)?.data).toMatchObject(
     { meta: { objectCards: refs } },
   );
@@ -496,7 +494,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     history.filter((event) => event.data.type === "tool_result"),
   );
   liveStatus = undefined;
-  const detail = await readThreadDetail(withDashboard, conversationId, {
+  const detail = await readThreadDetail(withDashboard, threadId, {
     viewer: testViewer(harness.actor.email),
   });
   expect(detail?.annotations).toEqual([
@@ -523,12 +521,12 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     createModelStream([{ type: "text", text: "The object has merged." }]),
   );
   await harness.continue({
-    conversationId,
+    threadId,
     idempotencyKey: "objects-2",
     message: "Any news?",
   });
   await harness.drain();
-  const later = (await withDashboard.stores.events.loadHistory(conversationId))
+  const later = (await withDashboard.stores.events.loadHistory(threadId))
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -547,7 +545,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     ]),
   );
   await harness.continue({
-    conversationId,
+    threadId,
     idempotencyKey: "objects-3",
     message: "Keep this turn silent.",
   });
@@ -556,12 +554,12 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     createModelStream([{ type: "text", text: "Nothing new." }]),
   );
   await harness.continue({
-    conversationId,
+    threadId,
     idempotencyKey: "objects-4",
     message: "Any news?",
   });
   await harness.drain();
-  const last = (await withDashboard.stores.events.loadHistory(conversationId))
+  const last = (await withDashboard.stores.events.loadHistory(threadId))
     .filter(
       (event) =>
         event.data.type === "message" && event.data.role === "assistant",
@@ -594,7 +592,7 @@ it("reads each delivered card once with the access of the person who started the
     const threadId = "slack:CALICE:1712345.0038";
     await appContext.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
-      conversationId: threadId,
+      threadId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
       nowMs: Date.now(),
       source: "slack",
@@ -608,7 +606,7 @@ it("reads each delivered card once with the access of the person who started the
       url: `${GITHUB_REPO}/pull/38`,
     };
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       plugin: "github",
       db: appContext.sql.db(),
     }).upsert(saved);
@@ -663,7 +661,7 @@ it("reads each delivered card once with the access of the person who started the
       setThreadSpace(
         appContext,
         threadId,
-        { rootConversationId: lead.conversationId, spaceId: space.id },
+        { rootThreadId: lead.threadId, spaceId: space.id },
         null,
       ),
     ).resolves.toBeUndefined();

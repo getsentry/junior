@@ -251,7 +251,7 @@ describe("Slack MCP authorization", () => {
       name: "a dashboard stop",
       stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await stopThread(testApp(), {
-          conversationId: `slack:C123:${threadTs}`,
+          threadId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,
         }),

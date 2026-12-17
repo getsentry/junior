@@ -76,7 +76,7 @@ describe("message reactions", () => {
     expect(fixture.slackReactionsShown(THREAD_TS)).toContain("tada");
     const { personMessageId, reactions } = await threadReport(
       fixture,
-      fixture.conversationId(THREAD_TS),
+      fixture.threadId(THREAD_TS),
     );
     expect(reactions).toEqual([
       { type: "reaction_added", messageId: personMessageId, emoji: "tada" },
@@ -96,7 +96,7 @@ describe("message reactions", () => {
 
     const { reactions } = await threadReport(
       fixture,
-      fixture.conversationId(THREAD_TS),
+      fixture.threadId(THREAD_TS),
     );
     expect(reactions).toEqual([]);
   });

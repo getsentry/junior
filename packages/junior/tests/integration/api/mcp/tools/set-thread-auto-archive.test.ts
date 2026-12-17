@@ -14,7 +14,7 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 describe("setThreadAutoArchive MCP tool", () => {
   it("sets the viewer's auto-archive choice for one Conversation", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -35,7 +35,7 @@ describe("setThreadAutoArchive MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });

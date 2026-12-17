@@ -148,7 +148,7 @@ export async function upsertPluginAnnotation(
   args: {
     action?: AnnotationAction | undefined;
     annotation: ThreadAnnotationInput;
-    conversationId: string;
+    threadId: string;
     plugin: string;
     subject?: InboxItemSubject | undefined;
   },
@@ -166,7 +166,7 @@ export async function upsertPluginAnnotation(
     await rekeyBySubject(
       db,
       {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         key: parsed.key,
         kind: parsed.kind,
         plugin: args.plugin,
@@ -180,12 +180,12 @@ export async function upsertPluginAnnotation(
       }
     : undefined;
   const saved = await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .insert(table)
     .values({
       action: args.action,
       annotation,
-      threadId: args.conversationId,
+      threadId: args.threadId,
       createdAt: now,
       key: parsed.key,
       kind: parsed.kind,
@@ -223,12 +223,12 @@ export async function upsertPluginAnnotation(
     .returning({ key: table.key });
   if (saved.length > 0 || !subject) return;
   const updated = await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(table)
     .set({ title, updatedAt: now, url: parsed.url, ...action })
     .where(
       and(
-        eq(table.threadId, args.conversationId),
+        eq(table.threadId, args.threadId),
         eq(table.plugin, args.plugin),
         eq(table.kind, parsed.kind),
         eq(table.subjectKind, subject.kind),
@@ -238,7 +238,7 @@ export async function upsertPluginAnnotation(
     .returning({ key: table.key });
   if (updated.length > 0) return;
   await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(table)
     .set({
       action: args.action ?? null,
@@ -252,7 +252,7 @@ export async function upsertPluginAnnotation(
     })
     .where(
       and(
-        eq(table.threadId, args.conversationId),
+        eq(table.threadId, args.threadId),
         eq(table.plugin, args.plugin),
         eq(table.kind, parsed.kind),
         eq(table.key, parsed.key),
@@ -262,7 +262,7 @@ export async function upsertPluginAnnotation(
 
 async function rekeyBySubject(
   db: JuniorDatabase,
-  target: { conversationId: string; key: string; kind: string; plugin: string },
+  target: { threadId: string; key: string; kind: string; plugin: string },
   subject: InboxItemSubject,
 ): Promise<void> {
   await db
@@ -270,7 +270,7 @@ async function rekeyBySubject(
     .set({ key: target.key })
     .where(
       and(
-        eq(table.threadId, target.conversationId),
+        eq(table.threadId, target.threadId),
         eq(table.plugin, target.plugin),
         eq(table.kind, target.kind),
         eq(
@@ -280,7 +280,7 @@ async function rekeyBySubject(
             .from(otherRow)
             .where(
               and(
-                eq(otherRow.threadId, target.conversationId),
+                eq(otherRow.threadId, target.threadId),
                 eq(otherRow.plugin, target.plugin),
                 eq(otherRow.kind, target.kind),
                 eq(otherRow.subjectKind, subject.kind),
@@ -297,7 +297,7 @@ async function rekeyBySubject(
             .from(otherRow)
             .where(
               and(
-                eq(otherRow.threadId, target.conversationId),
+                eq(otherRow.threadId, target.threadId),
                 eq(otherRow.plugin, target.plugin),
                 eq(otherRow.kind, target.kind),
                 eq(otherRow.key, target.key),
@@ -315,13 +315,13 @@ export async function touchAnnotatedThreads(
 ): Promise<void> {
   const annotated = db.$with("annotated_conversations").as(
     db
-      .select({ conversationId: juniorThreads.threadId })
+      .select({ threadId: juniorThreads.threadId })
       .from(juniorThreads)
       .where(
         inArray(
           juniorThreads.threadId,
           db
-            .select({ conversationId: table.threadId })
+            .select({ threadId: table.threadId })
             .from(table)
             .where(
               and(
@@ -341,7 +341,7 @@ export async function touchAnnotatedThreads(
     .where(
       inArray(
         juniorThreads.threadId,
-        db.select({ conversationId: annotated.conversationId }).from(annotated),
+        db.select({ threadId: annotated.threadId }).from(annotated),
       ),
     );
 }
@@ -392,10 +392,8 @@ async function nameAnnotationObject(
           eq(table.key, key),
         ),
       )
-      .returning({ conversationId: table.threadId });
-    await touchThreadDetail(tx, [
-      ...new Set(named.map((row) => row.conversationId)),
-    ]);
+      .returning({ threadId: table.threadId });
+    await touchThreadDetail(tx, [...new Set(named.map((row) => row.threadId))]);
   });
 }
 
@@ -433,10 +431,8 @@ async function moveAnnotationObjects(
         url: sql`case when ${urlMatches} then ${to.url}::text || substr(${table.url}, length(${from.url}::text) + 1) else ${table.url} end`,
       })
       .where(and(eq(table.plugin, plugin), or(keyMatches, urlMatches)))
-      .returning({ conversationId: table.threadId });
-    await touchThreadDetail(tx, [
-      ...new Set(moved.map((row) => row.conversationId)),
-    ]);
+      .returning({ threadId: table.threadId });
+    await touchThreadDetail(tx, [...new Set(moved.map((row) => row.threadId))]);
   });
 }
 
@@ -447,7 +443,7 @@ export function createPluginThreadAnnotations(args: {
   return {
     forThread: (threadId) =>
       createPluginAnnotations({
-        conversationId: threadId,
+        threadId,
         db: args.db(),
         plugin: args.plugin,
       }),
@@ -463,7 +459,7 @@ export function createPluginThreadAnnotations(args: {
 }
 
 export function createPluginAnnotations(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorDatabase;
   plugin: string;
 }): PluginAnnotations {
@@ -471,17 +467,17 @@ export function createPluginAnnotations(args: {
     async upsert(annotation) {
       await upsertPluginAnnotation(args.db, {
         annotation,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         plugin: args.plugin,
       });
     },
     async remove(kind, key) {
       await args.db
-        .with(threadDetailTouch(args.db, [args.conversationId]))
+        .with(threadDetailTouch(args.db, [args.threadId]))
         .delete(juniorThreadAnnotations)
         .where(
           and(
-            eq(juniorThreadAnnotations.threadId, args.conversationId),
+            eq(juniorThreadAnnotations.threadId, args.threadId),
             eq(juniorThreadAnnotations.plugin, args.plugin),
             eq(juniorThreadAnnotations.kind, kind),
             eq(juniorThreadAnnotations.key, key),
@@ -494,7 +490,7 @@ export function createPluginAnnotations(args: {
         .from(juniorThreadAnnotations)
         .where(
           and(
-            eq(juniorThreadAnnotations.threadId, args.conversationId),
+            eq(juniorThreadAnnotations.threadId, args.threadId),
             eq(juniorThreadAnnotations.plugin, args.plugin),
           ),
         )
@@ -522,12 +518,12 @@ export async function listThreadAnnotationsById(
   const rows = await db
     .select({
       annotation: juniorThreadAnnotations,
-      owner: threadSubtreeColumns.scopeConversationId,
+      owner: threadSubtreeColumns.scopeThreadId,
     })
     .from(juniorThreadAnnotations)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreadAnnotations.threadId),
+      eq(threadSubtreeColumns.threadId, juniorThreadAnnotations.threadId),
     )
     .orderBy(desc(juniorThreadAnnotations.updatedAt));
 

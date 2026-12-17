@@ -7,7 +7,7 @@ import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
-type ItemRoot = { label: string; rootConversationId: string };
+type ItemRoot = { label: string; rootThreadId: string };
 
 function kindLabel(kind: string | null): string {
   return kind ? `${kind[0]!.toUpperCase()}${kind.slice(1)}` : "Child agent";
@@ -15,7 +15,7 @@ function kindLabel(kind: string | null): string {
 
 export async function readItemRoots(
   db: JuniorDatabase,
-  items: readonly Pick<InboxItem, "owner" | "ownerRootConversationId">[],
+  items: readonly Pick<InboxItem, "owner" | "ownerRootThreadId">[],
   viewer: User,
 ): Promise<Map<string, ItemRoot>> {
   const ids = [
@@ -23,8 +23,8 @@ export async function readItemRoots(
       items.flatMap((item) => {
         const threadId = ownerThreadId(item);
         return !threadId ||
-          item.ownerRootConversationId === null ||
-          item.ownerRootConversationId === threadId
+          item.ownerRootThreadId === null ||
+          item.ownerRootThreadId === threadId
           ? []
           : [threadId];
       }),
@@ -34,14 +34,14 @@ export async function readItemRoots(
   const children = await db
     .select({
       bindingName: juniorAgentBindings.name,
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       kind: juniorThreads.kind,
       title: juniorThreads.title,
     })
     .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.threadId),
+      eq(juniorAgentBindings.childThreadId, juniorThreads.threadId),
     )
     .where(
       and(
@@ -50,20 +50,15 @@ export async function readItemRoots(
       ),
     );
   if (children.length === 0) return new Map();
-  const childIds = children.map((child) => child.conversationId);
+  const childIds = children.map((child) => child.threadId);
   const access = await readThreadAccessFromSql(db, childIds, viewer);
   return new Map(
     children.flatMap((child) => {
-      const childAccess = access.get(child.conversationId);
-      const rootThreadId = childAccess?.rootConversationId;
+      const childAccess = access.get(child.threadId);
+      const rootThreadId = childAccess?.rootThreadId;
       if (!rootThreadId || !childAccess.canViewPrivateContent) return [];
       const label = child.title ?? child.bindingName ?? kindLabel(child.kind);
-      return [
-        [
-          child.conversationId,
-          { label, rootConversationId: rootThreadId },
-        ] as const,
-      ];
+      return [[child.threadId, { label, rootThreadId }] as const];
     }),
   );
 }

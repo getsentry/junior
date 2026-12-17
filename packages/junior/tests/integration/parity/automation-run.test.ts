@@ -154,7 +154,7 @@ describe.each(ENGINES)(
               "Added the numbers.",
             );
             const automationId = await runToEnd(fixture);
-            const [runConversationId] =
+            const [runThreadId] =
               await fixture.automationRunConversations(automationId);
 
             fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
@@ -168,7 +168,7 @@ describe.each(ENGINES)(
             expect(fixture.slackPosts("digest")).toEqual([
               expect.stringMatching(/^Added the numbers\./),
             ]);
-            const texts = (await fixture.events(runConversationId!)).flatMap(
+            const texts = (await fixture.events(runThreadId!)).flatMap(
               (event) =>
                 event.type === "message" ? [String(event.payload["text"])] : [],
             );
@@ -200,7 +200,7 @@ describe.each(ENGINES)(
           { alsoTo: [TEST_DM_CHANNEL_ID] },
         );
         await fixture.drain();
-        const [runConversationId] =
+        const [runThreadId] =
           await fixture.automationRunConversations(automationId);
 
         fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
@@ -218,9 +218,8 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts("digest")).toEqual([
           "Yes, the digest is done.",
         ]);
-        const runTexts = (await fixture.events(runConversationId!)).flatMap(
-          (event) =>
-            event.type === "message" ? [String(event.payload["text"])] : [],
+        const runTexts = (await fixture.events(runThreadId!)).flatMap((event) =>
+          event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(runTexts).not.toContainEqual(
           expect.stringContaining("is it done?"),
@@ -564,7 +563,7 @@ describe.each(ENGINES)(
 
         const automationId = await runToEnd(fixture);
 
-        const [conversationId] =
+        const [threadId] =
           await fixture.automationRunConversations(automationId);
         expect(await fixture.automationRuns(automationId)).toEqual([
           expect.objectContaining({ status: "completed" }),
@@ -576,7 +575,7 @@ describe.each(ENGINES)(
           item: {
             status: "open",
             assignees: ["testuser@example.com"],
-            thread_ids: [conversationId],
+            thread_ids: [threadId],
           },
         });
       });

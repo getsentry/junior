@@ -10,7 +10,7 @@ class CoreTurnOpenError extends Error {}
 
 export async function compat__withIdleThread<T>(
   app: Pick<AppContext, "sql">,
-  args: { conversationId: string; state: StateAdapter },
+  args: { threadId: string; state: StateAdapter },
   work: (fence: () => Promise<void>, write: CompactionWrite) => Promise<T>,
 ): Promise<T | "busy"> {
   const write: CompactionWrite = (writeApp, threadId, plan) =>

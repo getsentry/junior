@@ -65,7 +65,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-ASKS",
-          conversationId: threadId,
+          threadId,
         });
         await settle();
         const items = await testApp()

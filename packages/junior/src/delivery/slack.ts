@@ -24,14 +24,14 @@ export function createSlackSender(
   },
 ) {
   return async (reply: {
-    conversationId: string;
+    threadId: string;
     destination: SlackDestination;
     text: string;
     cards?: MessageCard[];
     replyAttribution?: ReplyAttribution;
   }): Promise<{
     providerMessageId?: string;
-    providerConversationId?: string;
+    providerThreadId?: string;
   }> => {
     const { channelId, teamId, threadTs } = reply.destination;
     let messageIds: string[];
@@ -44,7 +44,7 @@ export function createSlackSender(
             cards: reply.cards,
             channelId,
             threadTs,
-            conversationId: reply.conversationId,
+            threadId: reply.threadId,
             formatting: {
               configuration: await getLocationConfigurationService(app, {
                 platform: "slack",
@@ -64,7 +64,7 @@ export function createSlackSender(
         });
       }
       logWarn("slack.thread.post.failed", {
-        "gen_ai.conversation.id": reply.conversationId,
+        "gen_ai.conversation.id": reply.threadId,
         "app.slack.reply_stage": "thread_reply",
         ...getSlackErrorObservabilityAttributes(error),
       });
@@ -80,10 +80,10 @@ export function createSlackSender(
       throw error;
     }
     const providerMessageId = messageIds.at(-1);
-    const providerConversationId = threadTs ? undefined : messageIds[0];
+    const providerThreadId = threadTs ? undefined : messageIds[0];
     return {
       ...(providerMessageId ? { providerMessageId } : undefined),
-      ...(providerConversationId ? { providerConversationId } : undefined),
+      ...(providerThreadId ? { providerThreadId } : undefined),
     };
   };
 }

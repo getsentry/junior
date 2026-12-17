@@ -63,7 +63,7 @@ export const SLACK_BOT_USER_ID = "U0BOT";
 export const SLACK_SIGNING_SECRET = "slack-signature-fixture";
 
 export interface ThreadQueueSendRecord {
-  conversationId: string;
+  threadId: string;
   delayMs?: number;
   idempotencyKey?: string;
 }
@@ -127,7 +127,7 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
       throw new Error("queue unavailable");
     }
     const record: ThreadQueueSendRecord = {
-      conversationId: message.conversationId,
+      threadId: message.threadId,
     };
     if (options?.delayMs !== undefined) {
       record.delayMs = options.delayMs;
@@ -169,7 +169,7 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
 
   takeMessageFor(threadId: string): ThreadQueueMessage {
     const index = this.#queuedMessages.findIndex(
-      (entry) => entry.message.conversationId === threadId,
+      (entry) => entry.message.threadId === threadId,
     );
     if (index === -1) {
       throw new Error(`Expected queued conversation work for ${threadId}`);
@@ -193,10 +193,10 @@ export function createThreadWorkQueueTestAdapter(): ThreadWorkQueueTestAdapter {
 }
 
 export function observeThreadMutationLock(args: {
-  conversationId: string;
+  threadId: string;
   state: StateAdapter;
 }): { isHeld: () => boolean; state: StateAdapter } {
-  const mutationLockKey = `junior:conversation:v2:mutation:${args.conversationId}`;
+  const mutationLockKey = `junior:conversation:v2:mutation:${args.threadId}`;
   const locks = new WeakSet<Lock>();
   let held = false;
   return {
@@ -232,12 +232,12 @@ export function observeThreadMutationLock(args: {
 }
 
 export async function acquireThreadMutationLock(args: {
-  conversationId: string;
+  threadId: string;
   state: StateAdapter;
   ttlMs?: number;
 }): Promise<Lock | null> {
   return await args.state.acquireLock(
-    `junior:conversation:v2:mutation:${args.conversationId}`,
+    `junior:conversation:v2:mutation:${args.threadId}`,
     args.ttlMs ?? 10_000,
   );
 }
@@ -247,7 +247,7 @@ export function inboundMessage(
   overrides: Partial<InboundMessage> = {},
 ): InboundMessage {
   return {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     inboundMessageId,
     destination: SLACK_DESTINATION,
     delivery: "interrupt",
@@ -267,7 +267,7 @@ export function threadQueueMessage(
 ): ThreadQueueMessage {
   return {
     schemaVersion: 2,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     ...overrides,
   };
 }
@@ -293,11 +293,11 @@ export function delayIndexLockOnce(state: StateAdapter): StateAdapter {
 }
 
 export function delayMutationLockUntil(args: {
-  conversationId: string;
+  threadId: string;
   readyAtMs: number;
   state: StateAdapter;
 }): StateAdapter {
-  const mutationLockKey = `junior:conversation:v2:mutation:${args.conversationId}`;
+  const mutationLockKey = `junior:conversation:v2:mutation:${args.threadId}`;
   return new Proxy(args.state, {
     get(target, prop) {
       if (prop === "acquireLock") {
@@ -515,7 +515,7 @@ export async function createThreadWorkHarness(
           if (killOptions.afterInputSaved) {
             await saveTurnCheckpoint(app, {
               actor: run.actor,
-              conversationId: run.conversationId,
+              threadId: run.threadId,
               messages: [
                 {
                   role: "user",

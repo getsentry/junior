@@ -67,9 +67,9 @@ export function createArchiveAgentTool(
     execute: async (input) => {
       const childThreadId = input.thread_id;
       const child = await app.stores.conversations.get({
-        conversationId: childThreadId,
+        threadId: childThreadId,
       });
-      if (!child || child.parentConversationId !== threadId) {
+      if (!child || child.parentThreadId !== threadId) {
         throw new ToolInputError(
           `${childThreadId} is not a child agent of this conversation. Use listAgents to find its thread_id.`,
         );
@@ -77,14 +77,14 @@ export function createArchiveAgentTool(
       const result = await setThreadArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
-        conversationId: childThreadId,
+        threadId: childThreadId,
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
       });
       switch (result.status) {
         case "archived":
           await stopChildAgent(app, {
-            childConversationId: childThreadId,
-            parentConversationId: threadId,
+            childThreadId,
+            parentThreadId: threadId,
             sentAtMs: Date.parse(result.archivedAt),
           });
           return {

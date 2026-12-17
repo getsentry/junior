@@ -151,7 +151,7 @@ export function createPluginHarness(
   const recorded = {
     annotations: [] as Array<{
       annotation: ThreadAnnotationInput;
-      conversationId: string;
+      threadId: string;
     }>,
     batches: [] as ThreadChangeBatch[],
     changedObjects: [] as ObjectSubject[],
@@ -159,7 +159,7 @@ export function createPluginHarness(
     heartbeatLogs: [] as Array<[level: string, message: string]>,
     startedTasks: [] as PluginTaskStartInput[],
     notices: [] as Array<{
-      conversationId: string;
+      threadId: string;
       notice: PluginReviewNotice & { ask?: string | undefined };
     }>,
     published: [] as EventInput[],
@@ -218,7 +218,7 @@ export function createPluginHarness(
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async history(subject) {
           return (items.get(subjectKey(subject)) ?? []).map(
@@ -254,7 +254,7 @@ export function createPluginHarness(
             ]);
           }
           recorded.notices.push({
-            conversationId,
+            threadId,
             notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
           });
         },
@@ -331,10 +331,10 @@ export function createPluginHarness(
       async objectChanged(subject) {
         recorded.changedObjects.push(subject);
       },
-      forThread(conversationId) {
+      forThread(threadId) {
         return {
           async upsert(annotation) {
-            recorded.annotations.push({ annotation, conversationId });
+            recorded.annotations.push({ annotation, threadId });
           },
           async remove() {},
           async list() {

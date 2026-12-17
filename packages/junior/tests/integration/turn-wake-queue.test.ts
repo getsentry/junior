@@ -44,7 +44,7 @@ const CONSUMER_GROUP = "local";
 const CALLBACK_URL = `http://app.localhost/api/queue/${TURN_WAKE_TOPIC}`;
 
 type Run = {
-  conversationId: string;
+  threadId: string;
   metadata: QueueMessageMetadata;
   atMs: number;
 };
@@ -111,7 +111,7 @@ const recordRun: Parameters<typeof createWakeConsumer>[1] = async (
     "app.turn.step_seq": 3,
   });
   runs.push({
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     metadata,
     atMs: Date.now(),
   });
@@ -142,11 +142,11 @@ async function stopConsumer(): Promise<void> {
   server = undefined;
 }
 
-const carriedPayloadSchema = z.looseObject({ conversationId: z.string() });
+const carriedPayloadSchema = z.looseObject({ threadId: z.string() });
 
 function thisThreadPayload(payload: unknown) {
   const parsed = carriedPayloadSchema.safeParse(payload);
-  return parsed.success && parsed.data.conversationId === threadId
+  return parsed.success && parsed.data.threadId === threadId
     ? parsed.data
     : undefined;
 }
@@ -166,7 +166,7 @@ async function recordPayloads(): Promise<Record<string, unknown>[]> {
 }
 
 function runsOfThisThread(): Run[] {
-  return runs.filter((run) => run.conversationId === threadId);
+  return runs.filter((run) => run.threadId === threadId);
 }
 
 function spansOfThisThread(op: string) {
@@ -204,7 +204,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
 
     expect(payloads).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         traceContext: { trace: expect.any(String) },
         signature: expect.any(String),
         signatureVersion: "v1",
@@ -223,7 +223,7 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     const [processed] = spansOfThisThread("queue.process");
     expect(runsOfThisThread()).toEqual([
       expect.objectContaining({
-        conversationId: threadId,
+        threadId,
         metadata: expect.objectContaining({
           deliveryCount: 1,
           topicName: TURN_WAKE_TOPIC,
@@ -292,15 +292,13 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     const otherThreadId = `slack:C123:${randomUUID()}`;
     await queue.send(TURN_WAKE_TOPIC, {
       ...payloads[0],
-      conversationId: otherThreadId,
+      threadId: otherThreadId,
     });
     await queue.send(TURN_WAKE_TOPIC, payloads[0]);
     await waitFor(() => runsOfThisThread().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(runs.filter((run) => run.conversationId === otherThreadId)).toEqual(
-      [],
-    );
+    expect(runs.filter((run) => run.threadId === otherThreadId)).toEqual([]);
     expect(runsOfThisThread()).toHaveLength(1);
   });
 

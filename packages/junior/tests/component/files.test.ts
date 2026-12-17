@@ -42,7 +42,7 @@ describe("public image route", () => {
     const imageStorage = createMemoryAttachmentStorage();
     const published = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
@@ -70,9 +70,9 @@ describe("public image route", () => {
       .db()
       .select()
       .from(juniorFiles)
-      .where(eq(juniorFiles.conversationId, OWNER_THREAD_ID));
+      .where(eq(juniorFiles.threadId, OWNER_THREAD_ID));
     expect(row).toMatchObject({
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       deleteRequestedAt: null,
       storageKey: `artifacts/${filename}`,
       visibility: "public",
@@ -83,14 +83,14 @@ describe("public image route", () => {
     const sql = await setup();
     const published = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: createMemoryAttachmentStorage(),
     });
     const filename = filenameFromUrl(published.url);
     await unpublishImage({
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       ref: `https://junior.example.com/public/artifacts/${filename}`,
     });
@@ -99,7 +99,7 @@ describe("public image route", () => {
       .db()
       .select({ deleteRequestedAt: juniorFiles.deleteRequestedAt })
       .from(juniorFiles)
-      .where(eq(juniorFiles.conversationId, OWNER_THREAD_ID));
+      .where(eq(juniorFiles.threadId, OWNER_THREAD_ID));
     expect(row?.deleteRequestedAt).not.toBeNull();
   });
 
@@ -109,14 +109,14 @@ describe("public image route", () => {
 
     const first = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
     });
     const filename = filenameFromUrl(first.url);
     await unpublishImage({
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       ref: first.url,
     });
@@ -131,7 +131,7 @@ describe("public image route", () => {
 
     const restoredPublish = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
@@ -153,7 +153,7 @@ describe("public image route", () => {
     const publish = (expiresAt?: Date) =>
       publishImage({
         body: PNG_BYTES,
-        conversationId: OWNER_THREAD_ID,
+        threadId: OWNER_THREAD_ID,
         db: sql.sql,
         ...(expiresAt ? { expiresAt } : undefined),
         publicBaseUrl: "https://junior.example.com",
@@ -194,7 +194,7 @@ describe("public image route", () => {
     expect((await get(other.url)).status).toBe(200);
 
     await unpublishImage({
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       ref: other.url,
     });
@@ -207,7 +207,7 @@ describe("public image route", () => {
     const imageStorage = createMemoryAttachmentStorage();
     const published = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
@@ -216,7 +216,7 @@ describe("public image route", () => {
 
     await expect(
       unpublishImage({
-        conversationId: OTHER_THREAD_ID,
+        threadId: OTHER_THREAD_ID,
         db: sql.sql,
         ref: filename,
       }),
@@ -239,14 +239,14 @@ describe("public image route", () => {
 
     const owner = await publishImage({
       body: PNG_BYTES,
-      conversationId: OWNER_THREAD_ID,
+      threadId: OWNER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
     });
     const other = await publishImage({
       body: PNG_BYTES,
-      conversationId: OTHER_THREAD_ID,
+      threadId: OTHER_THREAD_ID,
       db: sql.sql,
       publicBaseUrl: "https://junior.example.com",
       storage: imageStorage,
@@ -257,7 +257,7 @@ describe("public image route", () => {
     expect(ownerFilename).not.toBe(otherFilename);
 
     await unpublishImage({
-      conversationId: OTHER_THREAD_ID,
+      threadId: OTHER_THREAD_ID,
       db: sql.sql,
       ref: other.url,
     });

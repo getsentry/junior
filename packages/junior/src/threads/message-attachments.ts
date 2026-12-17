@@ -17,7 +17,7 @@ export async function hydrateMessageAttachments(
   if (!ids.length) return;
   const attachments = await matchSlackAttachments({
     db,
-    conversationId: threadId,
+    threadId,
     providerIds: ids,
   });
   const byFileId = new Map(

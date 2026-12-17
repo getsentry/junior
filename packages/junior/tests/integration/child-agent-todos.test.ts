@@ -26,7 +26,7 @@ describe("To-dos of child agents", () => {
       actor: slackSpawnInput.actor,
       conversationStore: harness.conversationStore,
       idempotencyKey,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       queue: harness.queue,
       state: harness.state,
       ...input,
@@ -47,7 +47,7 @@ describe("To-dos of child agents", () => {
         change: {
           add: [
             {
-              assignee: { conversationId: childId },
+              assignee: { threadId: childId },
               status: "open",
               title: "Check the deploy",
             },
@@ -55,7 +55,7 @@ describe("To-dos of child agents", () => {
           remove: [],
           update: [],
         },
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         nowMs: Date.now(),
       });
 

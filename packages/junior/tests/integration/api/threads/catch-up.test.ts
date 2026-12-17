@@ -29,8 +29,8 @@ async function seedThread(
   visibility?: "public",
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId: threadId },
-    conversationId: threadId,
+    destination: { platform: "local" as const, threadId },
+    threadId,
     nowMs: 1_000,
     source: "internal",
     title: "Login fix",

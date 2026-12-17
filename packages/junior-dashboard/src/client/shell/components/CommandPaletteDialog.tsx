@@ -106,7 +106,7 @@ export function CommandPaletteDialog(props: CommandPaletteProps) {
       <CommandPaletteBody
         actions={props.actions ?? []}
         activeGroup={props.activeGroup}
-        currentConversationId={props.currentConversationId}
+        currentThreadId={props.currentThreadId}
         navItems={props.navItems}
         onClose={() => onOpenChange(false)}
       />
@@ -117,7 +117,7 @@ export function CommandPaletteDialog(props: CommandPaletteProps) {
 function CommandPaletteBody(props: {
   actions: PaletteAction[];
   activeGroup?: string;
-  currentConversationId?: string;
+  currentThreadId?: string;
   navItems: DashboardHeaderNavItem[];
   onClose(): void;
 }) {
@@ -161,7 +161,7 @@ function CommandPaletteBody(props: {
     !sourcesSearched.isPlaceholderData;
   const directories = useDirectoryPaletteItems({
     activeGroup,
-    threadId: props.currentConversationId,
+    threadId: props.currentThreadId,
     navItems: props.navItems,
     pathname,
     query: query.trim(),
@@ -182,7 +182,7 @@ function CommandPaletteBody(props: {
         automationsSearched: sourcesSearchedCurrent
           ? (sourcesSearched.data?.automations ?? [])
           : [],
-        currentConversationId: props.currentConversationId,
+        currentThreadId: props.currentThreadId,
         directories: directories.items,
         feed: buildThreads(feed.data?.threads ?? []),
         inbox: inbox.items,
@@ -210,7 +210,7 @@ function CommandPaletteBody(props: {
       navPages,
       activeGroup,
       props.actions,
-      props.currentConversationId,
+      props.currentThreadId,
       props.navItems,
       query,
       repositorySearched.data?.threads,
@@ -296,7 +296,7 @@ function paletteItems(input: {
   activeGroup?: string;
   automations: AutomationListItem[];
   automationsSearched: SearchAutomation[];
-  currentConversationId?: string;
+  currentThreadId?: string;
   directories: PaletteItem[];
   feed: Thread[];
   inbox: InboxItemPayload[];
@@ -310,7 +310,7 @@ function paletteItems(input: {
 }): PaletteItem[] {
   const others = (conversations: Thread[]) =>
     conversations.filter(
-      (conversation) => conversation.id !== input.currentConversationId,
+      (conversation) => conversation.id !== input.currentThreadId,
     );
   const pages: PageRow[] = [
     {

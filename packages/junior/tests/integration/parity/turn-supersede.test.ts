@@ -78,13 +78,13 @@ describe.each(ENGINES)(
         const queued = threadPendingMessagesReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/threads/${encodeURIComponent(fixture.conversationId(THREAD_TS))}/queued-messages`,
+              `/api/threads/${encodeURIComponent(fixture.threadId(THREAD_TS))}/queued-messages`,
               { method: "GET" },
             )
           ).json(),
         );
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events
             .filter((event) => event.type === "turn_completed")

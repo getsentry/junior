@@ -31,7 +31,7 @@ function coreTurnInStateSql(
   states: TurnState[],
 ): SQL<boolean> {
   return sql<boolean>`exists (select 1 from ${juniorTurns} where ${and(
-    eq(juniorTurns.conversationId, thread.threadId),
+    eq(juniorTurns.threadId, thread.threadId),
     inArray(juniorTurns.state, states),
   )})`;
 }
@@ -40,7 +40,7 @@ export function coreInputWaitsWhere(
   threadId: AnyPgColumn | string,
 ): SQL | undefined {
   return and(
-    eq(juniorTurnInbox.conversationId, threadId),
+    eq(juniorTurnInbox.threadId, threadId),
     isNull(juniorTurnInbox.turnId),
     isNull(juniorTurnInbox.droppedAt),
   );

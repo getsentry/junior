@@ -98,7 +98,7 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["success"]);
       });
 
@@ -139,7 +139,7 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
     });
@@ -163,7 +163,7 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
@@ -409,7 +409,7 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
@@ -435,7 +435,7 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringContaining("reached its execution limit"),
         ]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.find((event) => event.type === "turn_failed")?.payload,
         ).toEqual({

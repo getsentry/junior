@@ -19,7 +19,7 @@ export async function deliverInboxItemChange(
   args: {
     change?: InboxItemChange;
     delivery: InboxItemDelivery;
-    exceptConversationId?: string | undefined;
+    exceptThreadId?: string | undefined;
     item: InboxItem;
     nowMs: number;
   },
@@ -35,7 +35,7 @@ export async function deliverInboxItemChange(
         change
           ? sendInboxItemMessages(app, {
               change,
-              exceptConversationId: args.exceptConversationId,
+              exceptThreadId: args.exceptThreadId,
               item,
               nowMs: args.nowMs,
               queue: delivery.queue,
@@ -51,7 +51,7 @@ export async function deliverInboxItemChange(
       "app.inbox_item.kind": item.kind,
       "app.inbox_item.status": item.status,
       "app.inbox_item.visibility": item.visibility,
-      "app.inbox_item.conversation_count": item.conversationIds.length,
+      "app.inbox_item.conversation_count": item.threadIds.length,
     },
   );
 }

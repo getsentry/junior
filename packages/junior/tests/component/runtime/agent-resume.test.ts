@@ -31,7 +31,7 @@ function message(text: string): PiMessage {
 
 async function resumeState(threadId: string, turnId: string) {
   const checkpoint = await loadTurnCheckpoint(testApp(), {
-    conversationId: threadId,
+    threadId,
     turnId,
   });
   return {
@@ -39,11 +39,11 @@ async function resumeState(threadId: string, turnId: string) {
     resume: createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
-      destination: { platform: "local", conversationId: threadId },
+      destination: { platform: "local", threadId },
       durability: {},
       recordActiveMcpProviders: async () => undefined,
       runSource: createLocalSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId,
       checkpoint,
       startedAtMs: Date.now(),
@@ -71,16 +71,16 @@ describe("agent resume", () => {
     const resume = createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
-      destination: { platform: "local", conversationId: threadId },
+      destination: { platform: "local", threadId },
       durability: {},
       recordActiveMcpProviders: async () => {
         throw new Error("provider metadata unavailable");
       },
       runSource: createLocalSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId,
       checkpoint: await loadTurnCheckpoint(testApp(), {
-        conversationId: threadId,
+        threadId,
         turnId,
       }),
       startedAtMs: Date.now(),
@@ -115,7 +115,7 @@ describe("agent resume", () => {
       source: createWebSource(threadId),
       mode: "paused",
       reason: "yield",
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       messages: [first],
@@ -153,7 +153,7 @@ describe("agent resume", () => {
       source: createWebSource(threadId),
       mode: "paused",
       reason: "yield",
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       messages: [first],
@@ -244,14 +244,14 @@ describe("agent resume", () => {
     const resume = createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
-      destination: { platform: "local", conversationId: threadId },
+      destination: { platform: "local", threadId },
       durability: { shouldYield: () => true },
       recordActiveMcpProviders: async () => undefined,
       runSource: createLocalSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId,
       checkpoint: await loadTurnCheckpoint(testApp(), {
-        conversationId: threadId,
+        threadId,
         turnId,
       }),
       startedAtMs: Date.now(),
@@ -266,7 +266,7 @@ describe("agent resume", () => {
       resume.translateSuspension({ error: yielded }),
     ).resolves.toMatchObject({ status: "suspended", reason: "yield" });
     await expect(
-      loadTurnCheckpoint(testApp(), { conversationId: threadId, turnId }),
+      loadTurnCheckpoint(testApp(), { threadId, turnId }),
     ).resolves.toMatchObject({
       resumed: true,
       record: {
@@ -283,7 +283,7 @@ describe("agent resume", () => {
     await saveTurnCheckpoint(testApp(), {
       source: createWebSource(threadId),
       mode: "running",
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       messages: [message("committed")],
@@ -291,14 +291,14 @@ describe("agent resume", () => {
     const resume = createResumeState(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
-      destination: { platform: "local", conversationId: threadId },
+      destination: { platform: "local", threadId },
       durability: { onInputCommitted: async () => undefined },
       recordActiveMcpProviders: async () => undefined,
       runSource: createLocalSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId,
       checkpoint: await loadTurnCheckpoint(testApp(), {
-        conversationId: threadId,
+        threadId,
         turnId,
       }),
       startedAtMs: Date.now(),
@@ -318,7 +318,7 @@ describe("agent resume", () => {
       source: createWebSource(threadId),
       mode: "paused",
       reason: "auth",
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: testApp().config.bot.maxSlicesPerTurn - 1,
       messages: [message("authorize")],

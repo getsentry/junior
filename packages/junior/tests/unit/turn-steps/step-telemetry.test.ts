@@ -40,7 +40,7 @@ describe("the host's names for core's failure reports", () => {
     const reference = reportStepFailure(
       {
         kind: "attempts_exhausted",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         attempts: 4,
       },

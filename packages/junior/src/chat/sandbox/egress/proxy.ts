@@ -93,9 +93,7 @@ function sandboxEgressLogContext(
   context: SandboxEgressCredentialContext,
 ): LogContext {
   return {
-    ...(context.conversationId
-      ? { conversationId: context.conversationId }
-      : undefined),
+    ...(context.threadId ? { threadId: context.threadId } : undefined),
     ...credentialLogContext(context.credentials),
   };
 }

@@ -77,18 +77,18 @@ async function setPin(
       archivedAt: juniorThreads.archivedAt,
       kind: juniorThreads.kind,
       lastActivityAt: juniorThreads.lastActivityAt,
-      parentConversationId: juniorThreads.parentThreadId,
-      rootConversationId: juniorThreads.rootThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId))
     .limit(1)
     .for("no key update");
   if (!conversation) throwApiError(404, "Thread not found.");
-  if (conversation.parentConversationId) {
+  if (conversation.parentThreadId) {
     throwApiError(
       409,
-      `A child conversation cannot be pinned or unpinned. It uses its root's pin: ${conversation.rootConversationId ?? conversation.parentConversationId}.`,
+      `A child conversation cannot be pinned or unpinned. It uses its root's pin: ${conversation.rootThreadId ?? conversation.parentThreadId}.`,
     );
   }
   if (!pinned) {
@@ -148,8 +148,8 @@ export async function reorderPinnedThreads(
     .where(
       and(eq(participants.userId, viewer.id), isNotNull(participants.pinnedAt)),
     )
-    .returning({ rootConversationId: participants.rootThreadId });
+    .returning({ rootThreadId: participants.rootThreadId });
   recordPinUsage("reorder", updated.length);
-  const updatedIds = new Set(updated.map((row) => row.rootConversationId));
+  const updatedIds = new Set(updated.map((row) => row.rootThreadId));
   return { threadIds: ids.filter((id) => updatedIds.has(id)) };
 }

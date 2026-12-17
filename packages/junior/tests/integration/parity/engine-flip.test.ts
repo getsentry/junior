@@ -204,9 +204,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain("OLD-DONE");
-        const outcomes = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
-        )
+        const outcomes = (await fixture.events(fixture.threadId(THREAD_TS)))
           .filter((event) => event.type === "turn_completed")
           .map((event) => event.payload["outcome"]);
         expect(outcomes).toEqual(["cancelled"]);
@@ -253,9 +251,7 @@ describe.each(ENGINES)(
 
           expect(fixture.slackPosts(THREAD_TS)).not.toContain("OLD-DONE");
           expect(fixture.model.agentRequests()).toBe(1);
-          const outcomes = (
-            await fixture.events(fixture.conversationId(THREAD_TS))
-          )
+          const outcomes = (await fixture.events(fixture.threadId(THREAD_TS)))
             .filter((event) => event.type === "turn_completed")
             .map((event) => event.payload["outcome"]);
           expect(outcomes).toEqual(["cancelled", "cancelled"]);
@@ -295,10 +291,10 @@ describe.each(ENGINES)(
           );
           await fixture.mention({ text: "OLD-ASK", ts: THREAD_TS });
           await postRequested;
-          const threadId = fixture.conversationId(THREAD_TS);
+          const threadId = fixture.threadId(THREAD_TS);
           await fixture.settleNewWork(() =>
             fixture.timerFires({
-              conversationId: threadId,
+              threadId,
               intent: "TIMER-QUEUED",
             }),
           );
@@ -429,7 +425,7 @@ describe.each(ENGINES)(
 
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          threadId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           transcript: [
             { role: "user", text: "is the deploy done?" },
             { role: "assistant", text: "The deploy finished." },
@@ -451,7 +447,7 @@ describe.each(ENGINES)(
 
         await fs.writeFile(path.join(fixture.home!, "WORLD.md"), "NEW-WORLD");
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SECOND", conversationId: threadId });
+        await fixture.webMessage({ text: "SECOND", threadId });
         await fixture.drain();
         await fixture.webMessage({ text: "OTHER" });
         await fixture.drain();
@@ -500,12 +496,12 @@ describe.each(ENGINES)(
         const threadId = await fixture.webMessage({ text: "PLAN-ASK" });
         await fixture.drain();
         for (const text of ["RETRY-ASK", "TICKET-ASK", "LOG-ASK"]) {
-          await fixture.webMessage({ text, conversationId: threadId });
+          await fixture.webMessage({ text, threadId });
           await fixture.drain();
         }
 
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SUM-ASK", conversationId: threadId });
+        await fixture.webMessage({ text: "SUM-ASK", threadId });
         await fixture.drain();
 
         const events = await fixture.events(threadId);

@@ -65,14 +65,14 @@ let agentRunner: AgentRunner;
 let agentRuns: AgentRun[];
 
 function continueAgentRun(args: {
-  conversationId: string;
+  threadId: string;
   sessionId: string;
   expectedVersion: number;
 }): Promise<boolean> {
   return requestDeadlineModule.runWithTurnRequestDeadline(app, () =>
     pausedTurnModule.runPausedTurn(
       {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         destination: SLACK_DESTINATION,
         expectedVersion: args.expectedVersion,
         turnId: args.sessionId,
@@ -137,7 +137,7 @@ describe("paused turn Slack integration", () => {
       visibility: "private",
     });
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -197,7 +197,7 @@ describe("paused turn Slack integration", () => {
     let continued: boolean;
     try {
       continued = await continueAgentRun({
-        conversationId: threadId,
+        threadId,
         sessionId,
         expectedVersion: sessionRecord.version,
       });
@@ -292,7 +292,7 @@ describe("paused turn Slack integration", () => {
     const thread = coerceThreadState({});
     await hydrateThreadMessages(app, {
       conversation: thread,
-      conversationId: threadId,
+      threadId,
     });
     expect(thread.messages.at(-1)).toMatchObject({
       role: "assistant",
@@ -327,7 +327,7 @@ describe("paused turn Slack integration", () => {
     const threadId = "slack:C123:1712345.0008";
     const sessionId = "turn_msg_8";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -377,7 +377,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -551,13 +551,13 @@ describe("paused turn Slack integration", () => {
     ];
     const { commitMessages } = await import("@/threads/projection");
     await commitMessages(app, {
-      conversationId: threadId,
+      threadId,
       messages: piMessages.slice(0, 3),
     });
     const { recordTurnStart } = await import("../fixtures/turn-start");
     await recordTurnStart(app, threadId, sessionId);
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -592,7 +592,7 @@ describe("paused turn Slack integration", () => {
     });
 
     await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -612,7 +612,7 @@ describe("paused turn Slack integration", () => {
     const threadId = "slack:C123:1712345.0007";
     const sessionId = "turn_msg_7";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -652,7 +652,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -683,7 +683,7 @@ describe("paused turn Slack integration", () => {
     const sessionId = "turn_event-msg_12";
     const storedSource = slackSource("1712345.0012");
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -727,7 +727,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -752,7 +752,7 @@ describe("paused turn Slack integration", () => {
     const threadId = "slack:C123:1712345.0010";
     const sessionId = "turn_msg_10";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -794,7 +794,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -814,7 +814,7 @@ describe("paused turn Slack integration", () => {
     const threadId = "slack:C123:1712345.0013";
     const sessionId = "turn_msg_13";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -854,7 +854,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -871,7 +871,7 @@ describe("paused turn Slack integration", () => {
     const threadId = "slack:C123:1712345.0011";
     const sessionId = "turn_msg_11";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -890,7 +890,7 @@ describe("paused turn Slack integration", () => {
     });
     await taskExecutionStoreModule.recordThreadActivity(app, {
       state: app.state,
-      conversationId: threadId,
+      threadId,
       destination: SLACK_DESTINATION,
       actor: {
         platform: "slack",
@@ -926,7 +926,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId: threadId,
+      threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });

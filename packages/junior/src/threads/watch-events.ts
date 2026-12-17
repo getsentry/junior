@@ -44,11 +44,11 @@ export function agentEvents(): EventRegistrationInput {
 }
 
 export function agentWatch(input: {
-  conversationId: string;
+  threadId: string;
   title: string;
 }): SubscribableResource {
   return {
-    identifier: input.conversationId,
+    identifier: input.threadId,
     label: `Thread ${input.title}`,
     namespace: CORE_EVENT_NAMESPACE,
     supported_events: AGENT_EVENTS,
@@ -122,7 +122,7 @@ export async function publishAgentUpdate(
     const { deliverToStarter } = await delivery();
     await deliverToStarter(app, {
       actor: options.starter,
-      conversationId: threadId,
+      threadId,
       key,
       nowMs,
       queue: options.queue,
@@ -142,7 +142,7 @@ export async function publishAgentUpdate(
     if (!ready) return;
     const { deliverAgentUpdate } = await delivery();
     await deliverAgentUpdate(app, {
-      conversationId: threadId,
+      threadId,
       eventKey,
       nowMs,
       queue: options.queue,

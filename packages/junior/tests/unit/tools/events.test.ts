@@ -19,7 +19,7 @@ useDatabase();
 const testApp = useAppContext();
 
 const storedWatches = (threadId = "slack:C123:1712345.0001") =>
-  listWatches(testApp(), { conversationId: threadId });
+  listWatches(testApp(), { threadId });
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -31,7 +31,7 @@ function toolContext(): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: "slack:C123:1712345.0001",
+    threadId: "slack:C123:1712345.0001",
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -120,7 +120,7 @@ describe("event tools", () => {
     const tool = createWatchEventsTool(
       {
         ...toolContext(),
-        conversationId: "agent:deadbeefcafebabe",
+        threadId: "agent:deadbeefcafebabe",
       },
       GITHUB_EVENTS,
     );

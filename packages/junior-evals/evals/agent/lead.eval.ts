@@ -98,7 +98,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toMatchObject({
+    expect(await readConversationSpace(work.threadId)).toMatchObject({
       name: "Eval work",
     });
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);

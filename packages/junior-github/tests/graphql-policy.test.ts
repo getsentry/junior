@@ -59,7 +59,7 @@ function memoryCache(): PluginCache {
 
 async function grantForGraphql(input: {
   cache?: PluginCache;
-  conversationId?: string;
+  threadId?: string;
   graphql?: PluginGraphqlRequest;
   method?: string;
   operation?: string;
@@ -70,9 +70,7 @@ async function grantForGraphql(input: {
     log: { error() {}, info() {}, warn() {} },
     plugin: { name: "github" },
     request: {
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       ...(input.graphql ? { graphql: input.graphql } : undefined),
       method: input.method ?? "POST",
       ...(input.operation ? { operation: input.operation } : undefined),
@@ -83,7 +81,7 @@ async function grantForGraphql(input: {
 
 async function respondToGraphql(input: {
   cache: PluginCache;
-  conversationId?: string;
+  threadId?: string;
   operation?: string;
   remaining: number;
   resetAtMs: number;
@@ -98,9 +96,7 @@ async function respondToGraphql(input: {
     permissionDenied() {},
     plugin: { name: "github" },
     request: {
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       method: "POST",
       ...(input.operation ? { operation: input.operation } : undefined),
       url: GRAPHQL_URL,
@@ -349,48 +345,48 @@ describe("GitHub GraphQL policy", () => {
       const cache = memoryCache();
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         remaining: 11_500,
         resetAtMs,
         used: 1_000,
       });
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         remaining: 9_502,
         resetAtMs,
         used: 2_998,
       });
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         operation: "github.pull.get",
         remaining: 9_452,
         resetAtMs,
         used: 3_048,
       });
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         remaining: 9_450,
         resetAtMs,
         used: 3_050,
       });
 
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).rejects.toThrow(
         "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour. The budget resets at 11:00 UTC (in 45 min).",
       );
       await expect(
-        grantForGraphql({ cache, conversationId: "c2", graphql: query }),
+        grantForGraphql({ cache, threadId: "c2", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
       vi.setSystemTime(new Date("2026-11-25T11:00:00Z"));
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
     });
 
@@ -398,7 +394,7 @@ describe("GitHub GraphQL policy", () => {
       vi.useFakeTimers({ now: new Date("2026-11-25T10:15:00Z") });
       const cache = memoryCache();
       const send = () =>
-        grantForGraphql({ cache, conversationId: "c1", graphql: query });
+        grantForGraphql({ cache, threadId: "c1", graphql: query });
 
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await expect(send()).resolves.toMatchObject({ access: "read" });
@@ -413,12 +409,12 @@ describe("GitHub GraphQL policy", () => {
         }),
       ).resolves.toMatchObject({ access: "read" });
       await expect(
-        grantForGraphql({ cache, conversationId: "c2", graphql: query }),
+        grantForGraphql({ cache, threadId: "c2", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
 
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         remaining: 11_500,
         resetAtMs,
         used: 1_000,
@@ -435,7 +431,7 @@ describe("GitHub GraphQL policy", () => {
       const respond = (used: number) =>
         respondToGraphql({
           cache,
-          conversationId: "c1",
+          threadId: "c1",
           remaining: 12_500 - used,
           resetAtMs,
           used,
@@ -445,11 +441,11 @@ describe("GitHub GraphQL policy", () => {
       await respond(2_990);
 
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
       await respond(2_999);
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).rejects.toThrow("this Thread has used 2000 of its 2000");
     });
 
@@ -457,10 +453,10 @@ describe("GitHub GraphQL policy", () => {
       vi.useFakeTimers({ now: new Date("2026-11-25T10:15:00Z") });
       const cache = memoryCache();
       const send = () =>
-        grantForGraphql({ cache, conversationId: "c1", graphql: query });
+        grantForGraphql({ cache, threadId: "c1", graphql: query });
       const mutation = single(operation("mutation", ["addStar"]));
       const denied = () =>
-        grantForGraphql({ cache, conversationId: "c1", graphql: mutation });
+        grantForGraphql({ cache, threadId: "c1", graphql: mutation });
       await expect(denied()).rejects.toThrow(MUTATIONS_DISABLED);
       await expect(denied()).rejects.toThrow(MUTATIONS_DISABLED);
 
@@ -468,7 +464,7 @@ describe("GitHub GraphQL policy", () => {
       await expect(send()).resolves.toMatchObject({ access: "read" });
       await respondToGraphql({
         cache,
-        conversationId: "c1",
+        threadId: "c1",
         remaining: 11_500,
         resetAtMs,
         status: 403,
@@ -489,7 +485,7 @@ describe("GitHub GraphQL policy", () => {
       });
 
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).rejects.toThrow(
         "the App installation has 2000 GraphQL points left this hour, and Sandbox requests leave 2000 for host calls. It resets at 10:40 UTC (in 25 min).",
       );
@@ -502,7 +498,7 @@ describe("GitHub GraphQL policy", () => {
       ).resolves.toMatchObject({ access: "read" });
       vi.setSystemTime(resetAtMs);
       await expect(
-        grantForGraphql({ cache, conversationId: "c1", graphql: query }),
+        grantForGraphql({ cache, threadId: "c1", graphql: query }),
       ).resolves.toMatchObject({ access: "read" });
     });
   });

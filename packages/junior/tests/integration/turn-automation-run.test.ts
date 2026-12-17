@@ -100,12 +100,12 @@ async function runTurnEnd(threadId: string) {
     .sql.db()
     .select({ turnId: juniorTurns.id, endHandledAt: juniorTurns.endHandledAt })
     .from(juniorTurns)
-    .where(eq(juniorTurns.conversationId, threadId));
+    .where(eq(juniorTurns.threadId, threadId));
   return {
     handled: turn!.endHandledAt !== null,
     written: await compat__hasWrittenTurnEnd(
       { executor: testApp().sql },
-      { conversationId: threadId, turnId: turn!.turnId },
+      { threadId, turnId: turn!.turnId },
     ),
   };
 }
@@ -118,7 +118,7 @@ async function outboxStates(threadId: string) {
       state: juniorTurnOutbox.state,
     })
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, threadId));
+    .where(eq(juniorTurnOutbox.threadId, threadId));
   return rows.sort((a, b) =>
     (a.destinationKey ?? "").localeCompare(b.destinationKey ?? ""),
   );
@@ -262,10 +262,10 @@ describe("an Automation run's dispatch Turn on core", () => {
       .sql.db()
       .select({ turnId: juniorTurns.id })
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, id));
+      .where(eq(juniorTurns.threadId, id));
 
     await publishTurnSettled(run.engineCtx, {
-      conversationId: id,
+      threadId: id,
       turnId: turn!.turnId,
     });
     await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
@@ -289,7 +289,7 @@ describe("an Automation run's dispatch Turn on core", () => {
       .sql.db()
       .update(juniorTurns)
       .set({ endHandleAttempts: 100 })
-      .where(eq(juniorTurns.conversationId, id))
+      .where(eq(juniorTurns.threadId, id))
       .returning({ turnId: juniorTurns.id });
     const send = run.queue.send.bind(run.queue);
     const refuseSettled = vi
@@ -344,7 +344,7 @@ describe("an Automation run's dispatch Turn on core", () => {
       .sql.db()
       .select({ endedAt: juniorTurns.endedAt })
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, id));
+      .where(eq(juniorTurns.threadId, id));
     const rows = await testApp()
       .sql.db()
       .select({
@@ -352,7 +352,7 @@ describe("an Automation run's dispatch Turn on core", () => {
         createdAt: juniorTurnOutbox.createdAt,
       })
       .from(juniorTurnOutbox)
-      .where(eq(juniorTurnOutbox.conversationId, id));
+      .where(eq(juniorTurnOutbox.threadId, id));
     expect(rows).toEqual([
       { state: "pending", createdAt: turn!.endedAt },
       { state: "pending", createdAt: turn!.endedAt },
@@ -440,7 +440,7 @@ describe("an Automation run's dispatch Turn on core", () => {
       .set({
         nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - interval '60 seconds'`,
       })
-      .where(eq(juniorTurnOutbox.conversationId, threadId));
+      .where(eq(juniorTurnOutbox.threadId, threadId));
     await run.runUntilIdle();
     expect(run.sends().map((send) => send.destination)).toEqual([
       DIGEST_THREAD,

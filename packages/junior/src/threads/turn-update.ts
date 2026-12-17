@@ -14,7 +14,7 @@ import type { ThreadKind } from "./store";
 const TURN_ANSWER_PAGE_SIZE = 20;
 
 export interface EndedTurn {
-  conversationId: string;
+  threadId: string;
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
   startSeq: number;
   terminalSeq: number;
@@ -27,7 +27,7 @@ async function readTurnEvents(
   turn: EndedTurn,
   types: ["message", "message_updated"] | ["tool_result"],
 ): Promise<ThreadEvent[]> {
-  const page = await events.query(turn.conversationId, {
+  const page = await events.query(turn.threadId, {
     beforeSeq: turn.terminalSeq,
     limit: TURN_ANSWER_PAGE_SIZE,
     types,

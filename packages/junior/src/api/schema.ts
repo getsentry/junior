@@ -51,6 +51,7 @@ export {
 } from "../threads/cards";
 export type { MessageCard } from "../threads/cards";
 export {
+  threadCardStatus,
   threadObjectCard,
   messageObjectCard,
   personObjectCard,

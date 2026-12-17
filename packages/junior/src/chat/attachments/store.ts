@@ -41,7 +41,7 @@ export interface StoredAttachment {
 export interface AttachmentRecord {
   bytes: number;
   contentType: string;
-  conversationId: string;
+  threadId: string;
   filename: string;
   id: string;
   source: AttachmentSource | null;
@@ -112,7 +112,7 @@ function attachmentIdentity(file: AttachmentFile): AttachmentIdentity {
 }
 
 function attachmentId(args: {
-  conversationId: string;
+  threadId: string;
   contentType: string;
   filename: string;
   identity: AttachmentIdentity;
@@ -121,14 +121,14 @@ function attachmentId(args: {
   const identity =
     "sha256" in args.identity
       ? [
-          args.conversationId,
+          args.threadId,
           args.storageProvider,
           args.identity.sha256,
           args.filename,
           args.contentType,
         ]
       : [
-          args.conversationId,
+          args.threadId,
           args.storageProvider,
           args.filename,
           args.contentType,
@@ -140,11 +140,11 @@ function attachmentId(args: {
 
 function attachmentKey(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   filename: string;
   writeId: string;
 }): string {
-  return `conversations/${args.conversationId}/attachments/${args.attachmentId}/${args.writeId}/${args.filename}`;
+  return `conversations/${args.threadId}/attachments/${args.attachmentId}/${args.writeId}/${args.filename}`;
 }
 
 class AttachmentSizeError extends Error {
@@ -263,7 +263,7 @@ async function assertThreadNotPurged(
 }
 
 async function rejectPurgedAttachmentWrite(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   id: string;
   now: Date;
@@ -272,28 +272,28 @@ async function rejectPurgedAttachmentWrite(args: {
 }): Promise<never> {
   const db = args.db.db();
   await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(juniorAttachments)
     .set({ deleteRequestedAt: args.now })
     .where(eq(juniorAttachments.id, args.id));
   await bestEffortDelete(args.storage, args.storageKey);
-  throw purgedThreadError(args.conversationId);
+  throw purgedThreadError(args.threadId);
 }
 
 async function reuseLiveAttachment(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   id: string;
   storage: AttachmentStorage;
   storageKey: string | null;
 }): Promise<StoredAttachment> {
   await bestEffortDelete(args.storage, args.storageKey);
-  await assertThreadNotPurged(args.db, args.conversationId);
+  await assertThreadNotPurged(args.db, args.threadId);
   return { id: args.id };
 }
 
 export async function storeAttachment(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   file: AttachmentFile;
   nowMs?: number;
@@ -303,7 +303,7 @@ export async function storeAttachment(args: {
   const identity = attachmentIdentity(args.file);
   const source = args.file.source;
   const id = attachmentId({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     contentType: args.file.mimeType,
     filename: args.file.filename,
     identity,
@@ -313,7 +313,7 @@ export async function storeAttachment(args: {
     .db()
     .select({
       contentType: juniorAttachments.contentType,
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       deleteRequestedAt: juniorAttachments.deleteRequestedAt,
       filename: juniorAttachments.title,
       id: juniorAttachments.id,
@@ -328,7 +328,7 @@ export async function storeAttachment(args: {
   if (existing) {
     if (
       existing.contentType !== args.file.mimeType ||
-      existing.conversationId !== args.conversationId ||
+      existing.threadId !== args.threadId ||
       existing.filename !== args.file.filename ||
       existing.provider !== (source?.provider ?? null) ||
       existing.providerId !== (source?.id ?? null) ||
@@ -338,12 +338,12 @@ export async function storeAttachment(args: {
       throw new Error(`Attachment write conflicts with ${existing.id}`);
     }
     if (existing.deleteRequestedAt === null) {
-      await assertThreadNotPurged(args.db, args.conversationId);
+      await assertThreadNotPurged(args.db, args.threadId);
       return { id: existing.id };
     }
   }
 
-  await assertThreadNotPurged(args.db, args.conversationId);
+  await assertThreadNotPurged(args.db, args.threadId);
 
   const { file } = args;
   let storageKey: string | null = null;
@@ -353,7 +353,7 @@ export async function storeAttachment(args: {
   } else {
     storageKey = attachmentKey({
       attachmentId: id,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       filename: file.filename,
       writeId: randomUUID(),
     });
@@ -365,14 +365,14 @@ export async function storeAttachment(args: {
   }
 
   if (existing?.deleteRequestedAt != null) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await bestEffortDelete(args.storage, storageKey);
-      throw purgedThreadError(args.conversationId);
+      throw purgedThreadError(args.threadId);
     }
     const oldStorageKey = existing.storageKey;
     const revived = await args.db
       .db()
-      .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+      .with(threadDetailTouch(args.db.db(), [args.threadId]))
       .update(juniorAttachments)
       .set({
         ...written,
@@ -387,9 +387,9 @@ export async function storeAttachment(args: {
       )
       .returning({ id: juniorAttachments.id });
     if (revived.length > 0) {
-      if (await isThreadPurged(args.db, args.conversationId)) {
+      if (await isThreadPurged(args.db, args.threadId)) {
         await rejectPurgedAttachmentWrite({
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           db: args.db,
           id,
           now,
@@ -413,7 +413,7 @@ export async function storeAttachment(args: {
       .where(eq(juniorAttachments.id, id));
     if (afterRace?.deleteRequestedAt === null) {
       return reuseLiveAttachment({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id: afterRace.id,
         storage: args.storage,
@@ -426,11 +426,11 @@ export async function storeAttachment(args: {
   try {
     inserted = await args.db
       .db()
-      .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+      .with(threadDetailTouch(args.db.db(), [args.threadId]))
       .insert(juniorAttachments)
       .values({
         id,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         storageProvider: args.storage.provider,
         storageKey,
         provider: source?.provider,
@@ -447,9 +447,9 @@ export async function storeAttachment(args: {
     throw error;
   }
   if (inserted.length > 0) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await rejectPurgedAttachmentWrite({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id,
         now,
@@ -475,7 +475,7 @@ export async function storeAttachment(args: {
   }
   if (row.deleteRequestedAt === null) {
     return reuseLiveAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       id: row.id,
       storage: args.storage,
@@ -483,14 +483,14 @@ export async function storeAttachment(args: {
     });
   }
 
-  if (await isThreadPurged(args.db, args.conversationId)) {
+  if (await isThreadPurged(args.db, args.threadId)) {
     await bestEffortDelete(args.storage, storageKey);
-    throw purgedThreadError(args.conversationId);
+    throw purgedThreadError(args.threadId);
   }
 
   const revived = await args.db
     .db()
-    .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+    .with(threadDetailTouch(args.db.db(), [args.threadId]))
     .update(juniorAttachments)
     .set({
       ...written,
@@ -505,9 +505,9 @@ export async function storeAttachment(args: {
     )
     .returning({ id: juniorAttachments.id });
   if (revived.length > 0) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await rejectPurgedAttachmentWrite({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id,
         now,
@@ -531,7 +531,7 @@ export async function storeAttachment(args: {
     .where(eq(juniorAttachments.id, id));
   if (afterRace?.deleteRequestedAt === null) {
     return reuseLiveAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       id: afterRace.id,
       storage: args.storage,
@@ -557,15 +557,15 @@ export async function recordUploadedAttachment(args: {
 }): Promise<void> {
   const { attachment } = args;
   const now = new Date(args.nowMs);
-  await assertThreadNotPurged(args.db, attachment.conversationId);
+  await assertThreadNotPurged(args.db, attachment.threadId);
   const inserted = await args.db
     .db()
-    .with(threadDetailTouch(args.db.db(), [attachment.conversationId]))
+    .with(threadDetailTouch(args.db.db(), [attachment.threadId]))
     .insert(juniorAttachments)
     .values({
       bytes: attachment.bytes,
       contentType: attachment.contentType,
-      conversationId: attachment.conversationId,
+      threadId: attachment.threadId,
       createdAt: now,
       id: attachment.id,
       sha256: attachment.sha256,
@@ -577,10 +577,10 @@ export async function recordUploadedAttachment(args: {
     .returning({ id: juniorAttachments.id });
   if (
     inserted.length > 0 &&
-    (await isThreadPurged(args.db, attachment.conversationId))
+    (await isThreadPurged(args.db, attachment.threadId))
   ) {
     await rejectPurgedAttachmentWrite({
-      conversationId: attachment.conversationId,
+      threadId: attachment.threadId,
       db: args.db,
       id: attachment.id,
       now,
@@ -599,7 +599,7 @@ export async function storeDeferredAttachment(args: {
   const { attachment, storage } = args;
   const storageKey = attachmentKey({
     attachmentId: attachment.id,
-    conversationId: attachment.conversationId,
+    threadId: attachment.threadId,
     filename: attachment.filename,
     writeId: randomUUID(),
   });
@@ -616,13 +616,13 @@ export async function storeDeferredAttachment(args: {
   });
   const db = args.db.db();
   const updated = await db
-    .with(threadDetailTouch(db, [attachment.conversationId]))
+    .with(threadDetailTouch(db, [attachment.threadId]))
     .update(juniorAttachments)
     .set({ ...written, storageKey })
     .where(
       and(
         eq(juniorAttachments.id, attachment.id),
-        eq(juniorAttachments.conversationId, attachment.conversationId),
+        eq(juniorAttachments.threadId, attachment.threadId),
         eq(juniorAttachments.storageProvider, storage.provider),
         isNull(juniorAttachments.storageKey),
         isNull(juniorAttachments.deleteRequestedAt),
@@ -632,7 +632,7 @@ export async function storeDeferredAttachment(args: {
             .from(juniorThreads)
             .where(
               and(
-                eq(juniorThreads.threadId, attachment.conversationId),
+                eq(juniorThreads.threadId, attachment.threadId),
                 isNotNull(juniorThreads.transcriptPurgedAt),
               ),
             ),
@@ -646,7 +646,7 @@ export async function storeDeferredAttachment(args: {
   await bestEffortDelete(storage, storageKey);
   const current = await readLiveAttachment({
     attachmentId: attachment.id,
-    conversationId: attachment.conversationId,
+    threadId: attachment.threadId,
     db: args.db,
   });
   return current?.storageKey
@@ -656,7 +656,7 @@ export async function storeDeferredAttachment(args: {
 
 export async function readLiveAttachment(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }): Promise<AttachmentRecord | null> {
   const [row] = await args.db
@@ -664,7 +664,7 @@ export async function readLiveAttachment(args: {
     .select({
       bytes: juniorAttachments.bytes,
       contentType: juniorAttachments.contentType,
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       deleteRequestedAt: juniorAttachments.deleteRequestedAt,
       id: juniorAttachments.id,
       provider: juniorAttachments.provider,
@@ -678,17 +678,17 @@ export async function readLiveAttachment(args: {
       and(
         eq(juniorAttachments.id, args.attachmentId),
         isFileAttachment,
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
   if (!row) return null;
-  if (await isThreadPurged(args.db, args.conversationId)) {
+  if (await isThreadPurged(args.db, args.threadId)) {
     return null;
   }
   return {
     ...fileFields(row),
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     id: row.id,
     source:
       row.provider && row.providerId
@@ -699,7 +699,7 @@ export async function readLiveAttachment(args: {
 }
 
 export async function storeAttachments(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   files: SandboxFileUpload[];
   nowMs?: number;
@@ -707,7 +707,7 @@ export async function storeAttachments(args: {
 }): Promise<StoredAttachment[]> {
   return await mapBounded(args.files, (file) =>
     storeAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       file: {
         data: file.data,
@@ -733,7 +733,7 @@ export async function requestAttachmentDeletion(
     .set({ deleteRequestedAt: new Date(nowMs) })
     .where(
       and(
-        inArray(juniorAttachments.conversationId, threadIds),
+        inArray(juniorAttachments.threadId, threadIds),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
@@ -761,7 +761,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.threadId),
+      eq(juniorAttachments.threadId, juniorThreads.threadId),
     )
     .where(
       or(
@@ -784,7 +784,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.threadId),
+      eq(juniorAttachments.threadId, juniorThreads.threadId),
     )
     .where(
       and(
@@ -806,7 +806,7 @@ export async function collectAttachmentGarbage(args: {
       ),
     )
     .returning({
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       id: juniorAttachments.id,
       kind: juniorAttachments.kind,
     });
@@ -818,8 +818,8 @@ export async function collectAttachmentGarbage(args: {
       .where(
         and(
           inArray(
-            juniorMessageAttachments.conversationId,
-            urls.map((row) => row.conversationId),
+            juniorMessageAttachments.threadId,
+            urls.map((row) => row.threadId),
           ),
           inArray(
             juniorMessageAttachments.attachmentId,
@@ -830,7 +830,7 @@ export async function collectAttachmentGarbage(args: {
   }
   await touchThreadDetail(
     args.db.db(),
-    removed.map((row) => row.conversationId),
+    removed.map((row) => row.threadId),
   );
   return { deleted: removed.length };
 }

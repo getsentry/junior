@@ -65,7 +65,7 @@ async function createDeployWatch(harness: Harness, threadId: string) {
   await createWatch(
     testApp(),
     {
-      conversationId: threadId,
+      threadId,
       events: ["deployment.failed"],
       expiresAtMs: Date.now() + 600_000,
       identifier: "getsentry/junior",
@@ -83,12 +83,12 @@ async function createHelper(
   childId: string,
   overrides: Partial<Parameters<typeof spawnChildAgent>[1]> = {},
 ): Promise<ChildAgentSender> {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     testApp(),
     {
       ...slackSpawnInput,
       idempotencyKey: "helper",
-      parentConversationId: childId,
+      parentThreadId: childId,
       parentToolCallId: "helper",
       parentTurnId: "child-turn",
       ...overrides,
@@ -99,7 +99,7 @@ async function createHelper(
       state: harness.state,
     },
   );
-  return { childConversationId, parentConversationId: childId };
+  return { childThreadId, parentThreadId: childId };
 }
 
 async function sendHelperReply(
@@ -125,7 +125,7 @@ async function parentMessages() {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       })
     )?.messages ?? []
   );
@@ -162,7 +162,7 @@ describe("child Turns on the Conversation loop", () => {
         credentialContext: {
           actor: EVENT_SYSTEM_ACTOR,
           subject: bindTimerWatchCredentialSubject(testApp(), {
-            conversationId: childId,
+            threadId: childId,
             userId: webTestActor.userId,
             watchId: "watch-1",
           })!,
@@ -173,7 +173,7 @@ describe("child Turns on the Conversation loop", () => {
         state: harness.state,
       })({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: helper.childConversationId,
+        threadId: helper.childThreadId,
         update: { status: "blocked", text: "Needs a token." },
         turnId: "turn_helper",
       });
@@ -183,7 +183,7 @@ describe("child Turns on the Conversation loop", () => {
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
       });
       expect(run.credentialContext).toEqual({ actor: EVENT_SYSTEM_ACTOR });
     } finally {
@@ -221,8 +221,7 @@ describe("child Turns on the Conversation loop", () => {
       await harness.drain(threadId);
 
       const resultRuns = harness.runs.filter(
-        (run) =>
-          run.conversationId === threadId && run.source?.kind === "event",
+        (run) => run.threadId === threadId && run.source?.kind === "event",
       );
       expect(resultRuns).toHaveLength(2);
       for (const run of resultRuns) {
@@ -266,7 +265,7 @@ describe("child Turns on the Conversation loop", () => {
         harness.onRun(async () => {
           seen.push(
             await createListAgentsTool(testApp(), {
-              conversationId: slackParentThreadId,
+              threadId: slackParentThreadId,
             }).execute!({}, {}),
             (
               await listUnreportedSiblingAgents(
@@ -275,7 +274,7 @@ describe("child Turns on the Conversation loop", () => {
                 "agent:sibling",
                 [],
               )
-            ).map((agent) => agent.childConversationId),
+            ).map((agent) => agent.childThreadId),
           );
           throw new Error("stop after reading the run");
         });
@@ -321,7 +320,7 @@ describe("child Turns on the Conversation loop", () => {
             occurredAtMs: Date.now(),
             trustedSummary: "A deployment failed.",
           },
-          subscription: { conversationId: childId, id: "watch-1" },
+          subscription: { threadId: childId, id: "watch-1" },
           text: "Deploy failed.",
         }),
         queue: harness.queue,
@@ -329,7 +328,7 @@ describe("child Turns on the Conversation loop", () => {
       });
 
       const { agents } = (await createListAgentsTool(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       }).execute!({}, {})) as {
         agents: Array<{ thread_id: string; status: string }>;
       };
@@ -347,8 +346,8 @@ describe("child Turns on the Conversation loop", () => {
         ),
       ).resolves.toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ childConversationId: childId }),
-          expect.objectContaining({ childConversationId: threadId }),
+          expect.objectContaining({ childThreadId: childId }),
+          expect.objectContaining({ childThreadId: threadId }),
         ]),
       );
     } finally {
@@ -382,7 +381,7 @@ describe("child Turns on the Conversation loop", () => {
                 occurredAtMs: Date.now(),
                 trustedSummary: "A deployment failed.",
               },
-              subscription: { conversationId: childId, id: "watch-1" },
+              subscription: { threadId: childId, id: "watch-1" },
               text: "Deploy failed.",
             }),
             queue: harness.queue,
@@ -418,7 +417,7 @@ describe("child Turns on the Conversation loop", () => {
         expect(harness.runs.slice(runsBefore)).toEqual(
           Array.from({ length: eventWaits ? 2 : 1 }, () =>
             expect.objectContaining({
-              conversationId: childId,
+              threadId: childId,
               source: expect.objectContaining({ kind: "event" }),
             }),
           ),
@@ -451,7 +450,7 @@ describe("child Turns on the Conversation loop", () => {
       const watchTool = createWatchEventsTool(
         {
           app: testApp(),
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         } as ToolRuntimeContext,
         buildEventCatalog(testApp()),
       );
@@ -476,7 +475,7 @@ describe("child Turns on the Conversation loop", () => {
       }
       await expect(
         listWatches(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           state: harness.state,
         }),
       ).resolves.toEqual([]);
@@ -507,7 +506,7 @@ describe("child Turns on the Conversation loop", () => {
       await createWatch(
         testApp(),
         {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           events: ["agent.update"],
           expiresAtMs: Date.now() + 600_000,
           identifier: childId,
@@ -606,7 +605,7 @@ describe("child Turns on the Conversation loop", () => {
         await harness.drain(childId);
 
         expect(harness.runs.at(-1)).toMatchObject({
-          conversationId: childId,
+          threadId: childId,
           source: { kind: "web" },
         });
         expect(
@@ -625,7 +624,7 @@ describe("child Turns on the Conversation loop", () => {
             : [],
         );
         const { agents } = (await createListAgentsTool(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
         expect(agents[0]?.last_result).toBe(lastResult);
       } finally {
@@ -651,7 +650,7 @@ describe("child Turns on the Conversation loop", () => {
 
       expect(harness.runs.at(-1)).toMatchObject({
         actor: webTestActor,
-        conversationId: childId,
+        threadId: childId,
       });
       expect(
         (await parentMessages())
@@ -693,7 +692,7 @@ describe("child Turns on the Conversation loop", () => {
           await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
         }
 
-        expect(harness.runs.at(-1)).toMatchObject({ conversationId: childId });
+        expect(harness.runs.at(-1)).toMatchObject({ threadId: childId });
         expect(
           (await parentMessageTexts())
             .slice(before.length)
@@ -702,13 +701,13 @@ describe("child Turns on the Conversation loop", () => {
         const listLastResult = async () =>
           (
             (await createListAgentsTool(testApp(), {
-              conversationId: slackParentThreadId,
+              threadId: slackParentThreadId,
             }).execute!({}, {})) as { agents: Array<{ last_result?: string }> }
           ).agents[0]?.last_result;
         await expect(listLastResult()).resolves.toBe("failed");
 
         harness.onRun(async (run) => {
-          await storeThreadStop(testApp(), run.conversationId);
+          await storeThreadStop(testApp(), run.threadId);
           await run.durability?.checkStop?.();
           run.signal?.throwIfAborted();
           throw new Error("The stored stop did not abort the run");
@@ -747,14 +746,14 @@ describe("child Turns on the Conversation loop", () => {
       await sendHelperReply(harness, helper);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { thread_id: helper.childConversationId },
+          { thread_id: helper.childThreadId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(
         createListAgentsTool(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         }).execute!({}, {}),
       ).resolves.toEqual({
         agents: [expect.objectContaining({ status: "idle" })],
@@ -788,7 +787,7 @@ describe("child Turns on the Conversation loop", () => {
       const helper = await createHelper(harness, childId);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { thread_id: helper.childConversationId },
+          { thread_id: helper.childThreadId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -809,7 +808,7 @@ describe("child Turns on the Conversation loop", () => {
     try {
       const childId = await startIdleChild(harness, "task");
       harness.onRun(async (run) => {
-        await storeThreadStop(testApp(), run.conversationId);
+        await storeThreadStop(testApp(), run.threadId);
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -819,7 +818,7 @@ describe("child Turns on the Conversation loop", () => {
       await harness.processUntilRun(childId);
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
-        conversationId: childId,
+        threadId: childId,
         source: { kind: "event" },
       });
       await expect(loadTurnEvents(testApp(), childId)).resolves.toContainEqual(
@@ -833,7 +832,7 @@ describe("child Turns on the Conversation loop", () => {
       );
       await expect(parentMessageTexts()).resolves.toEqual([]);
       const { agents } = (await createListAgentsTool(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
       expect(agents[0]?.last_result).toBe("done");
     } finally {
@@ -849,7 +848,7 @@ describe("child Turns on the Conversation loop", () => {
       await createWatch(
         testApp(),
         {
-          conversationId: childId,
+          threadId: childId,
           events: ["pull_request.merge_conflict"],
           expiresAtMs: Date.now() + 60_000,
           identifier: "getsentry/junior#3796",
@@ -864,7 +863,7 @@ describe("child Turns on the Conversation loop", () => {
       await expect(
         holdAtAutomatedTurnLimit({
           app: testApp(),
-          conversationId: childId,
+          threadId: childId,
           turnId: "child-turn-at-limit",
           update: { automatedTurns: maxTurns, reached: true },
         }),
@@ -893,7 +892,7 @@ describe("child Turns on the Conversation loop", () => {
 
       await expect(
         listWatches(testApp(), {
-          conversationId: childId,
+          threadId: childId,
           state: harness.state,
         }),
       ).resolves.toHaveLength(1);
@@ -908,10 +907,10 @@ describe("child Turns on the Conversation loop", () => {
         testApp(),
         {
           actor: slackSpawnInput.actor,
-          childConversationId: childId,
+          childThreadId: childId,
           idempotencyKey: "parent-turn:after-limit",
           input: "Fix the conflicts now.",
-          parentConversationId: slackParentThreadId,
+          parentThreadId: slackParentThreadId,
           parentToolCallId: "parent-turn:after-limit",
           parentTurnId: "parent-turn:after-limit",
         },

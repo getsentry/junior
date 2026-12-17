@@ -402,13 +402,11 @@ export function githubPlugin(
       threadSidebar(ctx) {
         return {
           annotationsByThreadId: Object.fromEntries(
-            ctx.threadIds.flatMap((conversationId) => {
+            ctx.threadIds.flatMap((threadId) => {
               const annotations = githubSidebarAnnotations(
-                ctx.annotationsByThreadId[conversationId] ?? [],
+                ctx.annotationsByThreadId[threadId] ?? [],
               );
-              return annotations.length > 0
-                ? [[conversationId, annotations]]
-                : [];
+              return annotations.length > 0 ? [[threadId, annotations]] : [];
             }),
           ),
         };
@@ -428,7 +426,7 @@ export function githubPlugin(
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
         const opened = await wasGitHubPullRequestOpenedIn(db, {
-          conversationId: ctx.threadId,
+          threadId: ctx.threadId,
           pullRequestId,
         });
         const [change] = opened
@@ -436,7 +434,7 @@ export function githubPlugin(
           : [];
         if (!change) {
           ctx.log.warn("GitHub merge conflict Resume found no pull request", {
-            conversationId: ctx.threadId,
+            threadId: ctx.threadId,
             pullRequestId,
           });
           return;
