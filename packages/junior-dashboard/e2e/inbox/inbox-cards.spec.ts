@@ -228,7 +228,7 @@ test.describe("new UI", () => {
   const BUSY = "Inbox comfortable rows pass";
   const BUSY_DETAIL = "/api/threads/slack%3ACQA456%3A1770028800.000800";
 
-  async function openConversations(page: Page, baseURL: string) {
+  async function openThreads(page: Page, baseURL: string) {
     await page.addInitScript(() =>
       localStorage.setItem("junior:density", "comfortable"),
     );
@@ -254,7 +254,7 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    const row = await openConversations(page, dashboard.baseURL);
+    const row = await openThreads(page, dashboard.baseURL);
     const work = row.getByRole("group", { name: "Linked work" });
     const lines = work.locator("[data-linked-work-card]");
     await expect(lines).toHaveText([
@@ -304,7 +304,7 @@ test.describe("new UI", () => {
         eventPages.push(url.search);
       }
     });
-    const row = await openConversations(page, dashboard.baseURL);
+    const row = await openThreads(page, dashboard.baseURL);
     const strip = row.getByRole("group", { name: "Images" });
     await expect(strip.getByRole("img")).toHaveCount(3);
     await expect

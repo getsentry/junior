@@ -131,8 +131,8 @@ export function resetMockDashboardState(): void {
 export const mockReports = {
   codeRepository: readMockCodeRepository,
   threadDetail: readMockThreadDetailReport,
-  conversationFeedPage: readMockThreadFeedPage,
-  conversationOutline: readMockThreadOutline,
+  threadFeedPage: readMockThreadFeedPage,
+  threadOutline: readMockThreadOutline,
   inboxItemCount: readMockInboxItemCount,
   notificationSettings: readMockNotificationSettings,
   objectLinks: readMockObjectLinks,
@@ -148,7 +148,7 @@ export interface JuniorDashboardOptions {
   authPath?: string;
   authRequired?: boolean;
   auth?: DashboardAuth;
-  mockConversations?: boolean | undefined;
+  mockThreads?: boolean | undefined;
 }
 
 interface DashboardRuntimeOptions extends JuniorDashboardOptions {
@@ -194,9 +194,8 @@ function resolveDashboardOptions(
 ): DashboardRuntimeOptions {
   return {
     ...options,
-    mockConversations:
-      options.mockConversations ??
-      readEnvFlag("JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"),
+    mockThreads:
+      options.mockThreads ?? readEnvFlag("JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"),
   };
 }
 
@@ -508,7 +507,7 @@ export function createDashboardApp(
     if (!email) {
       throw new Error("Authenticated dashboard session has no verified email");
     }
-    const viewer = options.mockConversations
+    const viewer = options.mockThreads
       ? mockViewerFromSession(session)
       : await resolveViewerUser(options.app, email);
     if (!viewer) {
@@ -583,7 +582,7 @@ export function createDashboardApp(
   };
 
   app.use("*", requireAuth);
-  if (options.mockConversations) {
+  if (options.mockThreads) {
     for (const path of ["/api/threads", ...REVALIDATED_READ_PATHS]) {
       app.use(path, revalidateContent);
     }
@@ -625,7 +624,7 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  const readConversationOpenDetail = async (
+  const readThreadOpenDetail = async (
     c: Context<{ Variables: Variables }>,
     path: string,
   ): Promise<ThreadOpenDetail | undefined> => {
@@ -669,7 +668,7 @@ export function createDashboardApp(
   ) => {
     const threadDetail =
       detailPath && c.req.method === "GET"
-        ? readConversationOpenDetail(c, detailPath)
+        ? readThreadOpenDetail(c, detailPath)
         : undefined;
     return renderDashboard(basePath, agentName, {
       bootstrap: await readPageBootstrap(c.get("authSession")),
@@ -712,7 +711,7 @@ export function createDashboardApp(
     app.all(prefix, handler);
     app.all(`${prefix}/*`, handler);
   }
-  if (options.mockConversations) {
+  if (options.mockThreads) {
     app.route("/api", createMockReportingApi());
   }
   app.route(
@@ -727,14 +726,14 @@ export function createDashboardApp(
     authRequired,
     authPath,
     basePath,
-    sentryConversationLinks: hasSentryThreadLinks(),
+    sentryThreadLinks: hasSentryThreadLinks(),
     version: JUNIOR_VERSION,
   });
   app.get("/api/config", () =>
     jsonResponse(dashboardConfigSchema, dashboardConfig()),
   );
   const viewerAvatarUrl = async (userId: string | undefined) =>
-    userId && !options.mockConversations
+    userId && !options.mockThreads
       ? await readViewerAvatarUrl(options.app, userId)
       : undefined;
   async function readViewerSettings(viewer: {
@@ -742,7 +741,7 @@ export function createDashboardApp(
     id: string;
   }): Promise<UserSettings> {
     return (
-      (options.mockConversations
+      (options.mockThreads
         ? mockUserSettingsByEmail.get(viewer.email)
         : await readUserSettings(options.app, viewer.id)) ??
       DEFAULT_USER_SETTINGS
@@ -800,7 +799,7 @@ export function createDashboardApp(
     const session = c.get("authSession");
     const { displayName, ...settings } = parsed.data;
     const changesSettings = Object.keys(settings).length > 0;
-    if (options.mockConversations) {
+    if (options.mockThreads) {
       if (displayName !== undefined) {
         mockDisplayNamesByEmail.set(viewer.email, displayName);
       }

@@ -12,7 +12,7 @@ test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
   const FINISHED_CONVERSATION_ID = "slack:CQA777:1770014400.000500";
 
-  async function openActiveConversation(page: Page, baseURL: string) {
+  async function openActiveThread(page: Page, baseURL: string) {
     await page.goto(
       `${baseURL}/conversations/${encodeURIComponent(ACTIVE_CONVERSATION_ID)}`,
     );
@@ -63,7 +63,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await openActiveConversation(page, dashboard.baseURL);
+    await openActiveThread(page, dashboard.baseURL);
     await page
       .getByRole("button", { name: "Thread details", exact: true })
       .click();
@@ -99,7 +99,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await openActiveConversation(page, dashboard.baseURL);
+    await openActiveThread(page, dashboard.baseURL);
     await page
       .getByRole("button", { name: "Thread details", exact: true })
       .click();
@@ -481,23 +481,21 @@ test.describe("new UI", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     await page.getByRole("link", { name: "Back to Threads" }).click();
-    const conversationList = page
+    const threadList = page
       .getByRole("region", { exact: true, name: "Threads" })
       .locator(".overflow-y-auto")
       .first();
     await expect
       .poll(() =>
-        conversationList.evaluate(
+        threadList.evaluate(
           (element) => element.scrollHeight > element.clientHeight,
         ),
       )
       .toBe(true);
-    await conversationList.evaluate((element) => {
+    await threadList.evaluate((element) => {
       element.scrollTop = 240;
     });
-    expect(
-      await conversationList.evaluate((element) => element.scrollTop),
-    ).toBe(240);
+    expect(await threadList.evaluate((element) => element.scrollTop)).toBe(240);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 

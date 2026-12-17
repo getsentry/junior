@@ -15,7 +15,7 @@ export interface JuniorDashboardOptions {
   basePath?: string;
   baseURL?: string;
   disabled?: boolean;
-  mockConversations?: boolean;
+  mockThreads?: boolean;
   sessionMaxAgeSeconds?: number;
   trustedOrigins?: string[];
 }

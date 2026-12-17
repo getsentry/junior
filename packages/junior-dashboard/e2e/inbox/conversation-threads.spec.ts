@@ -68,11 +68,11 @@ test.describe("new UI", () => {
     );
   }
 
-  function conversationsList(page: Page) {
+  function threadsList(page: Page) {
     return page.getByRole("region", { exact: true, name: "Threads" });
   }
 
-  async function openConversations(page: Page) {
+  async function openThreads(page: Page) {
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { exact: true, name: "Threads" })
@@ -85,7 +85,7 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     await expect(
       list.getByRole("link", { name: /Compare sidebar badges/ }),
     ).toHaveCount(0);
@@ -205,7 +205,7 @@ test.describe("new UI", () => {
       await holdArchives(page);
     const threadUrl = `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`;
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });
@@ -282,7 +282,7 @@ test.describe("new UI", () => {
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
     await page.getByRole("link", { name: "Back to Threads" }).click();
-    await openConversations(page);
+    await openThreads(page);
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
     await expect
@@ -304,7 +304,7 @@ test.describe("new UI", () => {
   }) => {
     const archive = await holdArchives(page);
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });
@@ -350,7 +350,7 @@ test.describe("new UI", () => {
     const archive = await holdArchives(page);
     await page.setViewportSize({ height: 900, width: 1440 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });

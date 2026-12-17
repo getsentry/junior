@@ -19,7 +19,7 @@ export const SubscribedReplyReason = {
   DirectedToOtherParty: "directed_to_other_party",
   EmptyMessage: "empty_message",
   Classifier: "llm_classifier",
-  SideConversation: "side_conversation",
+  SideThread: "side_conversation",
   LowConfidence: "low_confidence",
   ClassifierError: "classifier_error",
   PassiveDisabled: "passive_disabled",
@@ -483,7 +483,7 @@ export async function decideSubscribedSlackThreadReply(
   if (!args.input.hasAttachments && isAcknowledgmentOnly(text)) {
     return {
       shouldReply: false,
-      reason: SubscribedReplyReason.SideConversation,
+      reason: SubscribedReplyReason.SideThread,
       reasonDetail: "acknowledgment",
     };
   }
@@ -556,7 +556,7 @@ function routeDecisionResult(answer: {
   if (route === "stay_quiet") {
     return {
       shouldReply: false,
-      reason: SubscribedReplyReason.SideConversation,
+      reason: SubscribedReplyReason.SideThread,
       reasonDetail: detail,
     };
   }

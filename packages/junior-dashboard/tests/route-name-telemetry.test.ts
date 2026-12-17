@@ -48,7 +48,7 @@ describe("HTTP route names on request spans", () => {
     const { app, context } = await createApp({
       build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
-      dashboard: { authRequired: false, mockConversations: true },
+      dashboard: { authRequired: false, mockThreads: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: {

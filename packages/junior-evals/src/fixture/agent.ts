@@ -407,7 +407,7 @@ export async function createFixtureAgent(
     });
   };
 
-  const newConversation = async (
+  const newThread = async (
     first: MessageInput | InboxItemActionInput,
     history: CallOptions["history"],
   ): Promise<ThreadRecord> => {
@@ -628,7 +628,7 @@ export async function createFixtureAgent(
       name: "junior",
       run: combinedRun(calls, usage, startedAtMs),
     };
-    const result = conversationResult(record, {
+    const result = threadResult(record, {
       ...callRun,
       ...(authorizationPrompt
         ? { authorizationPrompt: authorizationPrompt.label }
@@ -728,10 +728,10 @@ export async function createFixtureAgent(
     const forked = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    return await openWebConversation(forked.threadId, record.viewerEmail);
+    return await openWebThread(forked.threadId, record.viewerEmail);
   };
 
-  const openWebConversation = async (
+  const openWebThread = async (
     threadId: string,
     viewerEmail: string,
   ): Promise<Thread> => {
@@ -745,7 +745,7 @@ export async function createFixtureAgent(
     });
     record.lastSeq = copied.lastSeq;
     record.visibleMessages = copied.visibleMessages;
-    return conversationResult(record, {
+    return threadResult(record, {
       ...toHarnessRun({
         threadId,
         earlier: record.visibleMessages,
@@ -771,7 +771,7 @@ export async function createFixtureAgent(
     });
   };
 
-  const conversationResult = (
+  const threadResult = (
     record: ThreadRecord,
     result: Omit<Thread, "child" | "continue" | "threadId" | "quickQuestion">,
   ): Thread => ({
@@ -782,7 +782,7 @@ export async function createFixtureAgent(
     quickQuestion: (reply, quote) =>
       runEvalWork(() => quickQuestion(record, reply, quote)),
     child: (threadId) =>
-      runEvalWork(() => openWebConversation(threadId, record.viewerEmail)),
+      runEvalWork(() => openWebThread(threadId, record.viewerEmail)),
   });
 
   const runAutomation = async (
@@ -829,7 +829,7 @@ export async function createFixtureAgent(
       throw new Error("appHomeUnlink() continues a Slack Conversation");
     }
     return await converse(
-      await newConversation(first, options.history),
+      await newThread(first, options.history),
       input,
       options,
     );

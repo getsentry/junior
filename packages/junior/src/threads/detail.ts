@@ -213,14 +213,14 @@ async function readThreadDetailFromSql(
     agentTree,
     annotations,
     automationTitleByThread,
-    auxiliaryCostsByConversation,
+    auxiliaryCostsByThread,
     firstHumanMessageTextByThread,
     modelUsage,
-    metricsByConversation,
+    metricsByThread,
     people,
     sourceTask,
     teamDomainByTeamId,
-    treeStateByConversation,
+    treeStateByThread,
     page,
   ] = await Promise.all([
     readThreadAgentTree(
@@ -313,8 +313,8 @@ async function readThreadDetailFromSql(
         : undefined,
     ]);
   const appendedAfterSeq = page.appended ? afterSeq : undefined;
-  const metrics = metricsByConversation.get(threadId);
-  const auxiliaryCosts = auxiliaryCostsByConversation.get(threadId);
+  const metrics = metricsByThread.get(threadId);
+  const auxiliaryCosts = auxiliaryCostsByThread.get(threadId);
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
   const detail: Parameters<typeof projectThreadDetail>[1] = {
     ...record,
@@ -362,7 +362,7 @@ async function readThreadDetailFromSql(
   return {
     ...report,
     ...state.forks,
-    ...treeStateByConversation.get(threadId),
+    ...treeStateByThread.get(threadId),
     ...(agentTree ? { agentTree } : undefined),
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }

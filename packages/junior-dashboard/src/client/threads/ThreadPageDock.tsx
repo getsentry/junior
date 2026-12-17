@@ -31,7 +31,7 @@ export function ThreadPageDock(props: {
   );
   const pendingGeneratedAtRef = useRef(detail.pendingGeneratedAt);
   pendingGeneratedAtRef.current = detail.pendingGeneratedAt;
-  const composerConversation = useMemo(
+  const composerThread = useMemo(
     () => ({ threadId: props.threadId }),
     [props.threadId],
   );
@@ -43,7 +43,7 @@ export function ThreadPageDock(props: {
       threadId={props.threadId}
       committedMessageIds={mailboxCommittedIds}
       focusRequest={props.focusRequest}
-      conversation={composerConversation}
+      conversation={composerThread}
       hasChildAgents={Boolean(detail.data.childAgentTotals?.count)}
       onOpenTask={props.onOpenTask}
       onFocusRequestDone={props.onFocusRequestDone}
