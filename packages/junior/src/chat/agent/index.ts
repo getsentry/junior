@@ -340,7 +340,7 @@ async function executeAgentRunInPrivacyContext(
     inboundAttachmentCount: run.instruction.inboundAttachmentCount,
     omittedImageAttachmentCount: run.instruction.omittedImageAttachmentCount,
     piMessages: run.history ? [...run.history.messages] : undefined,
-    conversationContext: run.instruction.context,
+    threadContext: run.instruction.context,
   };
   const routing = {
     actor: run.actor,

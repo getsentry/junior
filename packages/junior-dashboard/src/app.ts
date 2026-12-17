@@ -130,7 +130,7 @@ export function resetMockDashboardState(): void {
 
 export const mockReports = {
   codeRepository: readMockCodeRepository,
-  conversationDetail: readMockThreadDetailReport,
+  threadDetail: readMockThreadDetailReport,
   conversationFeedPage: readMockThreadFeedPage,
   conversationOutline: readMockThreadOutline,
   inboxItemCount: readMockInboxItemCount,
@@ -667,13 +667,13 @@ export function createDashboardApp(
     c: Context<{ Variables: Variables }>,
     detailPath?: string,
   ) => {
-    const conversationDetail =
+    const threadDetail =
       detailPath && c.req.method === "GET"
         ? readConversationOpenDetail(c, detailPath)
         : undefined;
     return renderDashboard(basePath, agentName, {
       bootstrap: await readPageBootstrap(c.get("authSession")),
-      conversationDetail,
+      threadDetail,
       sentry: getBrowserSentryConfig(),
     });
   };

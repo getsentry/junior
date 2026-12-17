@@ -213,7 +213,7 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(thread, {
+        threadContext: buildThreadContext(thread, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
@@ -309,7 +309,7 @@ async function decideBatch(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   args: {
     batch: HeldMessage[];
-    conversationContext: string | undefined;
+    threadContext: string | undefined;
     threadId: string;
   },
 ): Promise<SubscribedReplyDecision> {
@@ -323,7 +323,7 @@ async function decideBatch(
   const decision = await policy({
     rawText: text.rawText,
     text: text.userText,
-    conversationContext: args.conversationContext,
+    threadContext: args.threadContext,
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
       threadId,

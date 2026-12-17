@@ -29,9 +29,9 @@ export function withPersonLines(
   if (requested.length === 0 || !reads) return proposal;
   return {
     ...proposal,
-    rootConversation: {
-      messages: [...requested, ...(proposal.rootConversation?.messages ?? [])],
-      truncated: proposal.rootConversation?.truncated ?? false,
+    rootThread: {
+      messages: [...requested, ...(proposal.rootThread?.messages ?? [])],
+      truncated: proposal.rootThread?.truncated ?? false,
     },
   };
 }

@@ -296,7 +296,7 @@ describe("subscribed reply decision", () => {
         input: makeInput({
           rawText: "can you check on this?",
           text: "can you check on this?",
-          conversationContext: [
+          threadContext: [
             '<thread-context authority="evidence-only">',
             '  <message role="user" author_name="David">',
             "[user] David: investigate the passive router",
@@ -355,7 +355,7 @@ describe("subscribed reply decision", () => {
       botUserName: "junior",
       modelId: "router-model",
       input: makeInput({
-        conversationContext: [
+        threadContext: [
           "[user] David: original request",
           ...middle,
           "[assistant] junior: latest answer",

@@ -56,7 +56,7 @@ function watchMessages(watch: TurnWatch): Message[] {
 }
 
 export function guardianMessages(proposal: ToolActionProposal): Message[] {
-  const { context, rootConversation } = proposal;
+  const { context, rootThread } = proposal;
   const author = currentAuthor(context);
   const messages: Message[] = [];
   if (author === "automation") {
@@ -65,10 +65,10 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   if (context.lead) {
     messages.push({ from: "context", text: "[This Run is a Space's Lead.]" });
   }
-  if (rootConversation?.truncated) {
+  if (rootThread?.truncated) {
     messages.push({ from: "context", text: "[Older messages are not shown.]" });
   }
-  const root = rootConversation?.messages ?? [];
+  const root = rootThread?.messages ?? [];
   const shown = root.some(
     (message) =>
       message.author === "user" && message.text === context.userIntent,

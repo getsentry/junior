@@ -146,7 +146,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   });
 
   const [params] = useSearchParams();
-  const { conversationState, pinnedOnly, type } = listFiltersOf(
+  const { threadState, pinnedOnly, type } = listFiltersOf(
     params,
     view,
     data.signedIn,
@@ -168,7 +168,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
             inThreadState(
               row.conversation,
               row.bundle?.needsYou ?? false,
-              conversationState,
+              threadState,
             ),
         )
       : [];
@@ -685,10 +685,10 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   } else if (view === "conversations") {
     body =
       streamRows.length === 0 &&
-      !(conversationState !== "all" && !pinnedOnly && data.feed.hasMore) ? (
+      !(threadState !== "all" && !pinnedOnly && data.feed.hasMore) ? (
         <InboxEmptyState
           label={
-            conversationState === "all" && !pinnedOnly
+            threadState === "all" && !pinnedOnly
               ? "No threads yet"
               : "No threads match these filters"
           }
@@ -783,7 +783,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   const headerBar = Boolean(heading && !props.phone);
   const filters = hasListFilters(view, data.signedIn) ? (
     <ListFilters
-      conversationState={conversationState}
+      threadState={threadState}
       counts={data.todoCounts}
       pinnedOnly={pinnedOnly}
       search={params.toString()}

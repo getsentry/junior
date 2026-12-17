@@ -545,7 +545,7 @@ export async function wireAgentTools(
       (args.currentActor && args.currentActor.platform !== "system") ||
       watch
         ? {
-            rootConversation: async () =>
+            rootThread: async () =>
               await readRootThread(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor

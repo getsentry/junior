@@ -33,7 +33,7 @@ let app: AppContext;
 const testApp = () => app;
 
 let harness: TurnHarness;
-const { linkState, completeSignIn, conversationStatus, authorizationEvents } =
+const { linkState, completeSignIn, threadStatus, authorizationEvents } =
   createSignInHelpers(testApp, () => harness);
 
 async function startHarness(
@@ -61,7 +61,7 @@ describe("the sign-in callback of a core Turn", () => {
     ]);
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
 
     const page = await completeSignIn(await linkState());
     await harness.runUntilIdle();
@@ -88,7 +88,7 @@ describe("the sign-in callback of a core Turn", () => {
         authorizationId: `${turnId}:plugin:${PROVIDER}`,
       }),
     ]);
-    await expect(conversationStatus()).resolves.toBe("done");
+    await expect(threadStatus()).resolves.toBe("done");
   });
 
   it("continues a web Turn and closes its sign-in prompt", async () => {
@@ -273,7 +273,7 @@ describe("the sign-in callback of a core Turn", () => {
         threadId: harness.threadId,
       }),
     ).resolves.toBeDefined();
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
   });
 
   it("continues the person's newer waiting Turn when they use the older Turn's link", async () => {
@@ -401,7 +401,7 @@ describe("the sign-in callback of a core Turn", () => {
         ),
       ),
     );
-    await expect(conversationStatus()).resolves.toBe("done");
+    await expect(threadStatus()).resolves.toBe("done");
     await expect(
       getWebAuthorization(testApp(), {
         actorId: ACTOR.userId,
@@ -433,7 +433,7 @@ describe("the sign-in callback of a core Turn", () => {
 
     await completeSignIn(await linkState());
 
-    await expect(conversationStatus()).resolves.toBe("working");
+    await expect(threadStatus()).resolves.toBe("working");
     await expect(
       authorizationEvents("authorization_completed"),
     ).resolves.toHaveLength(2);

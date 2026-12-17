@@ -90,7 +90,7 @@ export type PromptHookContext = Parameters<
 >[1]["context"];
 
 export interface PromptTurnContext {
-  conversationNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
+  threadNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
   >;
@@ -505,7 +505,7 @@ export async function loadPromptTurnContext(
   ).messages;
   const [
     pluginUserPromptContributions,
-    conversationNotes,
+    threadNotes,
     userCustomization,
     workspaces,
     askerTimezone,
@@ -528,7 +528,7 @@ export async function loadPromptTurnContext(
   ]);
   return {
     askerTimezone,
-    conversationNotes,
+    threadNotes,
     pluginUserPromptContributions,
     userCustomization,
     workspaces,
@@ -626,7 +626,7 @@ export async function assemblePrompt(
   );
   const {
     askerTimezone,
-    conversationNotes,
+    threadNotes,
     pluginUserPromptContributions,
     userCustomization,
     workspaces,
@@ -648,7 +648,7 @@ export async function assemblePrompt(
   const turnContextPrompt = loadsTurnContext
     ? buildTurnContextPrompt({
         askerTimezone,
-        conversationNotes,
+        threadNotes,
         includeSessionContext: needsBootstrapContextForPrompt,
         pluginPromptContributions: pluginUserPromptContributions,
         ...(args.sender ? { turnInput: args.sender } : undefined),

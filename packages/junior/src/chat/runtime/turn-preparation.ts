@@ -47,7 +47,7 @@ export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
   conversation: ThreadState;
-  conversationContext?: string | undefined;
+  threadContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
   userMessageAlreadyReplied?: boolean;
   userMessageId?: string;
@@ -273,7 +273,7 @@ export function createPrepareTurnState(
       locationConfiguration,
       conversation: thread,
       sandboxRef,
-      conversationContext: threadContext,
+      threadContext,
       userMessageAlreadyReplied,
       userMessageId,
     };
