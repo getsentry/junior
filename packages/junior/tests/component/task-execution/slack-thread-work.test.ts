@@ -73,6 +73,9 @@ import {
 } from "../../fixtures/thread-work";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 useDatabase();
 

@@ -32,6 +32,9 @@ import { createModelStream } from "../fixtures/model-stream";
 import { createThreadWorkHarness } from "../fixtures/thread-work";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

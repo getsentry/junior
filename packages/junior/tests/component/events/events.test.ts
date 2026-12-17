@@ -34,6 +34,9 @@ import {
 import { createTestApp } from "../../fixtures/test-app";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { useDatabase } from "../../fixtures/sql";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 useDatabase();
 

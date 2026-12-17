@@ -59,6 +59,9 @@ import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 import { useLogRecords } from "../../fixtures/logging";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 useDatabase();
 

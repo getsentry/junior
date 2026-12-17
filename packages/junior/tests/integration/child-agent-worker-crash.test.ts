@@ -41,6 +41,9 @@ import { finishRun } from "../fixtures/thread-input";
 import type { ThreadStore } from "@/threads/store";
 import type { StateAdapter } from "chat";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

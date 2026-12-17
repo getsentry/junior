@@ -17,6 +17,9 @@ import {
 import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { measureSql } from "../../../fixtures/sql-budget";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

@@ -59,6 +59,9 @@ import {
   slackWebhookRequest,
 } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

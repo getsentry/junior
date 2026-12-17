@@ -7,6 +7,9 @@ import { defineJuniorPlugins } from "@/app";
 import { createAgent } from "../fixtures/agent";
 import { mockTitleModel } from "../fixtures/title-model";
 import { createTestApp } from "../fixtures/test-app";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 describe("a plugin whose Turn context fails", () => {
   async function turnContext(userPrompt: () => PromptMessage[]) {

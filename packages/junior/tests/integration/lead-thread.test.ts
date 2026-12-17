@@ -20,6 +20,9 @@ import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { recordSlackRoot } from "../fixtures/thread-status";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

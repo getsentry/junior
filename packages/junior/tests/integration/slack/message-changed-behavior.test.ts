@@ -10,6 +10,9 @@ import {
 } from "../../fixtures/thread-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

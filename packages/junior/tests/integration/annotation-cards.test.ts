@@ -37,6 +37,9 @@ import {
 import { createModelStream } from "../fixtures/model-stream";
 import { mswServer } from "../msw/server";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const annotation = {
   kind: "object" as const,

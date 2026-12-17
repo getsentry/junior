@@ -28,6 +28,9 @@ import {
   type Harness,
 } from "../fixtures/thread-input";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

@@ -43,6 +43,9 @@ import { deliverAssistantMessagesForTest } from "../../fixtures/agent-runner";
 import { createThreadFixture } from "../../fixtures/thread";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 useDatabase();
 

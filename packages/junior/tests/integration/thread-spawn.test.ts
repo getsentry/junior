@@ -29,6 +29,9 @@ import {
 } from "../fixtures/thread-input";
 import { mockTitleModel } from "../fixtures/title-model";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

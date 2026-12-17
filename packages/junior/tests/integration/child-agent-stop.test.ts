@@ -25,6 +25,9 @@ import { stoppedThreadMessageTexts, storeThreadStop } from "../fixtures/thread";
 import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { finishRun } from "../fixtures/thread-input";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

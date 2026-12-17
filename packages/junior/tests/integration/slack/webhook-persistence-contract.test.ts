@@ -28,6 +28,9 @@ import { useAppContext } from "../../fixtures/app-context";
 import { mswServer } from "../../msw/server";
 import { createSlackActor } from "@/chat/actor";
 import { readRootThread } from "@/chat/child-agents/root-thread";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

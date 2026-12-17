@@ -25,6 +25,9 @@ import {
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
 import { resetTestEnv } from "../../fixtures/stub-env";
 import { useAppContext } from "../../fixtures/app-context";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext(() => ({
   options: { dashboard: { baseURL: DASHBOARD } },

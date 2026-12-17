@@ -18,6 +18,9 @@ import { joinThreadOperation } from "@/threads/operations/join-thread";
 import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

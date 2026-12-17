@@ -28,6 +28,9 @@ import {
   pendingMessages,
   slackConversation,
 } from "./fixture";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

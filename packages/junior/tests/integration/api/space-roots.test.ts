@@ -19,6 +19,9 @@ import { context } from "../../fixtures/event-automations";
 import { useAppContext } from "../../fixtures/app-context";
 import { juniorThreads } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 
