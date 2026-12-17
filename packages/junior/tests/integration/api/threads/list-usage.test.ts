@@ -38,7 +38,7 @@ describe("conversation list API usage rollup", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:root",
+        threadId: "slack:C1:root",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -234,7 +234,7 @@ describe("conversation list API usage rollup", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:invalid-root",
+        threadId: "slack:C1:invalid-root",
         destination: {
           platform: "slack" as const,
           teamId: "T1",

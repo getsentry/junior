@@ -9,7 +9,7 @@ import { compat__enqueueUpdateOnMain } from "@/turn-steps/compat__agent-intake";
 import { writeCoreAgentInput } from "@/turn-steps/ingress";
 
 export type ThreadWake = {
-  conversationId: string;
+  threadId: string;
   inboundMessageId: string;
 };
 
@@ -19,7 +19,7 @@ export async function deliverToThread(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   row: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     event: Record<string, unknown> | undefined;
   },
@@ -33,12 +33,12 @@ export async function deliverToThread(
   if (!update) {
     return { state: "failed", error: "The event is not an agent update" };
   }
-  const sender = await readChildThreadSender(app, row.conversationId);
+  const sender = await readChildThreadSender(app, row.threadId);
   if (!sender) {
     return { state: "skipped" };
   }
   const sent = await app.sql.withLock(
-    getChildAgentLockName(sender.parentConversationId),
+    getChildAgentLockName(sender.parentThreadId),
     async () => {
       const input = await starterUpdateInput(app, {
         actor: update.actor,
@@ -49,7 +49,7 @@ export async function deliverToThread(
         update: { status: update.status, text: update.text },
       });
       if (!input) return undefined;
-      if ((await compat__engineFor(app, input.conversationId)) === "main") {
+      if ((await compat__engineFor(app, input.threadId)) === "main") {
         await compat__enqueueUpdateOnMain(app, input, compat__mainWorkQueue);
         return { wake: undefined };
       }
@@ -59,7 +59,7 @@ export async function deliverToThread(
       });
       return {
         wake: {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           inboundMessageId: input.inboundMessageId,
         },
       };

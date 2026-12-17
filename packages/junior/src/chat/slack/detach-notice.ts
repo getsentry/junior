@@ -21,7 +21,7 @@ export async function postSlackDetachNotice(
   app: Pick<AppContext, "config">,
   args: {
     actorName: string;
-    conversationId: string;
+    threadId: string;
     location: SlackLocation;
   },
 ): Promise<void> {
@@ -30,7 +30,7 @@ export async function postSlackDetachNotice(
   // ast-grep-ignore: no-raw-slack-turn-post -- detach notice, not Turn output
   await postSlackMessage(app, {
     channelId: location.channelId,
-    text: detachNoticeText(app, args.conversationId, args.actorName),
+    text: detachNoticeText(app, args.threadId, args.actorName),
     threadTs: location.threadTs,
   });
 }
@@ -38,12 +38,12 @@ export async function postSlackDetachNotice(
 export async function postSlackMovedNotice(
   app: Pick<AppContext, "config">,
   args: {
-    conversationId: string;
+    threadId: string;
     location: SlackLocation;
   },
 ): Promise<void> {
   const { location } = args;
-  const url = getDashboardThreadLink(app, args.conversationId);
+  const url = getDashboardThreadLink(app, args.threadId);
   if (!location.threadTs || !url) return;
   // ast-grep-ignore: no-raw-slack-turn-post -- moved notice, not Turn output
   await postSlackMessage(app, {

@@ -14,7 +14,7 @@ export async function requireThreadChildAgents(
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadChildAgentsReport> {
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
@@ -25,7 +25,7 @@ export async function requireThreadChildAgents(
   ]);
   const canExposePayload =
     accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
-  const childIds = children.map((agent) => agent.childConversationId);
+  const childIds = children.map((agent) => agent.childThreadId);
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([
       readThreadTreeMetricsFromSql(db, childIds),
@@ -34,12 +34,12 @@ export async function requireThreadChildAgents(
     ]);
 
   const agents = children.map((agent) => {
-    const metrics = metricsByChild.get(agent.childConversationId);
-    const auxiliaryCosts = auxiliaryCostsByChild.get(agent.childConversationId);
+    const metrics = metricsByChild.get(agent.childThreadId);
+    const auxiliaryCosts = auxiliaryCostsByChild.get(agent.childThreadId);
     const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
-    const tree = treeByChild.get(agent.childConversationId);
+    const tree = treeByChild.get(agent.childThreadId);
     return {
-      threadId: agent.childConversationId,
+      threadId: agent.childThreadId,
       cumulativeDurationMs: metrics?.durationMs ?? 0,
       ...(metrics?.usage ? { cumulativeUsage: metrics.usage } : undefined),
       ...(auxiliaryCosts
@@ -56,6 +56,9 @@ export async function requireThreadChildAgents(
       treeState: tree?.treeState ?? "done",
       updatedAt: new Date(agent.updatedAtMs).toISOString(),
       watching: tree?.watching ?? false,
+      ...(agent.workingSinceMs !== undefined
+        ? { workingSince: new Date(agent.workingSinceMs).toISOString() }
+        : undefined),
       ...(canExposePayload
         ? {
             ...(agent.agentName ? { name: agent.agentName } : undefined),

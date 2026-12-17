@@ -119,9 +119,7 @@ describe.each(ENGINES)(
           [true, false],
           [true, true],
         ]);
-        const lifecycle = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
-        )
+        const lifecycle = (await fixture.events(fixture.threadId(THREAD_TS)))
           .map((event) => event.type)
           .filter(
             (type) => type === "turn_started" || type === "turn_completed",
@@ -164,7 +162,7 @@ describe.each(ENGINES)(
         const before = await startedTurns();
         await fixture.webMessage({
           text: "Never mind. What is 17 + 25?",
-          conversationId: id,
+          threadId: id,
         });
         await fixture.drain();
 

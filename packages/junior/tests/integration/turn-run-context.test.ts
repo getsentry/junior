@@ -44,7 +44,7 @@ describe.each(ENGINES)(
       await fixture.mention({ text: "Say done.", ts: THREAD_TS });
       await fixture.drain();
 
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       const context = {
         "gen_ai.conversation.id": threadId,
         "app.conversation.root_id": threadId,
@@ -88,13 +88,13 @@ describe.each(ENGINES)(
       fixture.model.reply("Done.");
       await fixture.mention({ text: "Say done.", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       expect(triggerSpans(threadId)).toEqual(expectedTrigger("slack"));
 
       spans.length = 0;
       fixture.model.reply("Checked.");
       await fixture.timerFires({
-        conversationId: threadId,
+        threadId,
         intent: "Check again.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

@@ -69,11 +69,11 @@ export async function listUnindexedThreads(
 ): Promise<string[]> {
   const threads = juniorThreads;
   const rows = await db
-    .select({ conversationId: threads.threadId })
+    .select({ threadId: threads.threadId })
     .from(threads)
     .where(gt(threads.lastSearchableSeq, threads.searchIndexedSeq))
     .limit(limit);
-  return rows.map((row) => row.conversationId);
+  return rows.map((row) => row.threadId);
 }
 
 export async function readSearchIndexedSeq(

@@ -134,7 +134,7 @@ export function useAnswerAwaitsTurn(
   snapshot: Pick<ThreadSnapshot, "mailbox" | "mailboxReadAtMs"> | undefined,
 ): boolean {
   return useViewerItemActions().some((action) => {
-    if (!action.turnConversationIds?.includes(threadId)) return false;
+    if (!action.turnThreadIds?.includes(threadId)) return false;
     if (action.status === "pending") return true;
     if (action.status !== "success" || !action.result) return false;
     return (

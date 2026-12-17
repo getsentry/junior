@@ -414,7 +414,7 @@ describe("Automation alerts", () => {
       statusReason: "Missing credentials.",
     });
     await fixture.conversationStore.recordActivity({
-      conversationId: "slack:CPRIVATE:1.000001",
+      threadId: "slack:CPRIVATE:1.000001",
       destination: task.destination,
       nowMs: NOW_MS,
       source: "slack",

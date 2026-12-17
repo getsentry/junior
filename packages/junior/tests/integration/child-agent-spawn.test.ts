@@ -63,7 +63,7 @@ async function prepareSlackParent() {
         },
         { conversationStore, queue, state },
       )
-    ).childConversationId;
+    ).childThreadId;
   return { conversationStore, fixture, queue, spawn, state };
 }
 
@@ -79,7 +79,7 @@ async function parentMessages(
   return (
     (
       await getThreadWorkState({
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         state,
       })
     )?.messages ?? []
@@ -101,7 +101,7 @@ describe("child agent spawn and result delivery", () => {
           testApp(),
           {
             actor: slackSpawnInput.actor,
-            conversationId: slackParentThreadId,
+            threadId: slackParentThreadId,
             turnId: "parent-turn",
           },
           {
@@ -117,7 +117,7 @@ describe("child agent spawn and result delivery", () => {
           },
           { toolCallId: idempotencyKey },
         )
-      ).childConversationId;
+      ).childThreadId;
     try {
       const named = await spawn("named-1", harness.agentName);
       harness.onRun((run) => finishRun(testApp(), run));
@@ -132,10 +132,10 @@ describe("child agent spawn and result delivery", () => {
       await expect(spawn("unnamed-2")).resolves.not.toBe(unnamed);
 
       const child = await harness.conversationStore.get({
-        conversationId: named,
+        threadId: named,
       });
       expect(child).toMatchObject({
-        parentConversationId: slackParentThreadId,
+        parentThreadId: slackParentThreadId,
         source: "internal",
       });
       expect(child?.destination).toEqual(slackDestination);
@@ -153,14 +153,14 @@ describe("child agent spawn and result delivery", () => {
       const child = await spawnChildAgent(testApp(), {
         conversationStore,
         idempotencyKey: "depth-child",
-        parentConversationId: parentThreadId,
+        parentThreadId,
         queue,
         state,
       });
       const grandchild = await spawnChildAgent(testApp(), {
         conversationStore,
         idempotencyKey: "depth-grandchild",
-        parentConversationId: child.childConversationId,
+        parentThreadId: child.childThreadId,
         queue,
         state,
       });
@@ -168,7 +168,7 @@ describe("child agent spawn and result delivery", () => {
         const spawnAgent = bindSpawnAgent(
           testApp(),
           {
-            conversationId: threadId,
+            threadId,
             turnId: "parent-turn",
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
@@ -196,10 +196,10 @@ describe("child agent spawn and result delivery", () => {
       };
 
       await expect(
-        spawnFrom(child.childConversationId, "call-child"),
+        spawnFrom(child.childThreadId, "call-child"),
       ).resolves.toMatchObject({ thread_id: expect.any(String) });
       await expect(
-        spawnFrom(grandchild.childConversationId, "call-grandchild"),
+        spawnFrom(grandchild.childThreadId, "call-grandchild"),
       ).rejects.toMatchObject(refusal);
 
       await testApp()
@@ -207,12 +207,12 @@ describe("child agent spawn and result delivery", () => {
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentThreadId: grandchild.childConversationId,
+          parentThreadId: grandchild.childThreadId,
           visibility: null,
         })
         .where(eq(juniorThreads.threadId, parentThreadId));
       await expect(
-        spawnFrom(child.childConversationId, "call-cycle"),
+        spawnFrom(child.childThreadId, "call-cycle"),
       ).rejects.toMatchObject(refusal);
     } finally {
       await fixture.close();
@@ -237,7 +237,7 @@ describe("child agent spawn and result delivery", () => {
       const childId = await spawn("loop-cards");
       const runTurn = async (turnId: string, key: string, atMs: number) => {
         await lifecycle.start({
-          conversationId: childId,
+          threadId: childId,
           createdAtMs: atMs,
           inputMessageIds: [`input:${turnId}`],
           surface: "internal",
@@ -265,7 +265,7 @@ describe("child agent spawn and result delivery", () => {
       const taskTurn = taskTurnId("loop-cards");
       await runTurn(taskTurn, "getsentry/junior#1", 2_000);
       await lifecycle.complete({
-        conversationId: childId,
+        threadId: childId,
         createdAtMs: 2_010,
         outcome: "success",
         turnId: taskTurn,
@@ -273,13 +273,13 @@ describe("child agent spawn and result delivery", () => {
       await runTurn("turn_watch-event", "getsentry/junior#2", 3_000);
       await createPublishChildTurn(testApp(), { queue, state })({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
         update: { status: "done", text: "Opened #2." },
         turnId: "turn_watch-event",
       });
 
       await lifecycle.start({
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         createdAtMs: 40_000,
         inputMessageIds: [getAgentReplyMessageId(childId, "turn_watch-event")],
         surface: "slack",
@@ -332,7 +332,7 @@ describe("child agent spawn and result delivery", () => {
           },
           harness,
         );
-        const repliedId = replied.childConversationId;
+        const repliedId = replied.childThreadId;
         harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(repliedId);
         const event = createEventInboundMessage({
@@ -344,19 +344,19 @@ describe("child agent spawn and result delivery", () => {
             occurredAtMs: Date.now(),
             trustedSummary: "A deployment failed.",
           },
-          subscription: { conversationId: repliedId, id: "watch-1" },
+          subscription: { threadId: repliedId, id: "watch-1" },
           text: "Deploy failed.",
         });
         const turnId = buildDeterministicTurnId(event.inboundMessageId);
         if (when === "after its first checkpoint") {
           const history = (
             await openThreadProjection(testApp(), {
-              conversationId: repliedId,
+              threadId: repliedId,
             })
           ).messages;
           await saveTurnCheckpoint(testApp(), {
             actor: EVENT_SYSTEM_ACTOR,
-            conversationId: repliedId,
+            threadId: repliedId,
             destination: slackDestination,
             messages: [
               ...history,
@@ -380,7 +380,7 @@ describe("child agent spawn and result delivery", () => {
         } else {
           await appendInboundMessage(testApp(), {
             message: {
-              conversationId: repliedId,
+              threadId: repliedId,
               createdAtMs: Date.now() - 100,
               delivery: "defer",
               inboundMessageId: "web:replied-child:person",
@@ -402,7 +402,7 @@ describe("child agent spawn and result delivery", () => {
         });
         await deliver({
           actor: EVENT_SYSTEM_ACTOR,
-          conversationId: repliedId,
+          threadId: repliedId,
           update: { status: "done", text: "First finding." },
           turnId,
         });
@@ -419,7 +419,7 @@ describe("child agent spawn and result delivery", () => {
         );
         await deliver({
           actor: slackSpawnInput.actor,
-          conversationId: other.childConversationId,
+          threadId: other.childThreadId,
           update: { status: "failed", text: "model unavailable" },
           turnId: "turn_other",
         });
@@ -427,7 +427,7 @@ describe("child agent spawn and result delivery", () => {
         const messages = (await parentMessages(state)).slice(-2);
         expect(messages.map((message) => message.inboundMessageId)).toEqual([
           getAgentReplyMessageId(repliedId, turnId),
-          getAgentReplyMessageId(other.childConversationId, "turn_other"),
+          getAgentReplyMessageId(other.childThreadId, "turn_other"),
         ]);
         expect(messages[1]?.input.text).toContain("model unavailable");
         expect(messages[1]?.input.text).not.toContain("waiting_on");
@@ -449,7 +449,7 @@ describe("child agent spawn and result delivery", () => {
         siblings.map((childId, index) =>
           createPublishChildTurn(testApp(), { queue, state })({
             actor: slackSpawnInput.actor,
-            conversationId: childId,
+            threadId: childId,
             update: { status: "done", text: "Finding." },
             turnId: taskTurnId(`fan-out-${["analyst", "auditor"][index]}`),
           }),
@@ -473,19 +473,19 @@ describe("child agent spawn and result delivery", () => {
     try {
       const childId = await spawn("private-1");
       const childBefore = await conversationStore.get({
-        conversationId: childId,
+        threadId: childId,
       });
       expect(childBefore).toMatchObject({ visibility: "public" });
 
       await conversationStore.recordActivity({
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         destination: slackDestination,
         nowMs: 3_000,
         source: "slack",
         visibility: "private",
       });
       await expect(
-        conversationStore.get({ conversationId: childId }),
+        conversationStore.get({ threadId: childId }),
       ).resolves.toEqual(childBefore);
     } finally {
       await fixture.close();

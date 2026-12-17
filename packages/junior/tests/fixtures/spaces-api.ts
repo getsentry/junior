@@ -96,9 +96,9 @@ export async function startThread(
   id: string,
 ) {
   await app.stores.conversations.createChild({
-    childConversationId: id,
+    childThreadId: id,
     kind: "thread",
-    parentConversationId: parentThreadId,
+    parentThreadId,
   });
   return id;
 }

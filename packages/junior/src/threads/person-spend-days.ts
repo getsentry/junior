@@ -106,7 +106,7 @@ export async function readOverheadSpendDays(
   const threadDays = db
     .select({
       date: day.as("overhead_day_date"),
-      conversationId: sql<string>`${metrics.threadId}`.as(
+      threadId: sql<string>`${metrics.threadId}`.as(
         "overhead_day_conversation_id",
       ),
       costMicroUsd: sql<number>`sum(${metrics.value})`.as(
@@ -144,10 +144,7 @@ export async function readOverheadSpendDays(
       otherCostMicroUsd: sum("other"),
     })
     .from(threadDays)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.threadId, threadDays.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, threadDays.threadId))
     .leftJoin(
       root,
       eq(

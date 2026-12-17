@@ -40,7 +40,7 @@ describe("automated turn limit", () => {
     for (let i = 0; i < 4; i += 1) {
       await expect(
         countAutomatedTurn(testApp(), {
-          conversationId: threadId,
+          threadId,
           limit: { maxTurns: 3, windowMs: HOUR_MS },
           nowMs: 1_000 + i,
         }),
@@ -55,7 +55,7 @@ describe("automated turn limit", () => {
     const threadId = "slack:C1:window";
     const count = (nowMs: number) =>
       countAutomatedTurn(testApp(), {
-        conversationId: threadId,
+        threadId,
         limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs,
       });
@@ -85,7 +85,7 @@ describe("automated turn limit", () => {
 
     await expect(
       countAutomatedTurn(testApp(), {
-        conversationId: threadId,
+        threadId,
         limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 2_000,
       }),
@@ -96,13 +96,13 @@ describe("automated turn limit", () => {
     const threadId = "slack:C2:2.0";
 
     await countAutomatedTurn(testApp(), {
-      conversationId: threadId,
+      threadId,
       limit: { maxTurns: 2, windowMs: HOUR_MS },
       nowMs: 1,
     });
 
     await recordFinishedTurnForAutomatedLimit(testApp(), {
-      conversationId: threadId,
+      threadId,
       nowMs: 3,
       source: {
         kind: "slack",
@@ -113,7 +113,7 @@ describe("automated turn limit", () => {
     });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+      getAutomatedTurnLimitState(testApp(), { threadId }),
     ).resolves.toEqual({ automatedTurns: 0 });
   });
 
@@ -122,24 +122,24 @@ describe("automated turn limit", () => {
 
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId: threadId,
+        threadId,
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
     ).resolves.toEqual({ automatedTurns: 1, reached: false });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+      getAutomatedTurnLimitState(testApp(), { threadId }),
     ).resolves.toMatchObject({ automatedTurns: 1 });
 
-    await resetAutomatedTurnLimit(testApp(), { conversationId: threadId });
+    await resetAutomatedTurnLimit(testApp(), { threadId });
   });
 
   it("counts event finishes on the conversation", async () => {
     const threadId = "slack:C3:3.0";
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId: threadId,
+        threadId,
         nowMs: 1,
         source: {
           kind: "event",
@@ -153,7 +153,7 @@ describe("automated turn limit", () => {
       automatedTurns: 1,
     });
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+      getAutomatedTurnLimitState(testApp(), { threadId }),
     ).resolves.toMatchObject({ automatedTurns: 1 });
   });
 
@@ -163,17 +163,17 @@ describe("automated turn limit", () => {
 
     for (let i = 0; i < 3; i += 1) {
       await countAutomatedTurn(testApp(), {
-        conversationId: first,
+        threadId: first,
         limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 1_000 + i,
       });
     }
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId: first }),
+      getAutomatedTurnLimitState(testApp(), { threadId: first }),
     ).resolves.toMatchObject({ automatedTurns: 3 });
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId: second }),
+      getAutomatedTurnLimitState(testApp(), { threadId: second }),
     ).resolves.toEqual({ automatedTurns: 0 });
   });
 });

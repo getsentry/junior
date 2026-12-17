@@ -11,8 +11,8 @@ export const stopThreadOperation = defineOperation({
   input: z.object(threadIdInput).strict(),
   output: stopThreadTurnResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { threadId: conversationId }, services) =>
-    stopThreadTurnForViewer(services.app, viewer, conversationId, services),
+  run: (viewer, { threadId }, services) =>
+    stopThreadTurnForViewer(services.app, viewer, threadId, services),
   api: { method: "POST", path: "/api/threads/:threadId/stop" },
   mcp: { title: "Stop conversation", scope: "conversations:manage" },
 });

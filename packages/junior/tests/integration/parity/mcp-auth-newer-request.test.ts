@@ -76,13 +76,13 @@ async function waitingWebThread(fixture: Fixture) {
       visibility: "public",
     }),
   });
-  const { threadId: conversationId } = (await accepted.json()) as {
+  const { threadId } = (await accepted.json()) as {
     threadId: string;
   };
   await fixture.drain();
-  const prompt = await readAuthorization(fixture, conversationId);
+  const prompt = await readAuthorization(fixture, threadId);
   expect(prompt).toBeTruthy();
-  return { id: conversationId, link: prompt!.authorizationUrl };
+  return { id: threadId, link: prompt!.authorizationUrl };
 }
 
 describe.each(ENGINES)(
@@ -108,7 +108,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        const id = fixture.conversationId(THREAD_TS);
+        const id = fixture.threadId(THREAD_TS);
 
         expect(links()).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
@@ -144,7 +144,7 @@ describe.each(ENGINES)(
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        const id = fixture.conversationId(THREAD_TS);
+        const id = fixture.threadId(THREAD_TS);
 
         expect(links()).toHaveLength(engine === "core" ? 1 : 2);
         expect(await countEvents(fixture, id, "turn_started")).toBe(
@@ -172,7 +172,7 @@ describe.each(ENGINES)(
         await fixture.webJoin(id, OTHER_WEB_VIEWER_EMAIL);
         await fixture.webMessage({
           text: DROP,
-          conversationId: id,
+          threadId: id,
           viewerEmail: OTHER_WEB_VIEWER_EMAIL,
         });
         await fixture.drain();
@@ -194,7 +194,7 @@ describe.each(ENGINES)(
         const { id, link } = await waitingWebThread(fixture);
 
         await fixture.timerFires({
-          conversationId: id,
+          threadId: id,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -228,7 +228,7 @@ describe.each(ENGINES)(
               ).json(),
             ).authorization;
           expect(await readAuthorization()).toBeTruthy();
-          await fixture.webMessage({ text: DROP, conversationId: id });
+          await fixture.webMessage({ text: DROP, threadId: id });
           await fixture.drain();
 
           expect(fixture.model.agentPrompts()).toHaveLength(2);

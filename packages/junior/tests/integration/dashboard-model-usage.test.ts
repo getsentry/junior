@@ -190,7 +190,7 @@ describe("dashboard model usage reporting", () => {
       .values({
         threadId: childThreadId,
         parentThreadId: rootThreadId,
-        rootThreadId: rootThreadId,
+        rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -312,7 +312,7 @@ describe("dashboard model usage reporting", () => {
       await testApp().sql.db().insert(juniorThreads).values({
         threadId: childThreadId,
         parentThreadId: rootThreadId,
-        rootThreadId: rootThreadId,
+        rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -403,18 +403,18 @@ describe("dashboard model usage reporting", () => {
         .values({
           threadId: laterChildThreadId,
           parentThreadId: rootThreadId,
-          rootThreadId: rootThreadId,
+          rootThreadId,
           createdAt: new Date(500),
           lastActivityAt: new Date(500),
           updatedAt: new Date(500),
           executionStatus: "idle",
         });
-      for (const [conversationId, timestamp, totalTokens] of [
+      for (const [threadId, timestamp, totalTokens] of [
         [childThreadId, 300, 5],
         [rootThreadId, 400, 4],
         [laterChildThreadId, 500, 3],
       ] as const) {
-        await testApp().stores.events.append(conversationId, [
+        await testApp().stores.events.append(threadId, [
           {
             data: historyItemFromPiMessage(assistant(timestamp, totalTokens), {
               authority: "context",

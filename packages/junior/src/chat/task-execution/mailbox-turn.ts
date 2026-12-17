@@ -56,7 +56,7 @@ export type TurnInputFacts = Pick<
 export function turnInputFactsFromThreadMessage(
   message: ThreadMessage,
   args: {
-    conversationId: string;
+    threadId: string;
     location?: Location | undefined;
     savedActor?: Actor | undefined;
     savedSource?: Source | undefined;
@@ -80,10 +80,10 @@ export function turnInputFactsFromThreadMessage(
         args.savedSource ??
         (args.location
           ? createWebSource(
-              args.conversationId,
+              args.threadId,
               args.visibility === "private" ? "private" : "public",
             )
-          : createLocalSource(args.conversationId)),
+          : createLocalSource(args.threadId)),
     };
   }
   const actor =
@@ -102,20 +102,20 @@ export function turnInputFactsFromThreadMessage(
       args.savedSource?.kind === "web"
         ? args.savedSource
         : createWebSource(
-            args.conversationId,
+            args.threadId,
             args.visibility === "private" ? "private" : "public",
           ),
   };
 }
 
 export function sourceFromTurnInput(args: {
-  conversationId: string;
+  threadId: string;
   source: Source;
   visibility?: ThreadPrivacy | undefined;
 }): Source {
   if (args.source.kind === "web") {
     return createWebSource(
-      args.conversationId,
+      args.threadId,
       args.visibility === "private" ? "private" : "public",
     );
   }
@@ -210,10 +210,10 @@ export async function listActiveMailboxTurnIds(
         const fields = stored[index];
         const turn =
           fields && !fields.source && fields.surface !== "api"
-            ? await getTurnRecord(app, summary.conversationId, summary.turnId)
+            ? await getTurnRecord(app, summary.threadId, summary.turnId)
             : fields;
         if (turn && isActiveMailboxTurn(turn)) {
-          turnIds.get(summary.conversationId)?.push(summary.turnId);
+          turnIds.get(summary.threadId)?.push(summary.turnId);
         }
       }),
     ),
@@ -314,7 +314,7 @@ function parseWebMessages(
       actor,
       author: webMessageAuthor(actor),
       message: entry.message,
-      source: createWebSource(entry.message.conversationId),
+      source: createWebSource(entry.message.threadId),
     };
   });
 }
@@ -389,7 +389,7 @@ function parseParentMessages(
     const parentMessage = parentMessages[index]!;
     return {
       actor: parentMessage.actor,
-      author: parentMessageAuthor(parentMessage.parentConversationId),
+      author: parentMessageAuthor(parentMessage.parentThreadId),
       ...(parentMessage.credentialContext
         ? { credentialContext: parentMessage.credentialContext }
         : undefined),
@@ -423,6 +423,6 @@ export async function resolveMailboxTurnWork(
     return undefined;
   }
 
-  const turnId = await getActiveMailboxTurnId(app, context.conversationId);
+  const turnId = await getActiveMailboxTurnId(app, context.threadId);
   return turnId ? { kind: "resume", turnId } : undefined;
 }

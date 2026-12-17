@@ -67,7 +67,7 @@ export function destinationFromRow(
       : destination?.provider === "local"
         ? {
             platform: "local",
-            conversationId: destination.providerDestinationId,
+            threadId: destination.providerDestinationId,
           }
         : undefined;
   return parseDestination(value);

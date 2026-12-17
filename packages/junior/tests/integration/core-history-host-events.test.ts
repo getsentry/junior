@@ -24,8 +24,8 @@ describe("appendHostEvents", () => {
     const { executor } = harness.engineCtx;
     const append = async () =>
       await executor.transaction(() =>
-        withThreadEventLock(executor, harness.conversationId, () =>
-          appendHostEvents(executor, harness.conversationId, turnId, [NOTE]),
+        withThreadEventLock(executor, harness.threadId, () =>
+          appendHostEvents(executor, harness.threadId, turnId, [NOTE]),
         ),
       );
 
@@ -38,7 +38,7 @@ describe("appendHostEvents", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.threadId, harness.conversationId),
+          eq(juniorThreadEvents.threadId, harness.threadId),
           eq(juniorThreadEvents.idempotencyKey, NOTE.idempotencyKey),
         ),
       );

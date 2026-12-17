@@ -126,7 +126,7 @@ export async function processArtifactPublishJob(
     await withSpan(
       "artifact.publish_job",
       "artifact.publish_job",
-      { conversationId: claimed.conversationId },
+      { threadId: claimed.threadId },
       async (setSpanAttributes) => {
         try {
           await publishDraft(app, claimed);
@@ -181,7 +181,7 @@ async function publishDraft(
   const hooks = createPluginHookRunner(app, { actor });
   const sandbox = createSandbox(app, {
     actorCommandEnv: () => hooks.commandEnv(),
-    conversationId: request.conversationId,
+    threadId: request.threadId,
     credentialAuditSource: { kind: "artifact_publish" },
     credentialEgress: credentialContextForActor(actor),
     credentialHosts: [new URL(config.repository).host],
@@ -189,7 +189,7 @@ async function publishDraft(
     referenceFiles: [],
     skills: [],
     timeoutMs: ARTIFACT_PUBLISH_STALE_MS,
-    traceContext: { conversationId: request.conversationId },
+    traceContext: { threadId: request.threadId },
   });
   try {
     const clone = await runArtifactStep(
@@ -217,7 +217,7 @@ async function publishDraft(
     await publishArtifactCheckout(
       {
         app,
-        conversationId: request.conversationId,
+        threadId: request.threadId,
         ...config,
         resolveUser: async () => ({
           id: user.id,

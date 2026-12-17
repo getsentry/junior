@@ -36,7 +36,7 @@ describe.each(ENGINES)(
         );
         const threadId = space.rootThreadId;
         const turn = async (text: string) => {
-          await fixture.webMessage({ text, conversationId: threadId });
+          await fixture.webMessage({ text, threadId });
           await fixture.drain();
           return JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages);
         };

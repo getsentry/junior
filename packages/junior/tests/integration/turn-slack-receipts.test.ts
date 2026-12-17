@@ -230,7 +230,7 @@ describe("Slack receipts of core Turns", () => {
       slackReceiptTs: MESSAGE_TS,
     });
     await run.runWake();
-    await stopTurns(run.engineCtx, run.conversationId, MOVE_EVERY_INPUT);
+    await stopTurns(run.engineCtx, run.threadId, MOVE_EVERY_INPUT);
     await run.runUntilIdle();
 
     await expect(run.turn(turnId)).resolves.toMatchObject({
@@ -335,11 +335,7 @@ describe("Slack receipts of core Turns", () => {
       text: "How many Turns?",
       slackReceiptTs: MESSAGE_TS,
     });
-    await stopTurns(
-      harness.engineCtx,
-      harness.conversationId,
-      MOVE_EVERY_INPUT,
-    );
+    await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -354,7 +350,7 @@ describe("Slack receipts of core Turns", () => {
     const app = harness.withAppQueue(
       patchConfig(testApp(), { turnEngine: "core" }),
     );
-    return stopThreadTree(app, [harness.conversationId], {
+    return stopThreadTree(app, [harness.threadId], {
       stoppedAtMs,
     });
   }
@@ -386,7 +382,7 @@ describe("Slack receipts of core Turns", () => {
       },
     });
 
-    const [stopped] = await stopThreadTree(app, [harness.conversationId], {
+    const [stopped] = await stopThreadTree(app, [harness.threadId], {
       stoppedAtMs: Date.now(),
     });
 

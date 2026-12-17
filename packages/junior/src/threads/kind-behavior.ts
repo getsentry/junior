@@ -188,9 +188,9 @@ export type ListedThreadKind = Exclude<
 >;
 
 export function isForkable(thread: {
-  parentConversationId?: string | null;
+  parentThreadId?: string | null;
 }): boolean {
-  return !thread.parentConversationId;
+  return !thread.parentThreadId;
 }
 
 export function hasThreadMetadata(kind: ThreadKind): boolean {
@@ -198,21 +198,18 @@ export function hasThreadMetadata(kind: ThreadKind): boolean {
 }
 
 export function canMoveToSpace(
-  thread: Pick<
-    Thread,
-    "kind" | "parentConversationId" | "rootConversationId" | "spaceId"
-  >,
+  thread: Pick<Thread, "kind" | "parentThreadId" | "rootThreadId" | "spaceId">,
 ): boolean {
   if (thread.kind !== "thread") return false;
   if (isTopLevel(thread)) return thread.spaceId === undefined;
   return (
     thread.spaceId !== undefined &&
-    thread.parentConversationId === thread.rootConversationId
+    thread.parentThreadId === thread.rootThreadId
   );
 }
 
 export function canBecomeSpaceRoot(
-  thread: Pick<Thread, "kind" | "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "kind" | "parentThreadId" | "spaceId">,
 ): boolean {
   return (
     thread.kind === "thread" &&
@@ -222,13 +219,13 @@ export function canBecomeSpaceRoot(
 }
 
 export function copiesRootVisibility(
-  thread: Pick<Thread, "parentConversationId">,
+  thread: Pick<Thread, "parentThreadId">,
 ): boolean {
   return !isTopLevel(thread);
 }
 
 export function isSpaceRootThread(
-  thread: Pick<Thread, "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "parentThreadId" | "spaceId">,
 ): boolean {
   return isTopLevel(thread) && thread.spaceId !== undefined;
 }
@@ -242,7 +239,7 @@ export function keepsStoredParent(
 
 export function deliversToLocation(
   behavior: Pick<TurnBehavior, "delivery" | "gated">,
-  thread: Pick<Thread, "parentConversationId"> | undefined,
+  thread: Pick<Thread, "parentThreadId"> | undefined,
 ): boolean {
   return (
     behavior.delivery === "location" ||
@@ -250,10 +247,8 @@ export function deliversToLocation(
   );
 }
 
-export function isTopLevel(
-  thread: Pick<Thread, "parentConversationId">,
-): boolean {
-  return !thread.parentConversationId;
+export function isTopLevel(thread: Pick<Thread, "parentThreadId">): boolean {
+  return !thread.parentThreadId;
 }
 
 export function kindAllowsParent(
@@ -273,7 +268,7 @@ export function kindAllowsParent(
 }
 
 export function isThread(
-  thread: Pick<Thread, "kind" | "parentConversationId">,
+  thread: Pick<Thread, "kind" | "parentThreadId">,
 ): boolean {
   return thread.kind === "thread" && !isTopLevel(thread);
 }
@@ -283,10 +278,10 @@ export function postsStartCard(kind: ThreadKind | undefined): boolean {
 }
 
 export function watcherStartedThread(
-  target: { parentConversationId?: string },
+  target: { parentThreadId?: string },
   watcherThreadId: string,
 ): boolean {
-  return target.parentConversationId === watcherThreadId;
+  return target.parentThreadId === watcherThreadId;
 }
 
 export function isPersonInput(source: string | undefined): boolean {
@@ -323,9 +318,7 @@ export function parentResultActor(
 }
 
 export function parentMessageSender(source: Source): string | undefined {
-  return source.kind === "parent_message"
-    ? source.parentConversationId
-    : undefined;
+  return source.kind === "parent_message" ? source.parentThreadId : undefined;
 }
 
 export function isFromStoredParent(
@@ -388,7 +381,7 @@ export function sourceLabel(source: Source): string {
       return `slack:${source.teamId}:${source.channelId}`;
     case "web":
     case "local":
-      return `${source.kind}:${source.conversationId}`;
+      return `${source.kind}:${source.threadId}`;
     case "event":
       return `event:${source.namespace}:${source.eventKey}`;
     case "scheduled_automation":

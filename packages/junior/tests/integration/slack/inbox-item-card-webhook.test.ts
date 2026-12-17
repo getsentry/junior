@@ -131,7 +131,7 @@ describe("Slack webhook: Inbox item cards", () => {
     });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages).toHaveLength(1);
@@ -147,13 +147,13 @@ describe("Slack webhook: Inbox item cards", () => {
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",
-        providerConversationId: "1712345.0001",
+        providerThreadId: "1712345.0001",
         providerDestinationId: "C123",
         providerTenantId: "T123",
       }),
     ).resolves.toBe(THREAD);
     const other = await getThreadWorkState({
-      conversationId: OTHER_THREAD,
+      threadId: OTHER_THREAD,
       state,
     });
     expect(other?.messages).toHaveLength(1);
@@ -187,7 +187,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const { click, state } = inboxItemCardHarness(testApp());
     const run = "scheduled-automation:auto-1:run-1";
     await testApp().stores.conversations.recordActivity({
-      conversationId: run,
+      threadId: run,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -199,9 +199,9 @@ describe("Slack webhook: Inbox item cards", () => {
       visibility: "public",
     });
     await testApp().stores.conversations.bindProviderConversation({
-      conversationId: run,
+      threadId: run,
       provider: "slack",
-      providerConversationId: "1712345.0001",
+      providerThreadId: "1712345.0001",
       providerDestinationId: "C123",
       providerTenantId: "T123",
     });
@@ -229,7 +229,7 @@ describe("Slack webhook: Inbox item cards", () => {
     });
 
     const work = await getThreadWorkState({
-      conversationId: run,
+      threadId: run,
       state,
     });
     expect(work?.messages).toHaveLength(1);
@@ -269,7 +269,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(created.context, THREAD, "public");
     await linkSlackUser(created.context, "ana@example.com", "U123");
     await ownedPluginInboxItems(created.context, {
-      conversationId: THREAD,
+      threadId: THREAD,
       plugin: "deploys",
       show: createInboxItemShow(created.context, createSlackAdapterFixture),
     }).upsert({
@@ -315,7 +315,7 @@ describe("Slack webhook: Inbox item cards", () => {
       status: "done",
     });
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages ?? []).toEqual([]);
@@ -326,10 +326,10 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(testApp(), THREAD, "public");
     const child = "agent:card-child";
     await testApp().stores.conversations.createChild({
-      childConversationId: child,
+      childThreadId: child,
       kind: "thread",
       nowMs: 1,
-      parentConversationId: THREAD,
+      parentThreadId: THREAD,
       source: "internal",
     });
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
@@ -354,7 +354,7 @@ describe("Slack webhook: Inbox item cards", () => {
     });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages).toHaveLength(1);
@@ -366,10 +366,10 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(testApp(), THREAD, "public");
     const child = "agent:detached-child";
     await testApp().stores.conversations.createChild({
-      childConversationId: child,
+      childThreadId: child,
       kind: "thread",
       nowMs: 1,
-      parentConversationId: THREAD,
+      parentThreadId: THREAD,
       source: "internal",
     });
     await pauseThreadDelivery(testApp(), THREAD);
@@ -444,7 +444,7 @@ describe("Slack webhook: Inbox item cards", () => {
     await slackThread(configured, OTHER_THREAD, "public");
     const related = [
       { label: "Canary [errors]", url: "https://example.com/canary" },
-      { label: "Checkout latency", conversationId: OTHER_THREAD },
+      { label: "Checkout latency", threadId: OTHER_THREAD },
     ];
     const show = createInboxItemShow(configured);
     const stored = [
@@ -477,7 +477,7 @@ describe("Slack webhook: Inbox item cards", () => {
         ...item,
         assignedToEveryone: true,
         assigneeUserIds: [],
-        conversationIds: [THREAD],
+        threadIds: [THREAD],
         nowMs: Date.now(),
         owner: { id: THREAD, kind: "conversation" },
         subject: { id: `ask:legacy-${index}`, kind: "question" },
@@ -628,7 +628,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const unassignedTool = createAskUserQuestionTool(
       {
         app: testApp(),
-        conversationId: THREAD,
+        threadId: THREAD,
         resolveActorIdentity: async () => ({
           identity: { id: "identity:slack:UNOUSER" } as any,
         }),
@@ -667,7 +667,7 @@ describe("Slack webhook: Inbox item cards", () => {
     ).toBe("open");
 
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([
@@ -704,8 +704,8 @@ describe("Slack webhook: Inbox item cards", () => {
     expect(
       JSON.stringify(blocksOf(slackApiOutbox.calls("chat.update").at(-1))),
     ).toContain("ana@example.com replied in the thread");
-    expect(
-      queue.sentRecords().map((record) => record.conversationId),
-    ).toContain(OTHER_THREAD);
+    expect(queue.sentRecords().map((record) => record.threadId)).toContain(
+      OTHER_THREAD,
+    );
   });
 });

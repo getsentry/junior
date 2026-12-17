@@ -40,7 +40,7 @@ const eventAutomationCredentialSubjectBindingSchema = z
 const timerWatchCredentialSubjectBindingSchema = z
   .object({
     type: z.literal("timer-watch"),
-    conversationId: exactNonBlankStringSchema,
+    threadId: exactNonBlankStringSchema,
     watchId: exactNonBlankStringSchema,
     signature: z.string().min(1),
   })

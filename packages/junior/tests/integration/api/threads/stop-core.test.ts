@@ -83,7 +83,7 @@ describe("conversation stop API on the core Turn engine", () => {
           occurredAtMs: stoppedAtMs + 1_000,
           trustedSummary: "The subscribed check failed.",
         },
-        subscription: { conversationId: created.threadId, id: "watch-1" },
+        subscription: { threadId: created.threadId, id: "watch-1" },
         text: "The subscribed check failed.",
       }),
       queue,
@@ -101,7 +101,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .select({ state: juniorTurns.state })
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, created.threadId));
+      .where(eq(juniorTurns.threadId, created.threadId));
     expect(turns.map((turn) => turn.state)).not.toContain("queued");
     await expect(
       getThreadStoppedAtMs(configured, created.threadId),
@@ -132,7 +132,7 @@ describe("conversation stop API on the core Turn engine", () => {
           occurredAtMs: Date.now(),
           trustedSummary: text,
         },
-        subscription: { conversationId: created.threadId, id: "watch-1" },
+        subscription: { threadId: created.threadId, id: "watch-1" },
         text,
       });
     await appendAndEnqueueInboundMessage(configured, {
@@ -201,14 +201,14 @@ describe("conversation stop API on the core Turn engine", () => {
         .db()
         .select({ id: juniorTurns.id })
         .from(juniorTurns)
-        .where(eq(juniorTurns.conversationId, created.threadId)),
+        .where(eq(juniorTurns.threadId, created.threadId)),
     ).resolves.toEqual([]);
 
     await appendAndEnqueueWebMessage(
       configured,
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "core-stop-held-person",
         message: "What failed?",
       },
@@ -247,7 +247,7 @@ describe("conversation stop API on the core Turn engine", () => {
         actor: webActorFromUser(
           await signedInViewer(configured, "bob@example.com"),
         ),
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "core-stop-other",
         message: "Bob's queued note.",
       },
@@ -296,11 +296,11 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .update(juniorTurnInbox)
       .set({ turnId: null })
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     await configured.sql
       .db()
       .delete(juniorTurns)
-      .where(eq(juniorTurns.conversationId, created.threadId));
+      .where(eq(juniorTurns.threadId, created.threadId));
 
     const stopped = stopThreadTurnResponseSchema.parse(
       await (
@@ -320,7 +320,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     expect(input?.droppedAt).toBeInstanceOf(Date);
   });
 
@@ -344,16 +344,16 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .update(juniorTurnInbox)
       .set({ turnId: null })
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     await configured.sql
       .db()
       .delete(juniorTurns)
-      .where(eq(juniorTurns.conversationId, created.threadId));
+      .where(eq(juniorTurns.threadId, created.threadId));
     const [waiting] = await configured.sql
       .db()
       .select({ sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     const cutoffMs = waiting!.sentAt.getTime() - 1_000;
 
     await expect(
@@ -370,7 +370,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     expect(input?.droppedAt).toBeNull();
   });
 
@@ -394,7 +394,7 @@ describe("conversation stop API on the core Turn engine", () => {
       configured,
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "core-stop-saved-later",
         message: "Also check the logs.",
       },
@@ -404,7 +404,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .select({ id: juniorTurnInbox.id, sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, created.threadId))
+      .where(eq(juniorTurnInbox.threadId, created.threadId))
       .orderBy(juniorTurnInbox.createdAt);
     const cutoffMs = first!.sentAt.getTime();
     await configured.sql
@@ -458,7 +458,7 @@ describe("conversation stop API on the core Turn engine", () => {
             configured,
             {
               actor,
-              conversationId: created.threadId,
+              threadId: created.threadId,
               idempotencyKey: "core-stop-queued",
               message: "Also check the canary.",
             },
@@ -526,7 +526,7 @@ describe("conversation stop API on the core Turn engine", () => {
       .db()
       .select({ sentAt: juniorTurnInbox.sentAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, created.threadId));
+      .where(eq(juniorTurnInbox.threadId, created.threadId));
     const stoppedAtMs = input!.sentAt.getTime();
     const createChild = configured.stores.conversations.createChild;
     const create = vi
@@ -547,13 +547,13 @@ describe("conversation stop API on the core Turn engine", () => {
       parameters: { type: "object", properties: {} },
       replay: "never",
       execute: async () => {
-        ({ childConversationId: childId } = await spawnChildAgent(
+        ({ childThreadId: childId } = await spawnChildAgent(
           configured,
           {
             actor: spawnInput.actor,
             idempotencyKey: "core-late-spawn-child",
             input: "Check the deploy.",
-            parentConversationId: created.threadId,
+            parentThreadId: created.threadId,
             parentToolCallId: "core-late-spawn-child",
             parentTurnId: turnId,
           },

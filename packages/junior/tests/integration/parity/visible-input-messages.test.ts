@@ -136,18 +136,18 @@ async function storedMessages() {
     .sql.db()
     .select({
       actorIdentityId: juniorThreadEvents.actorIdentityId,
-      conversationId: juniorThreadEvents.threadId,
+      threadId: juniorThreadEvents.threadId,
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
     .where(eq(juniorThreadEvents.type, "message"))
     .orderBy(asc(juniorThreadEvents.seq));
-  return rows.flatMap(({ actorIdentityId, conversationId, payload }) => {
+  return rows.flatMap(({ actorIdentityId, threadId, payload }) => {
     if (payload["role"] !== "user") return [];
     const meta = (payload["meta"] ?? {}) as Record<string, unknown>;
     return [
       {
-        kind: kindOf(conversationId, String(payload["text"])),
+        kind: kindOf(threadId, String(payload["text"])),
         writer: writerOf(actorIdentityId),
         keys: Object.keys(meta).sort(),
         author: meta["author"],
@@ -198,7 +198,7 @@ describe.each(ENGINES)(
         });
         await settle(fixture);
         await fixture.timerFires({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           intent: "TIMER-INTENT",
         });
         await settle(fixture);
@@ -232,10 +232,10 @@ describe.each(ENGINES)(
         await run();
         await settle(fixture);
 
-        const rootId = fixture.conversationId(THREAD_TS);
+        const rootId = fixture.threadId(THREAD_TS);
         const page = await readThreadEventPage(testApp(), {
           canExposePayload: true,
-          conversationId: rootId,
+          threadId: rootId,
           limit: 200,
         });
         const result = page.events

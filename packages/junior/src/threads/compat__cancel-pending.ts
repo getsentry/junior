@@ -19,7 +19,7 @@ export async function compat__cancelPendingMessages(
     "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds?: readonly string[];
     receivedBeforeMs?: number;
   },
@@ -48,7 +48,7 @@ async function cancelCoreInputs(
     "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds?: readonly string[];
     receivedBeforeMs?: number;
   },
@@ -58,7 +58,7 @@ async function cancelCoreInputs(
 }> {
   const dropped = await dropUnclaimedInputsWhere(
     createEngineContext(app),
-    args.conversationId,
+    args.threadId,
     and(
       sql`${juniorTurnInbox.source} ->> 'kind' in ('web', 'slack')`,
       args.inboundMessageIds
@@ -71,14 +71,11 @@ async function cancelCoreInputs(
   );
   await clearSlackReceipts(app, dropped);
   if (dropped.length > 0) {
-    await settleDroppedWork(app, args.conversationId);
+    await settleDroppedWork(app, args.threadId);
   }
   return {
     cancelledInboundMessageIds: dropped.map((input) => input.idempotencyKey),
-    cancelledMessages: compat__personInputMessages(
-      args.conversationId,
-      dropped,
-    ),
+    cancelledMessages: compat__personInputMessages(args.threadId, dropped),
   };
 }
 

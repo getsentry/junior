@@ -88,8 +88,8 @@ function slackEventLogContext(
     channelId && threadTs ? `slack:${channelId}:${threadTs}` : undefined;
   return {
     platform: "slack",
-    conversationId: threadId,
-    messageConversationId: threadId,
+    threadId,
+    messageThreadId: threadId,
     destinationName: channelId,
     userId: event?.user?.trim() || undefined,
   };
@@ -286,7 +286,7 @@ async function routeParsedMessage(
   if (stopDecision) {
     const { inbound } = await buildSlackInput(app, {
       adapter: args.adapter,
-      conversationId: threadId,
+      threadId,
       installation: args.installation,
       message,
       receivedAtMs: args.receivedAtMs,
@@ -296,7 +296,7 @@ async function routeParsedMessage(
     await handleSlackStop(app, {
       adapter: args.adapter,
       canonicalSlackThreadId,
-      conversationId: threadId,
+      threadId,
       conversationStore: args.conversationStore,
       queue: args.queue,
       request: inbound,
@@ -317,7 +317,7 @@ async function routeParsedMessage(
 
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
-      conversationId: threadId,
+      threadId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
     });
@@ -329,7 +329,7 @@ async function routeParsedMessage(
       adapter: args.adapter,
       installation: args.installation,
       message,
-      conversationId: threadId,
+      threadId,
       conversationStore: args.conversationStore,
       queue: args.queue,
       receivedAtMs: args.receivedAtMs,
@@ -342,7 +342,7 @@ async function routeParsedMessage(
       ...(route === "subscribed"
         ? { canAnswer: () => Promise.resolve(trusted) }
         : undefined),
-      conversationId: threadId,
+      threadId,
       delivery: {
         queue: args.queue,
         show: createInboxItemShow(app, () => args.adapter),
@@ -501,13 +501,13 @@ async function handleSlackEvent(args: {
               await handleSlackStop(args.services.app, {
                 adapter,
                 canonicalSlackThreadId,
-                conversationId: threadId,
+                threadId,
                 conversationStore: args.services.conversationStore,
                 queue: args.services.queue,
                 request: event.event_ts
                   ? slackStopButtonRequest({
                       channelId,
-                      conversationId: threadId,
+                      threadId,
                       eventTs: event.event_ts,
                       installation,
                     })

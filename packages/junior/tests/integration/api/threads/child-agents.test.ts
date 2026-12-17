@@ -84,14 +84,14 @@ describe("conversation child agents API", () => {
       agentName: "reviewer",
       idempotencyKey: "child-agents-reviewer",
       nowMs: 1_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Review the plan.",
       title: "Plan review",
     });
     const stopped = await spawn(conversationStore, {
       idempotencyKey: "child-agents-stopped",
       nowMs: 2_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Read the private repo.",
       title: "Private repo read",
     });
@@ -100,7 +100,7 @@ describe("conversation child agents API", () => {
       idempotencyKey: "child-agents-thread",
       kind: "thread",
       nowMs: 500,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Pair on the rollout with the team.",
     });
     await testApp()
@@ -130,7 +130,7 @@ describe("conversation child agents API", () => {
     const helper = await spawn(conversationStore, {
       idempotencyKey: "child-agents-reviewer-helper",
       nowMs: 1_500,
-      parentConversationId: reviewer,
+      parentThreadId: reviewer,
       task: "Check one claim.",
     });
     await testApp()
@@ -141,6 +141,18 @@ describe("conversation child agents API", () => {
         usage: { cost: { total: 0.01 }, inputTokens: 300, outputTokens: 50 },
       })
       .where(eq(juniorThreads.threadId, helper));
+
+    await testApp().stores.events.append(reviewer, [
+      {
+        data: {
+          type: "turn_started",
+          turnId: "child-agents-reviewer-turn",
+          inputMessageIds: ["child-agents-reviewer"],
+          surface: "internal",
+        },
+        createdAtMs: 1_200,
+      },
+    ]);
 
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
@@ -189,6 +201,7 @@ describe("conversation child agents API", () => {
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
+          workingSince: new Date(1_200).toISOString(),
         },
         {
           threadId: thread,
@@ -221,7 +234,7 @@ describe("conversation child agents API", () => {
       agentName: "reviewer",
       idempotencyKey: "agent-tree-reviewer",
       nowMs: 1_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       title: "Plan review",
     });
     await addParentContext(reviewer);
@@ -229,7 +242,7 @@ describe("conversation child agents API", () => {
       agentConfig: { agentType: "explore", fork: true },
       idempotencyKey: "agent-tree-helper",
       nowMs: 2_000,
-      parentConversationId: reviewer,
+      parentThreadId: reviewer,
       task: "Check one claim.",
       title: "Claim check",
     });
@@ -288,7 +301,7 @@ describe("conversation child agents API", () => {
       conversationStore,
       idempotencyKey: "child-agents-private",
       nowMs: 1_000,
-      parentConversationId: parentThreadId,
+      parentThreadId,
       queue: createThreadWorkQueueTestAdapter(),
       title: "Private plan review",
     });

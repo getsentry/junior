@@ -45,7 +45,7 @@ describe("conversation files", () => {
 
   function newRun(storage: ReturnType<typeof createMemoryAttachmentStorage>) {
     return createFileSync({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: fixture.sql,
       storage,
     });
@@ -60,7 +60,7 @@ describe("conversation files", () => {
         visibility: juniorFiles.visibility,
       })
       .from(juniorFiles)
-      .where(eq(juniorFiles.conversationId, THREAD_ID))
+      .where(eq(juniorFiles.threadId, THREAD_ID))
       .orderBy(juniorFiles.path);
   }
 
@@ -201,7 +201,7 @@ describe("conversation files", () => {
 
     const second = await newSandbox();
     const secondRun = createFileSync({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: fixture.sql,
       storage: {
         ...storage,

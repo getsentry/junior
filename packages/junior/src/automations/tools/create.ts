@@ -227,7 +227,7 @@ export function createAutomationTool(
         credentialMode: input.credential_mode ?? "system",
         outcomes: input.outcomes,
         title: input.title ?? undefined,
-        titleCost: { conversationId: context.conversationId },
+        titleCost: { threadId: context.threadId },
         titleModelId: context.titleModelId,
         userId: caller.resolved?.user?.id,
         originalRequest: context.userText,
@@ -236,7 +236,7 @@ export function createAutomationTool(
       });
       return automationToolResult(
         app,
-        context.conversationId,
+        context.threadId,
         created,
         catalog,
         "created",

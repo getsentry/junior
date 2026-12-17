@@ -24,13 +24,13 @@ export async function spawn(
   state: StateAdapter = harness.state,
   turnId?: string,
 ) {
-  const { childConversationId } = await bindSpawnAgent(app, parentRun(turnId), {
+  const { childThreadId } = await bindSpawnAgent(app, parentRun(turnId), {
     maxAgentDepth: app.config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state,
   })!({ task: "Check the deploy.", ...input }, { toolCallId });
-  return childConversationId;
+  return childThreadId;
 }
 
 export async function message(
@@ -50,7 +50,7 @@ export async function mailboxTexts(harness: Harness, threadId: string) {
   return (
     (
       await getThreadWorkState({
-        conversationId: threadId,
+        threadId,
         state: harness.state,
       })
     )?.messages.map((entry) => entry.input.text) ?? []

@@ -8,7 +8,7 @@ import { coerceThreadState } from "@/chat/state/thread";
 export async function saveSkippedSlackMessage(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     message: Message;
     skippedReason: string;
   },
@@ -22,6 +22,6 @@ export async function saveSkippedSlackMessage(
   });
   await appendThreadMessages(app.stores.events, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
 }

@@ -77,7 +77,7 @@ function editTool(
       agentHooks: createPluginHookRunner(app, {
         toolRun: {
           models: app.config.bot,
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           turnId: TURN_ID,
           sandbox: () => ({
             workspace: sandboxWorkspace,
@@ -276,7 +276,7 @@ describe("afterToolExecute plugin hooks", () => {
         agentHooks: createPluginHookRunner(created.context, {
           toolRun: {
             models: created.context.config.bot,
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             turnId: TURN_ID,
             sandbox: () => ({
               workspace: fakeSandbox(""),

@@ -45,11 +45,11 @@ import { isPublicThread } from "@/threads/sql/privacy";
 
 // TODO(dcramer): Delete with the migration that drops the table.
 const juniorThreadBriefs = pgTable("junior_conversation_briefs", {
-  conversationId: text("conversation_id").notNull(),
+  threadId: text("conversation_id").notNull(),
 });
 
 export interface ExpiredRoot {
-  conversationId: string;
+  threadId: string;
   visibility: ThreadPrivacy | null;
 }
 
@@ -59,32 +59,32 @@ export interface PurgeTreeResult {
 }
 
 interface ThreadTreeRow {
-  conversationId: string;
-  parentConversationId: string | null;
+  threadId: string;
+  parentThreadId: string | null;
 }
 
 async function discoverThreadTree(
   executor: JuniorSqlDatabase,
   root: ThreadTreeRow,
 ): Promise<ThreadTreeRow[]> {
-  const all = new Map<string, ThreadTreeRow>([[root.conversationId, root]]);
-  let frontier = [root.conversationId];
+  const all = new Map<string, ThreadTreeRow>([[root.threadId, root]]);
+  let frontier = [root.threadId];
   /* oxlint-disable no-await-in-loop -- Each level reads the children of the level before. */
   while (frontier.length > 0) {
     const children = await executor
       .db()
       .select({
-        conversationId: juniorThreads.threadId,
-        parentConversationId: juniorThreads.parentThreadId,
+        threadId: juniorThreads.threadId,
+        parentThreadId: juniorThreads.parentThreadId,
       })
       .from(juniorThreads)
       .where(inArray(juniorThreads.parentThreadId, frontier))
       .orderBy(asc(juniorThreads.threadId));
     frontier = [];
     for (const child of children) {
-      if (!all.has(child.conversationId)) {
-        all.set(child.conversationId, child);
-        frontier.push(child.conversationId);
+      if (!all.has(child.threadId)) {
+        all.set(child.threadId, child);
+        frontier.push(child.threadId);
       }
     }
   }
@@ -98,7 +98,7 @@ async function forkReadsThreads(
 ): Promise<boolean> {
   const [reader] = await executor
     .db()
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .innerJoin(
       juniorThreadEvents,
@@ -235,7 +235,7 @@ export async function selectExpiredRoots(
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
@@ -250,7 +250,7 @@ export async function selectExpiredRoots(
     .orderBy(asc(effectiveLastActivityAt), asc(juniorThreads.threadId))
     .limit(Math.max(0, args.limit));
   return rows.map((row) => ({
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     visibility: row.visibility,
   }));
 }
@@ -261,191 +261,179 @@ export async function purgeThreadTree(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    rootConversationId: string;
+    rootThreadId: string;
     scrubMetadata?: boolean;
     scrubMetadataFromRootVisibility?: boolean;
     nowMs: number;
     retention?: { privateWindowMs: number; publicWindowMs: number };
   },
 ): Promise<PurgeTreeResult> {
-  return await withThreadMutationLock(
-    app.sql,
-    args.rootConversationId,
-    async () => {
-      const initialRoots = await app.sql
+  return await withThreadMutationLock(app.sql, args.rootThreadId, async () => {
+    const initialRoots = await app.sql
+      .db()
+      .select({
+        threadId: juniorThreads.threadId,
+        parentThreadId: juniorThreads.parentThreadId,
+      })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.threadId, args.rootThreadId));
+    const initialRoot = initialRoots[0];
+    if (
+      !initialRoot ||
+      (args.retention && initialRoot.parentThreadId !== null)
+    ) {
+      return { purged: false, conversations: 0 };
+    }
+    const tree = await discoverThreadTree(app.sql, initialRoot);
+
+    return await withThreadEventLock(app.sql, args.rootThreadId, async () => {
+      /* oxlint-disable no-await-in-loop -- Take event locks in id order so writers cannot deadlock. */
+      const childIds = tree
+        .slice(1)
+        .map((thread) => thread.threadId)
+        .sort();
+      for (const childId of childIds) {
+        await withThreadEventLock(app.sql, childId, async () => undefined);
+      }
+      /* oxlint-enable no-await-in-loop */
+
+      const roots = await app.sql
         .db()
         .select({
-          conversationId: juniorThreads.threadId,
-          parentConversationId: juniorThreads.parentThreadId,
+          threadId: juniorThreads.threadId,
+          parentThreadId: juniorThreads.parentThreadId,
+          visibility: juniorThreads.visibility,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.threadId, args.rootConversationId));
-      const initialRoot = initialRoots[0];
-      if (
-        !initialRoot ||
-        (args.retention && initialRoot.parentConversationId !== null)
-      ) {
+        .where(eq(juniorThreads.threadId, args.rootThreadId))
+        .for("update");
+      const root = roots[0];
+      if (!root || (args.retention && root.parentThreadId !== null)) {
         return { purged: false, conversations: 0 };
       }
-      const tree = await discoverThreadTree(app.sql, initialRoot);
-
-      return await withThreadEventLock(
-        app.sql,
-        args.rootConversationId,
-        async () => {
-          /* oxlint-disable no-await-in-loop -- Take event locks in id order so writers cannot deadlock. */
-          const childIds = tree
-            .slice(1)
-            .map((thread) => thread.conversationId)
-            .sort();
-          for (const childId of childIds) {
-            await withThreadEventLock(app.sql, childId, async () => undefined);
-          }
-          /* oxlint-enable no-await-in-loop */
-
-          const roots = await app.sql
-            .db()
-            .select({
-              conversationId: juniorThreads.threadId,
-              parentConversationId: juniorThreads.parentThreadId,
-              visibility: juniorThreads.visibility,
-            })
-            .from(juniorThreads)
-            .where(eq(juniorThreads.threadId, args.rootConversationId))
-            .for("update");
-          const root = roots[0];
-          if (!root || (args.retention && root.parentConversationId !== null)) {
-            return { purged: false, conversations: 0 };
-          }
-          const isPublic = root.visibility === "public";
-          const resolvedScrubMetadata = args.scrubMetadataFromRootVisibility
-            ? !isPublic
-            : args.scrubMetadata;
-          const ids = tree.map((thread) => thread.conversationId);
-          if (args.retention) {
-            const currentActivity = await app.sql
-              .db()
-              .select({
-                conversationId: juniorThreads.threadId,
-                lastActivityAt: juniorThreads.lastActivityAt,
-              })
-              .from(juniorThreads)
-              .where(inArray(juniorThreads.threadId, ids));
-            if (currentActivity.length !== ids.length) {
-              return { purged: false, conversations: 0 };
-            }
-            const windowMs = isPublic
-              ? args.retention.publicWindowMs
-              : args.retention.privateWindowMs;
-            const effectiveLastActivityAt = Math.max(
-              ...currentActivity.map((thread) =>
-                thread.lastActivityAt.getTime(),
+      const isPublic = root.visibility === "public";
+      const resolvedScrubMetadata = args.scrubMetadataFromRootVisibility
+        ? !isPublic
+        : args.scrubMetadata;
+      const ids = tree.map((thread) => thread.threadId);
+      if (args.retention) {
+        const currentActivity = await app.sql
+          .db()
+          .select({
+            threadId: juniorThreads.threadId,
+            lastActivityAt: juniorThreads.lastActivityAt,
+          })
+          .from(juniorThreads)
+          .where(inArray(juniorThreads.threadId, ids));
+        if (currentActivity.length !== ids.length) {
+          return { purged: false, conversations: 0 };
+        }
+        const windowMs = isPublic
+          ? args.retention.publicWindowMs
+          : args.retention.privateWindowMs;
+        const effectiveLastActivityAt = Math.max(
+          ...currentActivity.map((thread) => thread.lastActivityAt.getTime()),
+        );
+        if (effectiveLastActivityAt >= args.nowMs - windowMs) {
+          return { purged: false, conversations: 0 };
+        }
+      }
+      if (await forkReadsThreads(app.sql, ids)) {
+        return { purged: false, conversations: 0 };
+      }
+      await app.sql
+        .db()
+        .delete(juniorThreadEvents)
+        .where(inArray(juniorThreadEvents.threadId, ids));
+      await deleteMessageLinks(app.sql, ids);
+      await purgeTurns({ executor: app.sql }, ids);
+      await app.sql
+        .db()
+        .delete(juniorAgentBindings)
+        .where(
+          or(
+            inArray(juniorAgentBindings.parentThreadId, ids),
+            inArray(juniorAgentBindings.childThreadId, ids),
+          ),
+        );
+      await dismissOpenInboxItems(app.sql.db(), {
+        ownerThreadIds: ids,
+        nowMs: args.nowMs,
+        reason: "Thread purged",
+      });
+      await purgePluginThreadContent(app, app.sql.db(), ids);
+      await requestAttachmentDeletion(app.sql, ids, args.nowMs);
+      const scrubMetadata = args.retention ? !isPublic : resolvedScrubMetadata;
+      await app.sql
+        .db()
+        .update(juniorThreads)
+        .set({
+          transcriptPurgedAt: new Date(args.nowMs),
+          ...PURGED_SEARCH_WATERMARK,
+          lastEventSeq: null,
+          firstEventAt: null,
+          ...(scrubMetadata
+            ? {
+                title: null,
+                channelName: null,
+                actor: null,
+                summary: null,
+                metadataThroughSeq: null,
+              }
+            : undefined),
+        })
+        .where(inArray(juniorThreads.threadId, ids));
+      if (scrubMetadata) {
+        await app.sql
+          .db()
+          .delete(juniorThreadBriefs)
+          .where(inArray(juniorThreadBriefs.threadId, ids));
+        await app.sql
+          .db()
+          .delete(juniorThreadEmbeddings)
+          .where(inArray(juniorThreadEmbeddings.threadId, ids));
+        await app.sql
+          .db()
+          .delete(juniorInboxItems)
+          .where(
+            and(
+              inboxItemOwnedByThreads(ids),
+              inArray(
+                juniorInboxItems.id,
+                joinInboxItemOwner(
+                  app.sql
+                    .db()
+                    .select({ id: juniorInboxItems.id })
+                    .from(juniorInboxItems)
+                    .$dynamic(),
+                ).where(
+                  and(inboxItemOwnedByThreads(ids), inboxItemIsPrivate()),
+                ),
               ),
-            );
-            if (effectiveLastActivityAt >= args.nowMs - windowMs) {
-              return { purged: false, conversations: 0 };
-            }
-          }
-          if (await forkReadsThreads(app.sql, ids)) {
-            return { purged: false, conversations: 0 };
-          }
-          await app.sql
-            .db()
-            .delete(juniorThreadEvents)
-            .where(inArray(juniorThreadEvents.threadId, ids));
-          await deleteMessageLinks(app.sql, ids);
-          await purgeTurns({ executor: app.sql }, ids);
-          await app.sql
-            .db()
-            .delete(juniorAgentBindings)
-            .where(
               or(
-                inArray(juniorAgentBindings.parentConversationId, ids),
-                inArray(juniorAgentBindings.childConversationId, ids),
+                ne(juniorInboxItems.status, "open"),
+                not(inboxItemAddedByAnyAutomation()),
               ),
-            );
-          await dismissOpenInboxItems(app.sql.db(), {
-            ownerConversationIds: ids,
-            nowMs: args.nowMs,
-            reason: "Thread purged",
-          });
-          await purgePluginThreadContent(app, app.sql.db(), ids);
-          await requestAttachmentDeletion(app.sql, ids, args.nowMs);
-          const scrubMetadata = args.retention
-            ? !isPublic
-            : resolvedScrubMetadata;
-          await app.sql
-            .db()
-            .update(juniorThreads)
-            .set({
-              transcriptPurgedAt: new Date(args.nowMs),
-              ...PURGED_SEARCH_WATERMARK,
-              lastEventSeq: null,
-              firstEventAt: null,
-              ...(scrubMetadata
-                ? {
-                    title: null,
-                    channelName: null,
-                    actor: null,
-                    summary: null,
-                    metadataThroughSeq: null,
-                  }
-                : undefined),
-            })
-            .where(inArray(juniorThreads.threadId, ids));
-          if (scrubMetadata) {
-            await app.sql
-              .db()
-              .delete(juniorThreadBriefs)
-              .where(inArray(juniorThreadBriefs.conversationId, ids));
-            await app.sql
-              .db()
-              .delete(juniorThreadEmbeddings)
-              .where(inArray(juniorThreadEmbeddings.threadId, ids));
-            await app.sql
-              .db()
-              .delete(juniorInboxItems)
-              .where(
-                and(
-                  inboxItemOwnedByThreads(ids),
-                  inArray(
-                    juniorInboxItems.id,
-                    joinInboxItemOwner(
-                      app.sql
-                        .db()
-                        .select({ id: juniorInboxItems.id })
-                        .from(juniorInboxItems)
-                        .$dynamic(),
-                    ).where(
-                      and(inboxItemOwnedByThreads(ids), inboxItemIsPrivate()),
-                    ),
-                  ),
-                  or(
-                    ne(juniorInboxItems.status, "open"),
-                    not(inboxItemAddedByAnyAutomation()),
-                  ),
-                ),
-              );
-            await app.sql
-              .db()
-              .delete(juniorQuestions)
-              .where(
-                and(
-                  inArray(juniorQuestions.conversationId, ids),
-                  notExists(
-                    app.sql
-                      .db()
-                      .select({ id: juniorInboxItems.id })
-                      .from(juniorInboxItems)
-                      .where(itemQuestion),
-                  ),
-                ),
-              );
-          }
-          await touchThreadDetail(app.sql.db(), ids);
-          return { purged: true, conversations: ids.length };
-        },
-      );
-    },
-  );
+            ),
+          );
+        await app.sql
+          .db()
+          .delete(juniorQuestions)
+          .where(
+            and(
+              inArray(juniorQuestions.threadId, ids),
+              notExists(
+                app.sql
+                  .db()
+                  .select({ id: juniorInboxItems.id })
+                  .from(juniorInboxItems)
+                  .where(itemQuestion),
+              ),
+            ),
+          );
+      }
+      await touchThreadDetail(app.sql.db(), ids);
+      return { purged: true, conversations: ids.length };
+    });
+  });
 }

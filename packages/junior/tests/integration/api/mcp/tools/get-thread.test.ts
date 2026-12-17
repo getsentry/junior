@@ -24,7 +24,7 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 describe("getThread MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -35,7 +35,7 @@ describe("getThread MCP tool", () => {
       { role: "assistant", text: "The rollback is done." },
     ]);
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       summary: "Relay was rolled back.",
     });
     const call = await connectMcpTools();
@@ -62,12 +62,12 @@ describe("getThread MCP tool", () => {
 
   it("returns the linked work that has a link and the cards that name it", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const annotations = createPluginAnnotations({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: testApp().sql.db(),
       plugin: "github",
     });
@@ -127,7 +127,7 @@ describe("getThread MCP tool", () => {
 
   it("reports a running Turn apart from the status, with its latest reasoning", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -176,15 +176,15 @@ describe("getThread MCP tool", () => {
 
   it("returns the tree roll-up apart from the status", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const childThreadId = "agent:mcp-asking-child";
     await testApp().stores.conversations.createChild({
-      childConversationId: childThreadId,
+      childThreadId,
       kind: "task",
-      parentConversationId: THREAD_ID,
+      parentThreadId: THREAD_ID,
     });
     await setThreadStatus(testApp().sql.db(), [THREAD_ID], {
       status: "done",
@@ -209,7 +209,7 @@ describe("getThread MCP tool", () => {
 
   it("marks Event messages in live updates and in history", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -294,7 +294,7 @@ describe("getThread MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });

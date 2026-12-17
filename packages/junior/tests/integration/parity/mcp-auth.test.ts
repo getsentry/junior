@@ -136,7 +136,7 @@ async function eventsOf(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   type: string,
 ) {
-  return (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+  return (await fixture.events(fixture.threadId(THREAD_TS))).filter(
     (event) => event.type === type,
   );
 }
@@ -158,7 +158,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(links()).toHaveLength(1);
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       expect(await fixture.unindexedEvents(threadId)).not.toEqual([]);
       await fixture.heartbeat();
       await fixture.drain();
@@ -537,7 +537,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(count(prompts.at(-1)!, followUp)).toBe(0);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
       const messages = (
-        await fixture.events(fixture.conversationId(THREAD_TS))
+        await fixture.events(fixture.threadId(THREAD_TS))
       ).filter((event) => JSON.stringify(event).includes(followUp));
       expect(messages.length).toBeGreaterThan(0);
     });

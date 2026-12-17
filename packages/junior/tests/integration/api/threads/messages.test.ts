@@ -120,7 +120,7 @@ describe("conversation messages API", () => {
     for (const threadId of [posted, other]) {
       await conversationStore.recordActivity({
         actor: starter,
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         source: "slack",
         visibility: "public",
@@ -156,11 +156,11 @@ describe("conversation messages API", () => {
     const newcomerRoots = await testApp()
       .sql.db()
       .select({
-        rootConversationId: juniorThreadParticipants.rootThreadId,
+        rootThreadId: juniorThreadParticipants.rootThreadId,
       })
       .from(juniorThreadParticipants)
       .where(eq(juniorThreadParticipants.userId, newcomer.id));
-    expect(newcomerRoots).not.toContainEqual({ rootConversationId: other });
+    expect(newcomerRoots).not.toContainEqual({ rootThreadId: other });
   });
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
@@ -337,7 +337,7 @@ describe("conversation messages on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
     const sourceOf = async (visibility: "private" | "public") => {
-      const { threadId: conversationId } = await createAndEnqueueThread(
+      const { threadId } = await createAndEnqueueThread(
         configured,
         {
           actor,
@@ -351,7 +351,7 @@ describe("conversation messages on the core Turn engine", () => {
         .db()
         .select({ source: juniorTurnInbox.source })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId));
+        .where(eq(juniorTurnInbox.threadId, threadId));
       return input?.source;
     };
 

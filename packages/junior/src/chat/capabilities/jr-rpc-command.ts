@@ -5,7 +5,7 @@ import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
 };
 
 function commandResult(input: {
@@ -39,12 +39,10 @@ async function readConfigRows(
   app: Pick<AppContext, "sql">,
   deps: JrRpcDeps,
 ): Promise<ConfigRow[] | undefined> {
-  if (!deps.locationConfiguration && !deps.conversationId) return undefined;
+  if (!deps.locationConfiguration && !deps.threadId) return undefined;
   const [location, space] = await Promise.all([
     deps.locationConfiguration?.list() ?? [],
-    deps.conversationId
-      ? readThreadSpaceConfiguration(app, deps.conversationId)
-      : {},
+    deps.threadId ? readThreadSpaceConfiguration(app, deps.threadId) : {},
   ]);
   return [
     ...Object.entries(space).map(([key, value]) => ({

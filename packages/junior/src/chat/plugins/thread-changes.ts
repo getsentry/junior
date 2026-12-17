@@ -32,7 +32,7 @@ export function createPluginThreadChanges(
             args.plugin,
             inboxItems.map((entry) => ({
               ...entry.close,
-              conversationId: entry.threadId,
+              threadId: entry.threadId,
             })),
           ),
       );

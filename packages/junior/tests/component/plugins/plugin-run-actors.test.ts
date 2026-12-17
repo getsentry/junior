@@ -41,9 +41,9 @@ const testApp = useAppContext({
 
 const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:test:plugin-run-actors",
+  threadId: "local:test:plugin-run-actors",
 } satisfies Destination;
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 
 const RUN_ACTOR = {
   platform: "local",
@@ -79,12 +79,12 @@ function steeringBatches(): AgentDurability["drainSteeringMessages"] {
 
 describe("run actor composition", () => {
   it("shows plugin hooks the committed actors, and those that steering adds", async () => {
-    const threadId = LOCAL_DESTINATION.conversationId;
+    const threadId = LOCAL_DESTINATION.threadId;
     const turnId = "turn-run-actors";
     await upsertTurnRecord(testApp(), {
       source: createWebSource(threadId),
       actor: RUN_ACTOR,
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       state: "running",
@@ -110,7 +110,7 @@ describe("run actor composition", () => {
     ]);
 
     await executeAgentRun(testApp(), {
-      conversationId: threadId,
+      threadId,
       turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,

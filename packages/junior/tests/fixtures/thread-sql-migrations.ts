@@ -70,7 +70,7 @@ export async function insertLegacyThread(
 export async function insertLegacyThreadEvent(
   fixture: SqlFixture,
   event: {
-    conversationId: string;
+    threadId: string;
     createdAt: Date;
     historyVersion: number;
     payload: Record<string, unknown>;
@@ -91,7 +91,7 @@ export async function insertLegacyThreadEvent(
        $1, $2, $3, $4, $5, $6::jsonb, $7
      )`,
     [
-      event.conversationId,
+      event.threadId,
       event.seq,
       event.historyVersion,
       1,

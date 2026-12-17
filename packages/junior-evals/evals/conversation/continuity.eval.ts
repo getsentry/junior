@@ -228,7 +228,7 @@ describe("Thread Continuity", () => {
     expect(firstQuerySearch).toBeDefined();
     const keywordEvents = await keywordSearchEvents(
       app,
-      conversation.conversationId,
+      conversation.threadId,
       firstQuerySearch?.input,
     );
     expect(keywordEvents.some(isMailHostEvent)).toBe(false);

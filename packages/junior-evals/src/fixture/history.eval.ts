@@ -57,9 +57,9 @@ function stripVolatile(value: unknown): unknown {
 
 async function comparableRows(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ rows: unknown[]; sources: unknown[][] }> {
-  const rows = await app.stores.events.loadHistory(conversationId);
+  const rows = await app.stores.events.loadHistory(threadId);
   const messages = new Map<string, Record<string, unknown>>();
   const messageSources = new Map<string, unknown[]>();
   const result: unknown[] = [];
@@ -124,8 +124,8 @@ async function compareWithRealTurn(
     reply(realReply.text),
   );
   const loaded = await run(rest, { history: [input, ...replies] });
-  const realHistory = await comparableRows(app, real.conversationId);
-  const loadedHistory = await comparableRows(app, loaded.conversationId);
+  const realHistory = await comparableRows(app, real.threadId);
+  const loadedHistory = await comparableRows(app, loaded.threadId);
   const realRows = realHistory.rows;
   const loadedPrefix = loadedHistory.rows.slice(0, realRows.length);
   const differing = realRows.findIndex(
@@ -144,10 +144,8 @@ async function compareWithRealTurn(
         ].join("\n"),
   ).toEqual(realRows);
   const store = app.stores.conversations;
-  expect(
-    (await store.get({ conversationId: loaded.conversationId }))?.visibility,
-  ).toBe(
-    (await store.get({ conversationId: real.conversationId }))?.visibility,
+  expect((await store.get({ threadId: loaded.threadId }))?.visibility).toBe(
+    (await store.get({ threadId: real.threadId }))?.visibility,
   );
 }
 

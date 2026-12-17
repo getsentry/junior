@@ -10,7 +10,7 @@ const testApp = useAppContext();
 
 const THREAD_ID = "agent-dispatch:dispatch-1";
 const BINDING = {
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
   provider: "slack",
   providerDestinationId: "C123",
   providerTenantId: "T123",
@@ -24,7 +24,7 @@ describe("Conversation Location thread", () => {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, testApp().state);
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: 1_000,
       });
@@ -32,23 +32,21 @@ describe("Conversation Location thread", () => {
       await startLocationSlackThread(fixture.sql, {
         ...BINDING,
         providerDestinationId: "D123",
-        providerConversationId: "1700000000.000100",
+        providerThreadId: "1700000000.000100",
       });
-      const before = await store.get({ conversationId: THREAD_ID });
+      const before = await store.get({ threadId: THREAD_ID });
       expect(before?.location).toMatchObject({ channelId: "C123" });
       expect(before?.location).not.toHaveProperty("threadTs");
 
       await startLocationSlackThread(fixture.sql, {
         ...BINDING,
-        providerConversationId: "1700000000.000200",
+        providerThreadId: "1700000000.000200",
       });
       await startLocationSlackThread(fixture.sql, {
         ...BINDING,
-        providerConversationId: "1700000000.000300",
+        providerThreadId: "1700000000.000300",
       });
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         location: { channelId: "C123", threadTs: "1700000000.000200" },
       });
     } finally {

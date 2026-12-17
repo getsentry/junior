@@ -126,7 +126,7 @@ async function notifyReply(
 
   if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -135,7 +135,7 @@ async function notifyReply(
 
   if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
     await closeWaitingReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -147,7 +147,7 @@ async function notifyReply(
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,
-    conversationId: run.threadId,
+    threadId: run.threadId,
     nowMs: Date.now(),
     starterUserId: userId,
     turnId: run.runId,

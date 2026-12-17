@@ -38,7 +38,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Reply with: noted", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(messageRows(events)).toEqual([
           "message:user",
           "handled:input",
@@ -58,7 +58,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Do not reply.", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
         expect(messageRows(events)).toEqual([
           "message:user",
@@ -79,7 +79,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Hi.", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringMatching(/rejected this request as invalid/),
         ]);

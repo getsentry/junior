@@ -48,7 +48,7 @@ describe("review again after a comment-only review", () => {
     const asks = () =>
       requests.filter((request) => request.startsWith("request"));
     const reviewItem = (body?: string) => ({
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       kind: "upsert",
       notice: expect.objectContaining({
         body: body ? `${body}\n\n${PULL_URL}` : PULL_URL,
@@ -56,7 +56,7 @@ describe("review again after a comment-only review", () => {
       }),
     });
     const ended = {
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       input: {
         subject: SUBJECT,
         reason: "The review request ended.",

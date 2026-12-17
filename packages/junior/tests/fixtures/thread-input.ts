@@ -40,18 +40,18 @@ export async function createHarness(app: AppContext) {
   const work = await createThreadWorkHarness(app, {
     run: async (run) => {
       const stored = await conversationStore.get({
-        conversationId: run.conversationId,
+        threadId: run.threadId,
       });
       assertRunConsistency(
         run,
         stored && {
           kind: stored.kind,
-          hasParent: Boolean(stored.parentConversationId),
+          hasParent: Boolean(stored.parentThreadId),
         },
       );
       runs.push(run);
       otherOpenTurns.push(
-        ...(await listTurnSummaries(app, run.conversationId))
+        ...(await listTurnSummaries(app, run.threadId))
           .filter(
             (turn) =>
               turn.turnId !== run.turnId &&
@@ -75,7 +75,7 @@ export async function createHarness(app: AppContext) {
       while (
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === threadId)
+          .some((message) => message.threadId === threadId)
       ) {
         await process(threadId);
       }
@@ -86,7 +86,7 @@ export async function createHarness(app: AppContext) {
         runs.length === runCount &&
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === threadId)
+          .some((message) => message.threadId === threadId)
       ) {
         await process(threadId);
       }
@@ -108,7 +108,7 @@ export function runInputCheckpoint(run: AgentRun) {
   const history = run.history?.messages ?? [];
   return {
     actor: run.actor!,
-    conversationId: run.conversationId,
+    threadId: run.threadId,
     messages: [
       ...history,
       {
@@ -211,7 +211,7 @@ export async function startThread(
   app: AppContext,
   harness: Harness,
   idempotencyKey: string,
-  input: { kind?: "task" | "thread"; parentConversationId?: string } = {},
+  input: { kind?: "task" | "thread"; parentThreadId?: string } = {},
 ) {
   const created = await spawnChildAgent(
     app,
@@ -230,7 +230,7 @@ export async function startThread(
       state: harness.state,
     },
   );
-  return created.childConversationId;
+  return created.childThreadId;
 }
 
 export async function startFinishedThread(
@@ -248,7 +248,7 @@ export async function startFinishedThread(
 export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
   return {
     actor: slackSpawnInput.actor,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     instruction: { text: "Coordinate the work." },
     source: createSlackSource({
@@ -267,7 +267,7 @@ export async function spawnThread(
   harness: Harness,
   toolCallId: string,
 ) {
-  const { childConversationId } = await bindSpawnAgent(app, slackParentRun(), {
+  const { childThreadId } = await bindSpawnAgent(app, slackParentRun(), {
     maxAgentDepth: app.config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
@@ -276,7 +276,7 @@ export async function spawnThread(
     { kind: "thread", name: harness.agentName, task: "Check the deploy." },
     { toolCallId },
   );
-  return childConversationId;
+  return childThreadId;
 }
 
 export async function sendPersonMessage(
@@ -289,7 +289,7 @@ export async function sendPersonMessage(
     app,
     {
       actor: webTestActor,
-      conversationId: threadId,
+      threadId,
       idempotencyKey,
       message: "What did you find?",
     },
@@ -363,7 +363,7 @@ export async function savePersonTurn(
   if (options.signInPrompt) {
     await createWebAuthorization(app, {
       actorId: webTestActor.userId,
-      conversationId: slackThreadId,
+      threadId: slackThreadId,
     }).deliver({
       authorizationUrl: "https://github.example/authorize",
       completionText: "Signed in to GitHub.",
@@ -373,11 +373,11 @@ export async function savePersonTurn(
   }
   const history = (
     await openThreadProjection(app, {
-      conversationId: slackThreadId,
+      threadId: slackThreadId,
     })
   ).messages;
   const turn = {
-    conversationId: slackThreadId,
+    threadId: slackThreadId,
     turnId,
     sliceId: 1,
     messages: [...history, ...personPausedPrompt],

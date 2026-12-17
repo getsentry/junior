@@ -15,8 +15,8 @@ async function resolveViewer(email: string) {
 
 async function recordActivity(threadId: string, nowMs: number) {
   await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
-    destination: { platform: "local", conversationId: threadId },
+    threadId,
+    destination: { platform: "local", threadId },
     nowMs,
     source: "internal",
     title: threadId,

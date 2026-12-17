@@ -57,9 +57,9 @@ describe("ACP prompts on the core Turn engine", () => {
     const send = vi.spyOn(configured.queue, "send");
     const threadId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ conversationId: threadId, user });
+    await threads.create({ threadId, user });
     const prompt = await threads.prompt({
-      conversationId: threadId,
+      threadId,
       idempotencyKey: "core-prompt",
       text: "Check the deploy.",
       user,
@@ -70,7 +70,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const readTurn = () =>
       threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId: threadId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       });
@@ -141,9 +141,9 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ conversationId: threadId, user });
+    await threads.create({ threadId, user });
     const prompt = await threads.prompt({
-      conversationId: threadId,
+      threadId,
       idempotencyKey: "core-prompt-stopped",
       text: "Check the deploy.",
       user,
@@ -152,14 +152,12 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
 
-    await expect(
-      threads.cancel({ conversationId: threadId, user }),
-    ).resolves.toBe("cancelled");
+    await expect(threads.cancel({ threadId, user })).resolves.toBe("cancelled");
 
     await expect(
       threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId: threadId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),
@@ -188,9 +186,9 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ conversationId: threadId, user });
+    await threads.create({ threadId, user });
     const prompt = await threads.prompt({
-      conversationId: threadId,
+      threadId,
       idempotencyKey: "core-prompt-queued",
       text: "Check the deploy.",
       user,
@@ -203,14 +201,12 @@ describe("ACP prompts on the core Turn engine", () => {
       threadId,
       createTurnPlacementRules(configured),
     );
-    await expect(
-      threads.cancel({ conversationId: threadId, user }),
-    ).resolves.toBe("cancelled");
+    await expect(threads.cancel({ threadId, user })).resolves.toBe("cancelled");
 
     await expect(
       threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId: threadId,
+        threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),

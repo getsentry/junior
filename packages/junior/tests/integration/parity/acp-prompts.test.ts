@@ -42,10 +42,10 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
       });
       const threadId = `local:acp:${"4".repeat(32)}`;
       const user = await signedInViewer(configured, actor.email);
-      await threads.create({ conversationId: threadId, user });
+      await threads.create({ threadId, user });
       const prompt = (idempotencyKey: string, text: string) =>
         threads.prompt({
-          conversationId: threadId,
+          threadId,
           idempotencyKey,
           text,
           user,

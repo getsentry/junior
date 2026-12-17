@@ -6,7 +6,7 @@ import type { TurnInputPayload } from "./input-payload";
 
 export async function keepFilesOfDuplicateInput(
   engine: Pick<EngineContext, "executor">,
-  duplicate: Pick<TurnInput, "conversationId" | "idempotencyKey"> & {
+  duplicate: Pick<TurnInput, "threadId" | "idempotencyKey"> & {
     payload: TurnInputPayload;
   },
 ): Promise<void> {
