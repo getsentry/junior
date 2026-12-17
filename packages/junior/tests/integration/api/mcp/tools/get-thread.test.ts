@@ -74,7 +74,7 @@ describe("getThread MCP tool", () => {
     });
   });
 
-  it("returns the linked work that has a link and the cards that name it", async () => {
+  it("leaves cards and the linked work that has a link to the REST API", async () => {
     await seedMcpThread(testApp(), {
       threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
@@ -113,8 +113,20 @@ describe("getThread MCP tool", () => {
     const result = await call("getThread", {
       threadId: THREAD_ID,
     });
+    const rest = await (
+      await restApi().request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/state`,
+      )
+    ).json();
 
     expect(result.structuredContent).toMatchObject({
+      lastReply: { text: "I opened the rollback." },
+    });
+    expect(
+      (result.structuredContent as { lastReply: object }).lastReply,
+    ).not.toHaveProperty("cards");
+    expect(result.structuredContent).not.toHaveProperty("linkedWork");
+    expect(rest).toMatchObject({
       lastReply: {
         text: "I opened the rollback.",
         cards: [{ plugin: "github", key: "getsentry/junior#35" }],
