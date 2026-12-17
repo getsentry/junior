@@ -335,14 +335,22 @@ pre-stable surface.
 
 ### Clients that only use stdio
 
-Some ACP clients, such as T3 Code, can only start a local command. Use
-`junior acp --url https://<host>/api/acp` as that command, or set
-`JUNIOR_ACP_URL`. The command sends ACP messages from stdin to the remote
-endpoint and writes the replies to stdout. In T3 Code, open Settings, then
-Providers, then ACP Registry. Set the ACP source to "Local command". Set the
-executable path to the command and the arguments to `--url <url>`. In a checkout
-of this repository, use the absolute path of
-`packages/junior/scripts/junior-acp`.
+Run `junior acp setup` in a terminal. Enter your deployment URL, such as
+`https://junior.example.com`, or the full URL of its ACP endpoint. Use HTTPS
+except for a local test server. Complete sign-in in your browser. Junior saves
+the endpoint in `~/.config/junior/acp-url` only after sign-in succeeds. Run
+setup again to change it, then reconnect your client.
+
+Set the client command to `junior acp`. If you have no saved URL, clients that
+support ACP terminal sign-in can start setup for you. To use a different
+endpoint for one launch, pass `--url https://<host>/api/acp` or set
+`JUNIOR_ACP_URL` in the process environment. The flag takes priority. The ACP
+command ignores project `.env` files.
+
+In T3 Code, open Settings, then Providers, then ACP Registry. For a local
+command, set the executable path to `junior` and the argument to `acp`.
+In a checkout, you can instead use the absolute path of
+`packages/junior/scripts/junior-acp` with no arguments.
 
 The first command starts a background process for that URL. The background
 process keeps one signed-in connection and serves each command through a socket

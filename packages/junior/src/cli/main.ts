@@ -81,12 +81,12 @@ export async function runMain(
 ): Promise<void> {
   console.info = console.error;
   console.debug = console.error;
-  loadCliEnvFiles();
+  const command = topLevelCommand(argv);
+  if (command !== "acp") loadCliEnvFiles();
   const instrument = options.instrument ?? true;
   if (instrument) {
     await initSentry();
   }
-  const command = topLevelCommand(argv);
   const cliPluginsModule =
     command && command !== "init" && command !== "admin" && command !== "acp"
       ? await import("./plugins")
