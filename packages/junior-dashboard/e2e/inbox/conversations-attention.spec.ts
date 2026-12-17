@@ -4,7 +4,7 @@ import { mobile, screenshot } from "../screenshot";
 import { viewAsParticipant } from "./conversationMenu";
 
 test.describe("new UI", () => {
-  function conversationsList(page: Page): Locator {
+  function threadsList(page: Page): Locator {
     return page.getByRole("region", { name: "Threads", exact: true });
   }
 
@@ -35,7 +35,7 @@ test.describe("new UI", () => {
     }) => {
       await viewAsParticipant(page);
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const list = conversationsList(page);
+      const list = threadsList(page);
       const title = "Investigate checkout latency";
       const row = rowLink(list, title);
       await expect(row).toBeVisible();
@@ -103,7 +103,7 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const list = conversationsList(page);
+      const list = threadsList(page);
       const rows = list.getByRole("listitem");
       const waiting = rows.filter({
         has: page.getByRole("img", {
@@ -170,7 +170,7 @@ test.describe("new UI", () => {
     }) => {
       await viewAsParticipant(page);
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const list = conversationsList(page);
+      const list = threadsList(page);
       const finishedRow = list.getByRole("link", {
         name: /Closed issue summary/,
       });
@@ -206,7 +206,7 @@ test.describe("new UI", () => {
       await viewAsParticipant(page);
       await page.setViewportSize(mobile);
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const row = conversationsList(page).getByRole("link", {
+      const row = threadsList(page).getByRole("link", {
         name: /Closed issue summary/,
       });
       await row.click({ button: "right" });
@@ -233,7 +233,7 @@ test.describe("new UI", () => {
     }) => {
       await viewAsParticipant(page);
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const list = conversationsList(page);
+      const list = threadsList(page);
       const renameRequest = page.waitForRequest(
         (request) =>
           request.method() === "PATCH" &&

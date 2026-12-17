@@ -3200,7 +3200,7 @@ describe("GitHub-owned pull request outcomes", () => {
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
 
-      const associatedConversation = pullRequestPayload({
+      const associatedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3209,10 +3209,10 @@ describe("GitHub-owned pull request outcomes", () => {
         },
       });
       expect(
-        (await route.handler(signedRequest(associatedConversation))).status,
+        (await route.handler(signedRequest(associatedThread))).status,
       ).toBe(202);
 
-      const humanEditedConversation = pullRequestPayload({
+      const humanEditedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3222,7 +3222,7 @@ describe("GitHub-owned pull request outcomes", () => {
         sender: { login: "human" },
       });
       expect(
-        (await route.handler(signedRequest(humanEditedConversation))).status,
+        (await route.handler(signedRequest(humanEditedThread))).status,
       ).toBe(202);
 
       const merged = pullRequestPayload({

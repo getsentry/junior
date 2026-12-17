@@ -552,16 +552,16 @@ export async function readThreadFeedFromSql(
     accessRows,
     tree,
     participantsByRoot,
-    annotationsByConversation,
+    annotationsByThread,
     auxiliaryCostsByRoot,
     metricsByRoot,
-    participantsByConversation,
+    participantsByThread,
     teamDomainByTeamId,
-    { work: threadWork, lastUserMessageAt: lastUserMessageAtByConversation },
-    activityPreviewByConversation,
+    { work: threadWork, lastUserMessageAt: lastUserMessageAtByThread },
+    activityPreviewByThread,
     automationTitleByThread,
     firstHumanMessageTextByThread,
-    treeStateByConversation,
+    treeStateByThread,
     threadRecords,
     spaceRefs,
   ] = await Promise.all([
@@ -632,17 +632,17 @@ export async function readThreadFeedFromSql(
     threadIds.map((threadId) => [
       threadId,
       accessByThread.get(threadId)?.canViewPrivateContent
-        ? (annotationsByConversation.get(threadId) ?? [])
+        ? (annotationsByThread.get(threadId) ?? [])
         : [],
     ]),
   );
-  const [visibleActivityPreviews, sidebarAnnotationsByConversation] =
+  const [visibleActivityPreviews, sidebarAnnotationsByThread] =
     await Promise.all([
       attachActivityPreviewMentions(
         app,
         app.sql,
         new Map(
-          [...activityPreviewByConversation].filter(
+          [...activityPreviewByThread].filter(
             ([threadId]) => accessByThread.get(threadId)?.canViewPrivateContent,
           ),
         ),
@@ -701,7 +701,7 @@ export async function readThreadFeedFromSql(
       };
       const activityPreview = visibleActivityPreviews.get(thread.threadId);
       const participants = access?.canViewPrivateContent
-        ? participantsByConversation.get(thread.threadId)
+        ? participantsByThread.get(thread.threadId)
         : undefined;
       const threads = threadsByRoot.get(thread.threadId);
       const media = access?.canViewPrivateContent ? row.media : null;
@@ -715,7 +715,7 @@ export async function readThreadFeedFromSql(
             )
           : [];
       const lastMessageAt = row.lastMessageAt?.toISOString();
-      const treeRead = treeStateByConversation.get(thread.threadId);
+      const treeRead = treeStateByThread.get(thread.threadId);
       return {
         ...summary,
         ...work,
@@ -732,18 +732,15 @@ export async function readThreadFeedFromSql(
         ...(activityPreview ? { activityPreview } : undefined),
         ...(media?.length ? { media } : undefined),
         ...(links.length > 0 ? { links } : undefined),
-        ...(sidebarAnnotationsByConversation[thread.threadId]
+        ...(sidebarAnnotationsByThread[thread.threadId]
           ? {
-              sidebarAnnotations:
-                sidebarAnnotationsByConversation[thread.threadId],
+              sidebarAnnotations: sidebarAnnotationsByThread[thread.threadId],
             }
           : undefined),
         isPriority: isThreadPriority(
           {
             lastSeenAt: summary.lastSeenAt,
-            lastUserMessageAt: lastUserMessageAtByConversation.get(
-              thread.threadId,
-            ),
+            lastUserMessageAt: lastUserMessageAtByThread.get(thread.threadId),
             ...work,
           },
           nowMs,

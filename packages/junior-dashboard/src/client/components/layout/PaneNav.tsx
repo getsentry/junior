@@ -527,7 +527,7 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
-  const newConversationShortcut = useNewThreadShortcutText();
+  const newThreadShortcut = useNewThreadShortcutText();
   return (
     <div
       className={cn(
@@ -540,7 +540,7 @@ export function ListPane(props: {
         newAction={
           props.newAction ?? {
             ...NEW_THREAD_ACTION,
-            shortcut: newConversationShortcut,
+            shortcut: newThreadShortcut,
           }
         }
       />

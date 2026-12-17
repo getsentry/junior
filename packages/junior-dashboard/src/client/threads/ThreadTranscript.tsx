@@ -166,56 +166,50 @@ function renderTaskEntries(
   );
 }
 
-export const ThreadTranscriptView = memo(
-  function ConversationTranscriptView(props: {
-    onOpenSubagentTranscript?:
-      | ((args: {
-          part: TranscriptViewSubagentPart;
-          conversation: ThreadTranscript;
-        }) => void)
-      | undefined;
-    conversation: ThreadTranscript;
-    pendingMessages?: readonly ThreadMailboxMessage[] | undefined;
-    responding?: boolean;
-    revealSeq?: number | undefined;
-    scrollAnchorKey?: () => string | undefined;
-    unread?: TranscriptUnreadRange | undefined;
-  }) {
-    const { events, annotations } = props.conversation;
-    const messages = useMemo(
-      () =>
-        transcriptMessagesFromEvents(
-          events,
-          annotations,
-          props.pendingMessages,
-        ),
-      [events, annotations, props.pendingMessages],
-    );
+export const ThreadTranscriptView = memo(function ThreadTranscriptView(props: {
+  onOpenSubagentTranscript?:
+    | ((args: {
+        part: TranscriptViewSubagentPart;
+        conversation: ThreadTranscript;
+      }) => void)
+    | undefined;
+  conversation: ThreadTranscript;
+  pendingMessages?: readonly ThreadMailboxMessage[] | undefined;
+  responding?: boolean;
+  revealSeq?: number | undefined;
+  scrollAnchorKey?: () => string | undefined;
+  unread?: TranscriptUnreadRange | undefined;
+}) {
+  const { events, annotations } = props.conversation;
+  const messages = useMemo(
+    () =>
+      transcriptMessagesFromEvents(events, annotations, props.pendingMessages),
+    [events, annotations, props.pendingMessages],
+  );
 
-    return (
-      <TranscriptTimestampProvider>
-        <TranscriptImagesProvider
-          threadId={props.conversation.threadId}
-          messages={messages}
-        >
-          <KnownObjectsProvider annotations={annotations}>
-            <section className="min-w-0 pt-1">
-              <SegmentEvents
-                onOpenSubagentTranscript={props.onOpenSubagentTranscript}
-                conversation={props.conversation}
-                messages={messages}
-                responding={props.responding}
-                revealSeq={props.revealSeq}
-                scrollAnchorKey={props.scrollAnchorKey}
-                unread={props.unread}
-              />
-            </section>
-          </KnownObjectsProvider>
-        </TranscriptImagesProvider>
-      </TranscriptTimestampProvider>
-    );
-  },
-);
+  return (
+    <TranscriptTimestampProvider>
+      <TranscriptImagesProvider
+        threadId={props.conversation.threadId}
+        messages={messages}
+      >
+        <KnownObjectsProvider annotations={annotations}>
+          <section className="min-w-0 pt-1">
+            <SegmentEvents
+              onOpenSubagentTranscript={props.onOpenSubagentTranscript}
+              conversation={props.conversation}
+              messages={messages}
+              responding={props.responding}
+              revealSeq={props.revealSeq}
+              scrollAnchorKey={props.scrollAnchorKey}
+              unread={props.unread}
+            />
+          </section>
+        </KnownObjectsProvider>
+      </TranscriptImagesProvider>
+    </TranscriptTimestampProvider>
+  );
+});
 
 function SegmentEvents(
   props: TranscriptListPlacement & {

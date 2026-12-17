@@ -7,10 +7,7 @@ import { parseSlackThreadId } from "@/chat/slack/context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
 import { executionIsActive } from "@/threads/sql/status";
-import type {
-  Thread as StoredConversation,
-  ThreadSource,
-} from "@/threads/store";
+import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import {
   slackStatsLocationLabel,
@@ -31,7 +28,7 @@ import { canPauseThreadDelivery } from "./delivery-pause";
 const PRIVATE_THREAD_LABEL = "Private Thread";
 
 type ThreadProjectionSource = Pick<
-  StoredConversation,
+  StoredThread,
   | "actor"
   | "archivedAtMs"
   | "channelName"
@@ -47,7 +44,7 @@ type ThreadProjectionSource = Pick<
   | "title"
   | "updatedAtMs"
 > & {
-  execution: Pick<StoredConversation["execution"], "status" | "updatedAtMs">;
+  execution: Pick<StoredThread["execution"], "status" | "updatedAtMs">;
 };
 
 function privateThreadLabel(

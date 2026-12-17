@@ -74,7 +74,7 @@ function SpaceNavRow(props: {
 }
 
 export function SpacesNav(props: {
-  conversationSpaceId?: string;
+  threadSpaceId?: string;
   phone?: boolean;
   signedIn: boolean;
 }) {
@@ -102,7 +102,7 @@ export function SpacesNav(props: {
             <SpaceNavRow
               current={
                 pathname === spacePath(space.id) ||
-                space.id === props.conversationSpaceId
+                space.id === props.threadSpaceId
               }
               key={space.id}
               phone={props.phone}

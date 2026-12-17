@@ -377,7 +377,7 @@ function InboxRowBody(
   const opens = !props.itemTitle;
   const { path } = rowOpenTarget(props);
   const openPath = useOpenPath(path);
-  const openConversation = (event: MouseEvent) => {
+  const openThread = (event: MouseEvent) => {
     props.onOpen?.();
     openPath(event);
   };
@@ -452,10 +452,7 @@ function InboxRowBody(
     comfortable && conversation ? (
       <ThreadCast agents={!props.threadsShown} conversation={conversation} />
     ) : null;
-  const rowClick = openOnClick(
-    openConversation,
-    opens ? undefined : props.onToggle,
-  );
+  const rowClick = openOnClick(openThread, opens ? undefined : props.onToggle);
   const asksRegion = asksShown ? (
     <div
       aria-label={`${props.title}: asks`}

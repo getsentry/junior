@@ -264,12 +264,12 @@ function useBuildInboxData(input: {
     const bundles = all.flatMap((bundle) =>
       bundle.threadId ? [{ ...bundle, threadId: bundle.threadId }] : [],
     );
-    const bundleByConversation = new Map(
+    const bundleByThread = new Map(
       bundles.map((bundle) => [bundle.threadId, bundle]),
     );
     return withRowsByTime(
       newestFirst(conversations).map((conversation): ThreadRow => ({
-        bundle: bundleByConversation.get(conversation.id),
+        bundle: bundleByThread.get(conversation.id),
         conversation,
         threadId: conversation.id,
         time: activityAt(conversation),
@@ -340,7 +340,7 @@ function useBuildInboxData(input: {
     closedElsewhere,
     threadById,
     threadRows,
-    conversationsLoaded: !threadsPending,
+    threadsLoaded: !threadsPending,
     counts,
     feed,
     foldedNotices,

@@ -231,7 +231,7 @@ describe("subscribed reply decision", () => {
       expected: {
         costUsd: 0.00023,
         shouldReply: false,
-        reason: SubscribedReplyReason.SideConversation,
+        reason: SubscribedReplyReason.SideThread,
         reasonDetail: "stay_quiet p=0.95",
       },
     },

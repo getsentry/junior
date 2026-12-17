@@ -250,15 +250,14 @@ function Shell() {
     unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
   useVersionsPoll(openThreadId, Boolean(data));
-  const mobileConversation = useMemo(() => {
+  const mobileThread = useMemo(() => {
     if (!threadId) return undefined;
     return buildThreads(threadsQuery.data?.threads ?? []).find(
       (item) => item.id === threadId,
     );
   }, [threadId, threadsQuery.data?.threads]);
   const mobileThreadTitle = threadId
-    ? (threadDetailTitle(threadDetail.data) ??
-      threadDisplayTitle(mobileConversation))
+    ? (threadDetailTitle(threadDetail.data) ?? threadDisplayTitle(mobileThread))
     : undefined;
   const inboxCount = useInboxData().todoCount;
   useInboxTabCount(inboxCount);

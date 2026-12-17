@@ -11,7 +11,7 @@ export default defineConfig({
     juniorNitro({
       dashboard: {
         authRequired: exampleDashboardAuthRequired(),
-        mockConversations: exampleDashboardMockThreads(),
+        mockThreads: exampleDashboardMockThreads(),
       },
       plugins: "./plugins",
     }),

@@ -114,9 +114,8 @@ describe("versions API", () => {
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await recordRoot(testApp(), OTHER, "private");
     const read = async (threadId = OWN) => {
-      const { threadDetails: conversationDetails, ...tokens } =
-        await readVersions(app, [threadId]);
-      return { ...tokens, conversation: conversationDetails[threadId] };
+      const { threadDetails, ...tokens } = await readVersions(app, [threadId]);
+      return { ...tokens, conversation: threadDetails[threadId] };
     };
     const detailVersion = async () =>
       (await app.request(`http://localhost/api/threads/${OWN}`)).headers.get(

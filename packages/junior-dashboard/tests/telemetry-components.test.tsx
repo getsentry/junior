@@ -90,12 +90,12 @@ function renderTranscript(detail: ThreadTranscript): string {
 }
 
 type SystemFixture = SystemPluginsData & {
-  conversationStats: ThreadStatsReport;
+  threadStats: ThreadStatsReport;
 };
 
 function systemData(): SystemFixture {
   return {
-    conversationStats: {
+    threadStats: {
       generatedAt: "2026-01-01T00:00:00.000Z",
       guardian: {
         allow: 3,
@@ -156,7 +156,7 @@ function renderSystemPage(path: string, data: SystemFixture): string {
   const systemClient = new QueryClient();
   systemClient.setQueryData(
     ["dashboard", "conversation-stats"],
-    data.conversationStats,
+    data.threadStats,
   );
   systemClient.setQueryData(["dashboard", "plugins"], data.plugins);
   systemClient.setQueryData(["dashboard", "skills"], data.skills);

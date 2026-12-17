@@ -592,7 +592,7 @@ describe("dashboard routes", () => {
           name: "Person",
         },
       }),
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const response = await app.fetch(
@@ -700,7 +700,7 @@ describe("dashboard routes", () => {
       authRequired: true,
       authPath: "/api/auth",
       basePath: "/",
-      sentryConversationLinks: true,
+      sentryThreadLinks: true,
       version: expect.stringMatching(/\S+/),
     });
   });

@@ -259,7 +259,7 @@ export function ThreadPage(props: {
     if (archived) {
       void navigate(props.listPath ?? "/", {
         state: {
-          archivedConversation: conversation!,
+          archivedThread: conversation!,
         } satisfies ArchivedFromThreadState,
       });
     }
@@ -333,9 +333,9 @@ export function ThreadPage(props: {
     hasPreviousPage: history.hasPreviousPage,
     unread: holdShown ? undefined : readAtOpen.unread,
   });
-  const feedConversation = conversations.find((item) => item.id === threadId);
+  const feedThread = conversations.find((item) => item.id === threadId);
   const conversation = applyPendingArchiveUpdate(
-    threadFromDetail(detail.data) ?? feedConversation,
+    threadFromDetail(detail.data) ?? feedThread,
     props.pendingArchiveUpdate,
   );
   const threadDetail = detail.data;
