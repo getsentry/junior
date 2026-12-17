@@ -38,7 +38,7 @@ describe("Conversation mailbox Turn work", () => {
   });
 
   it("derives a durable create id and returns the same conversation on retry", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const expectedThreadId = createThreadId({
       actorEmail: actor.email,
@@ -52,7 +52,7 @@ describe("Conversation mailbox Turn work", () => {
         message: "Start a dashboard turn.",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     expect(accepted).toMatchObject({
       threadId: expectedThreadId,
@@ -67,7 +67,7 @@ describe("Conversation mailbox Turn work", () => {
         message: "Start a dashboard turn.",
         visibility: "public",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     expect(createRetry).toMatchObject({
       threadId: accepted.threadId,
@@ -75,7 +75,7 @@ describe("Conversation mailbox Turn work", () => {
       status: "duplicate",
     });
     await expect(
-      conversationStore.get({ threadId: accepted.threadId }),
+      threadStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
@@ -89,7 +89,7 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "create-1",
         message: "Start a dashboard turn.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     expect(appendDuplicate).toMatchObject({
       threadId: accepted.threadId,
@@ -99,7 +99,7 @@ describe("Conversation mailbox Turn work", () => {
   });
 
   it("runs a public web Message with public Source visibility", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -108,13 +108,13 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "create-public-1",
         message: "Start a dashboard turn.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     expect(accepted.status).toBe("accepted");
     expect(accepted.threadId.startsWith("local:web:")).toBe(true);
 
     await expect(
-      conversationStore.get({ threadId: accepted.threadId }),
+      threadStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       source: "web",
       sessionSource: createWebSource(accepted.threadId, "public"),
@@ -154,7 +154,7 @@ describe("Conversation mailbox Turn work", () => {
     const background: Promise<unknown>[] = [];
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
         waitUntil: (task) => {
@@ -173,7 +173,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await Promise.all(background);
     await expect(
-      conversationStore.get({ threadId: accepted.threadId }),
+      threadStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({ title: expect.stringMatching(/\S/) });
 
     const history = await testApp().stores.events.loadHistory(
@@ -240,7 +240,7 @@ describe("Conversation mailbox Turn work", () => {
   }, 10_000);
 
   it("feeds private source visibility into the agent run, also for a root with none", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -250,11 +250,11 @@ describe("Conversation mailbox Turn work", () => {
         message: "Start a private dashboard turn.",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     await expect(
-      conversationStore.get({ threadId: accepted.threadId }),
+      threadStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
@@ -267,7 +267,7 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "create-unknown-1",
         message: "Start a dashboard turn with no stored visibility.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const [root] = await testApp()
       .sql.db()
@@ -296,7 +296,7 @@ describe("Conversation mailbox Turn work", () => {
     for (const threadId of [accepted.threadId, unknown.threadId]) {
       await expect(
         processThreadQueueMessage(testApp(), queue.takeMessage(), {
-          conversationStore,
+          threadStore,
           queue,
           run,
         }),
@@ -308,7 +308,7 @@ describe("Conversation mailbox Turn work", () => {
   });
 
   it("reports a lost lease when cancelled input acknowledgement fails", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -317,7 +317,7 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "cancel-lost-lease-1",
         message: "Cancel before this Turn starts.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const destination = {
       platform: "local" as const,
@@ -367,7 +367,7 @@ describe("Conversation mailbox Turn work", () => {
   });
 
   it("resumes a paused dashboard Turn before a deferred event, and compacts it after the yield", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -376,7 +376,7 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "dashboard-before-event",
         message: "Check the current state.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const dashboardTurnId = threadTurnIdForMessage(accepted.messageId);
     const resourceMessage = createEventInboundMessage({
@@ -434,7 +434,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
         softYieldAfterMs: 0,
@@ -449,14 +449,14 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     await appendAndEnqueueInboundMessage(testApp(), {
-      conversationStore,
+      threadStore,
       message: resourceMessage,
       queue,
       state,
     });
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
       }),
@@ -477,7 +477,7 @@ describe("Conversation mailbox Turn work", () => {
   }, 10_000);
 
   it("runs and resumes a event with a local Destination", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const threadId = createThreadId({
       actorEmail: actor.email,
@@ -486,10 +486,10 @@ describe("Conversation mailbox Turn work", () => {
     const destination = await recordWebThreadActivity(testApp(), {
       actor,
       threadId,
-      conversationStore,
+      threadStore,
       nowMs: 1,
     });
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       activityAtMs: 1,
       threadId,
       nowMs: 1,
@@ -520,7 +520,7 @@ describe("Conversation mailbox Turn work", () => {
       text: "Code change checks failed",
     });
     await appendAndEnqueueInboundMessage(testApp(), {
-      conversationStore,
+      threadStore,
       message,
       queue,
       state,
@@ -561,7 +561,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         nowMs: () => 10,
         queue,
         run,
@@ -579,7 +579,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         nowMs: () => 20,
         queue,
         run,
@@ -615,7 +615,7 @@ describe("Conversation mailbox Turn work", () => {
       source,
       state: "completed",
     });
-    const root = await conversationStore.get({ threadId });
+    const root = await threadStore.get({ threadId });
     expect(root?.actor).toMatchObject({ email: actor.email });
     const transcript = (
       await testApp().stores.events.loadHistory(threadId)
@@ -646,15 +646,14 @@ describe("Conversation mailbox Turn work", () => {
   }, 10_000);
 
   it("delivers a resumed event from the Conversation Location", async () => {
-    const { conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { threadStore, queue, state } = await createThreadFixture(testApp());
     const threadId = "slack:C123";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C123",
     };
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       threadId,
       destination,
       nowMs: 1,
@@ -677,7 +676,7 @@ describe("Conversation mailbox Turn work", () => {
       text: "Code change review requested",
     });
     await appendAndEnqueueInboundMessage(testApp(), {
-      conversationStore,
+      threadStore,
       message,
       queue,
       state,
@@ -716,7 +715,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
         softYieldAfterMs: 0,
@@ -731,7 +730,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
       }),
@@ -748,7 +747,7 @@ describe("Conversation mailbox Turn work", () => {
   }, 10_000);
 
   it("keeps dashboard input in Junior without abandoning a Slack auth pause", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const threadId = "slack:C1200:1712345.1200";
     const slackDestination = {
@@ -756,7 +755,7 @@ describe("Conversation mailbox Turn work", () => {
       teamId: "T1200",
       channelId: "C1200",
     };
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       threadId,
       destination: slackDestination,
       nowMs: 1,
@@ -810,14 +809,14 @@ describe("Conversation mailbox Turn work", () => {
         idempotencyKey: "slack-continue-1",
         message: "Continue from the dashboard.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     expect(accepted).toMatchObject({
       threadId,
       status: "accepted",
     });
 
-    const storedThread = await conversationStore.get({
+    const storedThread = await threadStore.get({
       threadId,
     });
     expect(storedThread).toMatchObject({
@@ -866,7 +865,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await expect(
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
       }),

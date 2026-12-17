@@ -19,6 +19,7 @@ export function buildSandboxInput(
       ...(optionalNumber(params["timeout_ms"])
         ? { timeoutMs: optionalNumber(params["timeout_ms"]) }
         : undefined),
+      ...(params["allow_wait"] === true ? { allowWait: true } : undefined),
     };
   }
   if (toolName === "readFile") {

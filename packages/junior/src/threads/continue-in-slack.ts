@@ -53,7 +53,7 @@ export async function continueThreadInSlackForViewer(
   body: ContinueThreadInSlackBody,
 ): Promise<ContinueThreadInSlackResponse> {
   const db = app.sql.db();
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   const access = thread

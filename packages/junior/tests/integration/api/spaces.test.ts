@@ -603,7 +603,7 @@ describe("Spaces API", () => {
     });
     const ana = apiFor(appContext, "spaces-slack-ana@example.com");
     const threadId = "slack:CSPACES:1700000000.000100";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "CSPACES" },
       nowMs: 1_000,

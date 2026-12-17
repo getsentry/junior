@@ -87,9 +87,9 @@ const heartbeat = (context: AppContext) =>
   runHeartbeat({
     app: context,
     sendPluginTask: createVercelPluginTaskSender(context),
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     }),
     events: createEventAppPublisher(context, {
       conversationWork: () => ({ queue }),
@@ -155,7 +155,7 @@ async function turnTools(
 ) {
   const threadId =
     where === "slack" ? `slack:C1:${threadTs}` : `local:web:${randomUUID()}`;
-  await ctx.stores.conversations.recordActivity({
+  await ctx.stores.threads.recordActivity({
     actor: { email: "ana@example.com" },
     threadId,
     destination:
@@ -651,9 +651,9 @@ describe("inbox item push", () => {
       runHeartbeat({
         app: appContext2,
         sendPluginTask: createVercelPluginTaskSender(appContext2),
-        conversationWorkQueue: fixture.queue,
+        threadWorkQueue: fixture.queue,
         dispatchForIdentity: createIdentityDispatcher(appContext2, {
-          conversationWorkQueue: () => fixture.queue,
+          threadWorkQueue: () => fixture.queue,
         }),
         events: publisher,
         nowMs,

@@ -336,7 +336,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         ...sourceTriggerLogContext(source),
       },
       async () => {
-        await deps.app.stores.conversations.recordActivity({
+        await deps.app.stores.threads.recordActivity({
           activityAtMs: message.metadata.dateSent.getTime(),
           channelName,
           threadId,
@@ -1039,9 +1039,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 );
               }
             : undefined;
-          const location = (
-            await deps.app.stores.conversations.get({ threadId })
-          )?.location;
+          const location = (await deps.app.stores.threads.get({ threadId }))
+            ?.location;
           const savedInput = await savedInputInstruction(deps.app, {
             runtime: Boolean(options.execution?.dispatch),
             reviewItemChange: getMessageInboxItemChange(message),

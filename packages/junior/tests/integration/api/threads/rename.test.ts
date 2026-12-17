@@ -35,7 +35,7 @@ function rename(app: Hono<JuniorApiEnv>, threadId: string, title: string) {
 describe("conversation rename API", () => {
   it("lets a participant rename a conversation for every viewer", async () => {
     const threadId = "local:test:rename";
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     await store.recordActivity({
       threadId,
       destination: { platform: "local", threadId },

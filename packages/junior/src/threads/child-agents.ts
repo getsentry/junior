@@ -13,7 +13,7 @@ export async function requireThreadChildAgents(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadChildAgentsReport> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");

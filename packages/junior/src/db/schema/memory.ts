@@ -61,6 +61,11 @@ export const juniorMemoryMemories = pgTable(
       .where(
         sql`${table.archivedAtMs} IS NULL AND ${table.supersededAtMs} IS NULL AND ${table.supersededById} IS NULL`,
       ),
+    index("junior_memory_memories_live_hash_idx")
+      .on(table.id, table.contentHash, table.expiresAtMs)
+      .where(
+        sql`${table.archivedAtMs} IS NULL AND ${table.supersededAtMs} IS NULL AND ${table.supersededById} IS NULL`,
+      ),
     index("junior_memory_memories_expiration_idx")
       .on(table.expiresAtMs)
       .where(

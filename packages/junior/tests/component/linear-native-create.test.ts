@@ -133,7 +133,7 @@ describe("Linear MCP create annotations", () => {
       );
 
       try {
-        await builtApp.stores.conversations.recordActivity({
+        await builtApp.stores.threads.recordActivity({
           destination: { platform: "local" as const, threadId },
           threadId,
           nowMs: Date.now(),
@@ -343,7 +343,7 @@ describe("Linear MCP create annotations", () => {
     );
 
     try {
-      await builtApp.stores.conversations.recordActivity({
+      await builtApp.stores.threads.recordActivity({
         destination: { platform: "local" as const, threadId },
         threadId,
         nowMs: Date.now(),

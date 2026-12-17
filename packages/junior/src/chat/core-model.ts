@@ -96,7 +96,7 @@ async function withCallPrivacy<T>(
   const { cost } = attribution;
   let privacy = current ?? "private";
   if ("threadId" in cost && current !== "private") {
-    const stored = await app.stores.conversations.get({
+    const stored = await app.stores.threads.get({
       threadId: cost.threadId,
     });
     privacy = resolveThreadPrivacy({ visibility: stored?.visibility });

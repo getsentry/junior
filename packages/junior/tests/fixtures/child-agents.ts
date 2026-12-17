@@ -73,7 +73,7 @@ export async function prepareParentThread(app: AppContext) {
     nowMs: 1_000,
     source: "local",
   });
-  return { conversationStore: threadStore, fixture };
+  return { threadStore, fixture };
 }
 
 export async function prepareSlackParentThread(app: AppContext) {
@@ -88,7 +88,7 @@ export async function prepareSlackParentThread(app: AppContext) {
     source: "slack",
     visibility: "public",
   });
-  return { conversationStore: threadStore, fixture };
+  return { threadStore, fixture };
 }
 
 export async function loadTurnEvents(app: AppContext, threadId: string) {
@@ -133,7 +133,7 @@ export async function expectNoMessageRewrites(
 }
 
 type ChildAgentArgs = {
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   idempotencyKey: string;
   parentThreadId: string;
   queue: ThreadWorkQueueTestAdapter;
@@ -174,7 +174,7 @@ export async function startRunningChildAgent(
   args.queue.takeMessageFor(child.childThreadId);
   const lease = await startThreadWork(app, {
     threadId: child.childThreadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     state: args.state,
   });
   const runId = (

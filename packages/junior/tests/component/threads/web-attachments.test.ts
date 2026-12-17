@@ -34,7 +34,7 @@ async function createWebApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: storage },
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
       waitUntil: () => undefined,
     }),
   );

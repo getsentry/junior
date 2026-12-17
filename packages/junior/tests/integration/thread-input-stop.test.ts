@@ -110,7 +110,7 @@ describe("Thread input stop", () => {
             turnId: personTurnId,
           },
           {
-            conversationStore: harness.conversationStore,
+            threadStore: harness.threadStore,
             queue: harness.queue,
             state: harness.state,
           },

@@ -61,7 +61,7 @@ async function heartbeat(): Promise<number> {
 }
 
 async function thread(app: AppContext, id: string): Promise<string> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: id,
     destination: slackDestination,
     nowMs: 1_000,

@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { eventIndexLockKey } from "@/threads/event-embedding";
+import { DEFAULT_MAX_LEXEME_EVENTS } from "@/threads/event-lexemes";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { withLock } from "@/chat/state/locks";
@@ -87,7 +88,7 @@ async function watermark(app: AppContext, threadId: string) {
 }
 
 async function recordThread(app: AppContext) {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     nowMs: Date.now(),
@@ -147,7 +148,7 @@ describe("event search index", () => {
           parentTurnId: "index-failed-task",
         },
         {
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         },
@@ -330,22 +331,22 @@ describe("event search index", () => {
 
   it("moves the watermark past the events that a run stored before its limit", async () => {
     await recordThread(testApp());
-    await appendMessages(testApp(), 2_001);
+    await appendMessages(testApp(), DEFAULT_MAX_LEXEME_EVENTS + 1);
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), THREAD_ID)).resolves.toMatchObject({
-      lexemes: 2_000,
+      lexemes: DEFAULT_MAX_LEXEME_EVENTS,
     });
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
-      indexed: 1_999,
-      last: 2_000,
+      indexed: DEFAULT_MAX_LEXEME_EVENTS - 1,
+      last: DEFAULT_MAX_LEXEME_EVENTS,
     });
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), THREAD_ID)).resolves.toMatchObject({
-      lexemes: 2_001,
+      lexemes: DEFAULT_MAX_LEXEME_EVENTS + 1,
     });
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
-      indexed: 2_000,
-      last: 2_000,
+      indexed: DEFAULT_MAX_LEXEME_EVENTS,
+      last: DEFAULT_MAX_LEXEME_EVENTS,
     });
   });
 
@@ -399,11 +400,13 @@ describe("event search index with event embeddings", () => {
     options: { eventEmbeddings: { enabled: true } },
   });
 
-  it("stores every vector of a long Conversation in one run, and embeds recent events again after a model change", async () => {
+  it("stores every vector of a long Conversation over later runs, and embeds recent events again after a model change", async () => {
     await routeEmbeddings();
     await recordThread(testApp());
     await appendMessages(testApp(), 600);
-    await runEventSearchHeartbeat(testApp());
+    for (let run = 0; run < 600 / DEFAULT_MAX_LEXEME_EVENTS; run++) {
+      await runEventSearchHeartbeat(testApp());
+    }
     await expect(indexed(testApp(), THREAD_ID)).resolves.toEqual({
       events: 600,
       lexemes: 600,

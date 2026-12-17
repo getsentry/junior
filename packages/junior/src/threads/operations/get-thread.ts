@@ -19,7 +19,7 @@ import {
   type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
-  mcpToolMessage,
+  mcpToolMessages,
   mcpToolMessageSchema,
   mcpToolPendingMessage,
   mcpToolPendingMessagesSchema,
@@ -148,13 +148,6 @@ const mcpToolThreadStateSchema = z.object({
     .describe(
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
-  reasoning: z
-    .string()
-    .optional()
-    .describe(
-      "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
-    ),
-  linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpToolPendingMessagesSchema,
   authorization: mcpAuthorizationSchema.optional(),
   cursor: mcpCursorSchema,
@@ -163,17 +156,14 @@ const mcpToolThreadStateSchema = z.object({
 function mcpToolThreadState(
   state: z.output<typeof threadStateSchema>,
 ): z.output<typeof mcpToolThreadStateSchema> {
+  const [lastReply] = state.lastReply ? mcpToolMessages([state.lastReply]) : [];
   return {
     thread: state.thread,
-    ...(state.lastReply
-      ? { lastReply: mcpToolMessage(state.lastReply) }
-      : undefined),
+    ...(lastReply ? { lastReply } : undefined),
     ...(state.messages
-      ? { messages: state.messages.map(mcpToolMessage) }
+      ? { messages: mcpToolMessages(state.messages) }
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
-    ...(state.reasoning ? { reasoning: state.reasoning } : undefined),
-    ...(state.linkedWork ? { linkedWork: state.linkedWork } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
     ...(state.authorization
       ? { authorization: state.authorization }
@@ -185,7 +175,7 @@ function mcpToolThreadState(
 export const getThreadOperation = defineOperation({
   name: "getThread",
   description:
-    "Get one thread: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
+    "Get one thread: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
   input: z.object({
     threadId: mcpThreadIdSchema,
     after: afterSchema,
@@ -260,15 +250,8 @@ export const getThreadOperation = defineOperation({
       schema: z.object({
         threadId: mcpThreadIdSchema,
         after: afterSchema,
-        includeReasoning: z
-          .boolean()
-          .default(false)
-          .describe(includeReasoningDescription),
       }),
-      toInput: ({ includeReasoning, ...input }) => ({
-        ...input,
-        includeReasoning: String(includeReasoning),
-      }),
+      toInput: (input) => input,
     },
     output: { schema: mcpToolThreadStateSchema, toOutput: mcpToolThreadState },
   },

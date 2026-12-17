@@ -84,7 +84,7 @@ describe("createWebSearchTool", () => {
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
     const threadId = "local:test:web-search-cost";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local", threadId },
       threadId,
       nowMs: 1_000,

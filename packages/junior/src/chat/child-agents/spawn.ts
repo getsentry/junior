@@ -9,7 +9,7 @@ import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   maxAgentDepth: number;
   state?: StateAdapter;
 } & (

@@ -32,14 +32,14 @@ import { createWebAuthorization } from "@/threads/web-authorization";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
 
 export async function createHarness(app: AppContext) {
-  const { conversationStore, fixture } = await prepareSlackParentThread(app);
+  const { threadStore, fixture } = await prepareSlackParentThread(app);
   const agentName = `researcher-${randomUUID().slice(0, 8)}`;
   const runs: AgentRun[] = [];
   const otherOpenTurns: string[] = [];
   let onRun: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined;
   const work = await createThreadWorkHarness(app, {
     run: async (run) => {
-      const stored = await conversationStore.get({
+      const stored = await threadStore.get({
         threadId: run.threadId,
       });
       assertRunConsistency(
@@ -70,7 +70,7 @@ export async function createHarness(app: AppContext) {
   return {
     agentName,
     close: async () => await fixture.close(),
-    conversationStore,
+    threadStore,
     drain: async (threadId: string) => {
       while (
         work.queue
@@ -225,7 +225,7 @@ export async function startThread(
       parentTurnId: idempotencyKey,
     },
     {
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       queue: harness.queue,
       state: harness.state,
     },
@@ -269,7 +269,7 @@ export async function spawnThread(
 ) {
   const { childThreadId } = await bindSpawnAgent(app, slackParentRun(), {
     maxAgentDepth: app.config.bot.maxAgentDepth,
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     queue: harness.queue,
     state: harness.state,
   })!(
@@ -294,7 +294,7 @@ export async function sendPersonMessage(
       message: "What did you find?",
     },
     {
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       queue: harness.queue,
       state: harness.state,
     },

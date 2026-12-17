@@ -56,14 +56,13 @@ describe("getInboxItem MCP tool", () => {
         body: "Pick one.",
         canAct: true,
         kind: "action",
-        needsViewer: true,
         question: "Ship it?",
         title: "Approve the release",
       }),
     });
   });
 
-  it("marks only open actions that wait on the viewer now", async () => {
+  it("marks only open actions that wait on the viewer now, over REST only", async () => {
     await seedMcpThread(testApp(), {
       threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
@@ -99,40 +98,14 @@ describe("getInboxItem MCP tool", () => {
       userId: snoozed.assignees[0]!.userId,
     });
     const call = await connectMcpTools();
+    const overMcp = await call("getInboxItem", { id: snoozed.id });
 
-    const noticeResult = await call("getInboxItem", { id: notice.id });
-    const everyoneAndViewerResult = await call("getInboxItem", {
-      id: forEveryoneAndViewer.id,
+    expect(overMcp.structuredContent).toEqual({
+      item: expect.objectContaining({ canAct: true }),
     });
-    const everyoneOnlyResult = await call("getInboxItem", {
-      id: forEveryoneOnly.id,
-    });
-    const snoozedResult = await call("getInboxItem", { id: snoozed.id });
-
-    expect(noticeResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        canAct: true,
-        kind: "notice",
-        needsViewer: false,
-      }),
-    });
-    expect(everyoneAndViewerResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        needsViewer: true,
-      }),
-    });
-    expect(everyoneOnlyResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        canAct: true,
-        needsViewer: false,
-      }),
-    });
-    expect(snoozedResult.structuredContent).toEqual({
-      item: expect.objectContaining({ canAct: true, needsViewer: false }),
-    });
-
+    expect(
+      (overMcp.structuredContent as { item: object }).item,
+    ).not.toHaveProperty("needsViewer");
     const read = connectInboxRoutes();
     expect(await read(notice.id)).toMatchObject({ needsViewer: false });
     expect(await read(forEveryoneAndViewer.id)).toMatchObject({

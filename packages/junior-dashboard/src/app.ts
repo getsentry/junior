@@ -155,7 +155,7 @@ interface DashboardRuntimeOptions extends JuniorDashboardOptions {
   app: AppContext;
   allowedDomains?: string[];
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  conversationWorkQueue?: ThreadWorkQueue;
+  threadWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: DashboardPluginRoute[];
 }
 
@@ -719,7 +719,7 @@ export function createDashboardApp(
     "/",
     createJuniorApi({
       app: options.app,
-      conversationWorkQueue: options.conversationWorkQueue,
+      threadWorkQueue: options.threadWorkQueue,
     }),
   );
   const dashboardConfig = (): DashboardConfig => ({

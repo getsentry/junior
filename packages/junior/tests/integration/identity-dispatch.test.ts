@@ -25,7 +25,7 @@ import { createTestApp } from "../fixtures/test-app";
 const testApp = useAppContext();
 
 async function readStartedThread(app: AppContext, threadId: string) {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   const work = await getThreadWorkState({
@@ -59,7 +59,7 @@ describe("plugin Identity dispatch", () => {
     queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       ...(allowedDomains ? { allowedDomains } : undefined),
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       waitUntil: waitUntil.fn,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({

@@ -317,7 +317,7 @@ describe("Slack sendFiles", () => {
 
   it("stores files and records delivered attachment transcript items", async () => {
     const threadId = "conversation-1";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "C123",
@@ -418,7 +418,7 @@ describe("Slack sendFiles", () => {
 
   it("keeps files in the Conversation without posting to a detached thread", async () => {
     const threadId = "conversation-detached";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "C123",
@@ -474,7 +474,7 @@ describe("Slack sendFiles", () => {
 
   it("does not re-upload or mint a second delivery item on a cached retry", async () => {
     const threadId = "conversation-cached-send";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "C123",
@@ -546,7 +546,7 @@ describe("Slack sendFiles", () => {
   it("revives a purge-marked attachment on later store", async () => {
     const threadId = "conversation-1";
     const now = new Date("2026-08-12T17:00:00.000Z");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "C123",

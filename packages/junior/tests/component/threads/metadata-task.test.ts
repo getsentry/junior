@@ -168,7 +168,7 @@ describe("Conversation metadata task", () => {
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const threadId = `local:metadata:${idSuffix}`;
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: { platform: "local", threadId },
       nowMs: 1,
@@ -299,7 +299,7 @@ describe("Conversation metadata task", () => {
     });
 
     const purgedThreadId = `local:metadata-purged:${idSuffix}`;
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: purgedThreadId,
       destination: {
         platform: "local",
@@ -333,7 +333,7 @@ describe("Conversation metadata task", () => {
     ).rejects.toThrow("purged non-public Thread");
 
     const childThreadId = `local:metadata-child:${idSuffix}`;
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       kind: "task",
       childThreadId,
       parentThreadId: threadId,
@@ -354,7 +354,7 @@ describe("Conversation metadata task", () => {
     });
 
     const threadThreadId = `agent:metadata-thread:${idSuffix}`;
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       kind: "thread",
       childThreadId: threadThreadId,
       parentThreadId: threadId,
@@ -378,7 +378,7 @@ describe("Conversation metadata task", () => {
 
   it("skips a newer main Turn whose cursor expired when it catches up", async () => {
     const threadId = `local:metadata:${randomUUID()}`;
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: { platform: "local", threadId },
       nowMs: 1,
@@ -422,7 +422,7 @@ describe("Conversation metadata task", () => {
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     const summarize = async (texts: string[]) => {
       const threadId = `local:metadata-budget:${randomUUID()}`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: { platform: "local", threadId },
         nowMs: 1,

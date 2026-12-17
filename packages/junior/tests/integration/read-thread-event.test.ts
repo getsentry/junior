@@ -115,7 +115,7 @@ async function recordSlackThread(args: {
   threadId: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId: args.threadId,
     destination: {
       platform: "slack",

@@ -302,7 +302,7 @@ describe("agent dispatch recovery", () => {
     ).resolves.toContain(dispatch.id);
 
     await recoverPendingDispatchMailboxAppends(testApp(), {
-      conversationWorkQueue: queue,
+      threadWorkQueue: queue,
       nowMs,
     });
 

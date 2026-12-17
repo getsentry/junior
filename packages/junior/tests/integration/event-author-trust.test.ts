@@ -66,7 +66,7 @@ describe("Event author trust", () => {
     let publisher: EventPublisher | undefined;
     const { context: appContext } = await createTestApp({
       allowedDomains: ["example.com"],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -331,7 +331,7 @@ describe("Event author trust", () => {
 
 describe("Event author Message", () => {
   it("lets a Trusted author write the Event Message without joining the Conversation", async () => {
-    const { actor, conversationStore } = await createThreadFixture(testApp());
+    const { actor, threadStore } = await createThreadFixture(testApp());
     const threadId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
@@ -339,7 +339,7 @@ describe("Event author Message", () => {
     await recordWebThreadActivity(testApp(), {
       actor,
       threadId,
-      conversationStore,
+      threadStore,
       nowMs: 1,
     });
     const authorUserId = await seedLinkedPerson(testApp(), {

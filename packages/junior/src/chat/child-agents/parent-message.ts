@@ -79,7 +79,7 @@ export async function appendParentMessage(
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
@@ -104,9 +104,7 @@ export async function appendParentMessage(
   }
   const { status } = await appendInboundMessage(app, {
     message,
-    ...(options.conversationStore
-      ? { conversationStore: options.conversationStore }
-      : undefined),
+    ...(options.threadStore ? { threadStore: options.threadStore } : undefined),
     nowMs: message.receivedAtMs,
     state,
   });

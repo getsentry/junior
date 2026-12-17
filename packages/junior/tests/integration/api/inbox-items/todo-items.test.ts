@@ -450,7 +450,7 @@ describe("To-dos for a person in the Inbox", () => {
       .select({ id: juniorThreads.threadId })
       .from(juniorThreads)
       .where(eq(juniorThreads.spaceId, space.id));
-    await appContext.stores.conversations.createChild({
+    await appContext.stores.threads.createChild({
       childThreadId: SPACE_THREAD,
       kind: "thread",
       nowMs: NOW_MS,
@@ -523,7 +523,7 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   async function threadThread() {
-    await appContext.stores.conversations.createChild({
+    await appContext.stores.threads.createChild({
       childThreadId: THREAD,
       kind: "thread",
       nowMs: NOW_MS,

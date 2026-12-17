@@ -30,7 +30,7 @@ describe("conversation detail API", () => {
   it("returns newly appended events when refreshed", async () => {
     await seedDashboardScale(testApp());
     const threadId = "local:test:refreshed-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -159,7 +159,7 @@ describe("conversation detail API", () => {
 
   it("returns only newer events to a poll until stored events project differently", async () => {
     const threadId = "local:test:appended-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -230,7 +230,7 @@ describe("conversation detail API", () => {
   it("answers unchanged polls with 304 until the subtree or annotations change", async () => {
     const threadId = "local:test:revalidated-detail";
     const childThreadId = "local:test:revalidated-detail:child";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -341,7 +341,7 @@ describe("conversation detail API", () => {
 
   it("titles an untitled conversation from its first human message", async () => {
     const threadId = "local:test:untitled-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -377,7 +377,7 @@ describe("conversation detail API", () => {
       displayTitle: "Review this PR and check the failing tests",
     });
 
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       nowMs: 4,
       title: "Review failing PR tests",
@@ -389,7 +389,7 @@ describe("conversation detail API", () => {
 
   it("resolves mentioned Slack users with current names and photos", async () => {
     const threadId = "slack:C123:mentions-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "owner@example.com",
         fullName: "Owner Person",
@@ -495,7 +495,7 @@ describe("conversation detail API", () => {
 
   it("names the participant who wrote each message", async () => {
     const threadId = "slack:C123:author-photos";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "owner@example.com",
         fullName: "Owner Person",

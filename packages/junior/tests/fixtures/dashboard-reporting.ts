@@ -61,7 +61,7 @@ export async function recordRoot(
     teamId: string;
   },
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: {
       platform: "slack",

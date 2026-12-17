@@ -66,7 +66,7 @@ export async function requireThreadTodos(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadTodosReport> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");

@@ -18,7 +18,7 @@ export async function cancelThreadPendingMessagesForViewer(
   threadId: string,
   body: CancelThreadPendingMessagesBody = {},
 ): Promise<CancelThreadPendingMessagesResponse> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {

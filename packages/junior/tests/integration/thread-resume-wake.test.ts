@@ -72,7 +72,7 @@ async function leaveEmptyWake(
 
 describe("Conversation resume wake routing", () => {
   it("routes an empty resume wake to the active Turn", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -81,7 +81,7 @@ describe("Conversation resume wake routing", () => {
         idempotencyKey: "resume-1",
         message: "Resume after yield.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const turnId = threadTurnIdForMessage(accepted.messageId);
     const destination = {

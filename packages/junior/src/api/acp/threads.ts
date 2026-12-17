@@ -76,7 +76,7 @@ export type AcpThreads = {
 };
 
 interface ThreadOptions {
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ThreadEventStore;
   queue: ThreadWorkQueue;
@@ -167,7 +167,7 @@ export function createAcpThreads(
       }
       const stopped = await stopThread(app, {
         threadId,
-        conversationStore: options.conversationStore,
+        threadStore: options.threadStore,
         queue: options.queue,
         state: options.state,
       });
@@ -185,7 +185,7 @@ export function createAcpThreads(
       await recordWebThreadActivity(app, {
         actor: webActorFromUser(user),
         threadId,
-        conversationStore: options.conversationStore,
+        threadStore: options.threadStore,
         nowMs: Date.now(),
         rootVisibility: "private",
       });
@@ -216,7 +216,7 @@ export function createAcpThreads(
           message: text,
         },
         {
-          conversationStore: options.conversationStore,
+          threadStore: options.threadStore,
           exclusive: true,
           queue: options.queue,
           state: options.state,

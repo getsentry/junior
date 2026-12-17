@@ -76,9 +76,9 @@ describe("snoozes", () => {
     runHeartbeat({
       app: appContext,
       sendPluginTask: createVercelPluginTaskSender(appContext),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher(appContext, {
-        conversationWorkQueue: () => fixture.queue,
+        threadWorkQueue: () => fixture.queue,
       }),
       events: publisher(appContext),
       nowMs: Date.now(),

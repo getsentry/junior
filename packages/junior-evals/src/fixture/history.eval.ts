@@ -143,7 +143,7 @@ async function compareWithRealTurn(
           `loaded sources: ${JSON.stringify(loadedHistory.sources[differing])}`,
         ].join("\n"),
   ).toEqual(realRows);
-  const store = app.stores.conversations;
+  const store = app.stores.threads;
   expect((await store.get({ threadId: loaded.threadId }))?.visibility).toBe(
     (await store.get({ threadId: real.threadId }))?.visibility,
   );

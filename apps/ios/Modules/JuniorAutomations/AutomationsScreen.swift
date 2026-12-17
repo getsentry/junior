@@ -130,10 +130,10 @@ public struct AutomationsScreen: View {
   /// Needs attention, Active, Paused, Completed, as the dashboard groups them.
   private var sections: [(id: String, title: String, items: [Automation])] {
     let order: [(String, String, (Automation) -> Bool)] = [
-      ("attention", "Needs attention", { $0.status == "blocked" || $0.lastRunStatus == "failed" }),
-      ("active", "Active", { $0.status == "active" }),
-      ("paused", "Paused", { $0.status == "paused" }),
-      ("completed", "Completed", { $0.status == "completed" }),
+      ("attention", "Needs attention", { $0.status == .blocked || $0.lastRunStatus == .failed }),
+      ("active", "Active", { $0.status == .active }),
+      ("paused", "Paused", { $0.status == .paused }),
+      ("completed", "Completed", { $0.status == .completed }),
     ]
     var remaining = automations
     return order.compactMap { id, title, matches in

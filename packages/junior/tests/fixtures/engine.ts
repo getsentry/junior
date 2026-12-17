@@ -199,7 +199,7 @@ export async function createEngineFixture({
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) =>
+    threadWorkQueue: (consume) =>
       (appWorkQueue = workQueue.connect((message, delivery) =>
         runAsWorker(undefined, () => consume(message, delivery)),
       )),
@@ -414,7 +414,7 @@ export async function createEngineFixture({
 
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
-    conversationWorkQueue: appWorkQueue,
+    threadWorkQueue: appWorkQueue,
     waitUntil: (task) =>
       track(typeof task === "function" ? task() : task, "waitUntil"),
   });

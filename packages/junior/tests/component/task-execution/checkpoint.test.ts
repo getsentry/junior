@@ -362,7 +362,7 @@ describe("turn checkpoint", () => {
     }
     expect(redisRecord).toMatchObject({ actor: SLACK_ACTOR });
     await expect(
-      app.stores.conversations.get({
+      app.stores.threads.get({
         threadId: "slack:C123:ops-bag",
       }),
     ).resolves.toMatchObject({
@@ -397,7 +397,7 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps session metrics when a work-lease mirror advances the execution run", async () => {
-    const threadStore = app.stores.conversations;
+    const threadStore = app.stores.threads;
     const threadId = "local:metrics-work-lease";
     const sessionId = "turn-metrics-work-lease";
 
@@ -449,7 +449,7 @@ describe("turn checkpoint", () => {
   });
 
   it("does not inherit metrics from a prior session", async () => {
-    const threadStore = app.stores.conversations;
+    const threadStore = app.stores.threads;
     const threadId = "local:metrics-session-scope";
 
     await recordTurnSummary(app, {
@@ -476,7 +476,7 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps an older turn's metrics and the newer turn's status after a newer turn writes metrics", async () => {
-    const threadStore = app.stores.conversations;
+    const threadStore = app.stores.threads;
     const threadId = "local:metrics-older-turn";
 
     await upsertTurnRecord(app, {
@@ -531,7 +531,7 @@ describe("turn checkpoint", () => {
 
   it("records Slack turn activity without replacing confirmed visibility", async () => {
     vi.useFakeTimers({ now: 10_000 });
-    const threadStore = app.stores.conversations;
+    const threadStore = app.stores.threads;
 
     try {
       await threadStore.recordActivity({
@@ -615,7 +615,7 @@ describe("turn checkpoint", () => {
     await upsertTurnRecord(app, {
       actor: SLACK_ACTOR,
       threadId,
-      conversationStore: threadStore,
+      threadStore,
       destination: SLACK_DESTINATION,
       piMessages: [userMessage("keep routing in sql")],
       turnId: turnId,
@@ -757,7 +757,7 @@ describe("turn checkpoint", () => {
       upsertTurnRecord(app, {
         source: createWebSource("slack:C123:metadata-failure"),
         threadId: "slack:C123:metadata-failure",
-        conversationStore: failingThreadStore(),
+        threadStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         piMessages: [userMessage("persist anyway")],
         turnId: "turn-metadata-failure",
@@ -780,7 +780,7 @@ describe("turn checkpoint", () => {
     await expect(
       recordTurnSummary(app, {
         threadId: "slack:C123:summary-metadata-failure",
-        conversationStore: failingThreadStore(),
+        threadStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         turnId: "turn-summary-metadata-failure",
         sliceId: 1,
@@ -936,9 +936,7 @@ describe("turn checkpoint", () => {
     const stored = await stateAdapter.get(turnCursorKey(threadId, sessionId));
     expect(stored).toMatchObject({ actor });
 
-    await expect(
-      app.stores.conversations.get({ threadId }),
-    ).resolves.toMatchObject({
+    await expect(app.stores.threads.get({ threadId })).resolves.toMatchObject({
       actor: {
         platform: "slack",
         teamId: "T123",

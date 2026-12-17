@@ -12,7 +12,7 @@ export async function requireThreadWatches(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadWatchesReport> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");

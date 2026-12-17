@@ -436,7 +436,7 @@ async function acceptBatch(
       app,
       batch.map((entry) => entry.inbound),
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         slackBotUserId: adapter.botUserId,
         slackReceipt: true,
       },

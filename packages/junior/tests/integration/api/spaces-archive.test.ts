@@ -36,7 +36,7 @@ describe("Space archive API", () => {
       "local:spaces-archive-thread",
     );
     const archiveThread = async (threadId: string) => {
-      const conversation = await testApp().stores.conversations.get({
+      const conversation = await testApp().stores.threads.get({
         threadId,
       });
       return await request(ana, "POST", "/threads/archive", {
@@ -66,14 +66,14 @@ describe("Space archive API", () => {
     expect(await getThreadStoppedAtMs(testApp(), outside)).toBeUndefined();
     expect(
       (
-        await testApp().stores.conversations.get({
+        await testApp().stores.threads.get({
           threadId: outside,
         })
       )?.archivedAtMs,
     ).toBeUndefined();
     expect(
       (
-        await testApp().stores.conversations.get({
+        await testApp().stores.threads.get({
           threadId: thread,
         })
       )?.archivedAtMs,

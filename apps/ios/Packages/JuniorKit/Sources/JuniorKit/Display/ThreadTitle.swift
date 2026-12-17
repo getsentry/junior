@@ -16,10 +16,10 @@ public func renamedTitle(_ draft: String, current: String) -> String? {
 /// A title that this app saved for one Thread. A screen that already
 /// shows that Thread applies it at once, before its next read.
 public struct SavedTitle: Sendable {
-  public let threadId: String
+  public let threadId: ThreadID
   public let title: String
 
-  public init(threadId: String, title: String) {
+  public init(threadId: ThreadID, title: String) {
     self.threadId = threadId
     self.title = title
   }

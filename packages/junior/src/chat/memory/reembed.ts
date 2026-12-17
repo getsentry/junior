@@ -1,4 +1,14 @@
-import { and, asc, eq, gt, isNull, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
@@ -18,6 +28,7 @@ async function listMissingVectors(args: {
   embedder: MemoryEmbeddingProvider;
   limit: number;
   nowMs: number;
+  timeoutMs: number;
 }): Promise<Array<{ content: string; id: string }>> {
   const currentVector = args.db
     .select({ one: sql`1` })
@@ -33,11 +44,8 @@ async function listMissingVectors(args: {
         ),
       ),
     );
-  return await args.db
-    .select({
-      content: juniorMemoryMemories.content,
-      id: juniorMemoryMemories.id,
-    })
+  const missingIds = args.db
+    .select({ id: juniorMemoryMemories.id })
     .from(juniorMemoryMemories)
     .where(
       and(
@@ -56,12 +64,25 @@ async function listMissingVectors(args: {
     )
     .orderBy(asc(juniorMemoryMemories.id))
     .limit(args.limit);
+  return await args.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT set_config('statement_timeout', ${String(args.timeoutMs)}, true)`,
+    );
+    return await tx
+      .select({
+        content: juniorMemoryMemories.content,
+        id: juniorMemoryMemories.id,
+      })
+      .from(juniorMemoryMemories)
+      .where(inArray(juniorMemoryMemories.id, missingIds))
+      .orderBy(asc(juniorMemoryMemories.id));
+  });
 }
 
 export async function reembedMemories(args: {
   batchSize: number;
   db: MemoryDb;
-  deadlineMs?: number;
+  deadlineMs: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
 }): Promise<number> {
@@ -84,6 +105,7 @@ export async function reembedMemories(args: {
           embedder: args.embedder,
           limit,
           nowMs: now(),
+          timeoutMs: Math.max(1, Math.ceil(args.deadlineMs - now())),
         })
       ).map((memory) => ({
         ...memory,

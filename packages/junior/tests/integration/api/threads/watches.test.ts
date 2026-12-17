@@ -76,14 +76,12 @@ describe("conversation watches API", () => {
     const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const { conversationStore } = await prepareSlackParentThread(
-      createdApp.context,
-    );
+    const { threadStore } = await prepareSlackParentThread(createdApp.context);
     const reviewer = {
       childThreadId: await startChildAgent(createdApp.context, {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
-        conversationStore,
+        threadStore,
         idempotencyKey: "watches-reviewer",
         nowMs: NOW_MS,
         parentThreadId: slackParentThreadId,
@@ -190,7 +188,7 @@ describe("conversation watches API", () => {
     const threadId = "local:test:watches-cancel";
     const otherThreadId = "local:test:watches-other";
     for (const id of [threadId, otherThreadId]) {
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId: id,
         destination: { platform: "local", threadId: id },
         nowMs: NOW_MS,

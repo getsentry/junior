@@ -21,7 +21,7 @@ async function recordOpenThread(
     title: string;
   },
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: input.threadId,
     channelName: input.channelId.toLowerCase(),
     destination: {

@@ -635,9 +635,12 @@ calculates mergeability only when someone reads the pull request, so the first
 read can be unknown, and a later event reads it again. A push to the default
 branch of a repository with open pull requests that Junior opened also starts a
 check. The push webhook only saves the check. About two minutes later, the
-heartbeat finds those pull requests with one GraphQL search, which includes
-their mergeability, so many pushes in a short time give one search. When an answer is
-unknown, the heartbeat searches again one minute later. After Junior pushes to
+heartbeat reads the mergeability of the open pull requests that a watch or
+event automation wants, 25 in one GraphQL query, so many pushes in a short
+time give one read. It also reads a pull request that it saw conflict until
+that conflict goes, so it can close the conflict's Inbox item. When the answer
+for a wanted pull request is unknown, the heartbeat reads again one minute
+later. After Junior pushes to
 a pull request, Junior reads its merge state a few seconds later, and again
 while GitHub calculates it. When the push left a conflict, Junior publishes
 this event, so the agent does not poll after each push. A pull request that Junior

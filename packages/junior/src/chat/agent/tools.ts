@@ -521,7 +521,7 @@ export async function wireAgentTools(
     ...commonToolRuntimeContext,
     ...toolRoute,
     attachmentStorage: args.run.environment?.attachmentStorage,
-    conversationWorkQueue: args.run.environment?.conversationWorkQueue,
+    threadWorkQueue: args.run.environment?.threadWorkQueue,
     workspaces: {
       activeWorkspaceId: () => agentSandbox.sandboxRef()?.workspaceId,
       switch: agentSandbox.switchWorkspace,

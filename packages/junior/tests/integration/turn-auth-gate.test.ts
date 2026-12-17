@@ -89,7 +89,7 @@ async function sendFromSlackBot() {
     },
   };
   await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    conversationStore: testApp().stores.conversations,
+    threadStore: testApp().stores.threads,
   });
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({

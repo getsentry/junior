@@ -83,7 +83,7 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
   const work = createThreadWork({
     app: app,
     agentRunner,
-    conversationStore: app.stores.conversations,
+    threadStore: app.stores.threads,
     getSlackAdapter: () => adapter,
     queue: wakes,
     sendPluginTask: createVercelPluginTaskSender(app),
@@ -251,7 +251,7 @@ describe("durable queue contract", () => {
           { type: "text", text: "Never sent.", waitFor: "abort" },
         ]),
       });
-      const store = q.app.stores.conversations;
+      const store = q.app.stores.threads;
       await store.recordActivity({
         threadId: watchThreadId,
         destination: SLACK_DESTINATION,

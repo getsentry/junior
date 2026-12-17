@@ -26,7 +26,7 @@ export function createViewerApi(
     request.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
+  api.route("/", createJuniorApi({ app, threadWorkQueue: queue }));
   return api;
 }
 

@@ -45,7 +45,7 @@ async function startAckingConsumer(
   });
   const callback = (request: Request) =>
     createVercelThreadWorkCallback(app(), {
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       queue: fixture.queue,
       run,
     })(request);
@@ -104,7 +104,7 @@ describe("conversation work queue consumer", () => {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     await appendInboundMessage(configured, {
-      conversationStore: consumer.fixture.conversationStore,
+      threadStore: consumer.fixture.threadStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,
       state: consumer.fixture.state,
@@ -151,7 +151,7 @@ describe("conversation work queue consumer", () => {
       secrets: { juniorSecret: "conversation-work-secret" },
     });
     await appendInboundMessage(configured, {
-      conversationStore: consumer.fixture.conversationStore,
+      threadStore: consumer.fixture.threadStore,
       message: inboundMessage("m1", { delivery: "defer" }),
       nowMs: 1_200,
       state: consumer.fixture.state,

@@ -61,7 +61,7 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const created = await createAndEnqueueThread(
       configured,
@@ -70,7 +70,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-timed-stop",
         message: "Check the deploy.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const stoppedAtMs = Date.now();
     await appendAndEnqueueInboundMessage(configured, {
@@ -114,13 +114,13 @@ describe("conversation stop API on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createThreadFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
+    const { actor, threadStore, queue, state } = fixture;
     const send = vi.spyOn(configured.queue, "send");
     onTestFinished(() => send.mockRestore());
     const created = await createAndEnqueueThread(
       configured,
       { actor, idempotencyKey: "core-stop-held", message: "Check the deploy." },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const event = (eventKey: string, text: string) =>
       createEventInboundMessage({
@@ -212,7 +212,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-held-person",
         message: "What failed?",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     await runWake();
     expect(requests).toEqual([
@@ -235,11 +235,11 @@ describe("conversation stop API on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createThreadFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
+    const { actor, threadStore, queue, state } = fixture;
     const created = await createAndEnqueueThread(
       configured,
       { actor, idempotencyKey: "core-stop-root", message: "Check the deploy." },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const otherQueued = await appendAndEnqueueWebMessage(
       configured,
@@ -251,7 +251,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-other",
         message: "Bob's queued note.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const stop = async () =>
       stopThreadTurnResponseSchema.parse(
@@ -282,7 +282,7 @@ describe("conversation stop API on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createThreadFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
+    const { actor, threadStore, queue, state } = fixture;
     const created = await createAndEnqueueThread(
       configured,
       {
@@ -290,7 +290,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-waiting",
         message: "Check the deploy.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     await configured.sql
       .db()
@@ -329,7 +329,7 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const created = await createAndEnqueueThread(
       configured,
@@ -338,7 +338,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-after-cutoff",
         message: "Check the deploy.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     await configured.sql
       .db()
@@ -379,7 +379,7 @@ describe("conversation stop API on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const created = await createAndEnqueueThread(
       configured,
@@ -388,7 +388,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-saved",
         message: "Check the deploy.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     await appendAndEnqueueWebMessage(
       configured,
@@ -398,7 +398,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-saved-later",
         message: "Also check the logs.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const [first, second] = await configured.sql
       .db()
@@ -433,7 +433,7 @@ describe("conversation stop API on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createThreadFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
+    const { actor, threadStore, queue, state } = fixture;
     const send = vi.spyOn(configured.queue, "send");
     const created = await createAndEnqueueThread(
       configured,
@@ -442,7 +442,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-stop-claimed",
         message: "Check the deploy.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const [, wakeMessage] = send.mock.calls.find(
       ([topic]) => topic === TURN_WAKE_TOPIC,
@@ -462,7 +462,7 @@ describe("conversation stop API on the core Turn engine", () => {
               idempotencyKey: "core-stop-queued",
               message: "Also check the canary.",
             },
-            { conversationStore, queue, state },
+            { threadStore, queue, state },
           );
           stopped = await (
             await stopRequest(
@@ -510,7 +510,7 @@ describe("conversation stop API on the core Turn engine", () => {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
     const fixture = await createThreadFixture(configured);
-    const { actor, conversationStore, queue, state } = fixture;
+    const { actor, threadStore, queue, state } = fixture;
     const send = vi.spyOn(configured.queue, "send");
     onTestFinished(() => send.mockRestore());
     const created = await createAndEnqueueThread(
@@ -520,7 +520,7 @@ describe("conversation stop API on the core Turn engine", () => {
         idempotencyKey: "core-late-spawn",
         message: "Start a long Turn.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const [input] = await configured.sql
       .db()
@@ -528,16 +528,16 @@ describe("conversation stop API on the core Turn engine", () => {
       .from(juniorTurnInbox)
       .where(eq(juniorTurnInbox.threadId, created.threadId));
     const stoppedAtMs = input!.sentAt.getTime();
-    const createChild = configured.stores.conversations.createChild;
+    const createChild = configured.stores.threads.createChild;
     const create = vi
-      .spyOn(configured.stores.conversations, "createChild")
+      .spyOn(configured.stores.threads, "createChild")
       .mockImplementation(async (...args) => {
         await stopThreadTree(configured, [created.threadId], {
           queue,
           state,
           stoppedAtMs,
         });
-        return createChild.apply(configured.stores.conversations, args);
+        return createChild.apply(configured.stores.threads, args);
       });
     onTestFinished(() => create.mockRestore());
     let childId = "";
@@ -557,7 +557,7 @@ describe("conversation stop API on the core Turn engine", () => {
             parentToolCallId: "core-late-spawn-child",
             parentTurnId: turnId,
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         ));
         return { content: [{ type: "text", text: "Spawned." }] };
       },

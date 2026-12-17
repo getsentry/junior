@@ -40,6 +40,12 @@ export const bashToolDefinition = zodToolDefinition({
         "Optional command timeout in milliseconds. Use for commands that may hang.",
       )
       .optional(),
+    allow_wait: z
+      .boolean()
+      .describe(
+        "Set true to run a command that waits, such as a sleep over 30 seconds or a polling loop. Without it, such a command is refused. Set it only when no Watch or timer fits.",
+      )
+      .optional(),
   }),
   outputSchema: juniorToolOutputSchema,
 });

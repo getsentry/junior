@@ -52,7 +52,7 @@ export async function appendAutomatedTurnLimitNotice(
     turnId: string;
   },
 ): Promise<AutomatedTurnLimitNotice> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId: args.threadId,
   });
   const notice: AutomatedTurnLimitNotice = {

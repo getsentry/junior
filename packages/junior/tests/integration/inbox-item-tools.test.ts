@@ -82,7 +82,7 @@ async function thread(
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -444,7 +444,7 @@ describe("inbox item tools", () => {
   it("assigns the active Participants when a Turn without a person asks", async () => {
     const ana = await user("ana@example.com");
     const ben = await user("ben@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: { email: "ana@example.com" },
       threadId: "local:web:shared",
       destination: { platform: "local", threadId: "local:web:shared" },

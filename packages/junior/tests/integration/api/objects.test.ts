@@ -45,7 +45,7 @@ const THREAD_URL = `${DASHBOARD}/conversations/${encodeURIComponent(THREAD_ID)}`
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
 async function recordPrivateThread() {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     actor: {
       email: "alice@example.com",
       fullName: "Alice Example",

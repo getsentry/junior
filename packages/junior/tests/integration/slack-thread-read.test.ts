@@ -3,9 +3,11 @@ import { createSlackThreadReadTool } from "@/chat/slack/tools/thread-read";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import {
+  authTestOk,
   threadsInfoOk,
   threadsJoinOk,
   threadsRepliesPage,
+  usersInfoOk,
 } from "../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
@@ -120,7 +122,7 @@ describe("slackThreadRead", () => {
   });
 
   it("returns Conversation ids for the thread", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     const nowMs = Date.parse("2026-07-01T12:00:00.000Z");
     for (const threadId of [
       "automation-run:1",
@@ -429,8 +431,63 @@ describe("slackThreadRead", () => {
     expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(0);
   });
 
+  it("reads a public channel thread outside a Slack conversation", async () => {
+    queueSlackApiResponse("auth.test", {
+      body: authTestOk({ teamId: "T123" }),
+    });
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "C0PUBLIC", isPrivate: false }),
+    });
+    queueSlackApiResponse("conversations.replies", {
+      body: threadsRepliesPage({
+        threadTs: "1700000000.100000",
+        messages: [
+          {
+            ts: "1700000000.100000",
+            thread_ts: "1700000000.100000",
+            user: "U0ADA",
+            text: "linked from the web by <@U0ADA>",
+          },
+        ],
+      }),
+    });
+    queueSlackApiResponse("users.info", {
+      body: usersInfoOk({ userId: "U0ADA", realName: "Ada Lovelace" }),
+    });
+
+    const tool = createSlackThreadReadTool(testApp(), undefined);
+    const result = await executeTool(tool, {
+      url: "https://sentry.slack.com/archives/C0PUBLIC/p1700000000100000",
+    });
+
+    expect(result).toMatchObject({ channel_id: "C0PUBLIC", count: 1 });
+    expect(result.messages[0]).toMatchObject({
+      user: "U0ADA",
+      user_name: "Ada Lovelace",
+      text: "linked from the web by <@U0ADA|Ada Lovelace>",
+    });
+    expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
+  });
+
+  it("blocks a private channel outside a Slack conversation", async () => {
+    queueSlackApiResponse("auth.test", {
+      body: authTestOk({ teamId: "T123" }),
+    });
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "C0SECRET", isPrivate: true }),
+    });
+
+    const tool = createSlackThreadReadTool(testApp(), undefined);
+    await expect(
+      executeTool(tool, {
+        url: "https://sentry.slack.com/archives/C0SECRET/p1700000000100000",
+      }),
+    ).rejects.toThrow("private");
+    expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(0);
+  });
+
   it("does not trust stale persisted public visibility when live Slack proof fails", async () => {
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C0STALE:1700000000.100000",
       channelName: "was-public",
       destination: {

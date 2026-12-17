@@ -44,12 +44,12 @@ async function listAgents() {
 }
 
 async function createHarness(agentRunner: AgentRunner) {
-  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const { threadStore, fixture } = await prepareParentThread(testApp());
   const work = await createThreadWorkHarness(testApp(), agentRunner);
   const { queue, state } = work;
   return {
     close: async () => await fixture.close(),
-    conversationStore,
+    threadStore,
     deliver: createPublishChildTurn(testApp(), { queue, state }),
     mailbox: async (threadId: string) =>
       (await getThreadWorkState({ threadId, state }))?.messages ?? [],
@@ -90,7 +90,7 @@ async function createHarness(agentRunner: AgentRunner) {
             parentToolCallId: input.idempotencyKey,
             parentTurnId: input.idempotencyKey,
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         )
       ).childThreadId,
     state,
@@ -262,7 +262,7 @@ describe("stopping child agents", () => {
       ]);
       await stopThread(testApp(), {
         threadId: watcherId,
-        conversationStore: harness.conversationStore,
+        threadStore: harness.threadStore,
         queue: harness.queue,
         state: harness.state,
       });
@@ -334,7 +334,7 @@ describe("stopping child agents", () => {
       await expect(
         stopThread(testApp(), {
           threadId: externalId,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         }),
