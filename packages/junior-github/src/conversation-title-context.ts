@@ -178,7 +178,7 @@ function objectTitle(
   return raw?.replace(/\s+/g, " ").trim() || undefined;
 }
 
-export async function loadGitHubConversationTitleContext(args: {
+export async function loadGitHubThreadTitleContext(args: {
   config: Record<string, string>;
   loadObject(reference: GitHubReference): Promise<unknown>;
   log: PluginLogger;

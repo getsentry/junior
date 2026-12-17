@@ -247,7 +247,7 @@ describe.sequential("example build discovery integration", () => {
 
     const [response] = await fetchFromExampleApp([
       {
-        url: "http://localhost/api/internal/agent/continue",
+        url: "http://localhost/api/internal/turn/wakes",
         method: "POST",
         body: "{}",
         headers: {

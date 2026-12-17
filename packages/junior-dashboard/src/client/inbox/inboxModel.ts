@@ -290,7 +290,7 @@ export function fyiCount(count: number): string {
 export function itemRowSubtitle(
   item: Partial<Pick<InboxItemPayload, "subject">> &
     Pick<InboxItemPayload, "title">,
-  conversationTitle: string | undefined,
+  threadTitle: string | undefined,
 ): string | undefined {
   const subject = item.subject?.object?.title;
   const tail = subject ? / \(([^()]+)\)$/.exec(subject) : null;
@@ -298,7 +298,7 @@ export function itemRowSubtitle(
     subject && tail && item.title.includes(tail[1]!)
       ? subject.slice(0, tail.index)
       : subject;
-  const parts = [...new Set([about, conversationTitle])].filter(
+  const parts = [...new Set([about, threadTitle])].filter(
     (part): part is string => Boolean(part) && part !== item.title,
   );
   return parts.length > 0 ? parts.join(" · ") : undefined;

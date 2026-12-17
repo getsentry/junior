@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  getAssistantThreadContext,
   getMessageTs,
   getTeamId,
   stripLeadingBotMention,
@@ -39,56 +38,6 @@ describe("stripLeadingBotMention", () => {
         stripLeadingSlackMentionToken: true,
       }),
     ).toBe("<@U0OTHER> status?");
-  });
-});
-
-describe("getAssistantThreadContext", () => {
-  it("uses the current raw message ts for the first non-DM thread reply", () => {
-    expect(
-      getAssistantThreadContext({
-        raw: {
-          channel: "C12345",
-          ts: "1700000000.200",
-        },
-      } as any),
-    ).toEqual({
-      channelId: "C12345",
-      threadTs: "1700000000.200",
-    });
-  });
-
-  it("uses the current raw thread_ts when Slack provides it", () => {
-    expect(
-      getAssistantThreadContext({
-        raw: {
-          channel: "D12345",
-          thread_ts: "1700000000.100",
-          ts: "1700000000.200",
-        },
-      } as any),
-    ).toEqual({
-      channelId: "D12345",
-      threadTs: "1700000000.100",
-    });
-  });
-
-  it("does not synthesize assistant thread_ts from the message ts", () => {
-    expect(
-      getAssistantThreadContext({
-        raw: {
-          channel: "D12345",
-          ts: "1700000000.200",
-        },
-      } as any),
-    ).toBeUndefined();
-  });
-
-  it("does not read Message.threadId, which can be a Conversation id", () => {
-    expect(
-      getAssistantThreadContext({
-        threadId: "slack:C12345:1700000000.300",
-      } as any),
-    ).toBeUndefined();
   });
 });
 

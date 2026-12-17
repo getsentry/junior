@@ -18,7 +18,6 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";
-import { appendInboundMessage } from "@/chat/task-execution/store";
 import {
   appendVisibleHistory,
   createChild,
@@ -114,9 +113,8 @@ describe("versions API", () => {
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await recordRoot(testApp(), OTHER, "private");
     const read = async (threadId = OWN) => {
-      const { threadDetails: conversationDetails, ...tokens } =
-        await readVersions(app, [threadId]);
-      return { ...tokens, conversation: conversationDetails[threadId] };
+      const { threadDetails, ...tokens } = await readVersions(app, [threadId]);
+      return { ...tokens, conversation: threadDetails[threadId] };
     };
     const detailVersion = async () =>
       (await app.request(`http://localhost/api/threads/${OWN}`)).headers.get(
@@ -156,25 +154,6 @@ describe("versions API", () => {
     expect(feedMoved(withChild, withChildTurn)).toEqual(["threads"]);
     expect(await detailVersion()).toBe(withChildTurn.conversation);
 
-    await appendInboundMessage(testApp(), {
-      state: testApp().state,
-      message: {
-        threadId: OWN,
-        createdAtMs: 10,
-        delivery: "defer",
-        inboundMessageId: `${OWN}:input`,
-        input: { text: "Any news?" },
-        receivedAtMs: 10,
-        source: "slack",
-      },
-      nowMs: 10,
-    });
-    const withInput = await read();
-    expect(changed(withChildTurn, withInput)).toEqual([
-      "conversation",
-      "threads",
-    ]);
-
     const pinned = await app.request(
       `http://localhost/api/threads/${OWN}/pin`,
       {
@@ -185,8 +164,11 @@ describe("versions API", () => {
     );
     expect(pinned.status).toBe(200);
     const withPin = await read();
-    expect(changed(withInput, withPin)).toEqual(["conversation", "threads"]);
-    expect(feedMoved(withInput, withPin)).toEqual(["pin"]);
+    expect(changed(withChildTurn, withPin)).toEqual([
+      "conversation",
+      "threads",
+    ]);
+    expect(feedMoved(withChildTurn, withPin)).toEqual(["pin"]);
     expect(await detailVersion()).toBe(withPin.conversation);
 
     const item = await insertInboxItem(testApp(), testApp().sql.db(), {

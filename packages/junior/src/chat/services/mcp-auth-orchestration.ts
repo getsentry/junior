@@ -24,10 +24,7 @@ import {
   formatProviderLabel,
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
-import {
-  abandonReplacedPendingAuth,
-  canReusePendingAuthLink,
-} from "@/chat/services/pending-auth";
+import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
@@ -269,11 +266,6 @@ export function createMcpAuthOrchestration(
           `Unable to deliver MCP authorization link for plugin "${provider}"`,
         );
       }
-      await abandonReplacedPendingAuth(app, {
-        threadId,
-        previousPendingAuth: pendingAuth,
-        nextPendingAuth,
-      });
     } else {
       await deleteMcpAuthSession(app, authSessionId);
       await recordPendingAuth(nextPendingAuth);

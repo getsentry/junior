@@ -23,10 +23,6 @@ import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { renderSlackObjectCard } from "@/chat/slack/object-card";
 import {
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
-} from "../../fixtures/thread-work";
-import {
   GITHUB_API,
   GITHUB_REPO,
   linkGitHubMember,
@@ -59,7 +55,6 @@ async function requestDetails(
     signingSecret: SIGNING_SECRET,
   });
   const waitUntil = client.waitUntil();
-  const queue = createThreadWorkQueueTestAdapter();
   const response = await handleSlackWebhook({
     request: client.event({
       type: "event_callback",
@@ -82,14 +77,11 @@ async function requestDetails(
           botUserId: "U0BOT",
           signingSecret: SIGNING_SECRET,
         }),
-      queue,
-      runtime: createNoopSlackWebhookRuntime(),
       state: createMemoryState(),
     },
   });
   expect(response.status).toBe(200);
   await waitUntil.flush();
-  expect(queue.sentRecords()).toEqual([]);
   expect(slackApiOutbox.messages()).toEqual([]);
   return slackApiOutbox.calls("entity.presentDetails").at(-1)?.params;
 }

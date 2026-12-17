@@ -7,19 +7,15 @@ import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { createWatchEventsTool } from "@/chat/tools/watch-events";
 import { juniorAutomations } from "@/db/schema/automations";
 import { context, execute } from "../../fixtures/event-automations";
 import {
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   SLACK_BOT_USER_ID,
   slackEnvelope,
   slackWebhookRequest,
-  type ThreadWorkQueueTestAdapter,
 } from "../../fixtures/thread-work";
 import {
   createConfiguredJuniorSqlFixture,
@@ -32,8 +28,13 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
+import { turnInputs } from "../../fixtures/turn-inputs";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -43,7 +44,13 @@ vi.hoisted(() => {
 const TEAM_ID = "T123";
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ThreadWorkQueueTestAdapter;
+
+async function sentRecords(): Promise<Array<{ threadId: string }>> {
+  const threadIds = (await turnInputs(testApp())).map(
+    (input) => input.threadId,
+  );
+  return [...new Set(threadIds)].map((threadId) => ({ threadId }));
+}
 
 function trigger(match?: Record<string, string | string[]>) {
   return {
@@ -108,8 +115,6 @@ async function postChannelMessage(input: {
     services: {
       app: testApp(),
       getSlackAdapter: () => slackAdapter,
-      queue,
-      runtime: createNoopSlackWebhookRuntime(),
       state,
     },
   });
@@ -120,7 +125,6 @@ describe("Slack channel-message automations", () => {
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.threads.recordActivity({
       threadId: "test:event-annotations",
       destination: {
@@ -190,11 +194,11 @@ describe("Slack channel-message automations", () => {
       (await postChannelMessage({ channel: "C999", ts: "1712345.0003" }))
         .status,
     ).toBe(200);
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await sentRecords()).toEqual([]);
 
     expect((await postChannelMessage({ ts: "1712345.0004" })).status).toBe(200);
     expect((await postChannelMessage({ ts: "1712345.0004" })).status).toBe(200);
-    const sent = queue.sentRecords();
+    const sent = await sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
@@ -219,19 +223,14 @@ describe("Slack channel-message automations", () => {
       threadTs: "1712345.0004",
       ts: "1712345.0006",
     });
-    expect(queue.sentRecords().map((record) => record.threadId)).not.toContain(
-      "slack:C123:1712345.0004",
+    expect(
+      (await sentRecords()).map((record) => record.threadId),
+    ).not.toContain("slack:C123:1712345.0004");
+    const runInputs = (await turnInputs(testApp())).filter(
+      (input) => input.threadId === runThreadId,
     );
-    const work = await getThreadWorkState({
-      threadId: runThreadId,
-      state: testApp().state,
-    });
-    expect(work?.execution.pendingMessages).toContainEqual(
-      expect.objectContaining({
-        input: expect.objectContaining({
-          text: expect.stringContaining("any update?"),
-        }),
-      }),
+    expect(JSON.stringify(runInputs.map((input) => input.payload))).toContain(
+      "any update?",
     );
 
     await execute(
@@ -281,14 +280,14 @@ describe("Slack channel-message automations", () => {
       ts: "1712346.0001",
       user: "U888",
     });
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await sentRecords()).toEqual([]);
 
     await postChannelMessage({
       botId: "B777",
       ts: "1712346.0002",
       user: "U777",
     });
-    const sent = queue.sentRecords();
+    const sent = await sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
@@ -366,7 +365,7 @@ describe("Slack channel-message automations", () => {
         ts: `1712348.000${index + 1}`,
       });
     }
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await sentRecords()).toEqual([]);
 
     await postChannelMessage({
       botId: "B777",
@@ -374,7 +373,7 @@ describe("Slack channel-message automations", () => {
       noUser: true,
       ts: "1712348.0009",
     });
-    const sent = queue.sentRecords();
+    const sent = await sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
@@ -447,7 +446,7 @@ describe("Slack channel-message automations", () => {
       body: { ...external, user: { ...external.user, team_id: "TEXTERNAL" } },
     });
     await post("B704", "1712349.0004");
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await sentRecords()).toEqual([]);
 
     await post("B705", "1712349.0005", { team_id: TEAM_ID, deleted: false });
     queueSlackApiResponse("bots.info", {
@@ -463,7 +462,7 @@ describe("Slack channel-message automations", () => {
       { team_id: TEAM_ID, deleted: false },
       ENTERPRISE_CHANNEL,
     );
-    expect(queue.sentRecords()).toHaveLength(3);
+    expect(await sentRecords()).toHaveLength(3);
     expect(
       getCapturedSlackApiCalls("bots.info").map((call) => call.params["bot"]),
     ).toEqual(["B703", "B704", "B706"]);
@@ -514,7 +513,7 @@ describe("Slack channel-message automations", () => {
       ts: "1712347.0002",
       user: "U777",
     });
-    const sent = queue.sentRecords();
+    const sent = await sentRecords();
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
@@ -530,7 +529,7 @@ describe("Slack channel-message automations", () => {
       ts: "1712347.0003",
       user: "U777",
     });
-    expect(queue.sentRecords()).toHaveLength(3);
+    expect(await sentRecords()).toHaveLength(3);
   });
 
   it("watches only the channel where the automation posts", async () => {
@@ -582,7 +581,7 @@ describe("Slack channel-message automations", () => {
       })
       .where(eq(juniorAutomations.id, automation.id));
     expect((await postChannelMessage({ ts: "1712345.0006" })).status).toBe(200);
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await sentRecords()).toEqual([]);
 
     const { automation: scoped } = (await execute(
       createAutomationTool(
@@ -626,7 +625,7 @@ describe("Slack channel-message automations", () => {
     expect(saved?.trigger).toMatchObject({ identifier: "C123" });
     expect(saved?.trigger.match).toBeUndefined();
     expect((await postChannelMessage({ ts: "1712345.0007" })).status).toBe(200);
-    expect(queue.sentRecords()).toHaveLength(1);
+    expect(await sentRecords()).toHaveLength(1);
 
     await expect(
       execute(

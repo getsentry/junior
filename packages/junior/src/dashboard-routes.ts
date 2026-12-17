@@ -7,7 +7,6 @@ import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
 } from "@/chat/plugins/hooks/routes";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 export interface JuniorDashboardOptions {
   authPath?: string;
@@ -15,7 +14,7 @@ export interface JuniorDashboardOptions {
   basePath?: string;
   baseURL?: string;
   disabled?: boolean;
-  mockConversations?: boolean;
+  mockThreads?: boolean;
   sessionMaxAgeSeconds?: number;
   trustedOrigins?: string[];
 }
@@ -26,7 +25,6 @@ export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   allowedDomains: string[];
   auth?: SignInAuth;
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  threadWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: PluginApiRouteRegistration[];
 }
 
@@ -65,7 +63,6 @@ export async function createDashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  threadWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions | undefined;
   createDashboardApp: CreateDashboardApp | undefined;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -82,7 +79,6 @@ export async function createDashboardRouteRegistrations(args: {
     app: args.app,
     auth: args.auth,
     authenticatedRoutes: args.authenticatedRoutes,
-    threadWorkQueue: args.threadWorkQueue,
     dashboard: args.dashboard,
     createDashboardApp,
     pluginRoutes: args.pluginRoutes,
@@ -337,7 +333,6 @@ function dashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  threadWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions;
   createDashboardApp: CreateDashboardApp;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -352,7 +347,6 @@ function dashboardRouteRegistrations(args: {
       authRequired: dashboardRequiresSignIn(args.app, args.dashboard),
       ...(args.auth ? { auth: args.auth } : undefined),
       authenticatedRoutes: args.authenticatedRoutes,
-      threadWorkQueue: args.threadWorkQueue,
       pluginRoutes: args.pluginRoutes,
     };
     app ??= args.createDashboardApp(dashboardOptions);

@@ -19,12 +19,12 @@ export async function requireThreadChildAgents(
   if (!thread) throwApiError(404, "Thread not found.");
 
   const db = app.sql.db();
-  const [accessByConversation, children] = await Promise.all([
+  const [accessByThread, children] = await Promise.all([
     readThreadAccessFromSql(db, [threadId], options.viewer),
     listChildAgents(app, threadId),
   ]);
   const canExposePayload =
-    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
   const childIds = children.map((agent) => agent.childThreadId);
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([

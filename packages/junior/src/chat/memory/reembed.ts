@@ -13,7 +13,7 @@ import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
 } from "@/db/schema/memory";
-import { refreshEmbeddings } from "@/db/embeddings";
+import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
@@ -85,9 +85,9 @@ export async function reembedMemories(args: {
   deadlineMs: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
-}): Promise<number> {
+}): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
-  const refresh = await refreshEmbeddings<{
+  return await refreshEmbeddings<{
     content: string;
     id: string;
     text: string;
@@ -143,5 +143,4 @@ export async function reembedMemories(args: {
         });
     },
   });
-  return refresh.embedded;
 }

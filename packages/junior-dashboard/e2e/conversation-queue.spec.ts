@@ -1,5 +1,5 @@
 import { MAX_INPUT_ATTACHMENTS, webMessageId } from "@sentry/junior/api/schema";
-import type { ConversationPendingMessage } from "@sentry/junior/api/schema";
+import type { ThreadPendingMessage } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "./test";
 import { openThreadInApp, withRequestedMailbox } from "./harness";
@@ -14,7 +14,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
   const threadId = "slack:CQA123:1770000000.000100";
   const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     createdAt,
     receivedAt: createdAt,
     delivery: "defer",
@@ -26,7 +26,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
   };
   const sentMessage = { ...queuedMessage, text: "Sent before stop" };
   let active = true;
-  let queued: ConversationPendingMessage[] = [queuedMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage];
   let stopRequests = 0;
   await page.route(`${path}/messages`, async (route) => {
     const body = route.request().postDataJSON();
@@ -120,7 +120,7 @@ test("edits a queued message back into the composer", async ({
   const threadId = "slack:CQA123:1770000000.000100";
   const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
     attachments: [
       {
@@ -139,14 +139,14 @@ test("edits a queued message back into the composer", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  const readMessage: ConversationPendingMessage & { text: string } = {
+  const readMessage: ThreadPendingMessage & { text: string } = {
     ...queuedMessage,
     attachments: undefined,
     inboundMessageId: "queued-read",
     messageId: "queued-read",
     text: "Already read",
   };
-  let queued: ConversationPendingMessage[] = [queuedMessage, readMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage, readMessage];
   const steerRequests: string[][] = [];
   await page.route(`${path}/queued-messages/steer`, async (route) => {
     const ids = route.request().postDataJSON().inboundMessageIds as string[];
@@ -277,7 +277,7 @@ test("moves queued text to the composer before the cancel lands", async ({
   const threadId = "slack:CQA123:1770000000.000100";
   const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
     createdAt,
     receivedAt: createdAt,
@@ -288,7 +288,7 @@ test("moves queued text to the composer before the cancel lands", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  let queued: ConversationPendingMessage[] = [queuedMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage];
   let sends = 0;
   await page.route(`${path}/messages`, async (route) => {
     sends += 1;

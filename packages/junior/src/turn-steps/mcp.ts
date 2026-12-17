@@ -49,11 +49,11 @@ export function openTurnMcp(
   { inputs, requester, credentialContext }: TurnRequester,
   {
     pluginHooks,
-    conversationPrivacy,
+    threadPrivacy,
     signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
-    conversationPrivacy: ThreadPrivacy | undefined;
+    threadPrivacy: ThreadPrivacy | undefined;
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
@@ -151,7 +151,7 @@ export function openTurnMcp(
             ...getMcpProviderErrorAttributes(closeError),
             "exception.message": getMcpAwareTelemetryMessage(
               closeError,
-              conversationPrivacy,
+              threadPrivacy,
             ),
           });
         });

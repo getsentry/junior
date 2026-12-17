@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -158,6 +159,12 @@ export function createLocalSandboxProvider({
     input: SandboxCommandInput,
   ): Promise<SandboxCommandResult> => {
     const proxy = await proxyEnv(sessionId);
+    const cwd = input.cwd ?? SANDBOX_WORKSPACE_ROOT;
+    if (!existsSync(hostPath(root, cwd))) {
+      throw new Error(
+        `failed to start process: chdir ${cwd}: no such file or directory`,
+      );
+    }
     return await new Promise((resolve, reject) => {
       const env = Object.fromEntries(
         Object.entries(input.env ?? {}).map(([key, value]) => [
@@ -169,7 +176,7 @@ export function createLocalSandboxProvider({
         input.cmd,
         (input.args ?? []).map((arg) => mapArgument(root, arg)),
         {
-          cwd: hostPath(root, input.cwd ?? SANDBOX_WORKSPACE_ROOT),
+          cwd: hostPath(root, cwd),
           env: { ...process.env, ...env, ...proxy },
           maxBuffer: 64 * 1024 * 1024,
           signal: input.signal,

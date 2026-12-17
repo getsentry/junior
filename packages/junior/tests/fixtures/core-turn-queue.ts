@@ -31,16 +31,12 @@ const APP_URL = "http://fixture.localhost";
 export async function startCoreTurnQueue(
   appContext: AppContext,
   args: {
-    run: boolean;
     fetch: (request: Request) => Promise<Response>;
     track: (task: Promise<unknown>, request: Request) => void;
     cacheWarmups?: boolean;
   },
-): Promise<LocalVercelQueueServer | undefined> {
+): Promise<LocalVercelQueueServer> {
   const config = appContext.config;
-  if (!args.run) {
-    return undefined;
-  }
   const port = config.queue.apiUrl
     ? Number(new URL(config.queue.apiUrl).port)
     : 0;

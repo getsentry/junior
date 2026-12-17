@@ -2,11 +2,11 @@ import {
   bigint,
   foreignKey,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import { juniorAutomations } from "./automations";
 
 export const juniorAutomationVersions = pgTable(

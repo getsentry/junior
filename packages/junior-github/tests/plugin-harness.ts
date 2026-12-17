@@ -16,7 +16,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { expect } from "vitest";
 import { githubPlugin } from "../src/index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
 
 export function subjectKey(subject: { id: string; kind: string }): string {
@@ -296,7 +296,7 @@ export function createPluginHarness(
       cache,
       codeChanges,
       httpCache: passThroughHttpCache,
-      threadChanges: conversationChangesThrough({
+      threadChanges: threadChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -348,7 +348,7 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
-      threadChanges: conversationChangesThrough({
+      threadChanges: threadChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),

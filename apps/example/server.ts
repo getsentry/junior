@@ -18,7 +18,7 @@ const { app } = await createApp({
   allowedDomains: ["sentry.io"],
   dashboard: {
     authRequired: exampleDashboardAuthRequired(),
-    mockConversations: exampleDashboardMockThreads(),
+    mockThreads: exampleDashboardMockThreads(),
   },
   plugins,
   configDefaults: {

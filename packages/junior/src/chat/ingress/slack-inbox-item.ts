@@ -41,7 +41,6 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
@@ -62,7 +61,6 @@ export interface SlackInboxItemServices {
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -154,7 +152,6 @@ async function act(
     threadTs: target.threadTs,
   });
   const delivery: InboxItemDelivery = {
-    queue: services.queue,
     show: createInboxItemShow(app, () => services.adapter),
   };
   let recordOnly = args.action === "dismiss";

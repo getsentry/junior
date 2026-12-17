@@ -1,6 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
@@ -23,7 +22,6 @@ export function deliverAfterStep(
   args: {
     delivery: Delivery;
     botName: string;
-    compat__mainWorkQueue: ThreadWorkQueue;
   },
   withStepContext: WithStepContext,
 ): WithStepContext {
@@ -55,7 +53,6 @@ export function deliverAfterStep(
           turn.threadId,
           args.delivery,
           args.botName,
-          args.compat__mainWorkQueue,
         );
       } catch (error) {
         logException(error, "turn.delivery.failed", {

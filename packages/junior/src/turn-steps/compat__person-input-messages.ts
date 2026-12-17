@@ -1,6 +1,6 @@
 import { parseDestination } from "@/chat/destination";
 import type { LegacyWebMailboxMetadata } from "@/threads/web-mailbox";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { compat__personMessageId } from "./compat__message-id";
 import {

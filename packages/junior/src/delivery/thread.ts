@@ -2,10 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { getChildAgentLockName } from "@/chat/child-agents/ids";
 import { starterUpdateInput } from "@/chat/child-agents/result";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
-import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
-import { compat__enqueueUpdateOnMain } from "@/turn-steps/compat__agent-intake";
 import { writeCoreAgentInput } from "@/turn-steps/ingress";
 
 export type ThreadWake = {
@@ -23,7 +20,6 @@ export async function deliverToThread(
     turnId: string;
     event: Record<string, unknown> | undefined;
   },
-  compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<
   | { state: "sent"; wake: ThreadWake | undefined }
   | { state: "skipped" }
@@ -49,10 +45,6 @@ export async function deliverToThread(
         update: { status: update.status, text: update.text },
       });
       if (!input) return undefined;
-      if ((await compat__engineFor(app, input.threadId)) === "main") {
-        await compat__enqueueUpdateOnMain(app, input, compat__mainWorkQueue);
-        return { wake: undefined };
-      }
       await writeCoreAgentInput(app, input, {
         childActor: update.actor,
         senderTurnId: row.turnId,

@@ -12,10 +12,7 @@ import { createSpace } from "@/spaces/store";
 import { setTodoStatusByUser } from "@/chat/todos/store";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
-import {
-  createThreadFixture,
-  type ThreadFixture,
-} from "../../../fixtures/thread";
+import { createThreadFixture } from "../../../fixtures/thread";
 import { useGitHubEvents } from "../../../fixtures/event-automations";
 import {
   addPullRequestItem,
@@ -39,13 +36,12 @@ const SPACE_THREAD = "agent:thread-in-private-space";
 
 describe("To-dos for a person in the Inbox", () => {
   let appContext: AppContext;
-  let fixture: ThreadFixture;
 
   beforeEach(async () => {
     appContext = testApp();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createThreadFixture(appContext);
+    await createThreadFixture(appContext);
     await thread(appContext, ROOT, "public");
   });
 
@@ -58,8 +54,7 @@ describe("To-dos for a person in the Inbox", () => {
     const tool = createUpdateTodosTool(
       appContext,
       { threadId },
-      createSlackInboxItemToolServices(appContext, () => fixture.queue)
-        .findMentionedUserId,
+      createSlackInboxItemToolServices(appContext).findMentionedUserId,
     );
     return async (input: unknown) =>
       (await tool.execute!(tool.prepareArguments!(input) as never, {})) as {
@@ -68,7 +63,7 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   function inbox(viewer: User) {
-    const asViewer = api(appContext, fixture, viewer);
+    const asViewer = api(appContext, viewer);
     const read = async (path: string) =>
       await (await asViewer.request(path)).json();
     return {
@@ -487,9 +482,7 @@ describe("To-dos for a person in the Inbox", () => {
   });
 
   function publisher() {
-    return createEventAppPublisher(appContext, {
-      conversationWork: () => ({ queue: fixture.queue }),
-    });
+    return createEventAppPublisher(appContext);
   }
 
   function otherPullRequestMerged(): Event {
@@ -505,11 +498,9 @@ describe("To-dos for a person in the Inbox", () => {
 
   async function todoState(ref: string) {
     const { todos } = (await (
-      await api(
-        appContext,
-        fixture,
-        await user(appContext, "ana@example.com"),
-      ).request(`/threads/${ROOT}/todos`)
+      await api(appContext, await user(appContext, "ana@example.com")).request(
+        `/threads/${ROOT}/todos`,
+      )
     ).json()) as {
       todos: { id: number; status: string; changedBy?: string }[];
     };

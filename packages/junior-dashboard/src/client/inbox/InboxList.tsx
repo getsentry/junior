@@ -87,13 +87,13 @@ function RowsLoading() {
 
 export function InboxList(props: { error?: string; phone?: boolean }) {
   const data = useInboxData();
-  const ready = data.itemsLoaded && data.conversationsLoaded;
+  const ready = data.itemsLoaded && data.threadsLoaded;
   const state = useInboxListState(ready);
   const { view } = state;
   useDocumentTitle(INBOX_VIEW_LABELS[view]);
   const { nowMs, readSnoozed, snoozes, sweeper, titleOf } = data;
-  const conversationOf = (id: string | undefined) =>
-    id === undefined ? undefined : data.conversationById.get(id);
+  const threadOf = (id: string | undefined) =>
+    id === undefined ? undefined : data.threadById.get(id);
   useEffect(readSnoozed, [readSnoozed]);
   const inboxShown = view === "inbox" && ready;
   useEffect(() => {
@@ -146,7 +146,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   });
 
   const [params] = useSearchParams();
-  const { conversationState, pinnedOnly, type } = listFiltersOf(
+  const { threadState, pinnedOnly, type } = listFiltersOf(
     params,
     view,
     data.signedIn,
@@ -162,13 +162,13 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   const [held, setHeld] = useState<RowPlaces>();
   const latestStreamRows =
     view === "conversations"
-      ? data.conversationRows.filter(
+      ? data.threadRows.filter(
           (row) =>
             (!pinnedOnly || row.conversation?.pinnedAt) &&
             inThreadState(
               row.conversation,
               row.bundle?.needsYou ?? false,
-              conversationState,
+              threadState,
             ),
         )
       : [];
@@ -364,7 +364,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
     const title = titleOf(row.threadId) ?? row.newest.title;
     const acted = { items: row.items, key, passing: options.passing, title };
     const head = options.itemRow
-      ? codeChangeHead(row.newest, conversationOf(row.threadId))
+      ? codeChangeHead(row.newest, threadOf(row.threadId))
       : undefined;
     const expanded = state.expandedKey === key;
     const wake = row.items.find(
@@ -388,7 +388,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
         conversation={
           options.stacked || options.itemRow
             ? undefined
-            : (options.conversation ?? conversationOf(row.threadId))
+            : (options.conversation ?? threadOf(row.threadId))
         }
         threadId={row.threadId}
         expanded={expanded}
@@ -473,7 +473,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
     const title = titleOf(row.threadId) ?? row.newest.title;
     return (
       <InboxStack
-        conversation={conversationOf(row.threadId)}
+        conversation={threadOf(row.threadId)}
         expandedKey={state.expandedKey}
         key={stackKey}
         keys={rows.map((stacked) => stacked.key)}
@@ -512,7 +512,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
       </InboxStack>
     );
   };
-  const conversationRow = (row: ThreadRow) => {
+  const threadRow = (row: ThreadRow) => {
     const key = `conversation:${row.threadId}`;
     if (row.bundle)
       return bundleRow(row.bundle, {
@@ -611,7 +611,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
           label={section.label}
           onToggle={() => toggleSection(section.key)}
         >
-          {section.rows.map((row) => conversationRow(row))}
+          {section.rows.map((row) => threadRow(row))}
         </InboxSection>
       ),
     );
@@ -685,10 +685,10 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   } else if (view === "conversations") {
     body =
       streamRows.length === 0 &&
-      !(conversationState !== "all" && !pinnedOnly && data.feed.hasMore) ? (
+      !(threadState !== "all" && !pinnedOnly && data.feed.hasMore) ? (
         <InboxEmptyState
           label={
-            conversationState === "all" && !pinnedOnly
+            threadState === "all" && !pinnedOnly
               ? "No threads yet"
               : "No threads match these filters"
           }
@@ -783,7 +783,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   const headerBar = Boolean(heading && !props.phone);
   const filters = hasListFilters(view, data.signedIn) ? (
     <ListFilters
-      conversationState={conversationState}
+      threadState={threadState}
       counts={data.todoCounts}
       pinnedOnly={pinnedOnly}
       search={params.toString()}

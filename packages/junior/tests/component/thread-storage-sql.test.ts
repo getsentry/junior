@@ -1,4 +1,3 @@
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -35,7 +34,6 @@ import {
   recordSkillLoaded,
   recordToolExecutionStarted,
 } from "@/threads/projection";
-import { ThreadTurnLifecycleService } from "@/threads/turn-lifecycle";
 import { trimThreadMessages } from "@/chat/services/thread-memory";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { recordToolStart } from "@/turn-steps/tool-hooks";
@@ -709,48 +707,6 @@ describe("SQL conversation storage", () => {
       { idempotencyKey: "event:repeated", provider: "github", seq: 0 },
       { idempotencyKey: "event:next", provider: "sentry", seq: 1 },
     ]);
-  });
-
-  it("persists only the first conflicting terminal turn event", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    await seedThread(fixture, THREAD_ID);
-    const store = createSqlThreadEventStore(fixture.sql, testApp().state);
-    const lifecycle = new ThreadTurnLifecycleService(store, {
-      app: testApp(),
-      watchQueue: createThreadWorkQueueTestAdapter,
-    });
-    await lifecycle.start({
-      threadId: THREAD_ID,
-      createdAtMs: 1_000,
-      inputMessageIds: ["message-1"],
-      surface: "internal",
-      turnId: "turn-conflict",
-    });
-
-    await Promise.all([
-      lifecycle.complete({
-        threadId: THREAD_ID,
-        createdAtMs: 2_000,
-        outcome: "success",
-        turnId: "turn-conflict",
-      }),
-      lifecycle.fail({
-        threadId: THREAD_ID,
-        createdAtMs: 2_000,
-        failureCode: "delivery_failed",
-        turnId: "turn-conflict",
-      }),
-    ]);
-
-    const history = await store.loadHistory(THREAD_ID);
-    expect(history.map((event) => event.data.type)).toEqual([
-      "turn_started",
-      expect.stringMatching(/^turn_(?:completed|failed)$/),
-    ]);
-    expect(
-      history.filter((event) => event.idempotencyKey?.endsWith(":terminal")),
-    ).toHaveLength(1);
   });
 
   it("returns only the active history version", async () => {

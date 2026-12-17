@@ -493,9 +493,9 @@ test.describe("new UI", () => {
         },
       });
     });
-    const conversationVersion = () =>
+    const threadVersion = () =>
       JSON.stringify([queued, committed, active, started]);
-    await routeThreadVersion(page, conversationVersion);
+    await routeThreadVersion(page, threadVersion);
     await page.route(`${path}*`, async (route) => {
       detailReads += 1;
       detailReadsInFlight += 1;
@@ -507,7 +507,7 @@ test.describe("new UI", () => {
       await historyHeld;
       const detail = await mockThreadDetail(route);
       await route.fulfill({
-        headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
+        headers: { [THREAD_VERSION_HEADER]: threadVersion() },
         json: {
           ...detail,
           mailbox,

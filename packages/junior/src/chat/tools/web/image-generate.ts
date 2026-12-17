@@ -187,7 +187,7 @@ export function createImageGenerateTool(
   options: {
     enrichmentModelId: string;
     modelId: string;
-    canSendFilesToActiveConversation?: boolean;
+    canSendFilesToActiveThread?: boolean;
     modelCost: ThreadModelCost;
     sandbox: SandboxWorkspace;
   },
@@ -294,7 +294,7 @@ export function createImageGenerateTool(
           image_count: fileRefs.length,
           images: fileRefs,
           ...resizeResult,
-          delivery: options.canSendFilesToActiveConversation
+          delivery: options.canSendFilesToActiveThread
             ? "Generated images were written to sandbox paths. To share them, pass the returned image objects unchanged as sendFiles files."
             : "Generated images were written to sandbox paths, but this runtime has no file-send tool for the active conversation.",
         };

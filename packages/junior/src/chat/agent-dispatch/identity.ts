@@ -7,7 +7,6 @@ import {
 import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 export type IdentityDispatcher = (
   plugin: string,
@@ -26,9 +25,6 @@ export function createIdentityDispatcher(
     | "state"
     | "stores"
   >,
-  args: {
-    threadWorkQueue: () => ThreadWorkQueue;
-  },
 ): IdentityDispatcher {
   const notLinked = (plugin: string, reason: string) => {
     logInfo("dispatch.identity.not_linked", {
@@ -56,7 +52,7 @@ export function createIdentityDispatcher(
         message: request.input,
         visibility: "public",
       },
-      { queue: args.threadWorkQueue() },
+      {},
     );
     const { threadId } = accepted;
     return {

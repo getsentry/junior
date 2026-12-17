@@ -71,12 +71,12 @@ export async function requireThreadTodos(
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
-  const [accessByConversation, todos] = await Promise.all([
+  const [accessByThread, todos] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
     listTodos(app, app.sql, threadId),
   ]);
   const canViewPrivateContent =
-    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
   const closed = todos
     .filter((todo) => !isOpenTodoStatus(todo.status))
     .sort((left, right) => right.updatedAtMs - left.updatedAtMs);

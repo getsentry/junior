@@ -303,10 +303,10 @@ export async function readPeopleProfileFromSql(
   }
   const recentThreadIds = recentRows.map((row) => row.threadId);
   const [
-    accessByConversation,
+    accessByThread,
     metricsByRoot,
-    automationTitleByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    firstHumanMessageTextByThread,
   ] = await Promise.all([
     readThreadAccessFromSql(db, recentThreadIds, options.viewer),
     readThreadTreeMetricsFromSql(db, recentThreadIds),
@@ -322,11 +322,9 @@ export async function readPeopleProfileFromSql(
     locations: statsItems(locations),
     recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
-        access: accessByConversation.get(row.threadId),
-        automationTitle: automationTitleByConversation.get(row.threadId),
-        firstHumanMessageText: firstHumanMessageTextByConversation.get(
-          row.threadId,
-        ),
+        access: accessByThread.get(row.threadId),
+        automationTitle: automationTitleByThread.get(row.threadId),
+        firstHumanMessageText: firstHumanMessageTextByThread.get(row.threadId),
         metrics: metricsByRoot.get(row.threadId),
       }),
     ),

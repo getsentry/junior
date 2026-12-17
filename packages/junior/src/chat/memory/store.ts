@@ -324,9 +324,7 @@ export interface MemoryStore {
   ): Promise<ArchiveExpiredMemoriesResult>;
   archiveMemory(input: ArchiveMemoryInput): Promise<MemoryRecord>;
   createMemory(input: CreateMemoryInput): Promise<CreateMemoryResult>;
-  createConversationMemory(
-    input: CreateMemoryInput,
-  ): Promise<CreateMemoryResult>;
+  createThreadMemory(input: CreateMemoryInput): Promise<CreateMemoryResult>;
   listMemories(input: ListMemoriesInput): Promise<MemoryRecord[]>;
   recallMemories(input: SearchMemoriesInput): Promise<MemoryRecord[]>;
   searchMemories(input: SearchMemoriesInput): Promise<MemoryRecord[]>;
@@ -1584,7 +1582,7 @@ export function createMemoryStore(
       return await createScopedMemory(input, "user");
     },
 
-    async createConversationMemory(input) {
+    async createThreadMemory(input) {
       return await createScopedMemory(input, "conversation");
     },
 

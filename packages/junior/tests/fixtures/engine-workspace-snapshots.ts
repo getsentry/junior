@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -11,13 +10,7 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { getWorkspaceByName } from "@/workspaces/store";
 
-export function engineWorkspaceSnapshots({
-  app,
-  queue,
-}: {
-  app: AppContext;
-  queue: () => ThreadWorkQueue | undefined;
-}) {
+export function engineWorkspaceSnapshots({ app }: { app: AppContext }) {
   const profileOf = async (name: string) => {
     const workspace = await getWorkspaceByName(app, app.sql.db(), name);
     if (!workspace) throw new Error(`No Workspace ${name}`);
@@ -59,7 +52,7 @@ export function engineWorkspaceSnapshots({
         { buildId },
       );
       snapshots.set(name, snapshotId);
-      await processWorkspaceSnapshotJob(app, profile, { queue: queue() });
+      await processWorkspaceSnapshotJob(app, profile);
     },
     snapshotLost: async (name: string) => {
       await invalidateReadySnapshot(app, {

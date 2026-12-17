@@ -171,7 +171,7 @@ describe("the Prompt mode of core Turns", () => {
 
     expect(behavior.promptMode).toBe("conversation");
     expect(behavior).toMatchObject({
-      relatedConversations: false,
+      relatedThreads: false,
       tools: { settings: false },
     });
   });

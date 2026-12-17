@@ -1,4 +1,3 @@
-import { messageCardRef, type MessageCard } from "@/threads/cards";
 import type { BotConfig } from "@/chat/config";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { setSpanAttributes } from "@/chat/logging";
@@ -93,7 +92,7 @@ function authorDisplayField(
   return value;
 }
 
-export function estimateThreadMessagesTokens(
+function estimateThreadMessagesTokens(
   thread: ThreadState,
   assistantName: string,
 ): number {
@@ -125,75 +124,6 @@ export function upsertThreadMessage(
 
   thread.messages.push(message);
   return message.id;
-}
-
-export function recordDeliveredAssistantMessage(args: {
-  assistantName: string;
-  cards?: MessageCard[] | undefined;
-  conversation: ThreadState;
-  sessionId: string;
-  source?: "slack" | "web" | undefined;
-  text: string;
-  userMessageId?: string | undefined;
-}): string {
-  const prefix = `${args.sessionId}:assistant:`;
-  const ordinal =
-    args.conversation.messages.filter((message) =>
-      message.id.startsWith(prefix),
-    ).length + 1;
-  const messageId = `${prefix}${ordinal}`;
-  markThreadMessage(args.conversation, args.userMessageId, {
-    replied: true,
-    skippedReason: undefined,
-  });
-  const objectCards = args.cards?.map(messageCardRef);
-  upsertThreadMessage(args.conversation, {
-    id: messageId,
-    role: "assistant",
-    text: normalizeThreadText(args.text),
-    createdAtMs: Date.now(),
-    author: {
-      userName: args.assistantName,
-      isBot: true,
-    },
-    meta: {
-      ...(objectCards?.length ? { objectCards } : undefined),
-      replied: true,
-      ...(args.source ? { source: args.source } : undefined),
-    },
-  });
-  return messageId;
-}
-
-export function turnHasReply(thread: ThreadState, turnId: string): boolean {
-  const assistantPrefix = `${turnId}:assistant:`;
-  return thread.messages.some(
-    (message) =>
-      message.role === "assistant" && message.id.startsWith(assistantPrefix),
-  );
-}
-
-export function markThreadMessage(
-  thread: ThreadState,
-  messageId: string | undefined,
-  patch: Partial<NonNullable<ThreadMessage["meta"]>>,
-): void {
-  if (!messageId) return;
-
-  const messageIndex = thread.messages.findIndex(
-    (entry) => entry.id === messageId,
-  );
-  if (messageIndex < 0) return;
-
-  const current = thread.messages[messageIndex];
-  if (!current) return;
-  thread.messages[messageIndex] = {
-    ...current,
-    meta: {
-      ...(current.meta ?? {}),
-      ...patch,
-    },
-  };
 }
 
 export function latestThreadMessageSeq(

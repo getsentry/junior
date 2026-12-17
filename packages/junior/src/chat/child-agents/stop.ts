@@ -1,20 +1,10 @@
-import type { Actor } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
 import { stopThreadTree } from "@/threads/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import { readAgentConfig } from "@/threads/agent-config";
 import { publishAgentUpdate } from "@/threads/watch-events";
-import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
-import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import {
-  dropPendingMessages,
-  getThreadWorkState,
-  hasThreadStop,
-} from "@/chat/task-execution/store";
 import { juniorThreads } from "@/db/schema";
 import {
   dropWaitingAgentUpdates,
@@ -22,10 +12,6 @@ import {
 } from "@/turn-steps/child-stops";
 import { mapBounded } from "@/fan-out";
 import { recordStoppedChildAgentEnded } from "./markers";
-import { dropWaitingParentMessages } from "./parent-message";
-import { readParentMessage } from "./parent-message-input";
-import { parentResultActor } from "@/threads/kind-behavior";
-import { isStopResult } from "./child-input";
 import { getChildAgentLockName } from "./ids";
 
 export async function stopChildAgent(
@@ -34,7 +20,7 @@ export async function stopChildAgent(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -66,7 +52,6 @@ export async function stopChildAgent(
     app,
     [args.parentThreadId, ...threadIds],
     threadIds,
-    args.state ?? app.state,
   );
   return { stopped: !wasStopped };
 }
@@ -77,7 +62,7 @@ export async function stopChildAgentsOf(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -104,8 +89,8 @@ export async function stopChildAgentsOf(
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(app, threadIds, stoppedIds, state ?? app.state);
-  await dropOwnUnreadLoopReplies(app, threadId, state);
+  await dropUnreadLoopReplies(app, threadIds, stoppedIds);
+  await dropOwnUnreadLoopReplies(app, threadId);
 }
 
 export async function stopChildAgentsBelow(
@@ -114,7 +99,7 @@ export async function stopChildAgentsBelow(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -127,57 +112,37 @@ export async function stopChildAgentsBelow(
   threadId: string,
   options: {
     nowMs: number;
-    queue?: ThreadWorkQueue | undefined;
     sentAtOrBeforeMs?: number | undefined;
     stoppedAtMs: number;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const { nowMs, queue, sentAtOrBeforeMs, stoppedAtMs, state } = options;
+  const { nowMs, sentAtOrBeforeMs, stoppedAtMs, state } = options;
   const threadIds = await lockChildAgentTree(app, threadId);
   const stoppedIds = threadIds.filter((id) => id !== threadId);
   await finishStoppedTree(app, stoppedIds, {
     nowMs,
-    queue,
     sentAtOrBeforeMs,
     stoppedAtMs,
     state,
   });
-  await dropUnreadLoopReplies(app, threadIds, stoppedIds, state ?? app.state);
+  await dropUnreadLoopReplies(app, threadIds, stoppedIds);
 }
 
 async function dropUnreadLoopReplies(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
-  state: StateAdapter,
 ): Promise<void> {
   if (stoppedIds.length === 0) return;
-  const stopped = new Set(stoppedIds);
   await mapBounded(mailboxIds, async (threadId) => {
     await dropWaitingAgentUpdates(app, threadId, stoppedIds);
-    const messages =
-      (await getThreadWorkState({ threadId, state }))?.messages ?? [];
-    const inboundMessageIds = messages.flatMap((message) => {
-      const sender = readInboundMessageSender(message);
-      return sender && !isStopResult(message) && stopped.has(sender.threadId)
-        ? [message.inboundMessageId]
-        : [];
-    });
-    if (inboundMessageIds.length > 0) {
-      await dropPendingMessages(app, {
-        threadId,
-        inboundMessageIds,
-        state,
-      });
-    }
   });
 }
 
 export async function dropOwnUnreadLoopReplies(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
-  state?: StateAdapter,
 ): Promise<void> {
   const parents = await app.sql
     .db()
@@ -188,7 +153,6 @@ export async function dropOwnUnreadLoopReplies(
     app,
     parents.flatMap((parent) => (parent.id ? [parent.id] : [])),
     [threadId],
-    state ?? app.state,
   );
 }
 
@@ -198,7 +162,7 @@ async function finishStoppedTree(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -226,7 +190,6 @@ export async function cancelWaitingParentMessages(
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
   await recordStoppedChildAgentEnded(app, threadId, options);
-  await dropWaitingParentMessages(app, threadId, options.state ?? app.state);
 }
 
 export async function reportPersonStopToParent(
@@ -235,11 +198,7 @@ export async function reportPersonStopToParent(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
-  options: {
-    queue: ThreadWorkQueue;
-    state: StateAdapter;
-    stoppedAtMs: number;
-  },
+  options: { stoppedAtMs: number },
 ): Promise<void> {
   if (!(await readAgentConfig(app, threadId))) {
     return;
@@ -250,9 +209,7 @@ export async function reportPersonStopToParent(
   if (!thread) {
     return;
   }
-  const starter =
-    (await findMailboxCutWorkActor(app, threadId, options.state)) ??
-    (await findCutWorkActor(app, threadId));
+  const starter = await findCutWorkActor(app, threadId);
   if (!starter) {
     return;
   }
@@ -261,38 +218,13 @@ export async function reportPersonStopToParent(
     threadId,
     { type: "stopped", stoppedAtMs: options.stoppedAtMs },
     {
-      queue: options.queue,
       starter,
-      state: options.state,
       update: async () => ({
         status: "stopped",
         text: `A person stopped this ${thread.kind}.`,
       }),
     },
   );
-}
-
-async function findMailboxCutWorkActor(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  threadId: string,
-  state: StateAdapter,
-): Promise<Actor | undefined> {
-  const work = await getThreadWorkState({ threadId, state });
-  const runId = work?.execution.runId;
-  if (runId && (await hasThreadStop({ threadId, runId, state }))) {
-    return undefined;
-  }
-  const [firstWaiting] = (work?.messages ?? []).flatMap((message) => {
-    const parentMessage = readParentMessage(message);
-    return parentMessage ? [parentMessage] : [];
-  });
-  const [turn] = runId ? await listActiveMailboxTurns(app, threadId) : [];
-  if (!runId && !work?.messages.length) {
-    return undefined;
-  }
-  return turn?.actor
-    ? parentResultActor(turn.actor, turn.source?.kind)
-    : (firstWaiting?.actor ?? EVENT_SYSTEM_ACTOR);
 }
 
 async function lockAgentThreadTree(
