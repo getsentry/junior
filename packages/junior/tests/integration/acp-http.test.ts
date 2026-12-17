@@ -97,18 +97,49 @@ describe("remote ACP HTTP", () => {
     await freshStream.body?.cancel();
   });
 
-  it("validates JSON-RPC envelopes and initialization", async () => {
+  it("validates JSON-RPC envelopes, ignores extra envelope fields, and validates initialization", async () => {
     await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
     });
     const nullId = await app.fetch(initializeRequest(null));
+    const traced = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        },
+        traceId: "4d9cafe51592dab8c12d155ac7426fab",
+        spanId: "edccd78db661c28b",
+        sampled: true,
+      }),
+    });
     const malformed = await app.request(ACP_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ jsonrpc: "2.0", privatePrompt: "sentinel" }),
+    });
+    const initializeWithResult = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "initialize",
+        params: { protocolVersion: acp.PROTOCOL_VERSION },
+        result: {},
+      }),
     });
     const failedInitialize = await app.request(ACP_URL, {
       method: "POST",
@@ -126,6 +157,20 @@ describe("remote ACP HTTP", () => {
     const connectionId = initialized.headers.get("Acp-Connection-Id");
     if (!connectionId) throw new Error("ACP initialize returned no connection");
     const cookie = connectionCookie(initialized);
+    const resultAndError = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Acp-Connection-Id": connectionId,
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        result: {},
+        error: { code: -32603, message: "failed" },
+      }),
+    });
     const invalidConnectionId = await app.request(ACP_URL, {
       method: "GET",
       headers: {
@@ -149,7 +194,14 @@ describe("remote ACP HTTP", () => {
       id: null,
       result: { protocolVersion: acp.PROTOCOL_VERSION },
     });
+    expect(traced.status).toBe(200);
+    await expect(traced.json()).resolves.toMatchObject({
+      id: 2,
+      result: { protocolVersion: acp.PROTOCOL_VERSION },
+    });
     expect(malformed.status).toBe(400);
+    expect(initializeWithResult.status).toBe(400);
+    expect(resultAndError.status).toBe(400);
     expect(failedInitialize.status).toBe(200);
     expect(failedInitialize.headers.get("Acp-Connection-Id")).toBeNull();
     await expect(failedInitialize.json()).resolves.toMatchObject({
