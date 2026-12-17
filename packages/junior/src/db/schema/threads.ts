@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  jsonb,
   type AnyPgColumn,
   check,
   index,
@@ -9,6 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
 import { juniorSpaces } from "./spaces";
@@ -37,8 +37,8 @@ export const juniorThreads = pgTable(
      * TODO(dcramer): Remove source_json after resume reads the saved Turn
      * Source and all provider context readers use Thread Location.
      */
-    sessionSource: jsonb("source_json").$type<SessionSource>(),
-    location: jsonb("location_json").$type<Location>(),
+    sessionSource: legacyThreadKeysJsonb("source_json").$type<SessionSource>(),
+    location: legacyThreadKeysJsonb("location_json").$type<Location>(),
     /*
      * TODO(dcramer): Rename destination_id to location_id after all deployed
      * readers and writers use the singular Thread Location contract.
@@ -50,7 +50,7 @@ export const juniorThreads = pgTable(
      * TODO(dcramer): Drop destination_json after every row uses location_id and
      * no supported worker writes the legacy JSON value.
      */
-    destination: jsonb("destination_json").$type<Destination>(),
+    destination: legacyThreadKeysJsonb("destination_json").$type<Destination>(),
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),
@@ -60,7 +60,7 @@ export const juniorThreads = pgTable(
     credentialSubjectIdentityId: text(
       "credential_subject_identity_id",
     ).references(() => juniorIdentities.id),
-    actor: jsonb("actor_json").$type<StoredSlackActor>(),
+    actor: legacyThreadKeysJsonb("actor_json").$type<StoredSlackActor>(),
     channelName: text("channel_name"),
     title: text("title"),
     summary: text("summary"),
@@ -86,7 +86,8 @@ export const juniorThreads = pgTable(
      * null or` arm.
      */
     kind: text("kind").$type<ThreadKind>(),
-    agentConfig: jsonb("agent_config_json").$type<AgentConfig>(),
+    agentConfig:
+      legacyThreadKeysJsonb("agent_config_json").$type<AgentConfig>(),
     archivedAt: timestamptz("archived_at"),
     forkedFromThreadId: text("forked_from_thread_id").references(
       (): AnyPgColumn => juniorThreads.threadId,
@@ -105,9 +106,11 @@ export const juniorThreads = pgTable(
     deliveryPausedAt: timestamptz("delivery_paused_at"),
     status: text("status").$type<StoredThreadStatus>().default("idle"),
     durationMs: integer("duration_ms").notNull().default(0),
-    usage: jsonb("usage_json").$type<AgentTurnUsage>(),
+    usage: legacyThreadKeysJsonb("usage_json").$type<AgentTurnUsage>(),
     executionDurationMs: integer("execution_duration_ms").notNull().default(0),
-    executionUsage: jsonb("execution_usage_json").$type<AgentTurnUsage>(),
+    executionUsage: legacyThreadKeysJsonb(
+      "execution_usage_json",
+    ).$type<AgentTurnUsage>(),
     metricRunId: text("metric_run_id"),
     detailVersion: integer("detail_version").notNull().default(0),
     lastSearchableSeq: integer("last_searchable_seq"),

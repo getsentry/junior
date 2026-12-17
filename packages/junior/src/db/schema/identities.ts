@@ -1,6 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
-  jsonb,
   type AnyPgColumn,
   boolean,
   index,
@@ -8,6 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { IdentityKind } from "@/chat/identities/identity";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
@@ -39,7 +39,7 @@ export const juniorIdentities = pgTable(
     handle: text("handle"),
     email: text("email"),
     avatarUrl: text("avatar_url"),
-    metadata: jsonb("metadata_json"),
+    metadata: legacyThreadKeysJsonb("metadata_json"),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
     userId: text("user_id").references(() => juniorUsers.id),

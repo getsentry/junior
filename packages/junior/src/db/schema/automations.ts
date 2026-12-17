@@ -3,11 +3,11 @@ import {
   bigint,
   check,
   index,
-  jsonb,
   pgTable,
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { juniorAutomationRuns } from "./automation-runs";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
@@ -61,7 +61,7 @@ export const juniorAutomations = pgTable(
     alertRecoveredAtMs: bigint("alert_recovered_at_ms", { mode: "number" }),
     namespace: text("namespace"),
     identifier: text("identifier"),
-    record: jsonb("record")
+    record: legacyThreadKeysJsonb("record")
       .$type<ScheduledAutomationRecord | EventAutomationRecord>()
       .notNull(),
   },

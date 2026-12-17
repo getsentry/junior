@@ -1,11 +1,11 @@
 import {
   boolean,
   integer,
-  jsonb,
   text,
   pgTable,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { NotificationSchedule } from "@/chat/notifications/schedule";
 import { timestamptz } from "./timestamps";
 
@@ -20,7 +20,7 @@ export const juniorUsers = pgTable(
     displayName: text("display_name"),
     timezone: text("timezone"),
     customization: text("customization"),
-    notificationSchedule: jsonb(
+    notificationSchedule: legacyThreadKeysJsonb(
       "notification_schedule",
     ).$type<NotificationSchedule>(),
     isAdmin: boolean("is_admin").notNull().default(false),
@@ -30,7 +30,7 @@ export const juniorUsers = pgTable(
     autoArchiveGraceHours: integer("auto_archive_grace_hours")
       .notNull()
       .default(AUTO_ARCHIVE_DEFAULT_GRACE_HOURS),
-    preferences: jsonb("preferences")
+    preferences: legacyThreadKeysJsonb("preferences")
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),

@@ -5,8 +5,11 @@ import { loadModule, parse, parsePlPgSQL } from "libpg-query";
 
 const BASELINE_PATH = "scripts/migration-locks-baseline.json";
 const BOUNDED_BACKFILL_MARKER = "-- junior:bounded-backfill:";
+const BUILD_TOO_LARGE_TABLES = new Set(["junior_thread_events"]);
 const RULES = {
   "unbounded-backfill": `UPDATE or DELETE on an existing table locks every row it changes until the migration commits, and app writes to those rows wait. Keep it to a small or idle set of rows, and say why on the line before it: "${BOUNDED_BACKFILL_MARKER} <reason>".`,
+  "backfill-too-large":
+    "Migrations run in the deploy build, and an UPDATE or DELETE on this table can outlast it. Read old rows with a legacy* reader instead.",
   "ddl-in-do-block":
     "Squawk cannot check SQL inside a DO block. Put the statement at the top level of the migration.",
 };
@@ -109,6 +112,10 @@ export async function migrationLockViolations(sql) {
     }
     const relation = (node.UpdateStmt ?? node.DeleteStmt)?.relation;
     if (relation === undefined || newTables.has(relation.relname)) {
+      continue;
+    }
+    if (BUILD_TOO_LARGE_TABLES.has(relation.relname)) {
+      violations.add("backfill-too-large");
       continue;
     }
     const before =

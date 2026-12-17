@@ -4,12 +4,12 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { juniorThreadEvents } from "./thread-events";
 import { timestamptz } from "./timestamps";
 import type { TurnDestination } from "./turn-inbox";
@@ -24,7 +24,9 @@ export const juniorTurnOutbox = pgTable(
       .notNull()
       .references(() => juniorTurns.id),
     eventSeq: integer("event_seq").notNull(),
-    destination: jsonb("destination").$type<TurnDestination>().notNull(),
+    destination: legacyThreadKeysJsonb("destination")
+      .$type<TurnDestination>()
+      .notNull(),
     destinationKey: text("destination_key").notNull(),
     state: text("state")
       .$type<"pending" | "sent" | "failed" | "skipped">()

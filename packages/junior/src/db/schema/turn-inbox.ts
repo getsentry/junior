@@ -3,12 +3,12 @@ import {
   check,
   foreignKey,
   index,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { MailboxDelivery } from "@/core/turn/place";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
@@ -29,13 +29,16 @@ export const juniorTurnInbox = pgTable(
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),
-    source: jsonb("source").$type<TurnSource>().notNull(),
+    source: legacyThreadKeysJsonb("source").$type<TurnSource>().notNull(),
     groupKey: text("group_key").notNull(),
-    destination: jsonb("destination").$type<TurnDestination>(),
+    destination: legacyThreadKeysJsonb("destination").$type<TurnDestination>(),
     destinationKey: text("destination_key"),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payload: legacyThreadKeysJsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
-    traceContext: jsonb("trace_context").$type<TurnInputTraceContext>(),
+    traceContext:
+      legacyThreadKeysJsonb("trace_context").$type<TurnInputTraceContext>(),
     turnId: uuid("turn_id").references(() => juniorTurns.id),
     delivery: text("delivery").$type<MailboxDelivery>().notNull(),
     sentAt: timestamptz("sent_at").notNull(),

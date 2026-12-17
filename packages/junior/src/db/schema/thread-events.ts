@@ -2,7 +2,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -10,6 +9,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { sql, type SQL } from "drizzle-orm";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
@@ -32,7 +32,9 @@ export const juniorThreadEvents = pgTable(
     schemaVersion: integer("schema_version").default(1).notNull(),
     idempotencyKey: text("idempotency_key"),
     type: text("type").notNull(),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payload: legacyThreadKeysJsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),

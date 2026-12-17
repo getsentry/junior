@@ -1,4 +1,5 @@
-import { index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { JuniorDestinationKind } from "./destination-kind";
 import { timestamptz } from "./timestamps";
 
@@ -28,7 +29,7 @@ export const juniorDestinations = pgTable(
       .$type<JuniorDestinationVisibility>()
       .notNull()
       .default("unknown"),
-    metadata: jsonb("metadata_json"),
+    metadata: legacyThreadKeysJsonb("metadata_json"),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
   },

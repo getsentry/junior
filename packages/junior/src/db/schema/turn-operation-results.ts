@@ -1,4 +1,5 @@
-import { jsonb, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { timestamptz } from "./timestamps";
 import { juniorTurns } from "./turns";
 
@@ -9,7 +10,7 @@ export const juniorTurnOperationResults = pgTable(
       .notNull()
       .references(() => juniorTurns.id, { onDelete: "cascade" }),
     operationKey: text("operation_key").notNull(),
-    result: jsonb("result").notNull(),
+    result: legacyThreadKeysJsonb("result").notNull(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.turnId, table.operationKey] })],

@@ -2,11 +2,11 @@ import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type {
   AnnotationAction,
   ThreadAnnotationInput,
@@ -31,7 +31,7 @@ export const juniorThreadAnnotations = pgTable(
     action: text("action").$type<AnnotationAction>(),
     title: text("title"),
     url: text("url"),
-    annotation: jsonb("annotation_json")
+    annotation: legacyThreadKeysJsonb("annotation_json")
       .$type<StoredAnnotationJson>()
       .notNull(),
     createdAt: timestamptz("created_at").notNull(),

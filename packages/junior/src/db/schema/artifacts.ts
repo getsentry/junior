@@ -4,12 +4,12 @@ import {
   check,
   foreignKey,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import {
   ARTIFACT_PUBLISH_STATUSES,
   type ArtifactManifest,
@@ -49,7 +49,9 @@ export const juniorArtifactVersions = pgTable(
   {
     slug: text("slug").notNull(),
     commitSha: text("commit_sha").notNull(),
-    manifest: jsonb("manifest").$type<ArtifactManifest>().notNull(),
+    manifest: legacyThreadKeysJsonb("manifest")
+      .$type<ArtifactManifest>()
+      .notNull(),
     message: text("message"),
     published: boolean("published").notNull().default(false),
     createdAt: timestamptz("created_at").notNull(),
@@ -84,7 +86,9 @@ export const juniorArtifactPreviews = pgTable(
     checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
     draftBuildTree: text("draft_build_tree"),
-    draftBuildManifest: jsonb("draft_build_manifest").$type<ArtifactManifest>(),
+    draftBuildManifest: legacyThreadKeysJsonb(
+      "draft_build_manifest",
+    ).$type<ArtifactManifest>(),
     draftBuildStartedAt: timestamptz("draft_build_started_at"),
   },
   (table) => [

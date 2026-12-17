@@ -1,11 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
-import {
-  index,
-  jsonb,
-  pgTable,
-  text,
-  type AnyPgColumn,
-} from "drizzle-orm/pg-core";
+import { index, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import type { UserInputAnswer } from "@/inbox/user-input-request";
 import { juniorThreads } from "./threads";
@@ -35,10 +30,10 @@ export const juniorQuestions = pgTable(
     turnId: text("turn_id"),
     title: text("title").notNull(),
     body: text("body").notNull(),
-    request: jsonb("request").$type<
+    request: legacyThreadKeysJsonb("request").$type<
       InboxItemRequest | InboxItemNoticeRequest
     >(),
-    answer: jsonb("answer").$type<UserInputAnswer>(),
+    answer: legacyThreadKeysJsonb("answer").$type<UserInputAnswer>(),
     answeredByUserId: text("answered_by_user_id").references(
       () => juniorUsers.id,
       { onDelete: "set null" },

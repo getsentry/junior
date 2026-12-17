@@ -43,7 +43,8 @@ export async function findCutWorkActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-const agentUpdateSender = sql`${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderThreadId'`;
+// TODO(dcramer): Read only senderThreadId when no stored input has Conversation keys.
+const agentUpdateSender = sql`coalesce(${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderThreadId', ${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderConversationId')`;
 
 type UnreadAgentUpdate = {
   senderThreadId: string;

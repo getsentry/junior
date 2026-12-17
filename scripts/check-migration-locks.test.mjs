@@ -38,6 +38,13 @@ const blockingCases = [
     "unbounded-backfill",
   ],
   [
+    [
+      "-- junior:bounded-backfill: append-only rows",
+      'UPDATE "junior_thread_events" SET "payload" = \'{}\';',
+    ].join("\n"),
+    "backfill-too-large",
+  ],
+  [
     doBlock('CREATE INDEX "items_owner_idx" ON "items" ("owner_id");'),
     "ddl-in-do-block",
   ],
