@@ -9,7 +9,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   not,
   or,
   sql,
@@ -73,7 +72,6 @@ function treeIsQuiet(run: ArchiveRun) {
           eq(juniorThreads.rootThreadId, juniorThreadParticipants.rootThreadId),
         ),
         or(
-          ne(juniorThreads.executionStatus, "idle"),
           threadIsActiveSql(juniorThreads),
           gt(
             sql`coalesce(${juniorThreads.stoppedAt}, ${juniorThreads.lastActivityAt})`,

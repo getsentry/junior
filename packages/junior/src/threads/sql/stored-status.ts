@@ -20,7 +20,7 @@ import {
 } from "@/db/schema";
 import { turnStartedKey } from "@/threads/turn-keys";
 import { nextDetailVersion } from "./detail-version";
-import { coreInputWaitsWhere, mainExecutionIsActiveSql } from "./status";
+import { coreInputWaitsWhere } from "./status";
 
 export type StoredThreadStatus =
   | "working"
@@ -184,7 +184,7 @@ export async function settleStaleWorkingThreads(
   const stale = and(
     eq(thread.status, "working"),
     sql`${thread.stoppedAt} is null`,
-    sql`not ${mainExecutionIsActiveSql(thread)}`,
+    sql`${thread.passiveHeldAt} is null`,
     sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.threadId)})`,
     sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(

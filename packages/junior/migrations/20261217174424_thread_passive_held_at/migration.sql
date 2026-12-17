@@ -1,0 +1,1 @@
+ALTER TABLE "junior_threads" ADD COLUMN "passive_held_at" timestamp with time zone;

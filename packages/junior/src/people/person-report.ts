@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import {
   threadExecutionStatusSql,
+  threadExecutionUpdatedAtSql,
   threadIsActiveSql,
 } from "@/threads/sql/status";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
@@ -261,7 +262,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       durationMs: juniorThreads.durationMs,
       email: juniorUsers.primaryEmailNormalized,
       executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      executionUpdatedAt: threadExecutionUpdatedAtSql(juniorThreads),
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
       parentThreadId: juniorThreads.parentThreadId,

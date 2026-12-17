@@ -1131,58 +1131,6 @@ INSERT INTO junior_threads (
     }
   });
 
-  it("keeps newer SQL execution when a stale mirror arrives later", async () => {
-    const fixture = await createJuniorSqlFixture();
-
-    try {
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: SLACK_DESTINATION,
-        execution: {
-          lastCheckpointAtMs: 5_000,
-          lastEnqueuedAtMs: 4_000,
-          runId: "run-new",
-          status: "running",
-          updatedAtMs: 5_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 5_000,
-        title: "Fresh execution",
-        updatedAtMs: 5_000,
-      });
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        execution: {
-          runId: "run-old",
-          status: "idle",
-          updatedAtMs: 4_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 6_000,
-        title: "Stale execution",
-        updatedAtMs: 4_000,
-      });
-
-      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
-        lastActivityAtMs: 6_000,
-        execution: {
-          lastCheckpointAtMs: 5_000,
-          lastEnqueuedAtMs: 4_000,
-          runId: "run-new",
-          status: "running",
-          updatedAtMs: 5_000,
-        },
-      });
-    } finally {
-      await fixture.close();
-    }
-  });
-
   it("replaces the matching run metrics after execution cursor changes", async () => {
     const fixture = await createJuniorSqlFixture();
 
@@ -1326,55 +1274,6 @@ ORDER BY metric
     }
   });
 
-  it("keeps SQL execution timestamps when a fresh summary omits them", async () => {
-    const fixture = await createJuniorSqlFixture();
-
-    try {
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: SLACK_DESTINATION,
-        execution: {
-          lastCheckpointAtMs: 5_000,
-          lastEnqueuedAtMs: 4_000,
-          runId: "run-worker",
-          status: "running",
-          updatedAtMs: 5_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 5_000,
-        updatedAtMs: 5_000,
-      });
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        execution: {
-          runId: "run-summary",
-          status: "failed",
-          updatedAtMs: 6_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 6_000,
-        updatedAtMs: 6_000,
-      });
-
-      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
-        execution: {
-          lastCheckpointAtMs: 5_000,
-          lastEnqueuedAtMs: 4_000,
-          runId: "run-summary",
-          status: "failed",
-          updatedAtMs: 6_000,
-        },
-      });
-    } finally {
-      await fixture.close();
-    }
-  });
-
   it("keeps the earliest creation time across SQL metadata updates", async () => {
     const fixture = await createJuniorSqlFixture();
 
@@ -1405,39 +1304,6 @@ ORDER BY metric
         updatedAtMs: 6_000,
       });
     } finally {
-      await fixture.close();
-    }
-  });
-
-  it("reports stale running SQL execution status as working", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      vi.useFakeTimers({ now: 302_000 });
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: SLACK_DESTINATION,
-        execution: { status: "running", updatedAtMs: 1_500 },
-        metrics: null,
-        lastActivityAtMs: 1_500,
-        updatedAtMs: 1_500,
-      });
-
-      await expect(
-        readThreadFeedFromSql(testApp(), { limit: 1 }),
-      ).resolves.toMatchObject({
-        threads: [
-          expect.objectContaining({
-            threadId: THREAD_ID,
-            status: "working",
-          }),
-        ],
-      });
-    } finally {
-      vi.useRealTimers();
       await fixture.close();
     }
   });

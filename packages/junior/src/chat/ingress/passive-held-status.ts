@@ -1,11 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
-import { mainExecutionIsActiveSql, threadWorkOpen } from "@/threads/sql/status";
+import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 
-export async function compat__markHeldMessage(
+export async function markHeldMessage(
   app: Pick<AppContext, "sql">,
   threadId: string,
 ): Promise<void> {
@@ -13,11 +13,13 @@ export async function compat__markHeldMessage(
   const thread = juniorThreads;
   const marked = await db
     .update(thread)
-    .set({ executionStatus: "pending", detailVersion: nextDetailVersion })
+    .set({
+      passiveHeldAt: sql`coalesce(${thread.passiveHeldAt}, now())`,
+      detailVersion: nextDetailVersion,
+    })
     .where(
       and(
         eq(thread.threadId, threadId),
-        sql`not ${mainExecutionIsActiveSql(thread)}`,
         sql`not exists (select 1 from ${juniorTurns} where ${and(
           eq(juniorTurns.threadId, thread.threadId),
           inArray(juniorTurns.state, ["queued", "running"]),
@@ -32,7 +34,7 @@ export async function compat__markHeldMessage(
   );
 }
 
-export async function compat__clearHeldMessages(
+export async function clearHeldMessages(
   app: Pick<AppContext, "sql">,
   threadId: string,
 ): Promise<void> {
@@ -40,10 +42,8 @@ export async function compat__clearHeldMessages(
   const thread = juniorThreads;
   const cleared = await db
     .update(thread)
-    .set({ executionStatus: "idle", detailVersion: nextDetailVersion })
-    .where(
-      and(eq(thread.threadId, threadId), eq(thread.executionStatus, "pending")),
-    )
+    .set({ passiveHeldAt: null, detailVersion: nextDetailVersion })
+    .where(and(eq(thread.threadId, threadId), isNotNull(thread.passiveHeldAt)))
     .returning({ threadId: thread.threadId });
   if (cleared.length === 0) return;
   if (await threadWorkOpen(db, threadId)) return;

@@ -201,7 +201,7 @@ describe("conversation child agents API", () => {
           status: "working",
           title: "Plan review",
           treeState: "working",
-          updatedAt: new Date(1_000).toISOString(),
+          updatedAt: new Date(1_500).toISOString(),
           watching: false,
           workingSince: new Date(1_200).toISOString(),
         },

@@ -74,6 +74,7 @@ export const juniorThreads = pgTable(
       .$type<ThreadExecutionStatus>()
       .notNull(),
     runId: text("run_id"),
+    passiveHeldAt: timestamptz("passive_held_at"),
     lastCheckpointAt: timestamptz("last_checkpoint_at"),
     lastEnqueuedAt: timestamptz("last_enqueued_at"),
     parentThreadId: text("parent_thread_id").references(

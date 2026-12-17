@@ -10,9 +10,9 @@ import { completeDecision } from "@/chat/core-model";
 import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
 import {
-  compat__clearHeldMessages,
-  compat__markHeldMessage,
-} from "@/chat/ingress/compat__passive-held-status";
+  clearHeldMessages,
+  markHeldMessage,
+} from "@/chat/ingress/passive-held-status";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import {
@@ -135,7 +135,7 @@ export async function holdSubscribedSlackMessage(
     maxLength: HELD_MAX,
     ttlMs: HELD_TTL_MS,
   });
-  await compat__markHeldMessage(app, threadId);
+  await markHeldMessage(app, threadId);
   await passiveRouteTopic.publish(engine, { threadId });
 }
 
@@ -226,11 +226,11 @@ async function routeHeldMessages(
     }
     if (outcome === "replied" && index < batches.length - 1) return;
   }
-  await compat__clearHeldMessages(app, threadId);
+  await clearHeldMessages(app, threadId);
   const decided = new Set(read.map((inbound) => inbound.inboundMessageId));
   const later = await readHeld(app, threadId);
   if (later.some((inbound) => !decided.has(inbound.inboundMessageId))) {
-    await compat__markHeldMessage(app, threadId);
+    await markHeldMessage(app, threadId);
   }
 }
 

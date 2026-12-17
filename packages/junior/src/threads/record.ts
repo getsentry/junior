@@ -12,11 +12,15 @@ import {
 } from "@/db/schema";
 import { rootSpaceIdSql } from "@/spaces/tree-space";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import {
+  threadExecutionStatusSql,
+  threadExecutionUpdatedAtSql,
+} from "@/threads/sql/status";
 
 export const threadRecordColumns = () => ({
   conversation: juniorThreads,
   executionStatus: threadExecutionStatusSql(juniorThreads),
+  executionUpdatedAt: threadExecutionUpdatedAtSql(juniorThreads),
   status: threadStatusColumn(juniorThreads),
   location: juniorDestinations,
   identityDisplayName: juniorIdentities.displayName,
@@ -96,9 +100,7 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
     execution: {
       status: row.executionStatus,
       ...(value.runId ? { runId: value.runId } : undefined),
-      ...(value.executionUpdatedAt
-        ? { updatedAtMs: value.executionUpdatedAt.getTime() }
-        : undefined),
+      updatedAtMs: row.executionUpdatedAt.getTime(),
     },
     ...(value.parentThreadId
       ? { parentThreadId: value.parentThreadId }

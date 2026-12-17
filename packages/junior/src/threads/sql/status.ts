@@ -2,29 +2,26 @@ import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { EndedTurn } from "@/threads/turn-update";
 import type { ThreadExecutionStatus } from "@/threads/store";
-import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import {
+  juniorThreadEvents,
+  juniorThreads,
+  juniorTurnInbox,
+  juniorTurns,
+} from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 import type { JuniorDatabase } from "@/db/db";
 
 export interface ThreadStatusColumns {
   threadId: AnyPgColumn;
-  executionStatus: AnyPgColumn;
+  passiveHeldAt: AnyPgColumn;
 }
 
-// TODO(dcramer): Drop awaiting_resume with the store reader's alias for it.
-const ACTIVE_EXECUTION_STATUSES = [
-  "pending",
-  "running",
-  "paused",
-  "awaiting_resume",
-];
+const ACTIVE_EXECUTION_STATUSES = ["pending", "running", "paused"];
 
-export function mainExecutionIsActiveSql(
-  thread: Pick<ThreadStatusColumns, "executionStatus">,
+function passiveHeldSql(
+  thread: Pick<ThreadStatusColumns, "passiveHeldAt">,
 ): SQL<boolean> {
-  return sql<boolean>`${thread.executionStatus} in (${sql.raw(
-    ACTIVE_EXECUTION_STATUSES.map((status) => `'${status}'`).join(", "),
-  )})`;
+  return sql<boolean>`${thread.passiveHeldAt} is not null`;
 }
 
 function coreTurnInStateSql(
@@ -54,18 +51,18 @@ function coreInputWaitsSql(
 }
 
 export function threadIsActiveSql(thread: ThreadStatusColumns): SQL<boolean> {
-  return sql<boolean>`(${mainExecutionIsActiveSql(thread)} or ${coreTurnInStateSql(thread, ["queued", "running"])} or ${coreInputWaitsSql(thread)})`;
+  return sql<boolean>`(${coreTurnInStateSql(thread, ["queued", "running"])} or ${coreInputWaitsSql(thread)} or ${passiveHeldSql(thread)})`;
 }
 
 export function threadExecutionStatusSql(
   thread: ThreadStatusColumns,
 ): SQL<ThreadExecutionStatus> {
   return sql<ThreadExecutionStatus>`case
-    when ${mainExecutionIsActiveSql(thread)} then ${thread.executionStatus}
     when ${coreTurnInStateSql(thread, ["running"])} then 'running'
     when ${coreTurnInStateSql(thread, ["queued"])} then 'pending'
     when ${coreInputWaitsSql(thread)} then 'pending'
-    else ${thread.executionStatus}
+    when ${passiveHeldSql(thread)} then 'pending'
+    else 'idle'
   end`;
 }
 
@@ -105,4 +102,12 @@ export async function threadWorkOpen(
     .where(coreInputWaitsWhere(threadId))
     .limit(1);
   return waiting !== undefined;
+}
+
+export function threadExecutionUpdatedAtSql(
+  thread: Pick<typeof juniorThreads, "lastActivityAt" | "stoppedAt">,
+): SQL<Date> {
+  return sql<Date>`greatest(${thread.lastActivityAt}, ${thread.stoppedAt})`.mapWith(
+    thread.lastActivityAt,
+  );
 }

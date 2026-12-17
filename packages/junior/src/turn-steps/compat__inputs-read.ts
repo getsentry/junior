@@ -1,5 +1,4 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { juniorThreads } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
@@ -68,11 +67,6 @@ export async function compat__writeTurnStarted(
     await createSqlThreadEventStore(executor, state).append(turn.threadId, [
       started,
     ]);
-    await compat__recordCoreProgress(
-      executor.db(),
-      turn.threadId,
-      started.createdAtMs,
-    );
     await compat__setChildActor({ executor }, turn.threadId, inputs[0]);
   });
 }

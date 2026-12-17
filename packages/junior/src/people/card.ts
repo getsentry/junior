@@ -1,5 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import {
+  threadExecutionStatusSql,
+  threadExecutionUpdatedAtSql,
+} from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
@@ -85,7 +88,7 @@ async function readPersonActivity(
       createdAt: juniorThreads.createdAt,
       durationMs: juniorThreads.durationMs,
       executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      executionUpdatedAt: threadExecutionUpdatedAtSql(juniorThreads),
       kind: juniorThreads.kind,
       lastActivityAt: juniorThreads.lastActivityAt,
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(

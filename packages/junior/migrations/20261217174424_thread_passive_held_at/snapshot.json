@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b3ccfbe6-7eac-48a2-9f45-2cfcfdacdec7",
+  "prevIds": ["83ef3588-6f3c-4936-8fc6-72ca4ed9eef0"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "passive_held_at"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.passive_held_at",
+        "n|col|public.junior_threads.passive_held_at",
+        "e|col|public.junior_threads.passive_held_at"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_threads",
+        "name": "passive_held_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

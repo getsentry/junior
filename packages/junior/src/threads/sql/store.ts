@@ -20,6 +20,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import type {
   Thread,
   ThreadExecution,
+  ThreadExecutionStatus,
   ThreadRunMetrics,
   ChildThreadKind,
   ThreadSource,
@@ -51,8 +52,10 @@ import {
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
-import { mainExecutionIsActiveSql, threadWorkOpen } from "./status";
-import { setThreadStatus } from "./stored-status";
+import {
+  threadExecutionStatusSql,
+  threadExecutionUpdatedAtSql,
+} from "./status";
 import {
   destinationFromRow,
   executionStatusFromValue,
@@ -78,10 +81,14 @@ interface ThreadReadRow {
   destination: DestinationRow | null;
   actorIdentity: IdentityRow | null;
   actorUserDisplayName: string | null;
+  executionStatus: ThreadExecutionStatus;
+  executionUpdatedAt: Date;
   treeSpaceId: string | null;
 }
 
 const treeSpaceIdColumn = rootSpaceIdSql(juniorThreads);
+const executionStatusColumn = threadExecutionStatusSql(juniorThreads);
+const executionUpdatedAtColumn = threadExecutionUpdatedAtSql(juniorThreads);
 
 const THREAD_MUTATION_LOCK_PREFIX = "junior_conversation";
 
@@ -148,12 +155,11 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     throw new Error("Thread record session source is invalid");
   }
   const execution: ThreadExecution = {
-    status: executionStatusFromValue(row.executionStatus),
+    status: executionStatusFromValue(readRow.executionStatus),
     lastCheckpointAtMs: msFromDate(row.lastCheckpointAt),
     lastEnqueuedAtMs: msFromDate(row.lastEnqueuedAt),
     ...(row.runId ? { runId: row.runId } : undefined),
-    updatedAtMs:
-      msFromDate(row.executionUpdatedAt) ?? requiredMsFromDate(row.updatedAt),
+    updatedAtMs: readRow.executionUpdatedAt.getTime(),
   };
   const location = locationFromRow(
     row.location,
@@ -489,6 +495,8 @@ export class SqlStore implements ThreadStore {
         destination: juniorDestinations,
         actorIdentity: juniorIdentities,
         actorUserDisplayName: juniorUsers.displayName,
+        executionStatus: executionStatusColumn,
+        executionUpdatedAt: executionUpdatedAtColumn,
         treeSpaceId: treeSpaceIdColumn,
       })
       .from(juniorThreads)
@@ -615,6 +623,8 @@ export class SqlStore implements ThreadStore {
         destination: juniorDestinations,
         actorIdentity: juniorIdentities,
         actorUserDisplayName: juniorUsers.displayName,
+        executionStatus: executionStatusColumn,
+        executionUpdatedAt: executionUpdatedAtColumn,
         treeSpaceId: treeSpaceIdColumn,
       })
       .from(juniorThreads)
@@ -649,9 +659,6 @@ export class SqlStore implements ThreadStore {
         );
       }
     }
-    const incomingExecutionVersion = sql`coalesce(excluded.execution_updated_at, excluded.updated_at)`;
-    const currentExecutionVersion = sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`;
-    const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
     const upsertedDestination = await upsertDestination(
       this.executor.db(),
       destinationUpsertFromDestination({
@@ -706,7 +713,6 @@ export class SqlStore implements ThreadStore {
       db
         .select({
           actorIdentityId: juniorThreads.actorIdentityId,
-          executionStatus: juniorThreads.executionStatus,
           visibility: juniorThreads.visibility,
         })
         .from(juniorThreads)
@@ -732,11 +738,7 @@ export class SqlStore implements ThreadStore {
         createdAt: dateFromMs(conversation.createdAtMs),
         lastActivityAt: dateFromMs(conversation.lastActivityAtMs),
         updatedAt: dateFromMs(conversation.updatedAtMs),
-        executionUpdatedAt:
-          conversation.execution.updatedAtMs === undefined
-            ? null
-            : dateFromMs(conversation.execution.updatedAtMs),
-        executionStatus: conversation.execution.status,
+        executionStatus: "idle",
         runId: conversation.execution.runId ?? null,
         lastCheckpointAt:
           conversation.execution.lastCheckpointAtMs === undefined
@@ -768,11 +770,6 @@ export class SqlStore implements ThreadStore {
           createdAt: sql`least(${juniorThreads.createdAt}, excluded.created_at)`,
           lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, excluded.last_activity_at)`,
           updatedAt: sql`greatest(${juniorThreads.updatedAt}, excluded.updated_at)`,
-          executionUpdatedAt: sql`case when ${incomingExecutionIsFresh} then excluded.execution_updated_at else ${juniorThreads.executionUpdatedAt} end`,
-          executionStatus: sql`case when ${incomingExecutionIsFresh} then excluded.execution_status else ${juniorThreads.executionStatus} end`,
-          runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
-          lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
-          lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
           rootThreadId: sql`coalesce(${juniorThreads.rootThreadId}, excluded.root_thread_id)`,
           kind: sql`coalesce(${juniorThreads.kind}, excluded.kind)`,
           spaceId: sql`coalesce(${juniorThreads.spaceId}, excluded.space_id)`,
@@ -782,14 +779,11 @@ export class SqlStore implements ThreadStore {
       })
       .returning({
         actorIdentityId: juniorThreads.actorIdentityId,
-        executionStatus: juniorThreads.executionStatus,
         parentThreadId: juniorThreads.parentThreadId,
         rootThreadId: juniorThreads.rootThreadId,
         visibility: juniorThreads.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
-        queuedWork: sql<boolean>`${mainExecutionIsActiveSql(juniorThreads)} and not exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
-        endedWork: sql<boolean>`not ${mainExecutionIsActiveSql(juniorThreads)} and exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootThreadId) {
@@ -808,17 +802,6 @@ export class SqlStore implements ThreadStore {
     }
     if (!keepsStoredParent(row.parentThreadId, conversation.parentThreadId)) {
       throw new Error(`Thread parent changed for ${conversation.threadId}`);
-    }
-    if (row.queuedWork) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: "working",
-      });
-    }
-    if (row.endedWork && !(await threadWorkOpen(db, conversation.threadId))) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: row.executionStatus === "failed" ? "failed" : "idle",
-        replaces: "working",
-      });
     }
     if (row.actorIdentityId && row.setActor && row.parentThreadId === null) {
       await recordThreadParticipant(this.executor, {
