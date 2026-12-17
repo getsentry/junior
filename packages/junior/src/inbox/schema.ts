@@ -246,7 +246,10 @@ export const inboxItemActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("take") }).strict(),
   z.object({ action: z.literal("dismiss") }).strict(),
   z
-    .object({ action: z.literal("done"), id: z.string().min(1).optional() })
+    .object({
+      action: z.literal("done"),
+      kindAction: z.string().min(1).optional(),
+    })
     .strict(),
   z
     .object({
@@ -257,3 +260,36 @@ export const inboxItemActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export type InboxItemActionBody = z.output<typeof inboxItemActionSchema>;
+
+export const inboxItemActInputSchema = inboxItemParamsSchema
+  .extend({
+    action: z
+      .enum(["take", "dismiss", "done", "submit"])
+      .describe(
+        "take assigns the item to you. dismiss closes it, or takes only you off it, without a decision. done closes a To-do, or takes a kindAction of the item's subject. submit sends the answer to a question.",
+      ),
+    answer: inboxItemAnswerSchema
+      .omit({ requestId: true })
+      .optional()
+      .describe(
+        "Only with submit: the picked choices of each question by its id, and optional notes in other.",
+      ),
+    kindAction: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Only with done: the id of one of the subject's actions."),
+  })
+  .superRefine(({ action, answer, kindAction }, context) => {
+    const body = {
+      action,
+      ...(answer ? { answer } : undefined),
+      ...(kindAction ? { kindAction } : undefined),
+    };
+    if (!inboxItemActionSchema.safeParse(body).success) {
+      context.addIssue({
+        code: "custom",
+        message: "submit needs an answer, and only done takes a kindAction.",
+      });
+    }
+  });

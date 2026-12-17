@@ -101,7 +101,7 @@ test.describe("new UI", () => {
       .click();
     await expect(conflictRow).toHaveCount(0);
     expect(actions).toEqual([
-      { body: { action: "done", id: "resume" }, id: conflict.id },
+      { body: { action: "done", kindAction: "resume" }, id: conflict.id },
     ]);
   });
 

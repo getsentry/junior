@@ -206,7 +206,9 @@ export function InboxItemActions(props: {
             disabled={action.isPending || sending}
             key={kindAction.id}
             onClick={() =>
-              void run({ action: "done", id: kindAction.id }).catch(() => {})
+              void run({ action: "done", kindAction: kindAction.id }).catch(
+                () => {},
+              )
             }
           >
             {Icon ? <Icon aria-hidden="true" size={16} /> : null}

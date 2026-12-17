@@ -1,4 +1,5 @@
 import type { SignedInOperation } from "@/api/operation";
+import { actOnInboxItemOperation } from "./operations/act-on-inbox-item";
 import { clearInboxWakesOperation } from "./operations/clear-inbox-wakes";
 import { countInboxItemsOperation } from "./operations/count-inbox-items";
 import { getInboxItemOperation } from "./operations/get-inbox-item";
@@ -13,6 +14,7 @@ export const inboxOperations: readonly SignedInOperation[] = [
   countInboxItemsOperation,
   listWaitingThreadsOperation,
   getInboxItemOperation,
+  actOnInboxItemOperation,
   snoozeInboxRowOperation,
   getInboxSnoozeResourceOperation,
   wakeInboxRowOperation,

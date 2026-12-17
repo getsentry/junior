@@ -187,6 +187,10 @@ describe("inbox item actions API", () => {
       request: REQUEST,
     });
 
+    expect(
+      (await inboxItemsApi(testApp(), ana).act(id, { action: "submit" }))
+        .status,
+    ).toBe(400);
     const [answered, dismissed] = await Promise.all([
       inboxItemsApi(testApp(), ana).act(id, {
         action: "submit",

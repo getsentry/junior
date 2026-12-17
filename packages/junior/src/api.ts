@@ -25,7 +25,6 @@ import {
   createServiceAccountRoutes,
   SERVICE_ACCOUNTS_API_PATH,
 } from "./api/service-accounts/routes";
-import { INBOX_ITEMS_API_PATH, createInboxItemRoutes } from "./inbox/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
 import { apiErrorSchema } from "./api/schema/response";
 import {
@@ -35,7 +34,6 @@ import {
   skillReportsSchema,
 } from "./api/schema";
 import { logException } from "./chat/logging";
-import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -105,17 +103,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),
-  );
-  app.route(
-    INBOX_ITEMS_API_PATH,
-    createInboxItemRoutes({
-      ...services,
-      delivery: {
-        show: createInboxItemShow(options.app, () =>
-          options.app.slackAdapter(),
-        ),
-      },
-    }),
   );
   app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));

@@ -80,7 +80,8 @@ export function addMockInboxItemRoutes(
     const { action } = body.data;
     const current = readMockInboxItem(NOW_MS, c.req.param("id"));
     const todo = current?.todoId !== undefined;
-    const actionId = body.data.action === "done" ? body.data.id : undefined;
+    const actionId =
+      body.data.action === "done" ? body.data.kindAction : undefined;
     const kindAction = current?.subject.actions?.some(
       ({ id }) => id === actionId,
     );

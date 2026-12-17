@@ -300,7 +300,8 @@ export function actOnMockInboxItem(
   if (body.action === "take") return readMockInboxItem(nowMs, id);
   const closeAction =
     body.action === "done"
-      ? item.subject.actions?.find((action) => action.id === body.id)?.label
+      ? item.subject.actions?.find((action) => action.id === body.kindAction)
+          ?.label
       : undefined;
   changes.set(id, {
     closedAt: new Date(nowMs).toISOString(),

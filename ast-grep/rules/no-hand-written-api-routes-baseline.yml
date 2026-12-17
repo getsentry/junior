@@ -18,7 +18,6 @@ ignores:
   - packages/junior/src/api.ts
   - packages/junior/src/threads/routes.ts
   - packages/junior/src/api/images/routes.ts
-  - packages/junior/src/inbox/routes.ts
   - packages/junior/src/api/objects/routes.ts
   - packages/junior/src/people/routes.ts
   - packages/junior/src/api/service-accounts/routes.ts
@@ -27,7 +26,6 @@ metadata:
     packages/junior/src/api.ts: 5
     packages/junior/src/threads/routes.ts: 5
     packages/junior/src/api/images/routes.ts: 1
-    packages/junior/src/inbox/routes.ts: 1
     packages/junior/src/api/objects/routes.ts: 1
     packages/junior/src/people/routes.ts: 2
     packages/junior/src/api/service-accounts/routes.ts: 2

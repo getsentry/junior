@@ -182,7 +182,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
 
   const response = await api(created.context, ana.user).act(row!.id, {
     action: "done",
-    id: "resume",
+    kindAction: "resume",
   });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({
@@ -205,7 +205,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   expect(watching).toEqual([false, true]);
   await api(created.context, ana.user).act(row!.id, {
     action: "done",
-    id: "resume",
+    kindAction: "resume",
   });
   expect(actions).toHaveLength(2);
 
