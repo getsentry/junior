@@ -640,10 +640,7 @@ export function createAcpHttpHandler(
         }
         const message = parsedMessage.data;
 
-        if (
-          "method" in message &&
-          message.method === acp.methods.agent.initialize
-        ) {
+        if (message.method === acp.methods.agent.initialize) {
           call = message;
           if (connectionId) {
             return textResponse(
@@ -671,7 +668,7 @@ export function createAcpHttpHandler(
           return textResponse("Unauthorized", 401);
         }
         authenticated = authenticatedAcpUser(connection);
-        if (!("method" in message)) {
+        if (message.method === undefined) {
           return await handleConnectedResponse({
             connectionId,
             response: message,
