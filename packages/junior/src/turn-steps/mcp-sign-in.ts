@@ -1,7 +1,6 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
-import { createWebAuthorization } from "@/threads/web-authorization";
 import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,
@@ -14,7 +13,9 @@ import {
   parseAuthWaitReason,
   signInWaiter,
   signInWaitReason,
+  signInAuthorization,
   signInWaitResult,
+  type SignInDeps,
   type SignInWaiter,
 } from "./auth-gate";
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
@@ -33,7 +34,7 @@ export type McpSignIn = {
 };
 
 export async function openMcpSignIn(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   turnRequester: TurnRequester,
   {
@@ -44,7 +45,11 @@ export async function openMcpSignIn(
     destination: Destination;
   },
 ): Promise<McpSignIn | undefined> {
-  const waiter = await signInWaiter(turnRequester, async () => waitsForSignIn);
+  const waiter = await signInWaiter(
+    deps,
+    turnRequester,
+    async () => waitsForSignIn,
+  );
   if (!waiter || turnRequester.requester.payload.authorIsBot) {
     return undefined;
   }
@@ -57,14 +62,7 @@ export async function openMcpSignIn(
       channelId:
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
-      authorization:
-        actor.platform === "web"
-          ? createWebAuthorization(deps.app, {
-              actorId: userId,
-              threadId: turn.threadId,
-              turnId: turn.turnId,
-            })
-          : undefined,
+      authorization: signInAuthorization(deps, turn, { actor, userId }),
     },
   };
 }

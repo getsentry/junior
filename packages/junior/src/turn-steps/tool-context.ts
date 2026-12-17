@@ -28,6 +28,7 @@ import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
+import type { SignInDeps } from "./auth-gate";
 import { throwAuthRequired } from "./auth-signal";
 import {
   compat__coreChildInbox,
@@ -51,7 +52,7 @@ const NO_WORK_QUEUE: ThreadWorkQueue = {
   },
 };
 
-export type TurnToolDeps = TurnContextDeps & {
+export type TurnToolDeps = SignInDeps & {
   compat__mainWorkQueue: ThreadWorkQueue;
   sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;

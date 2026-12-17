@@ -5,6 +5,9 @@ import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
+import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
+import { createLocalOAuthState } from "@/chat/local/oauth-relay";
+import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { EngineContext } from "@/core/engine-context";
@@ -109,6 +112,7 @@ export async function runCoreEnginePrompt(
     threadId: string;
     message: string;
     sandboxEgressSignals: SandboxEgressSignalTransport;
+    deliverSignInLink: (request: OAuthAuthorizationRequest) => Promise<void>;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -120,6 +124,9 @@ export async function runCoreEnginePrompt(
       "--engine core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
+  const signInCallback = await startLocalOAuthCallbackServer(app, {
+    engineCtx,
+  });
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
@@ -133,6 +140,13 @@ export async function runCoreEnginePrompt(
           app,
           compat__mainWorkQueue: createVercelThreadWorkQueue(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
+          localSignIn: {
+            createState: () => createLocalOAuthState(app, signInCallback.port),
+            deliver: async (request) => {
+              signInCallback.beginAuthorization(request.authorizationUrl);
+              await args.deliverSignInLink(request);
+            },
+          },
         },
         config.bot,
       ),
@@ -230,6 +244,6 @@ export async function runCoreEnginePrompt(
       reply: await lastAssistantText(engineCtx, args.threadId),
     };
   } finally {
-    await server.close();
+    await Promise.all([server.close(), signInCallback.close()]);
   }
 }

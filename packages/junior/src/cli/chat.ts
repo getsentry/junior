@@ -22,6 +22,7 @@ import {
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
 import type { AppContext } from "@/app/context-types";
+import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { withCliAppContext } from "./context";
 
 export const CHAT_USAGE =
@@ -72,6 +73,16 @@ async function reportStatus(io: ChatIo, status: string): Promise<void> {
   } catch (error) {
     throw new ChatOutputError(error);
   }
+}
+
+async function reportSignInLink(
+  io: ChatIo,
+  request: OAuthAuthorizationRequest,
+): Promise<void> {
+  await reportStatus(
+    io,
+    `${request.label}:\n${request.authorizationUrl}\n${request.completionText}`,
+  );
 }
 
 function formatToolPayload(payload: unknown): string {
@@ -261,10 +272,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
         await createLocalOAuthState(app, oauthCallback.port),
       deliver: async (request) => {
         oauthCallback.beginAuthorization(request.authorizationUrl);
-        await reportStatus(
-          io,
-          `${request.label}:\n${request.authorizationUrl}\n${request.completionText}`,
-        );
+        await reportSignInLink(io, request);
       },
       wait: oauthCallback.waitForAuthorization,
     },
@@ -338,6 +346,7 @@ async function runCorePrompt(
       message: options.message,
       sandboxEgressSignals:
         createLocalSandboxEgressSignalTransport(localDevServerUrl()),
+      deliverSignInLink: (request) => reportSignInLink(io, request),
     });
     if (result.outcome !== "completed") {
       await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);
