@@ -31,7 +31,7 @@ export function deriveMemorySubject(
     }
     return { subjectType, subjectKey: ctx.userId };
   }
-  const subjectKey = ctx.conversationId;
+  const subjectKey = ctx.threadId;
   if (!subjectKey) {
     throw new Error("Thread-subject memory requires conversation context.");
   }

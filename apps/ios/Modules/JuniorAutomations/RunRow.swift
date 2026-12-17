@@ -18,7 +18,7 @@ struct RunRow: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(run.executedAt.date.map(app.clock.dateTimeWithZone) ?? run.executedAt.raw)
             .type(.sm, .medium).foregroundStyle(Tokens.text)
-          Text(run.status.capitalized).type(.xs).foregroundStyle(color)
+          Text(run.status.rawValue.capitalized).type(.xs).foregroundStyle(color)
           if let error = run.error {
             Text(error).type(.xs).foregroundStyle(Tokens.textMuted).lineLimit(3)
           }
@@ -39,8 +39,8 @@ struct RunRow: View {
 
   private var color: Color {
     switch run.status {
-    case "completed": .palette(.emerald, 400)
-    case "failed": .palette(.rose, 400)
+    case .completed: .palette(.emerald, 400)
+    case .failed: .palette(.rose, 400)
     default: .palette(.amber, 400)
     }
   }

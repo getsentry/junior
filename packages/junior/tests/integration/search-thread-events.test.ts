@@ -29,7 +29,7 @@ function context(): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: CURRENT_THREAD_ID,
+    threadId: CURRENT_THREAD_ID,
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -56,8 +56,8 @@ function webContext(threadId: string): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: threadId,
-    destination: { platform: "local", conversationId: threadId },
+    threadId,
+    destination: { platform: "local", threadId },
     source: createWebSource(threadId),
     egress: context().egress,
     workspace: {} as ToolRuntimeContext["workspace"],
@@ -78,13 +78,13 @@ async function executeTool(
 
 async function recordSlackThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   nowMs?: number;
   teamId?: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
     destination: {
       platform: "slack",
       teamId: args.teamId ?? "T123",
@@ -120,7 +120,7 @@ describe("searchThreadEvents", () => {
   it("queries bounded stored events and omits replacement history", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const events = testApp().stores.events;
@@ -380,7 +380,7 @@ describe("searchThreadEvents", () => {
   it("finds history that compaction replaced by words and by meaning", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const events = testApp().stores.events;
@@ -643,7 +643,7 @@ describe("searchThreadEvents", () => {
   it("omits replacement history from unknown event versions", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     await appDb()
@@ -682,19 +682,19 @@ describe("searchThreadEvents", () => {
   it("exposes public conversations of every surface and isolates private ones", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const publicThreadId = "slack:C999:1700000000.200000";
     await recordSlackThread({
       channelId: "C999",
-      conversationId: publicThreadId,
+      threadId: publicThreadId,
       visibility: "public",
     });
     const otherWorkspaceThreadId = "slack:C888:1700000000.250000";
     await recordSlackThread({
       channelId: "C888",
-      conversationId: otherWorkspaceThreadId,
+      threadId: otherWorkspaceThreadId,
       teamId: "T999",
       visibility: "public",
     });
@@ -707,13 +707,13 @@ describe("searchThreadEvents", () => {
     const privateWebThreadId = "local:web:private-events";
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: publicWebThreadId,
+      threadId: publicWebThreadId,
       nowMs: 1,
       rootVisibility: "public",
     });
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: privateWebThreadId,
+      threadId: privateWebThreadId,
       nowMs: 1,
       rootVisibility: "private",
     });
@@ -786,7 +786,7 @@ describe("searchThreadEvents", () => {
     const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateThreadId,
+      threadId: privateThreadId,
       visibility: "private",
     });
     await expect(executeTool({ thread_id: privateThreadId })).rejects.toThrow(
@@ -806,14 +806,14 @@ describe("searchThreadEvents", () => {
     const privateNeighborId = "slack:D999:1700000000.350000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateNeighborId,
+      threadId: privateNeighborId,
       visibility: "private",
     });
     await testApp().stores.events.append(privateThreadId, turnStarted);
     await expect(
       executeTool(
         { thread_id: privateThreadId, types: ["turn_started"] },
-        { ...context(), conversationId: privateNeighborId },
+        { ...context(), threadId: privateNeighborId },
       ),
     ).resolves.toMatchObject({
       events: [{ type: "turn_started" }],

@@ -204,7 +204,7 @@ export async function ingestEventAutomations(
       });
       const dispatch = await dispatchEventAutomation(app, {
         automationId: task.id,
-        conversationWorkQueue: options.queue,
+        threadWorkQueue: options.queue,
         nowMs,
         options: {
           idempotencyKey,

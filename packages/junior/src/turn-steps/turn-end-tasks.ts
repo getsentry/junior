@@ -48,16 +48,16 @@ async function runCoreTurnEndTasks(
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
-  const [found, rootConversationId] = await Promise.all([
+  const [found, rootThreadId] = await Promise.all([
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
     ),
-    findRootThreadId(ctx.executor, turn.conversationId).catch(() => undefined),
+    findRootThreadId(ctx.executor, turn.threadId).catch(() => undefined),
   ]);
   await withLogContext(
     {
-      conversationId: turn.conversationId,
-      rootConversationId,
+      threadId: turn.threadId,
+      rootThreadId,
       turnEngine: "core",
       ...requesterLogContext(found),
     },
@@ -71,7 +71,7 @@ async function runEndedTurnTasks(
   turn: TurnRecord,
   send: SendPluginTask | undefined,
 ): Promise<void> {
-  await writeThreadTitle(app, turn.conversationId);
+  await writeThreadTitle(app, turn.threadId);
   const source = await findTurnRequesterSource(ctx, turn);
   const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
@@ -79,7 +79,7 @@ async function runEndedTurnTasks(
     behavior,
     completed:
       turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
@@ -92,8 +92,8 @@ export async function writeThreadTitle(
   const thread = coerceThreadState(undefined);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: threadId,
+    threadId,
   });
-  scheduleThreadTitle(app, { conversation: thread, conversationId: threadId });
+  scheduleThreadTitle(app, { conversation: thread, threadId });
   await settleThreadTitleWork(app, threadId);
 }

@@ -51,7 +51,7 @@ export function createEventAppPublisher(
     | "stores"
   >,
   args: {
-    conversationWork: () => {
+    threadWork: () => {
       queue?: ThreadWorkQueue;
       state?: StateAdapter | undefined;
     };
@@ -59,7 +59,7 @@ export function createEventAppPublisher(
 ): EventAppPublisher {
   return {
     async hasMatch(events) {
-      const work = args.conversationWork();
+      const work = args.threadWork();
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [subscriptions, tasks, snoozed] = await Promise.all([
         mapBounded(
@@ -90,7 +90,7 @@ export function createEventAppPublisher(
       );
     },
     async neededMatchKeys(input) {
-      const work = args.conversationWork();
+      const work = args.threadWork();
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
         collectEventMatchKeys(app, {
@@ -118,7 +118,7 @@ export function createEventAppPublisher(
       return [...new Set([...watchKeys, ...taskKeys, ...snoozeKeys])].sort();
     },
     async publish(event) {
-      const work = args.conversationWork();
+      const work = args.threadWork();
       const queue = work.queue ?? createVercelThreadWorkQueue(app);
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([

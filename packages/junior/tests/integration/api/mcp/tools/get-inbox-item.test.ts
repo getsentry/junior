@@ -37,12 +37,12 @@ const THREAD_ID = "slack:C123:1700000000.000500";
 describe("getInboxItem MCP tool", () => {
   it("returns an Inbox item that the viewer can act on", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Release review",
     });
     const item = await seedMcpInboxItem(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the release",
     });
@@ -56,40 +56,39 @@ describe("getInboxItem MCP tool", () => {
         body: "Pick one.",
         canAct: true,
         kind: "action",
-        needsViewer: true,
         question: "Ship it?",
         title: "Approve the release",
       }),
     });
   });
 
-  it("marks only open actions that wait on the viewer now", async () => {
+  it("marks only open actions that wait on the viewer now, over REST only", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Release review",
     });
     const notice = await seedMcpInboxItem(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       kind: "notice",
       title: "Release review replied",
     });
     const forEveryoneAndViewer = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the rollout",
     });
     const forEveryoneOnly = await seedMcpInboxItem(testApp(), {
       assignedToEveryone: true,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       namesViewer: false,
       title: "Approve the canary",
     });
     const snoozed = await seedMcpInboxItem(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Approve the hotfix",
     });
@@ -99,40 +98,14 @@ describe("getInboxItem MCP tool", () => {
       userId: snoozed.assignees[0]!.userId,
     });
     const call = await connectMcpTools();
+    const overMcp = await call("getInboxItem", { id: snoozed.id });
 
-    const noticeResult = await call("getInboxItem", { id: notice.id });
-    const everyoneAndViewerResult = await call("getInboxItem", {
-      id: forEveryoneAndViewer.id,
+    expect(overMcp.structuredContent).toEqual({
+      item: expect.objectContaining({ canAct: true }),
     });
-    const everyoneOnlyResult = await call("getInboxItem", {
-      id: forEveryoneOnly.id,
-    });
-    const snoozedResult = await call("getInboxItem", { id: snoozed.id });
-
-    expect(noticeResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        canAct: true,
-        kind: "notice",
-        needsViewer: false,
-      }),
-    });
-    expect(everyoneAndViewerResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        needsViewer: true,
-      }),
-    });
-    expect(everyoneOnlyResult.structuredContent).toEqual({
-      item: expect.objectContaining({
-        assignees: [],
-        canAct: true,
-        needsViewer: false,
-      }),
-    });
-    expect(snoozedResult.structuredContent).toEqual({
-      item: expect.objectContaining({ canAct: true, needsViewer: false }),
-    });
-
+    expect(
+      (overMcp.structuredContent as { item: object }).item,
+    ).not.toHaveProperty("needsViewer");
     const read = connectInboxRoutes();
     expect(await read(notice.id)).toMatchObject({ needsViewer: false });
     expect(await read(forEveryoneAndViewer.id)).toMatchObject({
@@ -146,13 +119,13 @@ describe("getInboxItem MCP tool", () => {
 
   it("refuses another person's private Inbox item", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Budget review",
       visibility: "private",
     });
     const item = await seedMcpInboxItem(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Approve the budget",
     });

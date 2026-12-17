@@ -30,7 +30,7 @@ const ROW_GRID = "grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-3 pr-2";
 const TOGGLE_GRID = "grid-cols-[1rem_minmax(0,1fr)] gap-x-3 pr-2";
 
 export const ThreadSidebarChildRow = memo(
-  function ConversationSidebarThreadRow(props: {
+  function ThreadSidebarThreadRow(props: {
     conversation: Thread;
     depth: number;
     onArchiveError(conversation: Thread, wasArchiving: boolean): void;

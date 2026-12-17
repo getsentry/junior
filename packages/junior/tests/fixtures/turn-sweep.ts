@@ -13,9 +13,9 @@ export type SweptMessages = {
   retries: string[];
 };
 
-const wakeSchema = z.looseObject({ conversationId: z.string() });
+const wakeSchema = z.looseObject({ threadId: z.string() });
 const retrySchema = z.looseObject({
-  conversationId: z.string(),
+  threadId: z.string(),
   destinationKey: z.string(),
 });
 
@@ -30,14 +30,14 @@ export async function sweepTurnsOf(
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
       if (topic === TURN_WAKE_TOPIC) {
-        const { conversationId } = wakeSchema.parse(payload);
-        if (conversationId !== harness.conversationId) {
+        const { threadId } = wakeSchema.parse(payload);
+        if (threadId !== harness.threadId) {
           return {};
         }
         sent.wakes += 1;
       } else if (topic === DELIVERY_RETRY_TOPIC) {
-        const { conversationId, destinationKey } = retrySchema.parse(payload);
-        if (conversationId !== harness.conversationId) {
+        const { threadId, destinationKey } = retrySchema.parse(payload);
+        if (threadId !== harness.threadId) {
           return {};
         }
         sent.retries.push(destinationKey);

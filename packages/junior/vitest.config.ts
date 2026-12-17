@@ -17,6 +17,7 @@ process.env["JUNIOR_SECRET"] = "junior-test-secret";
 process.env["JUNIOR_STATE_ADAPTER"] = "memory";
 process.env["JUNIOR_ATTACHMENT_STORAGE_PROVIDER"] = "memory";
 process.env["JUNIOR_STATE_KEY_PREFIX"] ??= `junior:test:${process.pid}`;
+process.env["JUNIOR_TURN_ENGINE"] ??= "main";
 
 export default defineConfig({
   resolve: {

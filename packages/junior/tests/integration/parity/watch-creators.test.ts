@@ -24,7 +24,7 @@ const setTimer = (intent: string) =>
 
 async function creators(fixture: Fixture, threadId: string) {
   const watches = await listWatches(testApp(), {
-    conversationId: threadId,
+    threadId,
     state: fixture.state,
   });
   return watches.map(({ intent, creator }) => ({ intent, creator }));
@@ -98,7 +98,7 @@ describe.each(ENGINES)(
 
         const automationId = await fixture.scheduledRunDue("Post the digest.");
         await fixture.drain();
-        const [runId] = await fixture.automationRunConversations(automationId);
+        const [runId] = await fixture.automationRunThreads(automationId);
 
         expect(await creators(fixture, runId!)).toEqual([
           { intent: "RUN-CHECK", creator: undefined },

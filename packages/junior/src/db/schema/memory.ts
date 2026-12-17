@@ -45,7 +45,7 @@ export const juniorMemoryMemories = pgTable(
     }).notNull(),
     sourceKey: text("source_key").notNull(),
     locationId: text("location_id"),
-    conversationId: text("conversation_id"),
+    threadId: text("conversation_id"),
     idempotencyKey: text("idempotency_key"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
@@ -58,6 +58,11 @@ export const juniorMemoryMemories = pgTable(
   (table) => [
     index("junior_memory_memories_visible_idx")
       .on(table.scope, table.scopeKey, table.createdAtMs.desc(), table.id)
+      .where(
+        sql`${table.archivedAtMs} IS NULL AND ${table.supersededAtMs} IS NULL AND ${table.supersededById} IS NULL`,
+      ),
+    index("junior_memory_memories_live_hash_idx")
+      .on(table.id, table.contentHash, table.expiresAtMs)
       .where(
         sql`${table.archivedAtMs} IS NULL AND ${table.supersededAtMs} IS NULL AND ${table.supersededById} IS NULL`,
       ),
@@ -164,7 +169,7 @@ export const juniorMemorySignals = pgTable(
       .references(() => juniorMemoryMemories.id, { onDelete: "cascade" }),
     signal: text("signal", { enum: MEMORY_SIGNALS }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
-    conversationId: text("conversation_id"),
+    threadId: text("conversation_id"),
     observedAtMs: bigint("observed_at_ms", { mode: "number" }).notNull(),
   },
   (table) => [

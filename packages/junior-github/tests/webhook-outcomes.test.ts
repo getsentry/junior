@@ -21,7 +21,7 @@ import type { GitHubDb } from "../src/db/database";
 import { githubPlugin } from "../src/index";
 import { createGitHubWebhookRoute } from "../src/webhooks/handler";
 import { recordJuniorPullRequest } from "./code-index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
@@ -96,19 +96,19 @@ it("combines open, merged, and closed pull requests into conversation work", asy
   const closedAt = new Date("2026-07-02T12:00:00.000Z");
   try {
     await recordJuniorPullRequest(fixture, {
-      conversationIds: ["conversation-open", "conversation-shared"],
+      threadIds: ["conversation-open", "conversation-shared"],
       number: 1,
       updatedAt: at,
     });
     await recordJuniorPullRequest(fixture, {
-      conversationIds: ["conversation-merged", "conversation-shared"],
+      threadIds: ["conversation-merged", "conversation-shared"],
       finishedAt: at,
       number: 2,
       state: "merged",
       updatedAt: at,
     });
     await recordJuniorPullRequest(fixture, {
-      conversationIds: ["conversation-closed", "conversation-merged"],
+      threadIds: ["conversation-closed", "conversation-merged"],
       finishedAt: closedAt,
       number: 3,
       state: "closed_unmerged",
@@ -284,7 +284,7 @@ function webhookRoute(
   ) => void = () => {},
   annotations: Array<{
     annotation: ThreadAnnotationInput;
-    conversationId: string;
+    threadId: string;
   }> = [],
   markFeedbackReviewing: Parameters<
     typeof createGitHubWebhookRoute
@@ -293,14 +293,14 @@ function webhookRoute(
   stored: Record<string, ThreadAnnotationInput[]> = {},
 ) {
   const stores: PluginThreadAnnotations = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async upsert(annotation) {
-          annotations.push({ annotation, conversationId });
+          annotations.push({ annotation, threadId });
         },
         async remove() {},
         async list() {
-          return (stored[conversationId] ?? []).map((annotation) => ({
+          return (stored[threadId] ?? []).map((annotation) => ({
             ...annotation,
             createdAt: "2026-07-01T12:00:00.000Z",
             plugin: "github",
@@ -317,7 +317,7 @@ function webhookRoute(
     botEmail,
     classifyPullRequestCommits,
     codeChanges: fixture.codeIndex.codeChanges,
-    threadChanges: conversationChangesThrough({}),
+    threadChanges: threadChangesThrough({}),
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
@@ -1884,7 +1884,7 @@ describe("GitHub-owned issue outcomes", () => {
     try {
       const annotations: Array<{
         annotation: ThreadAnnotationInput;
-        conversationId: string;
+        threadId: string;
       }> = [];
       const card = (number: number): ThreadAnnotationInput => ({
         kind: "resource_link",
@@ -2278,7 +2278,7 @@ describe("GitHub-owned pull request outcomes", () => {
     try {
       const annotations: Array<{
         annotation: ThreadAnnotationInput;
-        conversationId: string;
+        threadId: string;
       }> = [];
       const route = webhookRoute(
         fixture,
@@ -2976,11 +2976,11 @@ describe("GitHub-owned pull request outcomes", () => {
       actor: { platform: "slack", teamId: "T1", userId: "U1" },
       codeChanges: fixture.codeIndex.codeChanges,
       threadId: "slack:C123:1712345.0001",
-      destination: { platform: "local", conversationId: "local:test" },
+      destination: { platform: "local", threadId: "local:test" },
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: "local:test",
+        threadId: "local:test",
       },
       egress: {
         async fetch({ operation }: { operation: string }) {
@@ -3039,7 +3039,7 @@ describe("GitHub-owned pull request outcomes", () => {
       ).map((row) => [
         row.number,
         row.identityId,
-        row.conversationId,
+        row.threadId,
         row.pullRequestId,
       ]);
 
@@ -3186,7 +3186,7 @@ describe("GitHub-owned pull request outcomes", () => {
     try {
       const annotations: Array<{
         annotation: ThreadAnnotationInput;
-        conversationId: string;
+        threadId: string;
       }> = [];
       const route = webhookRoute(
         fixture,
@@ -3200,7 +3200,7 @@ describe("GitHub-owned pull request outcomes", () => {
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
 
-      const associatedConversation = pullRequestPayload({
+      const associatedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3209,10 +3209,10 @@ describe("GitHub-owned pull request outcomes", () => {
         },
       });
       expect(
-        (await route.handler(signedRequest(associatedConversation))).status,
+        (await route.handler(signedRequest(associatedThread))).status,
       ).toBe(202);
 
-      const humanEditedConversation = pullRequestPayload({
+      const humanEditedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3222,7 +3222,7 @@ describe("GitHub-owned pull request outcomes", () => {
         sender: { login: "human" },
       });
       expect(
-        (await route.handler(signedRequest(humanEditedConversation))).status,
+        (await route.handler(signedRequest(humanEditedThread))).status,
       ).toBe(202);
 
       const merged = pullRequestPayload({
@@ -3332,12 +3332,12 @@ describe("GitHub-owned pull request outcomes", () => {
     const opener = "slack:C123:1712345.0001";
     const other = "slack:C789:1719999.0003";
     const chips = new Map<string, string | undefined>();
-    const closes: Array<[conversationId: string, subject: string]> = [];
+    const closes: Array<[threadId: string, subject: string]> = [];
     const annotations: PluginThreadAnnotations = {
-      forThread(conversationId) {
+      forThread(threadId) {
         return {
           async upsert(annotation) {
-            chips.set(conversationId, annotation.status);
+            chips.set(threadId, annotation.status);
           },
           async remove() {},
           async list() {
@@ -3347,12 +3347,12 @@ describe("GitHub-owned pull request outcomes", () => {
       },
     };
     const inboxItems: PluginThreadInboxItems = {
-      forThread(conversationId) {
+      forThread(threadId) {
         return {
           async upsert() {},
           async close(input) {
             closes.push([
-              conversationId,
+              threadId,
               `${input.subject.kind}:${input.subject.id}`,
             ]);
             return true;
@@ -3368,7 +3368,7 @@ describe("GitHub-owned pull request outcomes", () => {
         .db()
         .insert(juniorGitHubPullRequestRequesters)
         .values({
-          conversationId: opener,
+          threadId: opener,
           createdAt: new Date("2026-07-01T12:00:00.000Z"),
           identityId: "identity-requester",
           number: 946,
@@ -3381,7 +3381,7 @@ describe("GitHub-owned pull request outcomes", () => {
         cache: objectCache,
         botEmail: () => "264270552+sentry-junior[bot]@users.noreply.github.com",
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,
@@ -3451,7 +3451,7 @@ describe("GitHub-owned pull request outcomes", () => {
           },
         },
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,

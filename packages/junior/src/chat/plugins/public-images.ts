@@ -14,7 +14,7 @@ export function createPluginPublicImages(
     async publishImage({ body, expiresInMs }) {
       const image = await publishImage({
         body: Buffer.from(body),
-        conversationId: threadId,
+        threadId,
         db: app.sql,
         ...(expiresInMs === undefined
           ? undefined
@@ -31,7 +31,7 @@ export function createPluginPublicImages(
     },
     async unpublishImage(url) {
       await unpublishImage({
-        conversationId: threadId,
+        threadId,
         db: app.sql,
         ref: url,
       });

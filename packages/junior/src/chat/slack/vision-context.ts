@@ -84,10 +84,10 @@ export interface VisionContextDeps {
 }
 
 export interface VisionContextService {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: {
-      conversationId?: string;
+      threadId?: string;
       slackThreadId?: string;
       channelId?: string;
       actorId?: string;
@@ -102,7 +102,7 @@ export interface VisionContextService {
 }
 
 interface ResolveUserAttachmentsContext {
-  conversationId?: string;
+  threadId?: string;
   slackThreadId?: string;
   actorId?: string;
   channelId?: string;
@@ -226,7 +226,7 @@ function buildFileReferencePromptText(args: {
 }
 
 function visionCost(threadId: string | undefined): ThreadModelCost {
-  return threadId ? { conversationId: threadId } : { owner: "none" };
+  return threadId ? { threadId } : { owner: "none" };
 }
 
 async function summarizeImageWithVision(
@@ -317,14 +317,14 @@ function createImageAttachmentProcessingError(attachment: {
 async function storeSlackFile(
   app: Pick<AppContext, "sql">,
   args: {
-    conversationId: string;
+    threadId: string;
     file: AttachmentFile;
     storage: AttachmentStorage;
   },
 ): Promise<string | undefined> {
   try {
     const stored = await storeAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: app.sql,
       file: args.file,
       storage: args.storage,
@@ -390,7 +390,7 @@ async function resolveUserAttachmentsWithDeps(
     const slackFileId = getSlackFileId(attachment);
     const url = attachment.url;
     if (
-      context.conversationId &&
+      context.threadId &&
       deps.attachmentStorage &&
       slackFileId &&
       url &&
@@ -405,7 +405,7 @@ async function resolveUserAttachmentsWithDeps(
         source: { id: slackFileId, provider: "slack" },
       };
       const attachmentId = await storeSlackFile(app, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         file:
           !isImageAttachment && declaredBytes > MAX_EAGER_SLACK_FILE_BYTES
             ? { ...file, deferred: true }
@@ -460,9 +460,9 @@ async function resolveUserAttachmentsWithDeps(
     }
 
     const attachmentId =
-      context.conversationId && deps.attachmentStorage
+      context.threadId && deps.attachmentStorage
         ? await storeSlackFile(app, {
-            conversationId: context.conversationId,
+            threadId: context.threadId,
             file: {
               data,
               filename: attachment.name ?? "attachment",
@@ -521,7 +521,7 @@ async function resolveUserAttachmentsWithDeps(
       const storedVisionSummary = attachmentId
         ? await readAttachmentVisionSummary({
             attachmentId,
-            conversationId: context.conversationId!,
+            threadId: context.threadId!,
             db: app.sql,
           })
         : undefined;
@@ -544,7 +544,7 @@ async function resolveUserAttachmentsWithDeps(
         const summary = await summarizeImageWithVision(app, {
           completeText: deps.completeText,
           visionModelId: deps.bot.visionModelId,
-          cost: visionCost(context.conversationId),
+          cost: visionCost(context.threadId),
           imageData: data,
           mimeType: mediaType,
           maxTokens: 220,
@@ -555,8 +555,8 @@ async function resolveUserAttachmentsWithDeps(
             "Return plain text only.",
           ].join(" "),
           metadata: {
-            conversationId: context.conversationId ?? "",
-            threadId: context.slackThreadId ?? "",
+            threadId: context.threadId ?? "",
+            slackThreadId: context.slackThreadId ?? "",
             channelId: context.channelId ?? "",
             actorId: context.actorId ?? "",
             runId: context.runId ?? "",
@@ -578,7 +578,7 @@ async function resolveUserAttachmentsWithDeps(
         if (attachmentId) {
           await recordSlackAttachment({
             attachmentId,
-            conversationId: context.conversationId!,
+            threadId: context.threadId!,
             db: app.sql,
             visionSummary: truncatedSummary,
           });
@@ -633,7 +633,7 @@ async function summarizeThreadImage(
     mimeType: string;
     fileId: string;
     context: {
-      conversationId?: string;
+      threadId?: string;
       slackThreadId?: string;
       channelId?: string;
       actorId?: string;
@@ -651,7 +651,7 @@ async function summarizeThreadImage(
     const summary = await summarizeImageWithVision(app, {
       completeText: deps.completeText,
       visionModelId,
-      cost: visionCost(args.context.conversationId),
+      cost: visionCost(args.context.threadId),
       imageData: args.imageData,
       mimeType: args.mimeType,
       maxTokens: 220,
@@ -662,8 +662,8 @@ async function summarizeThreadImage(
         "Return plain text only.",
       ].join(" "),
       metadata: {
-        conversationId: args.context.conversationId ?? "",
-        threadId: args.context.slackThreadId ?? "",
+        threadId: args.context.threadId ?? "",
+        slackThreadId: args.context.slackThreadId ?? "",
         channelId: args.context.channelId ?? "",
         actorId: args.context.actorId ?? "",
         runId: args.context.runId ?? "",
@@ -692,7 +692,7 @@ async function hydrateThreadVisionContextWithDeps(
   >,
   thread: ThreadState,
   context: {
-    conversationId?: string;
+    threadId?: string;
     slackThreadId?: string;
     channelId?: string;
     actorId?: string;
@@ -910,7 +910,7 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (thread, context) =>
+    hydrateThreadVisionContext: async (thread, context) =>
       await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

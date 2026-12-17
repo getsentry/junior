@@ -40,11 +40,11 @@ describe("event automation management", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "test:event-annotations",
+    await testApp().stores.threads.recordActivity({
+      threadId: "test:event-annotations",
       destination: {
         platform: "local",
-        conversationId: "test:event-annotations",
+        threadId: "test:event-annotations",
       },
       source: "local",
       nowMs: Date.now(),
@@ -63,8 +63,8 @@ describe("event automation management", () => {
   });
 
   it("lists in one channel and manages public tasks by id from another", async () => {
-    await appContext.stores.conversations.recordActivity({
-      conversationId: `slack:${teamId}:C123:public-task`,
+    await appContext.stores.threads.recordActivity({
+      threadId: `slack:${teamId}:C123:public-task`,
       actor: { platform: "slack", slackUserId: "U123", teamId },
       destination: { platform: "slack", teamId, channelId: "C123" },
       channelName: "reviews",
@@ -167,8 +167,8 @@ describe("event automation management", () => {
 
   it("moves an event automation and its posts to the current conversation", async () => {
     for (const channelId of ["C123", "CTARGET"]) {
-      await appContext.stores.conversations.recordActivity({
-        conversationId: `slack:${teamId}:${channelId}:move`,
+      await appContext.stores.threads.recordActivity({
+        threadId: `slack:${teamId}:${channelId}:move`,
         actor: { platform: "slack", slackUserId: "U123", teamId },
         destination: { platform: "slack", teamId, channelId },
         visibility: "public",

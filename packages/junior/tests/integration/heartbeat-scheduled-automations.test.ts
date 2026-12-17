@@ -49,21 +49,21 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? threadWorkQueue;
+  const queue = options.threadWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     sendPluginTask:
       options.sendPluginTask ?? createVercelPluginTaskSender(context),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(context, {
-        conversationWorkQueue: () => queue,
+        threadWorkQueue: () => queue,
       }),
     events:
       options.events ??
       createEventAppPublisher(context, {
-        conversationWork: () => ({ queue }),
+        threadWork: () => ({ queue }),
       }),
   });
 }
@@ -217,12 +217,12 @@ describe("scheduled automation heartbeat", () => {
       status: "running",
       dispatchId: expect.any(String),
     });
-    expect(running?.conversationId).toBe(
+    expect(running?.threadId).toBe(
       getDispatchThreadId({ id: running!.dispatchId! }),
     );
     await expect(
-      appContext.stores.conversations.get({
-        conversationId: running!.conversationId!,
+      appContext.stores.threads.get({
+        threadId: running!.threadId!,
       }),
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -397,10 +397,10 @@ describe("scheduled automation heartbeat", () => {
     const run = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
     expect(run).toMatchObject({ dispatchId: null });
     expect(run?.status).not.toBe("running");
-    expect(run?.conversationId).toEqual(expect.any(String));
+    expect(run?.threadId).toEqual(expect.any(String));
     await expect(
-      appContext.stores.conversations.get({
-        conversationId: run!.conversationId!,
+      appContext.stores.threads.get({
+        threadId: run!.threadId!,
       }),
     ).resolves.toMatchObject({ kind: "automation" });
   }, 30_000);

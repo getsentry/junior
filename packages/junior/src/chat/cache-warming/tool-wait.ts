@@ -120,7 +120,7 @@ export function createToolWaitWarmer(
       "cache_warming.warmup",
       "cache_warming.warmup",
       {
-        conversationId: threadId,
+        threadId,
         modelId: request.model.id,
         turnEngine: engine,
       },
@@ -153,7 +153,7 @@ export function createToolWaitWarmer(
             return;
           }
           const decision = decideWarmup({
-            conversationGapsMs: [],
+            threadGapsMs: [],
             globalGapsMs: await state.getList<number>(TOOL_WAIT_GAPS_KEY),
             idleMs: Date.now() - request.startedAtMs,
             idleHorizonMs: IDLE_HORIZON_MS,
@@ -180,7 +180,7 @@ export function createToolWaitWarmer(
           }
           const startedAtMs = Date.now();
           const warmup = await sendWarmup(app, state, {
-            conversationId: threadId,
+            threadId,
             modelId: request.model.id,
             context: request.context,
             ...(request.reasoning

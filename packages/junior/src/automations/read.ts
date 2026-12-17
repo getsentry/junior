@@ -254,9 +254,7 @@ async function destinationDetails(
 function rowStatsFields(stats: AutomationRowStats | undefined) {
   return {
     lastRunStatus: stats?.lastRunStatus,
-    ...(stats?.lastConversationId
-      ? { lastThreadId: stats.lastConversationId }
-      : undefined),
+    ...(stats?.lastThreadId ? { lastThreadId: stats.lastThreadId } : undefined),
     ...(stats?.lastExecutedAtMs
       ? { lastRunAt: new Date(stats.lastExecutedAtMs).toISOString() }
       : undefined),
@@ -879,15 +877,15 @@ async function readRunCredential(
 export async function readThreadSourceTask(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     viewer?: User;
   },
 ): Promise<ThreadSourceTask | undefined> {
   const execution = await readAutomationExecutionByThreadId(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (!execution) return undefined;
-  const dispatchId = getDispatchIdForThread(args.conversationId);
+  const dispatchId = getDispatchIdForThread(args.threadId);
   const base = {
     kind: execution.kind,
     ...(dispatchId

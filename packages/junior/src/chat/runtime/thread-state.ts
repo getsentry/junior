@@ -115,7 +115,7 @@ export async function persistThreadStateById(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -128,7 +128,7 @@ export async function persistThreadStateById(
   if (patch.conversation) {
     await persistThreadMessages(app, {
       conversation: patch.conversation,
-      conversationId: threadId,
+      threadId,
     });
   }
 

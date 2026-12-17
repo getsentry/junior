@@ -23,7 +23,7 @@ async function ensureThreadTitle(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -32,13 +32,13 @@ async function ensureThreadTitle(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
-    conversationStore?: Pick<ThreadStore, "get" | "recordActivity">;
+    threadId: string;
+    threadStore?: Pick<ThreadStore, "get" | "recordActivity">;
     nowMs?: number;
   },
 ): Promise<string | undefined> {
-  const titles = app.conversationTitles;
-  const pending = titles.get(args.conversationId);
+  const titles = app.threadTitles;
+  const pending = titles.get(args.threadId);
   if (pending) {
     return pending;
   }
@@ -47,9 +47,9 @@ async function ensureThreadTitle(
     ...args,
     modelId: app.config.bot.fastModelId,
   }).finally(() => {
-    titles.delete(args.conversationId);
+    titles.delete(args.threadId);
   });
-  titles.set(args.conversationId, work);
+  titles.set(args.threadId, work);
   return work;
 }
 
@@ -68,7 +68,7 @@ function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
 
 async function readAttachmentTitleText(
   app: Pick<AppContext, "attachmentStorage" | "sql">,
-  args: { conversationId: string; message: ThreadMessage },
+  args: { threadId: string; message: ThreadMessage },
 ): Promise<string> {
   const attachment = args.message.meta?.attachments?.find(
     (file) => file.contentType.startsWith("text/") && file.bytes > 0,
@@ -76,7 +76,7 @@ async function readAttachmentTitleText(
   if (!attachment) return "";
   const record = await readLiveAttachment({
     attachmentId: attachment.id,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     db: app.sql,
   });
   if (
@@ -132,8 +132,8 @@ async function ensureThreadTitleOnce(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
-    conversationStore?: Pick<ThreadStore, "get" | "recordActivity">;
+    threadId: string;
+    threadStore?: Pick<ThreadStore, "get" | "recordActivity">;
     modelId: string;
     nowMs?: number;
   },
@@ -146,9 +146,9 @@ async function ensureThreadTitleOnce(
     return undefined;
   }
 
-  const store = args.conversationStore ?? app.stores.conversations;
+  const store = args.threadStore ?? app.stores.threads;
   try {
-    const stored = await store.get({ conversationId: args.conversationId });
+    const stored = await store.get({ threadId: args.threadId });
     if (stored?.title?.trim()) {
       return undefined;
     }
@@ -164,7 +164,7 @@ async function ensureThreadTitleOnce(
     const sourceText =
       titleSourceMessage.text.trim() ||
       (await readAttachmentTitleText(app, {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         message: titleSourceMessage,
       }));
     if (!sourceText) {
@@ -187,7 +187,7 @@ async function ensureThreadTitleOnce(
       title = await generateShortTitle(app, {
         completeText,
         context,
-        cost: { conversationId: args.conversationId },
+        cost: { threadId: args.threadId },
         kind,
         modelId: args.modelId,
         sourceText,
@@ -211,7 +211,7 @@ async function ensureThreadTitleOnce(
     try {
       await store.recordActivity({
         activityAtMs,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         nowMs,
         title: normalized,
       });
@@ -233,7 +233,7 @@ export function scheduleThreadTitle(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -242,35 +242,35 @@ export function scheduleThreadTitle(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string | undefined;
+    threadId: string | undefined;
   },
 ): void {
-  if (!args.conversationId) {
+  if (!args.threadId) {
     return;
   }
   void ensureThreadTitle(app, {
     conversation: args.conversation,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   }).catch((error) => {
     logException(error, "conversation.title.task.failed");
   });
 }
 
 export async function settleThreadTitleWork(
-  app: Pick<AppContext, "conversationTitles">,
+  app: Pick<AppContext, "threadTitles">,
   threadId: string,
 ): Promise<void> {
-  await app.conversationTitles.get(threadId);
+  await app.threadTitles.get(threadId);
 }
 
 export async function resolveThreadTitle(
-  app: Pick<AppContext, "conversationTitles" | "stores">,
+  app: Pick<AppContext, "threadTitles" | "stores">,
   args: {
-    conversationId: string;
-    conversationStore?: Pick<ThreadStore, "get">;
+    threadId: string;
+    threadStore?: Pick<ThreadStore, "get">;
   },
 ): Promise<string | undefined> {
-  const pending = app.conversationTitles.get(args.conversationId);
+  const pending = app.threadTitles.get(args.threadId);
   if (pending) {
     const generated = await pending;
     if (generated?.trim()) {
@@ -278,7 +278,7 @@ export async function resolveThreadTitle(
     }
   }
 
-  const store = args.conversationStore ?? app.stores.conversations;
-  const stored = await store.get({ conversationId: args.conversationId });
+  const store = args.threadStore ?? app.stores.threads;
+  const stored = await store.get({ threadId: args.threadId });
   return stored?.title?.trim() || undefined;
 }

@@ -26,7 +26,7 @@ export const SELF_TODO_ASSIGNEE = "self";
 
 export type TodoAssignee =
   | { kind: "self" }
-  | { kind: "agent"; conversationId: string; name?: string | undefined }
+  | { kind: "agent"; threadId: string; name?: string | undefined }
   | {
       kind: "user";
       userId: string;
@@ -44,9 +44,7 @@ export interface Todo {
   changedBy?:
     | { userId: string; email: string; name?: string | undefined }
     | undefined;
-  changedByAgent?:
-    | { conversationId: string; name?: string | undefined }
-    | undefined;
+  changedByAgent?: { threadId: string; name?: string | undefined } | undefined;
   createdAtMs: number;
   updatedAtMs: number;
 }

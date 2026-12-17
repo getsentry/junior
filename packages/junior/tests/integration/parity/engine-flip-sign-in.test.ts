@@ -118,7 +118,7 @@ describe.each(ENGINES)(
               );
         await fixture.webMessage({
           text: "Never mind. What is 17 + 25?",
-          conversationId: id,
+          threadId: id,
         });
         const failures =
           engine === "main"
@@ -136,7 +136,7 @@ describe.each(ENGINES)(
           .sql.db()
           .select({ state: juniorTurns.state })
           .from(juniorTurns)
-          .where(eq(juniorTurns.conversationId, id));
+          .where(eq(juniorTurns.threadId, id));
         expect(coreTurns.map((turn) => turn.state)).toEqual(
           engine === "core" ? ["waiting"] : [],
         );
@@ -181,7 +181,7 @@ describe.each(ENGINES)(
           fixture.model.reply("IT-IS-42");
           await fixture.webMessage({
             text: "Never mind. What is 17 + 25?",
-            conversationId: id,
+            threadId: id,
           });
           await fixture.drain();
 
@@ -197,7 +197,7 @@ describe.each(ENGINES)(
           fixture.model.reply("IT-IS-43");
           await fixture.webMessage({
             text: "And 18 + 25?",
-            conversationId: id,
+            threadId: id,
           });
           await fixture.drain();
 

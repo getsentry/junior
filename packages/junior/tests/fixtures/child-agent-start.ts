@@ -14,12 +14,12 @@ export async function sendParentMessage(
   args: {
     actor: Actor;
     authorId?: string;
-    childConversationId: string;
+    childThreadId: string;
     credentialContext?: CredentialContext;
     fork?: true;
     from?: string;
     idempotencyKey: string;
-    parentConversationId: string;
+    parentThreadId: string;
     queue: ThreadWorkQueue;
     state?: StateAdapter;
     text?: string | undefined;
@@ -27,12 +27,12 @@ export async function sendParentMessage(
 ): Promise<string> {
   const message = buildParentMessage({
     actor: args.actor,
-    childConversationId: args.childConversationId,
+    childThreadId: args.childThreadId,
     credentialContext: args.credentialContext,
     fork: args.fork,
     idempotencyKey: args.idempotencyKey,
     nowMs: Date.now(),
-    parentConversationId: args.from ?? args.parentConversationId,
+    parentThreadId: args.from ?? args.parentThreadId,
     parentToolCallId: args.idempotencyKey,
     text: args.text ?? "Check the deploy.",
   });
@@ -53,19 +53,19 @@ export async function startChildAgent(
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ThreadStore;
+    threadStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
     nowMs?: number;
-    parentConversationId: string;
+    parentThreadId: string;
     queue: ThreadWorkQueue;
     state?: StateAdapter;
     task?: string;
     title?: string;
   },
 ): Promise<string> {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     app,
     {
       actor: args.actor,
@@ -77,17 +77,17 @@ export async function startChildAgent(
       idempotencyKey: args.idempotencyKey,
       input: args.task ?? "Check the deploy.",
       ...(args.kind ? { kind: args.kind } : undefined),
-      parentConversationId: args.parentConversationId,
+      parentThreadId: args.parentThreadId,
       parentToolCallId: args.idempotencyKey,
       parentTurnId: args.idempotencyKey,
       ...(args.title ? { title: args.title } : undefined),
     },
     {
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       queue: args.queue,
       state: args.state,
     },
     args.nowMs,
   );
-  return childConversationId;
+  return childThreadId;
 }

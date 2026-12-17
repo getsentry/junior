@@ -89,10 +89,10 @@ export function subjectKindActionLabel(
 
 export function subjectTodo(
   subject: InboxItemSubject,
-): { conversationId: string; id: number } | undefined {
+): { threadId: string; id: number } | undefined {
   if (subject.kind !== INBOX_SUBJECT_KINDS.todo) return undefined;
   const split = subject.id.lastIndexOf(":");
   const id = Number(subject.id.slice(split + 1));
   if (split <= 0 || !Number.isSafeInteger(id) || id <= 0) return undefined;
-  return { conversationId: subject.id.slice(0, split), id };
+  return { threadId: subject.id.slice(0, split), id };
 }

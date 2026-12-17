@@ -50,7 +50,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
         await fixture.timerFires({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           intent: "TIMER-AFTER",
         });
         await settle(fixture);
@@ -83,7 +83,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-AGAIN",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await settle(fixture);
 

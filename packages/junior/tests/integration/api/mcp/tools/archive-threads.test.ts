@@ -20,7 +20,7 @@ function threadIds(structuredContent: unknown): string[] {
 describe("archiveThreads MCP tool", () => {
   it("archives a Conversation for the viewer and restores it", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -56,19 +56,19 @@ describe("archiveThreads MCP tool", () => {
   it("archives a Thread and its children without archiving its root", async () => {
     const threadId = "agent:mcp-archive-thread";
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: threadId,
+    await testApp().stores.threads.createChild({
+      childThreadId: threadId,
       kind: "thread",
-      parentConversationId: THREAD_ID,
+      parentThreadId: THREAD_ID,
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: `${threadId}:task`,
+    await testApp().stores.threads.createChild({
+      childThreadId: `${threadId}:task`,
       kind: "task",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
     });
     const call = await connectMcpTools();
     const readThread = async (threadId: string) =>
@@ -108,12 +108,12 @@ describe("archiveThreads MCP tool", () => {
 
   it("refuses a stale lastSeenAt and another person's Conversation", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
@@ -148,7 +148,7 @@ describe("archiveThreads MCP tool", () => {
 
   it("keeps done Conversations that had activity during the wait time", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });

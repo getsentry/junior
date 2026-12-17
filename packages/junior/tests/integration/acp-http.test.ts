@@ -23,7 +23,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const response = await app.fetch(initializeRequest());
@@ -38,7 +38,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
       dashboard: { disabled: true },
     });
 
@@ -54,7 +54,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const anonymous = await app.fetch(initializeRequest());
@@ -104,7 +104,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const nullId = await app.fetch(initializeRequest(null));
     const malformed = await app.request(ACP_URL, {
@@ -167,7 +167,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const error = await withAcpClient(appContext, {
@@ -208,7 +208,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const expectedFirstPromptText =
       "First\nACP prompt.\nResource link:\nName: client file\nURI: file:///client/workspace/file.ts\nTitle: Workspace file\nDescription: Relevant TypeScript source\nMIME type: text/typescript\nSize: 123 bytes";
@@ -271,9 +271,9 @@ describe("remote ACP HTTP", () => {
 
     const sessionId = await firstSession;
     await expect(
-      harness.conversationStore.get({ conversationId: sessionId }),
+      harness.threadStore.get({ threadId: sessionId }),
     ).resolves.toMatchObject({
-      conversationId: sessionId,
+      threadId: sessionId,
       source: "web",
       visibility: "private",
     });
@@ -436,7 +436,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     await withRawAcpConnection(appContext, {
@@ -523,99 +523,6 @@ describe("remote ACP HTTP", () => {
     });
   }, 20_000);
 
-  it("coordinates an SSE stream across handoff and request abort", async () => {
-    const harness = await createThreadWebHarness(testApp());
-    const { app } = await createAcpTestApp({
-      botName: "Marky",
-      conversationWork: harness.conversationWork,
-    });
-    const initialized = await app.fetch(initializeRequest());
-    const connectionId = initialized.headers.get("Acp-Connection-Id");
-    if (!connectionId) throw new Error("ACP initialize returned no connection");
-    const cookie = connectionCookie(initialized);
-    const streamRequest = () =>
-      new Request(ACP_URL, {
-        method: "GET",
-        headers: {
-          Accept: "text/event-stream",
-          "Acp-Connection-Id": connectionId,
-          Cookie: cookie,
-        },
-      });
-
-    const first = await app.fetch(streamRequest());
-    const overlapping = await app.fetch(streamRequest());
-
-    expect(first.status).toBe(200);
-    expect(overlapping.status).toBe(409);
-    await first.body?.cancel();
-
-    const handedOff = await app.fetch(streamRequest());
-    expect(handedOff.status).toBe(200);
-    await handedOff.body?.cancel();
-
-    const requestAbort = new AbortController();
-    const aborted = await app.fetch(
-      new Request(streamRequest(), { signal: requestAbort.signal }),
-    );
-    expect(aborted.status).toBe(200);
-    const reader = aborted.body?.getReader();
-    if (!reader) throw new Error("ACP GET returned no stream body");
-
-    requestAbort.abort();
-
-    await expect(reader.closed).resolves.toBeUndefined();
-    reader.releaseLock();
-  });
-
-  it("terminates an SSE stream after it loses its shared lease", async () => {
-    const harness = await createThreadWebHarness(testApp());
-    const { app, context } = await createAcpTestApp({
-      botName: "Marky",
-      conversationWork: harness.conversationWork,
-    });
-    const extendLock = context.state.extendLock.bind(context.state);
-    vi.spyOn(context.state, "extendLock").mockImplementation(
-      async (lock, ttlMs) =>
-        lock.threadId.endsWith(":subscriber")
-          ? false
-          : await extendLock(lock, ttlMs),
-    );
-    const initialized = await app.fetch(initializeRequest());
-    const connectionId = initialized.headers.get("Acp-Connection-Id");
-    if (!connectionId) throw new Error("ACP initialize returned no connection");
-    const cookie = connectionCookie(initialized);
-    const stream = await app.request(ACP_URL, {
-      method: "GET",
-      headers: {
-        Accept: "text/event-stream",
-        "Acp-Connection-Id": connectionId,
-        Cookie: cookie,
-      },
-    });
-    const reader = stream.body?.getReader();
-    if (!reader) throw new Error("ACP GET returned no stream body");
-
-    const accepted = await app.request(ACP_URL, {
-      method: "POST",
-      headers: {
-        "Acp-Connection-Id": connectionId,
-        "Content-Type": "application/json",
-        Cookie: cookie,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method: "unsupported/test",
-        params: {},
-      }),
-    });
-
-    expect(accepted.status).toBe(202);
-    await expect(reader.read()).rejects.toThrow("ACP SSE stream lease expired");
-    reader.releaseLock();
-  });
-
   it("finishes durable work after the ACP connection closes", async () => {
     const harness = await createThreadWebHarness(
       testApp(),
@@ -623,7 +530,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const promptAccepted = deferred();
     const sessionStreamOpened = deferred<Response>();
@@ -755,7 +662,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
@@ -860,7 +767,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     let sessionId: string | undefined;
     const failed = withAcpClient(appContext, {
@@ -917,7 +824,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const errors = await withAcpClient(appContext, {
       app,

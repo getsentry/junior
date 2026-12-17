@@ -142,17 +142,17 @@ export function createUpdateInboxItemTool(
         const threadIds = [
           ...new Set([
             ...ownerLinks(item),
-            ...(input.thread_ids ?? item.conversationIds),
+            ...(input.thread_ids ?? item.threadIds),
           ]),
         ];
         const visibility = item.visibility;
         await requireInboxItemLinks(context.app, {
           allowedIds: new Set([
-            context.conversationId,
+            context.threadId,
             ...ownerLinks(item),
-            ...item.conversationIds,
+            ...item.threadIds,
           ]),
-          conversationIds: threadIds,
+          threadIds,
           scope,
           tenant: item.tenant,
           visibility,
@@ -161,7 +161,7 @@ export function createUpdateInboxItemTool(
           assignedToEveryone: item.assignedToEveryone,
           assigneeUserIds: item.assignees.map((assignee) => assignee.userId),
           body: asked?.body ?? item.body,
-          conversationIds: threadIds,
+          threadIds,
           id: item.id,
           kind: item.kind,
           nowMs: Date.now(),
@@ -200,7 +200,7 @@ export function createUpdateInboxItemTool(
         await deliverInboxItemChange(context.app, {
           change: { kind: "closed", reason: input.reason },
           delivery: inboxItemDelivery(services),
-          exceptConversationId: context.conversationId,
+          exceptThreadId: context.threadId,
           item: closedItem,
           nowMs,
         });

@@ -53,7 +53,7 @@ async function redirect(
 
 async function seedAuthPausedTurn(turnId: string): Promise<void> {
   await upsertTurnRecord(testApp(), {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     turnId,
     sliceId: 1,
     source: createLocalSource(THREAD_ID),
@@ -97,7 +97,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "scheduled:sched_1:1000",
       actorId: "U123",
       channelId: "C123",
@@ -130,7 +130,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_bot",
       actorId: "U123",
       channelId: "C123",
@@ -158,7 +158,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",
@@ -185,7 +185,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",
@@ -255,7 +255,7 @@ describe("createMcpAuthOrchestration", () => {
       authSessionId: "auth_existing",
       provider: PROVIDER,
       userId: "U123",
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_1",
       userMessage: "use MCP",
       authorizationUrl: AUTHORIZATION_URL,
@@ -265,7 +265,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_1",
       actorId: "U123",
       channelId: "C123",
@@ -313,7 +313,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",

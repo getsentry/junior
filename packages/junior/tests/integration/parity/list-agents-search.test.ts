@@ -25,8 +25,8 @@ async function recordOtherWork() {
     title: string,
     visibility: "private" | "public",
   ) =>
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
+    await testApp().stores.threads.recordActivity({
+      threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
@@ -39,7 +39,7 @@ async function recordOtherWork() {
     });
   await record(OTHER_ID, "Launch decision", "public");
   await storeThreadMetadataFixture(testApp().sql.db(), {
-    conversationId: OTHER_ID,
+    threadId: OTHER_ID,
     summary: SUMMARY,
     throughSeq: 1,
   });
@@ -49,7 +49,7 @@ async function recordOtherWork() {
     "private",
   );
   await seedMcpThread(testApp(), {
-    conversationId: PERSON_WORK_ID,
+    threadId: PERSON_WORK_ID,
     email: "alice@example.com",
     title: "Launch window and the decision log",
   });

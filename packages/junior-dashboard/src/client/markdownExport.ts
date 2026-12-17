@@ -67,51 +67,46 @@ export function buildThreadMarkdown(
 
 function appendThreadTranscript(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
 ): void {
-  const transcript = threadTranscriptMessages(conversationTranscript);
+  const transcript = threadTranscriptMessages(threadTranscript);
 
-  if (conversationTranscript.eventHistory.status === "available") {
-    appendTranscriptMessages(lines, conversationTranscript, transcript, false);
+  if (threadTranscript.eventHistory.status === "available") {
+    appendTranscriptMessages(lines, threadTranscript, transcript, false);
     return;
   }
 
   if (
-    conversationTranscript.eventHistory.status === "redacted" &&
+    threadTranscript.eventHistory.status === "redacted" &&
     transcript.length
   ) {
     lines.push("", "Transcript hidden because this thread is not public.");
-    appendTranscriptMessages(lines, conversationTranscript, transcript, true);
+    appendTranscriptMessages(lines, threadTranscript, transcript, true);
     return;
   }
 
   if (transcript.length) {
-    appendTranscriptMessages(lines, conversationTranscript, transcript, false);
+    appendTranscriptMessages(lines, threadTranscript, transcript, false);
     return;
   }
 
-  lines.push("", unavailableTranscriptLabel(conversationTranscript));
+  lines.push("", unavailableTranscriptLabel(threadTranscript));
 }
 
 function appendTranscriptMessages(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   messages: TranscriptViewMessage[],
   redacted: boolean,
 ): void {
   for (const entry of groupTranscriptMessages(messages)) {
     if (entry.kind === "message") {
       if (entry.message.eventType) {
-        appendEvent(lines, conversationTranscript, entry.message, redacted);
+        appendEvent(lines, threadTranscript, entry.message, redacted);
       } else if (entry.message.context) {
-        appendMessageContext(
-          lines,
-          conversationTranscript,
-          entry.message,
-          redacted,
-        );
+        appendMessageContext(lines, threadTranscript, entry.message, redacted);
       } else {
-        appendMessage(lines, conversationTranscript, entry.message, redacted);
+        appendMessage(lines, threadTranscript, entry.message, redacted);
       }
       continue;
     }
@@ -119,7 +114,7 @@ function appendTranscriptMessages(
     if (entry.kind === "failure") {
       appendFailure(
         lines,
-        conversationTranscript,
+        threadTranscript,
         entry.failureCode,
         entry.failureReason,
         entry.eventId,
@@ -130,38 +125,23 @@ function appendTranscriptMessages(
     }
 
     if (entry.kind === "subagent") {
-      appendSubagent(
-        lines,
-        conversationTranscript,
-        entry.part,
-        entry.timestamp,
-      );
+      appendSubagent(lines, threadTranscript, entry.part, entry.timestamp);
       continue;
     }
 
     if (entry.kind === "context") {
-      appendContextEvent(
-        lines,
-        conversationTranscript,
-        entry.part,
-        entry.timestamp,
-      );
+      appendContextEvent(lines, threadTranscript, entry.part, entry.timestamp);
       continue;
     }
 
     if (entry.kind === "reasoning") {
-      appendReasoning(
-        lines,
-        conversationTranscript,
-        entry.part,
-        entry.timestamp,
-      );
+      appendReasoning(lines, threadTranscript, entry.part, entry.timestamp);
       continue;
     }
 
     if (entry.kind === "structured_event") {
       lines.push("", `### ${entry.part.presentation.title}`);
-      addEventMeta(lines, conversationTranscript, entry.timestamp);
+      addEventMeta(lines, threadTranscript, entry.timestamp);
       if (entry.part.presentation.preview) {
         lines.push("", entry.part.presentation.preview);
       }
@@ -182,7 +162,7 @@ function appendTranscriptMessages(
         "",
         `### ${count === 1 ? "1 file delivered" : `${count} files delivered`}`,
       );
-      addEventMeta(lines, conversationTranscript, entry.timestamp);
+      addEventMeta(lines, threadTranscript, entry.timestamp);
       for (const attachment of entry.part.attachments) {
         lines.push(
           "",
@@ -192,24 +172,24 @@ function appendTranscriptMessages(
       continue;
     }
 
-    appendTool(lines, conversationTranscript, entry.part, entry.timestamp);
+    appendTool(lines, threadTranscript, entry.part, entry.timestamp);
   }
 }
 
 function appendReasoning(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   part: Extract<TranscriptViewMessage["parts"][number], { type: "reasoning" }>,
   timestamp: number | undefined,
 ): void {
   lines.push("", "### Reasoning");
-  addEventMeta(lines, conversationTranscript, timestamp);
+  addEventMeta(lines, threadTranscript, timestamp);
   lines.push("", part.redacted ? "<redacted>" : part.text);
 }
 
 function appendFailure(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   failureCode: ThreadTurnFailureCode,
   failureReason: ThreadTurnFailureReason | undefined,
   eventId: string | undefined,
@@ -217,7 +197,7 @@ function appendFailure(
   timestamp: number | undefined,
 ): void {
   lines.push("", `### ${transcriptFailureTitle(failureCode, failureReason)}`);
-  addEventMeta(lines, conversationTranscript, timestamp);
+  addEventMeta(lines, threadTranscript, timestamp);
   lines.push("", transcriptFailureDescription(failureCode, failureReason));
   addMetaLine(lines, "Code", failureCode);
   if (failureReason) {
@@ -234,13 +214,13 @@ function appendFailure(
 
 function appendContextEvent(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   part: TranscriptViewContextEventPart,
   timestamp: number | undefined,
 ): void {
   const event = part.event;
   lines.push("", "### Context compacted");
-  addEventMeta(lines, conversationTranscript, timestamp);
+  addEventMeta(lines, threadTranscript, timestamp);
   addMetaLine(lines, "Model", event.modelId);
   if (event.details) {
     addMetaLine(
@@ -284,12 +264,12 @@ function appendContextEvent(
 
 function appendEvent(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
   lines.push("", `### Event: ${headingText(message.eventType ?? "")}`);
-  addEventMeta(lines, conversationTranscript, message.timestamp);
+  addEventMeta(lines, threadTranscript, message.timestamp);
 
   if (redacted) {
     lines.push("", "- <redacted>");
@@ -302,15 +282,15 @@ function appendEvent(
 
 function appendMessageContext(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
   lines.push(
     "",
-    `### Context from ${messageRoleLabel(message, conversationTranscript)}`,
+    `### Context from ${messageRoleLabel(message, threadTranscript)}`,
   );
-  addEventMeta(lines, conversationTranscript, message.timestamp);
+  addEventMeta(lines, threadTranscript, message.timestamp);
   lines.push("", redacted ? "<redacted>" : messageRawText(message));
   if (!redacted) {
     appendTurnContexts(lines, message.contexts);
@@ -319,12 +299,12 @@ function appendMessageContext(
 
 function appendMessage(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   message: TranscriptViewMessage,
   redacted: boolean,
 ): void {
-  lines.push("", `### ${messageRoleLabel(message, conversationTranscript)}`);
-  addEventMeta(lines, conversationTranscript, message.timestamp);
+  lines.push("", `### ${messageRoleLabel(message, threadTranscript)}`);
+  addEventMeta(lines, threadTranscript, message.timestamp);
 
   if (redacted) {
     lines.push("", ...message.parts.map(() => "- <redacted>"));
@@ -374,7 +354,7 @@ function appendTurnContexts(
 
 function appendSubagent(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   part: TranscriptViewSubagentPart,
   timestamp: number | undefined,
 ): void {
@@ -382,7 +362,7 @@ function appendSubagent(
     "",
     `### ${part.childKind === "thread" ? "Thread" : "Task"}: ${headingText(part.agentName ?? part.subagentKind)}`,
   );
-  addEventMeta(lines, conversationTranscript, timestamp);
+  addEventMeta(lines, threadTranscript, timestamp);
   addMetaLine(lines, "Status", part.status);
   addMetaLine(lines, "Title", part.title);
   addMetaLine(lines, "Task", part.task);
@@ -390,12 +370,12 @@ function appendSubagent(
 
 function appendTool(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   part: TranscriptViewToolCallPart,
   timestamp: number | undefined,
 ): void {
   lines.push("", `### Tool: ${headingText(part.name)}`);
-  addEventMeta(lines, conversationTranscript, timestamp);
+  addEventMeta(lines, threadTranscript, timestamp);
   addMetaLine(lines, "Status", part.status);
   addMetaLine(
     lines,
@@ -422,12 +402,12 @@ function appendTool(
 
 function addEventMeta(
   lines: string[],
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   timestamp: number | undefined,
 ): void {
   const meta = [
     eventTimestamp(timestamp),
-    eventOffset(conversationTranscript, timestamp),
+    eventOffset(threadTranscript, timestamp),
   ].filter(isNonEmptyString);
   if (meta.length) {
     lines.push("", `_${meta.join(" - ")}_`);
@@ -445,32 +425,28 @@ function threadTitle(
 
 function threadActor(
   conversation: Thread | undefined,
-  conversationTranscript: ThreadTranscript | undefined,
+  threadTranscript: ThreadTranscript | undefined,
 ): string {
   return (
     actorLabel(
-      conversation?.actorIdentity ?? conversationTranscript?.actorIdentity,
+      conversation?.actorIdentity ?? threadTranscript?.actorIdentity,
     ) ?? ""
   );
 }
 
 function threadLocation(
   conversation: Thread | undefined,
-  conversationTranscript: ThreadTranscript | undefined,
+  threadTranscript: ThreadTranscript | undefined,
 ): string {
   if (conversation) return slackLocationLabel(conversation) ?? "";
-  return conversationTranscript
-    ? (slackLocationLabel(conversationTranscript) ?? "")
-    : "";
+  return threadTranscript ? (slackLocationLabel(threadTranscript) ?? "") : "";
 }
 
 function messageRoleLabel(
   message: TranscriptViewMessage,
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
 ): string {
-  return headingText(
-    transcriptMessageActorLabel(conversationTranscript, message),
-  );
+  return headingText(transcriptMessageActorLabel(threadTranscript, message));
 }
 
 function eventTimestamp(timestamp: number | undefined): string {
@@ -479,11 +455,11 @@ function eventTimestamp(timestamp: number | undefined): string {
 }
 
 function eventOffset(
-  conversationTranscript: ThreadTranscript,
+  threadTranscript: ThreadTranscript,
   timestamp: number | undefined,
 ): string {
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return "";
-  const start = Date.parse(conversationTranscript.startedAt);
+  const start = Date.parse(threadTranscript.startedAt);
   if (!Number.isFinite(start) || timestamp < start) return "";
   return `+${formatDuration(timestamp - start)}`;
 }

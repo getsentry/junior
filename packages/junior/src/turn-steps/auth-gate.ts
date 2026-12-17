@@ -10,7 +10,10 @@ import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createWebAuthorization } from "@/threads/web-authorization";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthAuthorization,
+} from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
   OAUTH_STATE_TTL_MS,
@@ -53,10 +56,40 @@ export function signInWaitReason(
 export type SignInWaiter = {
   userId: string;
   actor: UserActor;
-  source: Extract<Source, { kind: "slack" | "web" }>;
+  source: Extract<Source, { kind: "slack" | "web" | "local" }>;
 };
 
+export type SignInDeps = TurnContextDeps & {
+  localSignIn?: OAuthAuthorization | undefined;
+};
+
+function isSignInSource(
+  { localSignIn }: Pick<SignInDeps, "localSignIn">,
+  source: Source,
+): source is SignInWaiter["source"] {
+  return (
+    isPersonSource(source) ||
+    (source.kind === "local" && localSignIn !== undefined)
+  );
+}
+
+export function signInAuthorization(
+  deps: SignInDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
+  { actor, userId }: Pick<SignInWaiter, "actor" | "userId">,
+): OAuthAuthorization | undefined {
+  if (actor.platform === "web") {
+    return createWebAuthorization(deps.app, {
+      actorId: userId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+    });
+  }
+  return actor.platform === "local" ? deps.localSignIn : undefined;
+}
+
 export async function signInWaiter(
+  deps: Pick<SignInDeps, "localSignIn">,
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
 ): Promise<SignInWaiter | undefined> {
@@ -65,7 +98,7 @@ export async function signInWaiter(
   if (
     userId === undefined ||
     !isUserActor(actor) ||
-    !isPersonSource(requester.source) ||
+    !isSignInSource(deps, requester.source) ||
     !(await waitsForSignIn())
   ) {
     return undefined;
@@ -141,7 +174,7 @@ export function parseAuthWaitReason(
 }
 
 export function createAuthGate(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: ClaimedTurn,
   turnRequester: TurnRequester,
 ): (tool: ToolDefinition, kind: "sandbox" | "call") => ToolDefinition {
@@ -168,8 +201,8 @@ export function createAuthGate(
         if (target instanceof PluginCredentialFailureError) {
           return failed(result, target.message);
         }
-        const waiter = await signInWaiter(turnRequester, () =>
-          waitsForSignIn(deps, turn.conversationId),
+        const waiter = await signInWaiter(deps, turnRequester, () =>
+          waitsForSignIn(deps, turn.threadId),
         );
         if (
           !waiter &&
@@ -257,11 +290,11 @@ async function postAuthPauseNotice(
     getSlackAdapter: () => deps.app.slackAdapter(),
   });
   try {
-    await send({ conversationId: turn.conversationId, destination, text });
+    await send({ threadId: turn.threadId, destination, text });
   } catch (error) {
     logException(error, "slack.auth_pause.notice_post.failed", {
       "app.slack.reply_stage": "thread_reply_auth_pause_notice",
-      "gen_ai.conversation.id": turn.conversationId,
+      "gen_ai.conversation.id": turn.threadId,
     });
   }
 }
@@ -274,13 +307,13 @@ async function waitsForSignIn(
     .db()
     .select({
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
-    hasParent: Boolean(conversation?.parentConversationId),
+    hasParent: Boolean(conversation?.parentThreadId),
     personInput: true,
   }).waitsForSignIn;
 }
@@ -288,7 +321,7 @@ async function waitsForSignIn(
 type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 async function sendLink(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
 ): Promise<{ reused: boolean } | string> {
@@ -315,15 +348,8 @@ async function sendLink(
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
-      coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
-      authorization:
-        actor.platform === "web"
-          ? createWebAuthorization(deps.app, {
-              actorId: userId,
-              conversationId: turn.conversationId,
-              turnId: turn.turnId,
-            })
-          : undefined,
+      coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
+      authorization: signInAuthorization(deps, turn, { actor, userId }),
     });
     if (!started.ok) {
       return started.error;
@@ -333,7 +359,7 @@ async function sendLink(
     }
   }
   await recordAuthorizationRequested(deps.app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     kind: "plugin",
     provider,
     actorId: userId,
@@ -356,8 +382,8 @@ async function reusableLinkExpiry(
 ): Promise<number | undefined> {
   const store = createSqlThreadEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
-    store.loadEventsOfType(turn.conversationId, "authorization_requested"),
-    store.loadEventsOfType(turn.conversationId, "authorization_completed"),
+    store.loadEventsOfType(turn.threadId, "authorization_requested"),
+    store.loadEventsOfType(turn.threadId, "authorization_completed"),
   ]);
   const sent = events
     .flatMap(({ data, createdAtMs }) =>

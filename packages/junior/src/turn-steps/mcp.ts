@@ -45,24 +45,24 @@ export type TurnMcp = {
 
 export function openTurnMcp(
   deps: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   { inputs, requester, credentialContext }: TurnRequester,
   {
     pluginHooks,
-    conversationPrivacy,
+    threadPrivacy,
     signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
-    conversationPrivacy: ThreadPrivacy | undefined;
+    threadPrivacy: ThreadPrivacy | undefined;
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
   const { app } = deps;
-  const { conversationId } = turn;
+  const { threadId } = turn;
   const credentialSubjectId = credentialUserSubjectId(credentialContext);
   const mcpAuth = createMcpAuthOrchestration(app, {
     abortAgent: () => {},
-    conversationId,
+    threadId,
     sessionId: turn.turnId,
     actorId: credentialSubjectId,
     source: requester.source,
@@ -86,14 +86,13 @@ export function openTurnMcp(
       return handled;
     },
     beforeToolCall: (input) =>
-      pluginHooks.beforeMcpTool({ ...input, conversationId }),
-    onToolSuccess: (input) =>
-      pluginHooks.afterMcpTool({ ...input, conversationId }),
+      pluginHooks.beforeMcpTool({ ...input, threadId }),
+    onToolSuccess: (input) => pluginHooks.afterMcpTool({ ...input, threadId }),
   });
   const recordConnected = async (provider: string) => {
     if (!credentialSubjectId) return;
     await recordMcpProviderConnected(app, {
-      conversationId,
+      threadId,
       provider,
       credentialSubjectId,
     });
@@ -103,7 +102,7 @@ export function openTurnMcp(
     async restore() {
       const connected = credentialSubjectId
         ? await loadConnectedMcpProviders(app, {
-            conversationId,
+            threadId,
             credentialSubjectId,
           })
         : [];
@@ -152,7 +151,7 @@ export function openTurnMcp(
             ...getMcpProviderErrorAttributes(closeError),
             "exception.message": getMcpAwareTelemetryMessage(
               closeError,
-              conversationPrivacy,
+              threadPrivacy,
             ),
           });
         });

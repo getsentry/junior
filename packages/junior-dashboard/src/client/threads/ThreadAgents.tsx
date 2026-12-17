@@ -78,7 +78,7 @@ export function childUpdateReasons(
   return reasons;
 }
 
-function childTitle(
+export function childTitle(
   child: ThreadChildAgent,
   feedTitle: string | undefined,
 ): string {
@@ -211,7 +211,7 @@ function ChildRow(props: {
   );
 }
 
-function childOpener(
+export function childOpener(
   child: ThreadChildAgent,
   onOpenTask: (target: ThreadDrawerTarget) => void,
 ): { onClick(): void } | { to: string } {

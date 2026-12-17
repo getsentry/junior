@@ -128,7 +128,7 @@ export const juniorInboxItemSlackCards = pgTable(
     itemId: text("item_id")
       .notNull()
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .notNull()
       .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
@@ -137,7 +137,7 @@ export const juniorInboxItemSlackCards = pgTable(
     channelId: text("channel_id").notNull(),
     messageTs: text("message_ts").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.conversationId] })],
+  (table) => [primaryKey({ columns: [table.itemId, table.threadId] })],
 );
 
 export const juniorInboxItemDeliveries = pgTable(

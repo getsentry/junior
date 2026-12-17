@@ -98,7 +98,7 @@ function createManager(
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
     abortAgent: vi.fn(),
     actorId: ACTOR_ID,
-    conversationId: "conversation-service-account",
+    threadId: "conversation-service-account",
     getConfiguration: () => ({}),
     sessionId: "turn-service-account",
     userMessage: "find the onboarding doc",

@@ -103,7 +103,7 @@ describe("user approval for child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: user,
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         }),
       ).resolves.toEqual({
         messages: [
@@ -118,13 +118,12 @@ describe("user approval for child agents", () => {
   });
 
   it("reads the local CLI person's messages as the user, because local messages use the system Identity", async () => {
-    const { conversationStore, fixture } =
-      await prepareSlackParentThread(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     try {
       const localThreadId = "local:test:cli-root";
-      await conversationStore.recordActivity({
-        conversationId: localThreadId,
-        destination: { platform: "local", conversationId: localThreadId },
+      await threadStore.recordActivity({
+        threadId: localThreadId,
+        destination: { platform: "local", threadId: localThreadId },
         nowMs: 1_000,
         source: "local",
       });
@@ -138,7 +137,7 @@ describe("user approval for child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: localActor,
-          conversationId: localThreadId,
+          threadId: localThreadId,
         }),
       ).resolves.toMatchObject({
         messages: [{ author: "user", text: "Delete preview-42." }],
@@ -146,7 +145,7 @@ describe("user approval for child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: user,
-          conversationId: localThreadId,
+          threadId: localThreadId,
         }),
       ).resolves.toMatchObject({
         messages: [{ author: "other person", text: "Delete preview-42." }],
@@ -197,7 +196,7 @@ describe("user approval for child agents", () => {
       ]);
       const read = await readRootThread(testApp(), {
         actor: user,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       });
       const gap = {
         author: "system",

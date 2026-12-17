@@ -752,7 +752,7 @@ describe("oauth callback handler", () => {
         visibility: "private",
       }),
       threadTs: "123.789",
-      resumeConversationId: "slack:C123:123.789",
+      resumeThreadId: "slack:C123:123.789",
       resumeSessionId: "turn-123",
     });
 

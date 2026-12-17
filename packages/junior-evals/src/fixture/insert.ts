@@ -116,9 +116,9 @@ async function insertCreationThread(
   app: AppContext,
   destination: SlackChannel,
 ): Promise<string> {
-  const conversationId = `slack:${destination.channelId}:${FIXTURE_MESSAGE_TS}`;
-  await app.stores.conversations.recordActivity({
-    conversationId,
+  const threadId = `slack:${destination.channelId}:${FIXTURE_MESSAGE_TS}`;
+  await app.stores.threads.recordActivity({
+    threadId,
     destination,
     sessionSource: createSlackSource({
       channelId: destination.channelId,
@@ -129,7 +129,7 @@ async function insertCreationThread(
     source: "slack",
     visibility: "public",
   });
-  return conversationId;
+  return threadId;
 }
 
 export async function insertScheduledAutomation(
@@ -246,7 +246,7 @@ export async function insertInboxItem(
   if (!identity.userId) {
     throw new Error("insertInboxItem() needs an assignee with a User");
   }
-  const conversationId = await insertCreationThread(app, args.destination);
+  const threadId = await insertCreationThread(app, args.destination);
   if (args.automationId) {
     await app.sql
       .db()
@@ -254,17 +254,17 @@ export async function insertInboxItem(
       .values({
         automationId: args.automationId,
         completedAtMs: Date.now() - 60_000,
-        conversationId,
+        threadId,
         id: fixtureId("automation-run", 20),
         status: "completed",
       });
   }
   const item = await insertStoredInboxItem(app, app.sql.db(), {
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [identity.userId],
     body: args.body,
-    conversationIds: [conversationId],
+    threadIds: [threadId],
     kind: args.kind,
     nowMs: Date.now() - 60_000,
     subject: args.subject,
@@ -278,7 +278,7 @@ export async function insertInboxItem(
 export async function insertWebInboxItem(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     item: InboxItem;
     viewerEmail: string;
   },
@@ -290,11 +290,11 @@ export async function insertWebInboxItem(
   );
   if (!user) throw new Error(`No User for ${args.viewerEmail}`);
   const item = await insertStoredInboxItem(app, app.sql.db(), {
-    owner: { id: args.conversationId, kind: "conversation" },
+    owner: { id: args.threadId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: [user.id],
     body: args.item.body,
-    conversationIds: [args.conversationId],
+    threadIds: [args.threadId],
     kind: args.item.request ? "action" : "notice",
     nowMs: Date.now() - 60_000,
     subject: { id: fixtureId("inbox-item", 20), kind: "question" },
@@ -308,7 +308,7 @@ export async function insertWebInboxItem(
 export async function insertWatch(
   app: AppContext,
   args: {
-    conversation: { conversationId: string };
+    conversation: { threadId: string };
     events: string[];
     guidance?: Partial<Record<string, string>>;
     identifier: string;
@@ -324,7 +324,7 @@ export async function insertWatch(
   const watch = await createWatch(
     app,
     {
-      conversationId: args.conversation.conversationId,
+      threadId: args.conversation.threadId,
       events: args.events,
       expiresAtMs: nowMs + 14 * 24 * 60 * 60 * 1000,
       guidance: args.guidance,
@@ -344,7 +344,7 @@ export async function insertWatch(
 export async function insertGitHubPullRequestWatch(
   app: AppContext,
   args: {
-    conversation: { conversationId: string };
+    conversation: { threadId: string };
     draft: boolean;
     pullRequest: string;
   },
@@ -385,7 +385,7 @@ export async function insertMemory(
         teamId: SLACK_TEAM_ID,
         userId: author.userId,
       },
-      conversationId: `slack:${channelId}:${messageTs}`,
+      threadId: `slack:${channelId}:${messageTs}`,
       source: createSlackSource({
         channelId,
         messageTs,
@@ -407,7 +407,7 @@ export async function insertMemory(
   };
   const { memory } =
     args.subjectType === "conversation"
-      ? await store.createConversationMemory(input)
+      ? await store.createThreadMemory(input)
       : await store.createMemory(input);
   return { id: memory.id };
 }

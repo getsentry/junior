@@ -1,6 +1,6 @@
 export type AcpErrorContext = {
   connectionId?: string;
-  conversationId?: string;
+  threadId?: string;
   userId?: string;
 };
 

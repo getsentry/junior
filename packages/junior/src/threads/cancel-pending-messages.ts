@@ -18,8 +18,8 @@ export async function cancelThreadPendingMessagesForViewer(
   threadId: string,
   body: CancelThreadPendingMessagesBody = {},
 ): Promise<CancelThreadPendingMessagesResponse> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) {
     throwApiError(404, "Thread not found.");
@@ -36,7 +36,7 @@ export async function cancelThreadPendingMessagesForViewer(
 
   try {
     const result = await compat__cancelPendingMessages(app, {
-      conversationId: threadId,
+      threadId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }
         : undefined),

@@ -5,7 +5,7 @@ import { signedTopic } from "@/core/queue";
 
 const wakeMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     traceContext: z
       .object({ trace: z.string().min(1) })
       .strict()
@@ -13,7 +13,7 @@ const wakeMessageSchema = z
   })
   .strict();
 
-type WakeMessage = { conversationId: string };
+type WakeMessage = { threadId: string };
 
 const wakeTopic = signedTopic<WakeMessage>({
   topic: (queue) => queue.wakeTopic,
@@ -21,15 +21,12 @@ const wakeTopic = signedTopic<WakeMessage>({
     context: "junior.turn_wake.v1",
     schema: wakeMessageSchema,
     signatureVersion: "v1",
-    parts: (message) => [
-      message.conversationId,
-      message.traceContext?.trace ?? "",
-    ],
+    parts: (message) => [message.threadId, message.traceContext?.trace ?? ""],
   },
   onRejected: (attributes, log) =>
     log.warn("turn.wake.queue_message.rejected", attributes),
   attributes: (message) => ({
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
@@ -38,11 +35,11 @@ export async function publishWake(
   threadId: string,
   options: { delayMs?: number; idempotencyKey?: string } = {},
 ): Promise<void> {
-  await wakeTopic.publish(ctx, { conversationId: threadId }, options);
+  await wakeTopic.publish(ctx, { threadId }, options);
 }
 
 export type RunWake = (
-  message: { conversationId: string },
+  message: { threadId: string },
   metadata: QueueMessageMetadata,
 ) => Promise<void>;
 
@@ -56,8 +53,7 @@ export function createWakeConsumer(
 ): QueueConsumer {
   return wakeTopic.consumer(
     ctx,
-    (message, metadata) =>
-      run({ conversationId: message.conversationId }, metadata),
+    (message, metadata) => run({ threadId: message.threadId }, metadata),
     options,
   );
 }

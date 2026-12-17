@@ -36,7 +36,7 @@ function createDeps(): SlackTurnRuntimeDependencies<unknown> {
     decideSubscribedReply: vi
       .fn()
       .mockResolvedValue({ shouldReply: true, reason: "test" }),
-    getPreparedConversationContext: vi.fn(() => undefined),
+    getPreparedThreadContext: vi.fn(() => undefined),
   };
 }
 
@@ -81,7 +81,7 @@ describe("Slack turn input timing", () => {
       });
 
       await runtime[handler](slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
         telemetry: {
           count: 2,

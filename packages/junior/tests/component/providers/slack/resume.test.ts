@@ -78,7 +78,7 @@ describe("Slack resume result handling", () => {
         channelId: "C123",
         threadTs: "1700000000.009",
         inputMessageIds: ["msg.9"],
-        conversationId: threadId,
+        threadId,
         turnId,
         run: {
           credentialContext: {
@@ -136,7 +136,7 @@ describe("Slack resume result handling", () => {
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "Continue the original request",
-      conversationId: "slack:C123:1700000000.015",
+      threadId: "slack:C123:1700000000.015",
       turnId: "turn-invalid-resume-actor",
       channelId: "C123",
       threadTs: "1700000000.015",
@@ -174,7 +174,7 @@ describe("Slack resume result handling", () => {
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "continue this turn",
-      conversationId: threadId,
+      threadId,
       turnId: "turn-resume-dispatch-binding",
       channelId: "C123",
       threadTs,
@@ -199,11 +199,11 @@ describe("Slack resume result handling", () => {
     expect(posts.map((call) => call.params["text"])).toEqual(["Done."]);
     expect(JSON.stringify(posts[0]?.params["blocks"])).toContain(threadId);
     await expect(
-      testApp().stores.conversations.getConversationIdByProviderConversation({
+      testApp().stores.threads.getThreadIdByProviderThread({
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",
-        providerConversationId: threadTs,
+        providerThreadId: threadTs,
       }),
     ).resolves.toBe(threadId);
   });
@@ -215,7 +215,7 @@ describe("Slack resume result handling", () => {
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "continue this turn",
-      conversationId: "conversation-auth-pause",
+      threadId: "conversation-auth-pause",
       turnId: "turn-auth-pause",
       channelId: "C123",
       threadTs: "1700000000.008",
@@ -261,7 +261,7 @@ describe("Slack resume result handling", () => {
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "Continue the original request",
-      conversationId: "slack:C123:1700000000.006",
+      threadId: "slack:C123:1700000000.006",
       turnId: "turn-resume-execution-failure",
       channelId: "C123",
       threadTs: "1700000000.006",
@@ -300,7 +300,7 @@ describe("Slack resume result handling", () => {
         app: testApp(),
         sendPluginTask: createVercelPluginTaskSender(testApp()),
         messageText: "continue this turn",
-        conversationId: "slack:C123:1700000000.011",
+        threadId: "slack:C123:1700000000.011",
         turnId: "turn-resume-commit-fail",
         channelId: "C123",
         threadTs: "1700000000.011",
@@ -343,7 +343,7 @@ describe("Slack resume result handling", () => {
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "continue this turn",
-      conversationId: "slack:C123:1700000000.014",
+      threadId: "slack:C123:1700000000.014",
       turnId: "turn-resume-suspend-fail",
       channelId: "C123",
       threadTs: "1700000000.014",

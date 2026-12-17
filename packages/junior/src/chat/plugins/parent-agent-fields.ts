@@ -31,8 +31,8 @@ export async function loadParentAgentFields(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
-    parentConversationId: string;
+    threadId: string;
+    parentThreadId: string;
   },
 ): Promise<Record<string, unknown>> {
   const entries = await Promise.all(
@@ -40,8 +40,8 @@ export async function loadParentAgentFields(
     [...parentAgentFields(app)].map(async ([name, { field, plugin }]) => {
       const value = await field.load({
         ...basePluginContext(app, plugin),
-        threadId: args.conversationId,
-        parentThreadId: args.parentConversationId,
+        threadId: args.threadId,
+        parentThreadId: args.parentThreadId,
       });
       return [name, value] as const;
     }),

@@ -421,7 +421,7 @@ export async function recordModelCall(
   if (next.idle?.warm) {
     const { generation } = next.idle;
     await sendCacheWarmingHorizon(app, {
-      conversationId: threadId,
+      threadId,
       generation,
       sinceMs: request.startedAtMs,
       horizonMs: idleHorizonMs(next.idle.warm.waitingOn),
@@ -429,7 +429,7 @@ export async function recordModelCall(
     });
     await scheduleWarmup(
       app,
-      { kind: "warmup", conversationId: threadId, cycle: 1, generation },
+      { kind: "warmup", threadId, cycle: 1, generation },
       request.startedAtMs,
       next.idle.warm,
     );
@@ -474,22 +474,22 @@ export async function runCacheWarmup(
   >,
   message: CacheWarmupMessage,
 ): Promise<void> {
-  const { conversationId } = message;
+  const { threadId } = message;
   const state = await connectedState(app);
-  const current = await state.get<ThreadCacheState>(threadKey(conversationId));
+  const current = await state.get<ThreadCacheState>(threadKey(threadId));
   const idle = current?.idle;
   const warm = idle?.warm;
   if (!idle || !warm || idle.generation !== message.generation) {
     return;
   }
   const { generation } = idle;
-  const stop = () => state.delete(snapshotKey(conversationId, generation));
+  const stop = () => state.delete(snapshotKey(threadId, generation));
 
   if (message.kind === "horizon") {
     const step = message.step ?? 1;
     if (step * IDLE_HORIZON_MS < idleHorizonMs(warm.waitingOn)) {
       await sendCacheWarmingHorizon(app, {
-        conversationId,
+        threadId,
         generation,
         sinceMs: idle.sinceMs,
         horizonMs: idleHorizonMs(warm.waitingOn),
@@ -500,11 +500,11 @@ export async function runCacheWarmup(
     if (!timerPending(warm, Date.now() - idle.sinceMs)) {
       await stop();
     }
-    await recordGap(state, conversationId, generation, warm, NO_REPLY_GAP_MS);
+    await recordGap(state, threadId, generation, warm, NO_REPLY_GAP_MS);
     return;
   }
   const warmups =
-    (await state.get<number>(warmupsKey(conversationId, generation))) ?? 0;
+    (await state.get<number>(warmupsKey(threadId, generation))) ?? 0;
   if (warmups !== message.cycle - 1) {
     return;
   }
@@ -521,7 +521,7 @@ export async function runCacheWarmup(
   await withSpan(
     "cache_warming.warmup",
     "cache_warming.warmup",
-    { conversationId, modelId: warm.modelId, turnEngine: idle.engine },
+    { threadId, modelId: warm.modelId, turnEngine: idle.engine },
     async (setSpanAttributes) => {
       const setOutcome = (
         outcome: string,
@@ -566,8 +566,8 @@ export async function runCacheWarmup(
         priorGapsMs.push(await state.getList<number>(segmentGapsKey(parent)));
       }
       const returns = {
-        conversationGapsMs: await state.getList<number>(
-          threadGapsKey(conversationId, decisionSegment(warm)),
+        threadGapsMs: await state.getList<number>(
+          threadGapsKey(threadId, decisionSegment(warm)),
         ),
         globalGapsMs,
         priorGapsMs,
@@ -585,7 +585,7 @@ export async function runCacheWarmup(
 
       const idleCompaction = await compactOnIdle({
         app,
-        conversationId,
+        threadId,
         modelId: warm.modelId,
         prefixTokens: warm.prefixTokens,
         ...(warm.requestOverheadTokens !== undefined
@@ -657,8 +657,8 @@ export async function runCacheWarmup(
 
       const context = await loadSnapshot(
         state,
-        conversationId,
-        snapshotKey(conversationId, generation),
+        threadId,
+        snapshotKey(threadId, generation),
       );
       if (context === "stopped") {
         setOutcome("skipped", { "app.cache_warming.skip_reason": "stopped" });
@@ -670,7 +670,7 @@ export async function runCacheWarmup(
       }
       const startedAtMs = Date.now();
       const warmup = await sendWarmup(app, state, {
-        conversationId,
+        threadId,
         modelId: warm.modelId,
         context,
         ...(warm.reasoning ? { reasoning: warm.reasoning } : undefined),
@@ -692,16 +692,16 @@ export async function runCacheWarmup(
       setOutcome("completed");
 
       await state.set(
-        warmupsKey(conversationId, generation),
+        warmupsKey(threadId, generation),
         message.cycle,
         idleHorizonMs(warm.waitingOn),
       );
-      if (await state.get<string>(snapshotKey(conversationId, generation))) {
+      if (await state.get<string>(snapshotKey(threadId, generation))) {
         await scheduleWarmup(
           app,
           {
             kind: "warmup",
-            conversationId,
+            threadId,
             cycle: message.cycle + 1,
             generation,
           },

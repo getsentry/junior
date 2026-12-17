@@ -103,8 +103,8 @@ async function buildAgentTools(): Promise<{
           hasParent: false,
           personInput: true,
         }).tools,
-        conversationId: THREAD_ID,
-        destination: { platform: "local", conversationId: THREAD_ID },
+        threadId: THREAD_ID,
+        destination: { platform: "local", threadId: THREAD_ID },
         egress: {
           async fetch() {
             return new Response("ok");

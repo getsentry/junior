@@ -639,13 +639,13 @@ test.describe("new UI", () => {
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Threads/ })
       .click();
-    const conversationRow = page.locator(
+    const threadRow = page.locator(
       `li[data-inbox-row="conversation:${rollout.rootThreadId}"]`,
     );
-    await conversationRow.hover();
-    await conversationRow.getByRole("button", { name: /^Pin / }).click();
+    await threadRow.hover();
+    await threadRow.getByRole("button", { name: /^Pin / }).click();
     await expect(
-      conversationRow.getByRole("button", { name: /^Unpin / }),
+      threadRow.getByRole("button", { name: /^Unpin / }),
     ).toBeVisible();
     await page.goBack();
     await expect(message).toContainText("The canary error rate is flat");

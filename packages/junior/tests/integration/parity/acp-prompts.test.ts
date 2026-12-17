@@ -30,11 +30,11 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
         turnEngine: engine,
         queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
       });
-      const { actor, conversationStore, queue, state } =
+      const { actor, threadStore, queue, state } =
         await createThreadFixture(configured);
       const threads = createAcpThreads(configured, {
         sql: configured.sql,
-        conversationStore,
+        threadStore,
         coreTurns: createEngineContext(configured),
         eventStore: configured.stores.events,
         queue,
@@ -42,10 +42,10 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
       });
       const threadId = `local:acp:${"4".repeat(32)}`;
       const user = await signedInViewer(configured, actor.email);
-      await threads.create({ conversationId: threadId, user });
+      await threads.create({ threadId, user });
       const prompt = (idempotencyKey: string, text: string) =>
         threads.prompt({
-          conversationId: threadId,
+          threadId,
           idempotencyKey,
           text,
           user,

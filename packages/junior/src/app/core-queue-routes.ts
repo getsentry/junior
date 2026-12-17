@@ -36,7 +36,7 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },
 ): void {
@@ -46,7 +46,7 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     context,
-    args.conversationWorkQueue,
+    args.threadWorkQueue,
   );
   const turnEndTasks = turnEndTasksConsumer(
     context,
@@ -61,7 +61,7 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.name,
-    args.conversationWorkQueue,
+    args.threadWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(
     context,
@@ -78,13 +78,13 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
-        compat__mainWorkQueue: args.conversationWorkQueue,
+        compat__mainWorkQueue: args.threadWorkQueue,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
             attachmentStorage,
-            compat__mainWorkQueue: args.conversationWorkQueue,
+            compat__mainWorkQueue: args.threadWorkQueue,
             sandboxTracePropagation: args.sandboxTracePropagation,
           },
           chatConfig.bot,

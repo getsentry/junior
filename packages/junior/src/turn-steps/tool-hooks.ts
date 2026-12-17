@@ -29,6 +29,7 @@ import {
   failedAnswerPastLimit,
   type TurnLimits,
 } from "./limits";
+import { refuseNoReplyAfterCreate } from "./no-reply-gate";
 
 export type PreparedCall = {
   toolName: string;
@@ -67,7 +68,10 @@ export function turnToolHooks(options: {
         options.limits,
       );
       answerCallsPastLimit = checked.answerCallsPastLimit;
-      batchResults = checked.results;
+      batchResults = new Map([
+        ...(await refuseNoReplyAfterCreate(options.ctx, options.turnId, calls)),
+        ...checked.results,
+      ]);
       return batchResults;
     },
     async beforeCall(call, signal) {
@@ -164,12 +168,12 @@ function timedOutResult(): ToolResult {
 
 export async function recordToolStart(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   call: Pick<ToolCall, "id" | "name">,
 ): Promise<void> {
   try {
     await recordToolExecutionStarted(app, {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       idempotencyKey: `tool_execution_started:${turn.turnId}:${call.id}`,
       toolCallId: call.id,
       toolName: call.name,

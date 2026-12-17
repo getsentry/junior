@@ -19,7 +19,7 @@ const testApp = useAppContext();
 const TEAM_ID = "T123";
 
 function queuedMention(args: {
-  conversationId: string;
+  threadId: string;
   id: string;
   text: string;
   userId?: string;
@@ -28,7 +28,7 @@ function queuedMention(args: {
     explicitMention: true,
     message: createTestMessage({
       id: args.id,
-      slackThreadId: args.conversationId,
+      slackThreadId: args.threadId,
       text: args.text,
       isMention: true,
       author: args.userId ? { userId: args.userId } : undefined,
@@ -53,7 +53,7 @@ function steering(queued: QueuedTurnMessage) {
 
 async function savedInput(threadId: string) {
   const projection = await loadThreadProjection(testApp(), {
-    conversationId: threadId,
+    threadId,
   });
   return projection.messages.map((message, index) => ({
     text: JSON.stringify(message),
@@ -66,14 +66,14 @@ describe("saveSteeringMessages", () => {
     const threadId = "slack:C0STEERONCE:1700000000.000";
     const first = steering(
       queuedMention({
-        conversationId: threadId,
+        threadId,
         id: "m-1",
         text: "first follow-up",
       }),
     );
     const second = steering(
       queuedMention({
-        conversationId: threadId,
+        threadId,
         id: "m-2",
         text: "second follow-up",
       }),
@@ -81,19 +81,19 @@ describe("saveSteeringMessages", () => {
 
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: [first],
       }),
     ).resolves.toBe(true);
     await expect(
       saveSteeringMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: [first, second],
       }),
     ).resolves.toBe(true);
@@ -108,11 +108,11 @@ describe("saveSteeringMessages", () => {
     const threadId = "slack:C0STEERAUTHOR:1700000000.000";
 
     await saveSteeringMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: [
         steering(
           queuedMention({
-            conversationId: threadId,
+            threadId,
             id: "m-alice",
             text: "alice question",
             userId: "U-alice",
@@ -120,7 +120,7 @@ describe("saveSteeringMessages", () => {
         ),
         steering(
           queuedMention({
-            conversationId: threadId,
+            threadId,
             id: "m-bob",
             text: "bob question",
             userId: "U-bob",
@@ -154,11 +154,11 @@ describe("saveSteeringMessages", () => {
     try {
       await expect(
         saveSteeringMessages(testApp(), {
-          conversationId: threadId,
+          threadId,
           messages: [
             steering(
               queuedMention({
-                conversationId: threadId,
+                threadId,
                 id: "m-locked",
                 text: "also check the logs",
               }),

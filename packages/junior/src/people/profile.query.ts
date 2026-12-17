@@ -162,7 +162,7 @@ function rootBucketRows(
   const rootBuckets = db
     .select({
       bucket: bucket.as("bucket_start"),
-      rootConversationId: threadRootId.as("bucket_root_id"),
+      rootThreadId: threadRootId.as("bucket_root_id"),
       lastAt: sql`max(${metrics.occurredAt})`.as("bucket_last_at"),
       costMicroUsd: metricSum("cost_micro_usd").as("bucket_cost_micro_usd"),
       durationMs: metricSum("duration_ms").as("bucket_duration_ms"),
@@ -190,10 +190,10 @@ function rootBucketRows(
   const buckets = db
     .select({
       bucket: rootBuckets.bucket,
-      rootConversationId: rootBuckets.rootConversationId,
+      rootThreadId: rootBuckets.rootThreadId,
       isLastTurn:
         sql<boolean>`${rootBuckets.lastAt} = max(${rootBuckets.lastAt}) OVER (
-        PARTITION BY ${rootBuckets.rootConversationId}
+        PARTITION BY ${rootBuckets.rootThreadId}
       )`.as("bucket_has_last_turn"),
       costMicroUsd: rootBuckets.costMicroUsd,
       durationMs: rootBuckets.durationMs,
@@ -216,7 +216,7 @@ function rootBucketRows(
       tokens: sql<number | null>`sum(${buckets.tokens})::double precision`,
     })
     .from(buckets)
-    .innerJoin(turnRoot, eq(turnRoot.threadId, buckets.rootConversationId))
+    .innerJoin(turnRoot, eq(turnRoot.threadId, buckets.rootThreadId))
     .where(
       sql`${buckets.bucket} >= (${args.since.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
     )
@@ -301,12 +301,12 @@ export async function readPeopleProfileFromSql(
       row,
     );
   }
-  const recentThreadIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.threadId);
   const [
-    accessByConversation,
+    accessByThread,
     metricsByRoot,
-    automationTitleByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    firstHumanMessageTextByThread,
   ] = await Promise.all([
     readThreadAccessFromSql(db, recentThreadIds, options.viewer),
     readThreadTreeMetricsFromSql(db, recentThreadIds),
@@ -322,12 +322,10 @@ export async function readPeopleProfileFromSql(
     locations: statsItems(locations),
     recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
-        access: accessByConversation.get(row.conversationId),
-        automationTitle: automationTitleByConversation.get(row.conversationId),
-        firstHumanMessageText: firstHumanMessageTextByConversation.get(
-          row.conversationId,
-        ),
-        metrics: metricsByRoot.get(row.conversationId),
+        access: accessByThread.get(row.threadId),
+        automationTitle: automationTitleByThread.get(row.threadId),
+        firstHumanMessageText: firstHumanMessageTextByThread.get(row.threadId),
+        metrics: metricsByRoot.get(row.threadId),
       }),
     ),
     actor,

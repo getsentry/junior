@@ -38,7 +38,7 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "Tomorrow" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: rollout.rootThreadId,
+      threadId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -147,7 +147,7 @@ test.describe("new UI", () => {
     await todo.getByRole("button", { exact: true, name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
     expect((await created).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootThreadId,
+      threadId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -166,7 +166,7 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "Wake" }).click();
     expect((await deleted).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootThreadId,
+      threadId: rollout.rootThreadId,
       inboxItemId: rollout.id,
     });
     await expect(page.getByText("Nothing snoozed")).toBeVisible();
@@ -199,7 +199,7 @@ test.describe("new UI", () => {
       open: [license, rollout],
       snoozes: [
         {
-          conversationId: rollout.owner.id,
+          threadId: rollout.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],
@@ -266,7 +266,7 @@ test.describe("new UI", () => {
       open: [pinReview, pinChecks],
       snoozes: [
         {
-          conversationId: pinReview.owner.id,
+          threadId: pinReview.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],
@@ -284,7 +284,7 @@ test.describe("new UI", () => {
       open: [license, rollout],
       snoozes: [
         {
-          conversationId: rollout.owner.id,
+          threadId: rollout.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],
@@ -372,7 +372,7 @@ test.describe("new UI", () => {
       open: [license, rollout],
       snoozes: [
         {
-          conversationId: rollout.owner.id,
+          threadId: rollout.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],
@@ -395,7 +395,7 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "Wake" }).click();
     expect((await woken).postDataJSON()).toEqual({
-      conversationId: rollout.owner.id,
+      threadId: rollout.owner.id,
       inboxItemId: rollout.id,
     });
     await expect(page.getByText("Nothing snoozed")).toBeVisible();
@@ -411,7 +411,7 @@ test.describe("new UI", () => {
       open: [rollout, digest, prReady],
       pageSize: 1,
       snoozes: [rollout, digest].map((item) => ({
-        conversationId: item.owner.id,
+        threadId: item.owner.id,
         untilMs: NOW_MS + 86_400_000,
       })),
     });
@@ -433,7 +433,7 @@ test.describe("new UI", () => {
       open: [rollout, digest, prReady],
       pageSize: 1,
       snoozes: [rollout, digest].map((item) => ({
-        conversationId: item.owner.id,
+        threadId: item.owner.id,
         untilMs: NOW_MS + 86_400_000,
       })),
     });
@@ -469,7 +469,7 @@ test.describe("new UI", () => {
       open: [license, rollout],
       snoozes: [
         {
-          conversationId: rollout.owner.id,
+          threadId: rollout.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],

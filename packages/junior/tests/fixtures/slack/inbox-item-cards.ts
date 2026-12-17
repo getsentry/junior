@@ -52,14 +52,14 @@ export async function slackThread(
   visibility: "public" | "private",
 ): Promise<void> {
   const [, channelId, threadTs] = threadId.split(":");
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     actor: {
       email: "ana@example.com",
       platform: "slack",
       slackUserId: "U123",
       teamId: "T123",
     },
-    conversationId: threadId,
+    threadId,
     destination: {
       channelId: channelId!,
       platform: "slack",
@@ -87,7 +87,7 @@ export async function addItem(
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
@@ -114,7 +114,7 @@ export async function updateItem(
   const tool = createUpdateInboxItemTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
@@ -261,7 +261,7 @@ export function inboxItemCardHarness(
           ...appContext,
           attachmentStorage: createMemoryAttachmentStorage(),
         },
-        conversationWorkQueue: queue,
+        threadWorkQueue: queue,
         waitUntil: () => undefined,
       }),
     );

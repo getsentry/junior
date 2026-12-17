@@ -18,7 +18,7 @@ export const sandboxEgressGrantSchema = pluginGrantSchema;
 export const sandboxEgressCredentialContextSchema = z
   .object({
     credentials: credentialContextSchema,
-    conversationId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
     egressId: z.string().min(1),
     expiresAtMs: finiteNumberSchema,
     contextId: z.string().min(1),

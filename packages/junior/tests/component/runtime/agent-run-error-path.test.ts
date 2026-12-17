@@ -18,16 +18,16 @@ const RETIRED_SKILL_ERROR = missingAutomationSkillReason("retired");
 
 const LOCAL_DESTINATION = {
   platform: "local" as const,
-  conversationId: "local:test:respond-error-path",
+  threadId: "local:test:respond-error-path",
 };
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 describe("executeAgentRun error path", () => {
   const { events: sentEvents } = useSentryCapture();
   const records = useLogRecords();
 
   it("preserves sandbox dependency hash on non-retryable failures", async () => {
     const outcome = await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-sandbox-failure",
       dispatch: RETIRED_SKILL_DISPATCH,
       instruction: { text: "hello" },
@@ -58,7 +58,7 @@ describe("executeAgentRun error path", () => {
 
   it("reports a startup failure once, with request context", async () => {
     const outcome: AgentRunOutcome = await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-context-failure",
       dispatch: RETIRED_SKILL_DISPATCH,
       runId: "run-context-failure",
@@ -80,9 +80,9 @@ describe("executeAgentRun error path", () => {
       "app.run.id": "run-context-failure",
       "user.id": "local-user",
       "user.name": "alice",
-      "gen_ai.conversation.id": LOCAL_DESTINATION.conversationId,
-      "messaging.destination.name": LOCAL_DESTINATION.conversationId,
-      "messaging.message.conversation_id": LOCAL_DESTINATION.conversationId,
+      "gen_ai.conversation.id": LOCAL_DESTINATION.threadId,
+      "messaging.destination.name": LOCAL_DESTINATION.threadId,
+      "messaging.message.conversation_id": LOCAL_DESTINATION.threadId,
       "messaging.system": "local",
     });
 
@@ -102,7 +102,7 @@ describe("executeAgentRun error path", () => {
 
   it("preserves configured reasoning in failure diagnostics", async () => {
     const outcome = await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-reasoning-failure",
       dispatch: RETIRED_SKILL_DISPATCH,
       instruction: { text: "hello" },
@@ -120,7 +120,7 @@ describe("executeAgentRun error path", () => {
   it("propagates pre-commit failures when durable input commit is required", async () => {
     await expect(
       executeAgentRun(testApp(), {
-        conversationId: LOCAL_DESTINATION.conversationId,
+        threadId: LOCAL_DESTINATION.threadId,
         turnId: "turn-input-failure",
         dispatch: RETIRED_SKILL_DISPATCH,
         instruction: { text: "hello" },
@@ -138,7 +138,7 @@ describe("executeAgentRun error path", () => {
   it("hard-fails missing destinations", async () => {
     await expect(
       executeAgentRun(testApp(), {
-        conversationId: LOCAL_DESTINATION.conversationId,
+        threadId: LOCAL_DESTINATION.threadId,
         turnId: "turn-missing-destination",
         instruction: { text: "hello" },
       } as Parameters<typeof executeAgentRun>[1]),
@@ -148,7 +148,7 @@ describe("executeAgentRun error path", () => {
   it("hard-fails Actor platform and Source kind mismatches", async () => {
     await expect(
       executeAgentRun(testApp(), {
-        conversationId: LOCAL_DESTINATION.conversationId,
+        threadId: LOCAL_DESTINATION.threadId,
         turnId: "turn-actor-mismatch",
         instruction: { text: "hello" },
         destination: LOCAL_DESTINATION,
@@ -167,7 +167,7 @@ describe("executeAgentRun error path", () => {
   it("hard-fails conflicting local conversation identities", async () => {
     await expect(
       executeAgentRun(testApp(), {
-        conversationId: "local:test:different-conversation",
+        threadId: "local:test:different-conversation",
         turnId: "turn-conversation-mismatch",
         instruction: { text: "hello" },
         destination: LOCAL_DESTINATION,

@@ -24,7 +24,7 @@ describe("createPiAgentTools telemetry", () => {
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
     });
 
     await tool!.execute!("call-1", {});
@@ -64,7 +64,7 @@ describe("createPiAgentTools telemetry", () => {
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
     });
 
     await tool!.execute!("call-2", {});

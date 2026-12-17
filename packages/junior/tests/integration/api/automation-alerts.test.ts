@@ -105,7 +105,7 @@ function alertApi(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -162,12 +162,12 @@ describe("Automation alerts", () => {
     runHeartbeat({
       app: app,
       sendPluginTask: createVercelPluginTaskSender(app),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
       dispatchForIdentity: createIdentityDispatcher(app, {
-        conversationWorkQueue: () => fixture.queue,
+        threadWorkQueue: () => fixture.queue,
       }),
       events: createEventAppPublisher(app, {
-        conversationWork: () => ({ queue: fixture.queue }),
+        threadWork: () => ({ queue: fixture.queue }),
       }),
       nowMs: Date.now(),
     });
@@ -413,8 +413,8 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "Missing credentials.",
     });
-    await fixture.conversationStore.recordActivity({
-      conversationId: "slack:CPRIVATE:1.000001",
+    await fixture.threadStore.recordActivity({
+      threadId: "slack:CPRIVATE:1.000001",
       destination: task.destination,
       nowMs: NOW_MS,
       source: "slack",

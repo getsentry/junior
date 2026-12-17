@@ -18,7 +18,7 @@ describe("withCliAppContext", () => {
         await close();
         closed = true;
       };
-      cliContext.conversationTitles.set(
+      cliContext.threadTitles.set(
         "conversation-1",
         (async () => {
           await waitTicks(10);

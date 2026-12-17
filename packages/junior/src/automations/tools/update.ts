@@ -440,7 +440,7 @@ export function createUpdateAutomationTool(
       }
       return automationToolResult(
         app,
-        context.conversationId,
+        context.threadId,
         saved,
         catalog,
         "changed",

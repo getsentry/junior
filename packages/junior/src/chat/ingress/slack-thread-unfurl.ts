@@ -43,6 +43,7 @@ import type {
   SlackChannelScope,
   SlackInteractivePayload,
 } from "./slack-payload";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 export const SLACK_CONTINUE_HERE_ACTION_ID = "junior_continue_here";
 
@@ -59,7 +60,7 @@ const linkSharedEventSchema = z.object({
 });
 
 const continueHereValueSchema = z.object({
-  conversationId: z.string().min(1),
+  threadId: z.string().min(1),
   messageTs: slackMessageTsSchema,
   threadTs: slackMessageTsSchema,
   url: z.string().min(1),
@@ -71,7 +72,9 @@ function parseContinueHereValue(
   raw: string | undefined,
 ): ContinueHereValue | undefined {
   try {
-    return continueHereValueSchema.parse(JSON.parse(raw ?? ""));
+    return continueHereValueSchema.parse(
+      readLegacyThreadKeys(JSON.parse(raw ?? "")),
+    );
   } catch {
     return undefined;
   }
@@ -121,10 +124,10 @@ async function readPublicThread(
   app: Pick<AppContext, "sql" | "stores">,
   threadId: string,
 ): Promise<Thread | undefined> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
-  if (!thread || thread.parentConversationId) return undefined;
+  if (!thread || thread.parentThreadId) return undefined;
   const access = (await readThreadAccessFromSql(app.sql.db(), [threadId])).get(
     threadId,
   );
@@ -141,7 +144,7 @@ async function canReceiveThread(
     provider: "slack",
     providerDestinationId: channelId,
     providerTenantId: teamId,
-    providerConversationId: threadTs,
+    providerThreadId: threadTs,
   });
   return !bound && (await isPublicChannel(app, teamId, channelId));
 }
@@ -207,7 +210,7 @@ export async function unfurlDashboardThreadLinks(
         ...(movable
           ? {
               footer: continueHereButton({
-                conversationId: thread.conversationId,
+                threadId: thread.threadId,
                 messageTs: messageTs.data,
                 threadTs,
                 url,
@@ -292,17 +295,13 @@ async function continueHere(
     tellClicker(app, click, click.slackUserId, text);
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const thread = await app.stores.conversations.get({
-      conversationId: click.conversationId,
+    const thread = await app.stores.threads.get({
+      threadId: click.threadId,
     });
     const access = thread
       ? (
-          await readThreadAccessFromSql(
-            app.sql.db(),
-            [click.conversationId],
-            user,
-          )
-        ).get(click.conversationId)
+          await readThreadAccessFromSql(app.sql.db(), [click.threadId], user)
+        ).get(click.threadId)
       : undefined;
     if (!thread || access?.visibility !== "public") {
       await tell("Only public conversations can move here.");
@@ -332,7 +331,7 @@ async function continueHere(
     }
     const waiting = await deferThreadMove(app, {
       state: app.state,
-      conversationId: click.conversationId,
+      threadId: click.threadId,
       move: click,
     });
     if (waiting.status === "idle") continue;
@@ -402,7 +401,7 @@ export async function continueDeferredSlackClick(
   await withSpan(
     "chat.slack_continue_here_deferred",
     "chat.slack_continue_here_deferred",
-    { conversationId: click.conversationId },
+    { threadId: click.threadId },
     () =>
       getSlackAdapter
         ? runWithSlackInstallation(app, {

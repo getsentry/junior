@@ -33,9 +33,9 @@ async function readTodos(app: Hono<JuniorApiEnv>, threadId: string) {
 describe("conversation To-dos API", () => {
   it("shows To-do content only to viewers who can see the Conversation", async () => {
     const threadId = "local:test:todos";
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+    await testApp().stores.threads.recordActivity({
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1_000,
       source: "internal",
       visibility: "private",
@@ -50,11 +50,11 @@ describe("conversation To-dos API", () => {
         rootThreadId: threadId,
         userId: owner.viewer.id,
       });
-    const self = { conversationId: threadId };
+    const self = { threadId };
     const {
       todos: [draft, approve],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: threadId,
+      threadId,
       nowMs: 1_000,
       change: {
         add: [

@@ -67,7 +67,7 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
     visibility: "public",
   } as const;
   await appendInput(engine.engineCtx, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     actorIdentityId: OTHER,
     groupKey: turnGroupKey(OTHER, source),
     payload: { text: "Something else." },
@@ -132,7 +132,7 @@ describe("the end report of a core Turn", () => {
     const turn = await engine.readTurn();
     expect(engine.turnEnds).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         startedAtMs: turn.startedAt!.getTime(),
         endedAtMs: turn.endedAt!.getTime(),

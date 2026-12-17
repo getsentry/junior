@@ -18,7 +18,12 @@ import {
   parseRequiredSlackTimestampParam,
   slackTimestampParam,
 } from "@/chat/slack/timestamp-param";
-import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
+import {
+  parseSlackTeamId,
+  type SlackChannelId,
+  type SlackTeamId,
+} from "@/chat/slack/ids";
+import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { SlackThreadReply } from "@/chat/slack/channel";
 import {
@@ -28,9 +33,11 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
+import { resolveMentions } from "@/api/mentions";
+import { labelSlackMentions } from "@/chat/slack/mrkdwn";
 
 interface SlackThreadReadAttachmentDeps {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }
 
@@ -42,18 +49,18 @@ async function findThreadIdsForSlackThread(
     threadTs: string;
   },
 ): Promise<string[]> {
-  const store = app.stores.conversations;
-  const boundId = await store.getConversationIdByProviderConversation({
+  const store = app.stores.threads;
+  const boundId = await store.getThreadIdByProviderThread({
     provider: "slack",
     providerDestinationId: args.channelId,
     providerTenantId: args.teamId,
-    providerConversationId: args.threadTs,
+    providerThreadId: args.threadTs,
   });
   const slackThreadId = `slack:${args.channelId}:${args.threadTs}`;
   const ids = boundId ? [boundId] : [];
   if (
     slackThreadId !== boundId &&
-    (await store.get({ conversationId: slackThreadId }))
+    (await store.get({ threadId: slackThreadId }))
   ) {
     ids.push(slackThreadId);
   }
@@ -102,14 +109,30 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
+async function botTeamId(
+  app: Pick<AppContext, "config" | "slackBotTeamIds">,
+): Promise<SlackTeamId> {
+  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
+  if (!teamId) {
+    throw new ToolInputError(
+      "Could not read this Slack thread because this installation has no default Slack workspace. No change to the call can fix this.",
+    );
+  }
+  return teamId;
+}
+
 export function createSlackThreadReadTool(
-  app: Pick<AppContext, "config" | "stores">,
-  context: SlackToolContext,
+  app: Pick<
+    AppContext,
+    "config" | "slackBotTeamIds" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  context: SlackToolContext | undefined,
   attachmentDeps?: SlackThreadReadAttachmentDeps,
 ) {
   return zodTool({
     ...slackThreadReadToolDefinition,
     execute: async ({ url, channel_id, slack_ts, limit, max_pages }) => {
+      const teamId = context?.teamId ?? (await botTeamId(app));
       let channelId: SlackChannelId;
       let messageTs: SlackMessageTs;
       let threadTs: SlackMessageTs | undefined;
@@ -132,7 +155,7 @@ export function createSlackThreadReadTool(
         const target = await resolveSlackChannelRef(app, {
           field: "channel_id",
           value: channel_id,
-          teamId: context.teamId,
+          teamId,
         });
         channelId = target.channelId;
         messageTs = parsedTs.value;
@@ -143,12 +166,11 @@ export function createSlackThreadReadTool(
       }
 
       const access = await checkSlackChannelReadAccess(app, {
-        currentChannelIds: [
-          context.destinationChannelId,
-          context.locationChannelId,
-        ],
+        currentChannelIds: context
+          ? [context.destinationChannelId, context.locationChannelId]
+          : [],
         targetChannelId: channelId,
-        teamId: context.teamId,
+        teamId,
       });
       if (!access.allowed) {
         throw new ToolInputError(access.error);
@@ -236,7 +258,7 @@ export function createSlackThreadReadTool(
       );
       const storedAttachments = attachmentDeps
         ? await matchSlackAttachments({
-            conversationId: attachmentDeps.conversationId,
+            threadId: attachmentDeps.threadId,
             db: attachmentDeps.db,
             providerIds: slackFileIds,
           })
@@ -248,12 +270,35 @@ export function createSlackThreadReadTool(
             : [],
         ),
       );
-      const messages = replies.map((reply) =>
-        slackMessageFields(reply, attachmentIdsBySlackFileId),
+      const [people = []] = await resolveMentions(app, app.sql, [
+        {
+          tenantId: teamId,
+          texts: replies.map((reply) => reply.text),
+          userIds: replies.flatMap((reply) => reply.user ?? []),
+        },
+      ]);
+      const names = new Map(
+        people.flatMap((person) => {
+          const name = person.fullName ?? person.slackUserName;
+          return person.slackUserId && name
+            ? [[person.slackUserId, name] as const]
+            : [];
+        }),
       );
+      const messages = replies.map((reply) => {
+        const fields = slackMessageFields(reply, attachmentIdsBySlackFileId);
+        const userName = reply.user ? names.get(reply.user) : undefined;
+        return {
+          ...fields,
+          ...(userName ? { user_name: userName } : undefined),
+          ...(fields.text
+            ? { text: labelSlackMentions(fields.text, names) }
+            : undefined),
+        };
+      });
       const threadIds = await findThreadIdsForSlackThread(app, {
         channelId,
-        teamId: context.teamId,
+        teamId,
         threadTs: resolvedThreadTs,
       });
 

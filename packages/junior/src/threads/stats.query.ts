@@ -368,7 +368,7 @@ function sumHoursIntoDays<T extends { date: string }>(
 function activityHours(roots: readonly WindowRoot[]) {
   const hours = new Map<string, { conversations: number; date: string }>();
   for (const root of roots) {
-    if (root.treeConversations === 0) continue;
+    if (root.treeThreads === 0) continue;
     const date = root.lastActivityAt.toISOString().slice(0, 13);
     const hour = hours.get(date);
     if (hour) hour.conversations += 1;

@@ -82,9 +82,9 @@ export function ThreadDetails(props: {
   const [task, setTask] = useState<ThreadDrawerTarget>();
   const [view, setView] = useState<DetailsView>("details");
   const [needsYouOpenId, setNeedsYouOpenId] = useState<string>();
-  const [viewConversationId, setViewConversationId] = useState(props.threadId);
-  if (viewConversationId !== props.threadId) {
-    setViewConversationId(props.threadId);
+  const [viewThreadId, setViewThreadId] = useState(props.threadId);
+  if (viewThreadId !== props.threadId) {
+    setViewThreadId(props.threadId);
     setView("details");
     setTask(undefined);
     setNeedsYouOpenId(undefined);

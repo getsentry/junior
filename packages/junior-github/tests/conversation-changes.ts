@@ -4,7 +4,7 @@ import type {
   PluginThreadInboxItems,
 } from "@sentry/junior-plugin-api";
 
-export function conversationChangesThrough(stores: {
+export function threadChangesThrough(stores: {
   batches?: ThreadChangeBatch[];
   inboxItems?: PluginThreadInboxItems;
 }): PluginThreadChanges {
