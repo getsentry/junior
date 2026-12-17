@@ -337,6 +337,12 @@ jobs:
             simulator: iPhone Duo
             hinge: open
             orientation: landscape
+          # Fully open, the split sits left of the hinge. In book pose, it
+          # sits on the hinge.
+          - device: iphone-duo-open
+            simulator: iPhone Duo
+            hinge: open
+            orientation: portrait
     env:
       # XCUIHinge first ships in Xcode 27.3. The image's default is 27.1.
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
