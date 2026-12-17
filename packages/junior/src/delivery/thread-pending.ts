@@ -27,7 +27,7 @@ export async function listPendingThreadSenders(
 ): Promise<Set<string>> {
   const rows = await app.sql
     .db()
-    .selectDistinct({ conversationId: juniorTurnOutbox.conversationId })
+    .selectDistinct({ threadId: juniorTurnOutbox.threadId })
     .from(juniorTurnOutbox)
     .where(
       and(
@@ -35,5 +35,5 @@ export async function listPendingThreadSenders(
         eq(juniorTurnOutbox.destinationKey, threadDestinationKey(threadId)),
       ),
     );
-  return new Set(rows.map((row) => row.conversationId));
+  return new Set(rows.map((row) => row.threadId));
 }

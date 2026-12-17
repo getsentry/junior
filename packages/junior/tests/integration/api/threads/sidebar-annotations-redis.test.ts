@@ -73,7 +73,7 @@ describe("conversation list card reads", () => {
         for (let index = rows; index < rows + count; index += 1) {
           const threadId = `slack:C123:card-${index}`;
           await store.recordActivity({
-            conversationId: threadId,
+            threadId,
             destination: {
               channelId: "C123",
               platform: "slack",
@@ -90,7 +90,7 @@ describe("conversation list card reads", () => {
             userId: alice.id,
           });
           await createPluginAnnotations({
-            conversationId: threadId,
+            threadId,
             db: appContext.sql.db(),
             plugin: "github",
           }).upsert({
@@ -161,7 +161,7 @@ describe("conversation list card reads", () => {
       );
       for (const threadId of ids) {
         await store.recordActivity({
-          conversationId: threadId,
+          threadId,
           destination: {
             channelId: "C123",
             platform: "slack",
@@ -178,7 +178,7 @@ describe("conversation list card reads", () => {
           userId: viewer.id,
         });
         await createPluginAnnotations({
-          conversationId: threadId,
+          threadId,
           db: appContext.sql.db(),
           plugin: "junior",
         }).upsert({

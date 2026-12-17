@@ -128,7 +128,7 @@ describe("bot image hydration", () => {
     });
     await persistThreadMessages(app, {
       conversation: seededThread,
-      conversationId: "slack:C0IMAGE:1700000000.000",
+      threadId: "slack:C0IMAGE:1700000000.000",
     });
 
     await slackRuntime.handleNewMention(
@@ -147,7 +147,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: firstThread.id,
+        threadId: firstThread.id,
         destination: createTestDestination(firstThread),
       },
     );
@@ -174,7 +174,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: secondThread.id,
+        threadId: secondThread.id,
         destination: createTestDestination(secondThread),
       },
     );
@@ -229,7 +229,7 @@ describe("bot image hydration", () => {
     });
     await persistThreadMessages(app, {
       conversation: seededThread,
-      conversationId: slackThreadId,
+      threadId: slackThreadId,
     });
     const slackThread = await createTestSlackThread(app, { id: slackThreadId });
 
@@ -249,7 +249,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       },
     );
@@ -311,7 +311,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       },
     );
@@ -324,7 +324,7 @@ describe("bot image hydration", () => {
     const thread = coerceThreadState(await slackThread.getState());
     await hydrateThreadMessages(app, {
       conversation: thread,
-      conversationId: slackThread.id,
+      threadId: slackThread.id,
     });
     const persistedMessage = thread.messages.find(
       (entry) => entry.meta?.slackTs === "1700000001.200",
@@ -390,7 +390,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: firstThread.id,
+        threadId: firstThread.id,
         destination: createTestDestination(firstThread),
       },
     );
@@ -450,7 +450,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: secondThread.id,
+        threadId: secondThread.id,
         destination: createTestDestination(secondThread),
       },
     );
@@ -464,7 +464,7 @@ describe("bot image hydration", () => {
     const thread = coerceThreadState(await secondThread.getState());
     await hydrateThreadMessages(secondRuntime.app, {
       conversation: thread,
-      conversationId: secondThread.id,
+      threadId: secondThread.id,
     });
     expect(
       thread.messages.find((message) => message.id === "1700000002.100")?.meta,
@@ -569,7 +569,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000003.000",
+        threadId: "slack:C0IMAGE:1700000003.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000003.000",
@@ -708,7 +708,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000004.000",
+        threadId: "slack:C0IMAGE:1700000004.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000004.000",
@@ -801,7 +801,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000005.000",
+        threadId: "slack:C0IMAGE:1700000005.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000005.000",

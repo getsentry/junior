@@ -27,8 +27,8 @@ describe("operator SQL tool", () => {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
     });
     await configured.stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
-      destination: { platform: "local", conversationId: THREAD_ID },
+      threadId: THREAD_ID,
+      destination: { platform: "local", threadId: THREAD_ID },
       nowMs: 1_000,
       source: "local",
       title: "Before",

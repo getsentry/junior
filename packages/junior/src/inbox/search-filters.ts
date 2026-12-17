@@ -21,7 +21,7 @@ export interface InboxItemFilters {
   assignee?: { everyone: true } | { userId: string };
   automationId?: string;
   closedBefore?: InboxItemClosedPosition;
-  conversationId?: string;
+  threadId?: string;
   forUserId?: string;
   ownerKind?: InboxItemOwnerKind;
   awakeForUserId?: string;

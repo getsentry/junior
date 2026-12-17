@@ -24,7 +24,7 @@ export function compat__personInputMessages(
         ? slackInputPayloadSchema.parse(input.payload).compat__slackText
         : text;
     const message: InboundMessage = {
-      conversationId: threadId,
+      threadId,
       createdAtMs: input.sentAt.getTime(),
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,

@@ -117,15 +117,15 @@ export function watchTurnContext(args: {
 }
 
 export function agentMessageContext(args: {
-  conversationId: string;
-  senderConversationId: string;
+  threadId: string;
+  senderThreadId: string;
   text: string;
 }): ToolActionProposal["context"] {
   return slackContext(
     renderDataTag(
       "agent-message",
       {
-        thread_id: args.senderConversationId,
+        thread_id: args.senderThreadId,
         source: "top_level_agent",
       },
       TOP_LEVEL_AGENT_WRITER,
@@ -134,12 +134,12 @@ export function agentMessageContext(args: {
     ),
     {
       actor: EVENT_ACTOR,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       source: {
         kind: "event",
-        eventKey: `agent-message:${args.senderConversationId}:1`,
+        eventKey: `agent-message:${args.senderThreadId}:1`,
         eventType: "agent.top_level_message",
-        identifier: args.senderConversationId,
+        identifier: args.senderThreadId,
         namespace: "junior",
       },
     },
@@ -166,7 +166,7 @@ export function childContext(
   overrides: Partial<ToolActionProposal["context"]> = {},
 ): ToolActionProposal["context"] {
   return slackContext(intent, {
-    conversationId: "agent:guardian-design-child",
+    threadId: "agent:guardian-design-child",
     source: { kind: "parent_message" },
     ...overrides,
   });
@@ -178,7 +178,7 @@ export function automationContext(
   const actor = { platform: "system", name: "scheduler" } as const;
   return slackContext(instructions, {
     actor,
-    conversationId: "automation:guardian-design",
+    threadId: "automation:guardian-design",
     source: { kind: "scheduled_automation" },
   });
 }

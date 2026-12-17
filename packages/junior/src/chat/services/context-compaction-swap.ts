@@ -154,10 +154,7 @@ async function swapPreparedCompaction(
   if (estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
-  const first = await loadLatestBackgroundCompaction(
-    args.app,
-    args.conversationId,
-  );
+  const first = await loadLatestBackgroundCompaction(args.app, args.threadId);
   if (!first) {
     return { compacted: false };
   }
@@ -185,7 +182,7 @@ async function swapPreparedCompaction(
         await args.onCompactionStart?.();
         latest = await waitForRunningSummary(
           args.app,
-          args.conversationId,
+          args.threadId,
           first,
           waitUntilMs,
           args.signal,
@@ -228,7 +225,7 @@ async function swapPreparedCompaction(
         estimatedTokens,
         historyVersion,
         projection: await loadThreadProjection(args.app, {
-          conversationId: args.conversationId,
+          threadId: args.threadId,
         }),
         triggerTokens,
       },
@@ -243,17 +240,14 @@ export async function swapPreparedCompactionOnIdle(args: {
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   beforeReplace: () => Promise<void>;
-  conversationId: string;
+  threadId: string;
   modelId: string;
   contextWindowTokens: number;
   requestOverheadTokens: number;
   shouldReplace: (replacementTokens: number) => boolean;
   write: CompactionWrite;
 }): Promise<CompactContextResult> {
-  const latest = await loadLatestBackgroundCompaction(
-    args.app,
-    args.conversationId,
-  );
+  const latest = await loadLatestBackgroundCompaction(args.app, args.threadId);
   const prepared = latest?.event.data;
   if (
     !latest ||
@@ -273,12 +267,12 @@ export async function swapPreparedCompactionOnIdle(args: {
       return discard("history_version_changed");
     }
     const projection = await loadThreadProjection(args.app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
     return await applyPreparedSummary(
       {
         app: args.app,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         mode: "idle",
         modelId: args.modelId,
         contextWindowTokens: args.contextWindowTokens,
@@ -325,7 +319,7 @@ async function applyPreparedSummary(
   if (!("replacement" in plan)) return plan;
   args.signal?.throwIfAborted();
   await budget.beforeReplace?.();
-  const result = await write(args.app, args.conversationId, plan, "swap");
+  const result = await write(args.app, args.threadId, plan, "swap");
   if (result.reason === "history_conflict") {
     return { ...discard("conflict"), reason: "history_conflict" };
   }
@@ -390,7 +384,7 @@ async function planPreparedSwap(
         await appendPluginCompactionContext(
           args.app,
           renderCompactionSummary(prepared.summary),
-          args.conversationId,
+          args.threadId,
         ),
       ),
       provenance: contextProvenance,

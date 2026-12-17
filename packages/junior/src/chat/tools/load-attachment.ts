@@ -26,7 +26,7 @@ function toolError(error: unknown): unknown {
 
 /** @runBuilt loadAttachment */
 export function createLoadAttachmentTool(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   readAttachmentSource?: ReadAttachmentSource;
   storage: AttachmentStorage;
@@ -47,7 +47,7 @@ export function createLoadAttachmentTool(args: {
     execute: async ({ attachment_id }) => {
       const attachment = await readAccessibleAttachment({
         attachmentId: attachment_id,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {

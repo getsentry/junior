@@ -107,7 +107,7 @@ async function startRootThread(engine: Engine, contextWindow: number) {
     else await fixture.mention({ text, ts, threadTs: THREAD_TS });
   };
   const compactions = async () =>
-    (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+    (await fixture.events(fixture.threadId(THREAD_TS))).filter(
       (event) => event.type === "compaction",
     );
   return { fixture, mention, compactions };
@@ -433,7 +433,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
         fixture.model.agentPrompts().filter(isSummaryRequest),
       ).toHaveLength(2);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(events.map((event) => event.type)).toContain(
         "compaction_requested",
       );
@@ -513,7 +513,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
     const backgroundFacts = async (
       fixture: Awaited<ReturnType<typeof startRootThread>>["fixture"],
     ) =>
-      (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+      (await fixture.events(fixture.threadId(THREAD_TS))).filter(
         (event) =>
           event.type === "compaction_requested" ||
           event.type === "compaction_prepared",
@@ -554,7 +554,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       );
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       const replacementHistory = (await fixture.events(threadId))
         .filter((event) => isAgentHistoryType(event.type))
         .map((event) => ({
@@ -680,7 +680,7 @@ describe.each(ENGINES)("Compaction on %s", { timeout: 60_000 }, (engine) => {
       await mention(LAST_ASK, "1712345.000300");
       await vi.waitFor(async () =>
         expect(
-          (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+          (await fixture.events(fixture.threadId(THREAD_TS))).filter(
             (event) => event.type === "turn_started",
           ),
         ).toHaveLength(3),

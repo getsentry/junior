@@ -19,13 +19,13 @@ async function recordOpenThread(
   app: AppContext,
   input: {
     channelId: string;
-    conversationId: string;
+    threadId: string;
     summary: string;
     title: string;
   },
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     channelName: input.channelId.toLowerCase(),
     destination: {
       platform: "slack",
@@ -38,7 +38,7 @@ async function recordOpenThread(
     visibility: "public",
   });
   await storeThreadMetadataFixture(app.sql.db(), {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     summary: input.summary,
     throughSeq: 1,
   });
@@ -52,14 +52,14 @@ describe("related conversations", () => {
   it("shows a Thread with its root, by title before its first summary", async () => {
     await recordOpenThread(testApp(), {
       channelId: "CINBOX",
-      conversationId: INBOX_THREAD_ID,
+      threadId: INBOX_THREAD_ID,
       summary: "BYK is reviewing bundle baselines and snapshot flakes.",
       title: "New Inbox",
     });
     await testApp().stores.conversations.createChild({
-      childConversationId: LINKS_THREAD_ID,
+      childThreadId: LINKS_THREAD_ID,
       kind: "thread",
-      parentConversationId: INBOX_THREAD_ID,
+      parentThreadId: INBOX_THREAD_ID,
       nowMs: Date.now(),
       title: "Open external links in new tabs",
     });

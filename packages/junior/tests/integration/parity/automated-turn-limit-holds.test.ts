@@ -42,7 +42,7 @@ async function tick(
   threadId: string,
   intent: string,
 ) {
-  await fixture.timerFires({ conversationId: threadId, intent });
+  await fixture.timerFires({ threadId, intent });
   await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }
@@ -72,7 +72,7 @@ async function startChild(engine: Engine) {
     .sql.db()
     .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.parentThreadId, fixture.conversationId(THREAD_TS)));
+    .where(eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)));
   return { fixture, childId: child!.id };
 }
 
@@ -154,7 +154,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Watching the deploy.", ...SPARE);
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const rootId = fixture.conversationId(THREAD_TS);
+        const rootId = fixture.threadId(THREAD_TS);
         await pauseThreadDelivery(testApp(), rootId);
 
         for (const intent of ["Check it.", "Again.", "Once more."]) {

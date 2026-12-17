@@ -10,7 +10,7 @@ import { BACKGROUND_COMPACTION_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 const backgroundCompactionMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     historyVersion: z.number().int().nonnegative(),
     markSeq: z.number().int().nonnegative(),
   })
@@ -29,7 +29,7 @@ const backgroundCompactionSign = {
   schema: backgroundCompactionMessageSchema,
   signatureVersion: "v1" as const,
   parts: (message: BackgroundCompactionMessage) => [
-    message.conversationId,
+    message.threadId,
     String(message.historyVersion),
     String(message.markSeq),
   ],
@@ -39,7 +39,7 @@ export function backgroundCompactionId(
   message: BackgroundCompactionMessage,
 ): string {
   const digest = createHash("sha256")
-    .update(message.conversationId)
+    .update(message.threadId)
     .update("\0")
     .update(String(message.historyVersion))
     .update("\0")

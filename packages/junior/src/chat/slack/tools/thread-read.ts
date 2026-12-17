@@ -35,7 +35,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
 
 interface SlackThreadReadAttachmentDeps {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }
 
@@ -52,13 +52,13 @@ async function findThreadIdsForSlackThread(
     provider: "slack",
     providerDestinationId: args.channelId,
     providerTenantId: args.teamId,
-    providerConversationId: args.threadTs,
+    providerThreadId: args.threadTs,
   });
   const slackThreadId = `slack:${args.channelId}:${args.threadTs}`;
   const ids = boundId ? [boundId] : [];
   if (
     slackThreadId !== boundId &&
-    (await store.get({ conversationId: slackThreadId }))
+    (await store.get({ threadId: slackThreadId }))
   ) {
     ids.push(slackThreadId);
   }
@@ -253,7 +253,7 @@ export function createSlackThreadReadTool(
       );
       const storedAttachments = attachmentDeps
         ? await matchSlackAttachments({
-            conversationId: attachmentDeps.conversationId,
+            threadId: attachmentDeps.threadId,
             db: attachmentDeps.db,
             providerIds: slackFileIds,
           })

@@ -8,7 +8,7 @@ export async function readThreadRoot(
   threadId: string,
 ): Promise<
   | {
-      conversationId: string;
+      threadId: string;
       actorIdentityId?: string;
     }
   | undefined
@@ -17,7 +17,7 @@ export async function readThreadRoot(
   const [row] = await app.sql
     .db()
     .select({
-      conversationId: root.threadId,
+      threadId: root.threadId,
       actorIdentityId: root.actorIdentityId,
     })
     .from(juniorThreads)
@@ -32,7 +32,7 @@ export async function readThreadRoot(
     .limit(1);
   if (!row) return undefined;
   return {
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     ...(row.actorIdentityId
       ? { actorIdentityId: row.actorIdentityId }
       : undefined),

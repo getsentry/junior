@@ -36,13 +36,13 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
       { conversationStore, queue, state },
     );
-    const { threadId: conversationId } = first;
-    const destination = { platform: "local" as const, conversationId };
+    const { threadId } = first;
+    const destination = { platform: "local" as const, threadId };
     const staleTurnId = threadTurnIdForMessage(first.messageId);
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId,
+      threadId,
       turnId: staleTurnId,
       sliceId: 1,
       reason: "yield",
@@ -54,7 +54,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         },
       ],
       destination,
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       actor,
       surface: "api",
     });
@@ -63,7 +63,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       testApp(),
       {
         actor,
-        conversationId,
+        threadId,
         idempotencyKey: "stale-turn-2",
         message: "Second request.",
       },
@@ -76,18 +76,18 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
     const context = {
       attempt: {
-        ...emptyThreadTurnAttempt({ conversationId, destination }),
+        ...emptyThreadTurnAttempt({ threadId, destination }),
         messages: [
           buildWebInboundMessage({
             actor,
-            conversationId,
+            threadId,
             destination,
             message: "Second request.",
             messageId: second.messageId,
           }),
         ],
       },
-      conversationId,
+      threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -99,12 +99,12 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
 
     await expect(
-      getTurnRecord(testApp(), conversationId, staleTurnId),
+      getTurnRecord(testApp(), threadId, staleTurnId),
     ).resolves.toMatchObject({ state: "abandoned" });
     await expect(
       resolveMailboxTurnWork(testApp(), {
         ...context,
-        attempt: emptyThreadTurnAttempt({ conversationId, destination }),
+        attempt: emptyThreadTurnAttempt({ threadId, destination }),
       }),
     ).resolves.toBeUndefined();
   });
@@ -119,7 +119,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       channelId: "C9M",
     };
     await conversationStore.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination,
       nowMs: 1,
       source: "slack",
@@ -135,7 +135,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId: threadId,
+        threadId,
         id: "resource-subscription-last-attempt",
       },
       text: "Code change checks failed",
@@ -163,12 +163,12 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
     const wake = (messages: ThreadWorkerContext["attempt"]["messages"]) => ({
       attempt: {
-        ...emptyThreadTurnAttempt({ conversationId: threadId, destination }),
+        ...emptyThreadTurnAttempt({ threadId, destination }),
         isFinalAttempt: true,
         messages,
       },
       checkIn: async () => true,
-      conversationId: threadId,
+      threadId,
       destination,
       shouldYield: () => false,
     });
@@ -199,15 +199,15 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         { actor, idempotencyKey, message: "Start a dashboard turn." },
         { conversationStore, queue, state },
       );
-      const { threadId: conversationId } = accepted;
-      const destination = { platform: "local" as const, conversationId };
+      const { threadId } = accepted;
+      const destination = { platform: "local" as const, threadId };
       const context = {
         attempt: {
-          ...emptyThreadTurnAttempt({ conversationId, destination }),
+          ...emptyThreadTurnAttempt({ threadId, destination }),
           messages: [
             buildWebInboundMessage({
               actor,
-              conversationId,
+              threadId,
               destination,
               message: "Start a dashboard turn.",
               messageId: accepted.messageId,
@@ -215,7 +215,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
           ],
         },
         checkIn: async () => true,
-        conversationId,
+        threadId,
         destination,
         shouldYield: () => false,
       };
@@ -223,7 +223,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       if (!resolved) throw new Error("Expected Conversation mailbox work");
       return {
         context,
-        conversationId,
+        threadId,
         resolved,
         turnId: threadTurnIdForMessage(accepted.messageId),
       };
@@ -238,7 +238,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const watch = await createWatch(
       testApp(),
       {
-        conversationId: invalid.conversationId,
+        threadId: invalid.threadId,
         events: ["pull_request.checks.failed"],
         expiresAtMs: Date.now() + 60_000,
         identifier: "getsentry/junior#1",
@@ -259,7 +259,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const readsWatches = createThreadTurnWorker(testApp(), {
       run: async (run) => {
         await listWatches(testApp(), {
-          conversationId: run.conversationId,
+          threadId: run.threadId,
         });
         throw new Error("Expected the Watch read to fail");
       },
@@ -267,7 +267,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     await expect(
       readsWatches(invalid.context, invalid.resolved),
     ).resolves.toEqual({ status: "completed" });
-    await expect(turnFailures(invalid.conversationId)).resolves.toEqual([
+    await expect(turnFailures(invalid.threadId)).resolves.toEqual([
       invalid.turnId,
     ]);
 
@@ -280,6 +280,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     await expect(
       failsOnce(transient.context, transient.resolved),
     ).rejects.toThrow("Model provider is unavailable");
-    await expect(turnFailures(transient.conversationId)).resolves.toEqual([]);
+    await expect(turnFailures(transient.threadId)).resolves.toEqual([]);
   });
 });

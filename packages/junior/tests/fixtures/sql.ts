@@ -137,11 +137,11 @@ export function buildJuniorSqlThread(
   const now = new Date("2026-06-11T12:00:00.000Z");
   const threadId = overrides.threadId ?? "slack:C123:1718123456.000000";
   if (overrides.parentThreadId && overrides.rootThreadId === undefined) {
-    throw new Error("Child conversation fixtures require rootConversationId");
+    throw new Error("Child conversation fixtures require rootThreadId");
   }
 
   return {
-    threadId: threadId,
+    threadId,
     rootThreadId: threadId,
     source: "slack",
     destination: {

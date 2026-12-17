@@ -54,7 +54,7 @@ export async function continueThreadInSlackForViewer(
 ): Promise<ContinueThreadInSlackResponse> {
   const db = app.sql.db();
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   const access = thread
     ? (await readThreadAccessFromSql(db, [threadId], viewer)).get(threadId)

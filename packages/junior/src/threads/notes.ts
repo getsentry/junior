@@ -23,7 +23,7 @@ const MAX_THREAD_NOTES_PER_TURN = 20;
 export async function addThreadNote(
   app: { stores: Pick<AppContext["stores"], "events"> },
   input: {
-    conversationId: string;
+    threadId: string;
     createdAtMs: number;
     key: string;
     text: string;
@@ -35,7 +35,7 @@ export async function addThreadNote(
       ? `${line.slice(0, MAX_THREAD_NOTE_CHARS - 1)}…`
       : line;
   await app.stores.events.append(
-    input.conversationId,
+    input.threadId,
     [
       {
         createdAtMs: input.createdAtMs,
@@ -56,7 +56,7 @@ export async function addThreadNote(
 export async function loadTurnThreadNotes(
   app: Pick<AppContext, "stores">,
   input: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<string[]> {
@@ -65,7 +65,7 @@ export async function loadTurnThreadNotes(
   let beforeSeq: number | undefined;
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   scan: while (true) {
-    const page = await app.stores.events.query(input.conversationId, {
+    const page = await app.stores.events.query(input.threadId, {
       beforeSeq,
       limit: 100,
       types: ["turn_started", "turn_failed", "structured_event"],

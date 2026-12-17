@@ -101,12 +101,12 @@ describe("remote MCP HTTP", () => {
     });
     const pkce = createPkce();
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000200",
+      threadId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",
     });

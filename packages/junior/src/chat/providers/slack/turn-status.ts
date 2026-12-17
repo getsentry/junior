@@ -195,7 +195,7 @@ function stepProgressStatus(messages: PiMessage[]) {
 export async function clearTurnStatus(
   app: StatusApp,
   engineCtx: Pick<EngineContext, "executor">,
-  turn: { turnId: string; conversationId: string },
+  turn: { turnId: string; threadId: string },
   inputs: readonly Pick<TurnInputRecord, "source">[],
 ): Promise<void> {
   const target = slackStatusTarget(inputs);
@@ -205,10 +205,10 @@ export async function clearTurnStatus(
 async function clearEndedTurnStatus(
   app: StatusApp,
   engineCtx: Pick<EngineContext, "executor">,
-  turn: { turnId: string; conversationId: string },
+  turn: { turnId: string; threadId: string },
   target: StatusTarget,
 ): Promise<void> {
-  const next = await findOpenTurn(engineCtx, turn.conversationId);
+  const next = await findOpenTurn(engineCtx, turn.threadId);
   if (next && next.turnId !== turn.turnId) {
     const nextTarget = slackStatusTarget(
       await findTurnInputs(engineCtx, next.turnId),

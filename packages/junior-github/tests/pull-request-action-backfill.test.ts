@@ -68,7 +68,7 @@ describe("next action backfill", () => {
       await h.runStartedTasks();
       expect(h.notices).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
             ask: "Review requested",
@@ -163,7 +163,7 @@ describe("next action backfill", () => {
         updatedAt: at,
       });
       await fixture.db().insert(juniorGitHubPullRequestRequesters).values({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         createdAt: at,
         identityId: "identity-requester",
         number: 946,

@@ -12,7 +12,7 @@ const outputSchema = juniorToolOutputSchema.extend({
 
 /** @runBuilt unpublishImage */
 export function createUnpublishImageTool(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }) {
   return zodTool({
@@ -42,7 +42,7 @@ export function createUnpublishImageTool(args: {
     outputSchema,
     async execute({ ref }) {
       const result = await unpublishImage({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         ref,
       });

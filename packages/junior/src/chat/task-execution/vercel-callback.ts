@@ -104,7 +104,7 @@ export async function processThreadQueueMessage(
     return await withSpan(
       "conversation.work.process",
       "queue.process",
-      { conversationId: parsed.conversationId, turnEngine: "main" },
+      { threadId: parsed.threadId, turnEngine: "main" },
       async (setSpanAttributes) => {
         try {
           const result = await processThreadWork(app, parsed, {
@@ -130,7 +130,7 @@ export async function processThreadQueueMessage(
       queueProcessAttributes(app, metadata, options.nowMs?.() ?? Date.now()),
     );
   } finally {
-    options.waitUntil?.(settleThreadTitleWork(app, parsed.conversationId));
+    options.waitUntil?.(settleThreadTitleWork(app, parsed.threadId));
   }
 }
 
@@ -165,9 +165,9 @@ function logThreadQueueMessageRejected(
   error?: unknown,
 ): void {
   const threadId = isThreadQueueMessageRejectedError(error)
-    ? error.conversationId
+    ? error.threadId
     : undefined;
-  withLogContext({ conversationId: threadId }, () => {
+  withLogContext({ threadId }, () => {
     logWarn("conversation.queue.message.rejected", {
       "app.queue.consumer_group": metadata.consumerGroup,
       "app.queue.delivery_count": metadata.deliveryCount,

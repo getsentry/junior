@@ -20,7 +20,7 @@ export function feedMediaSql(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, juniorThreads.threadId),
+        eq(juniorAttachments.threadId, juniorThreads.threadId),
         isFileAttachment,
         isNull(juniorAttachments.deleteRequestedAt),
       ),

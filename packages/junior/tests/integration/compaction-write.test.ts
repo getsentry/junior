@@ -77,7 +77,7 @@ function args(
   return {
     app: testApp(),
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
-    conversationId: threadId,
+    threadId,
     mode: "active",
     modelId: MODEL_ID,
     piMessages,
@@ -91,7 +91,7 @@ function keepingWrite() {
   const write = vi.fn(
     async (
       _app: unknown,
-      _conversationId: string,
+      _threadId: string,
       plan: CompactionPlan,
       source: CompactionSource,
     ) => {
@@ -113,7 +113,7 @@ describe("compaction with a caller's write", () => {
     const threadId = "local:web:compaction-write-swap";
     const history = turn(OVERSIZED_TEXT);
     const committed = await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: history,
     });
     await testApp().stores.events.append(threadId, [
@@ -148,7 +148,7 @@ describe("compaction with a caller's write", () => {
     const written = await writeCompactionPlan(testApp(), threadId, plan!);
     expect(written.compacted).toBe(true);
     const projection = await loadThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(projection.messages).toEqual(
       plan!.entries.map((entry) => entry.message),
@@ -160,7 +160,7 @@ describe("compaction with a caller's write", () => {
     const threadId = "local:web:compaction-write-summary";
     const history = turn(OVERSIZED_TEXT);
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: history,
     });
     const { plans, write } = keepingWrite();
@@ -186,7 +186,7 @@ describe("compaction with a caller's write", () => {
     const threadId = "local:web:compaction-write-appended";
     const history = turn("x".repeat(1_000_000));
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: history,
     });
     const appended = user("y".repeat(480_000), 5);
@@ -221,7 +221,7 @@ describe("compaction with a caller's write", () => {
       const threadId = `local:web:compaction-write-pending-${mode}`;
       const history = turn(OVERSIZED_TEXT);
       await commitMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: history,
       });
       const instruction = user(
@@ -266,7 +266,7 @@ describe("compaction with a caller's write", () => {
         "summary",
       );
       const projection = await loadThreadProjection(testApp(), {
-        conversationId: threadId,
+        threadId,
       });
       expect(projection.messages).toEqual(
         mode === "blocking"
@@ -280,7 +280,7 @@ describe("compaction with a caller's write", () => {
     const threadId = "local:web:compaction-write-pending-swap";
     const history = turn(OVERSIZED_TEXT);
     const committed = await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: history,
     });
     await testApp().stores.events.append(threadId, [
@@ -330,7 +330,7 @@ describe("compaction with a caller's write", () => {
       "swap",
     );
     const projection = await loadThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(projection.messages).toEqual([...messages, instruction]);
   });

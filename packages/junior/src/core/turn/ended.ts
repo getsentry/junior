@@ -16,7 +16,7 @@ import { juniorTurns } from "@/db/schema/turns";
 
 const turnEndedMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     turnId: z.string().min(1),
     traceContext: z
       .object({ trace: z.string().min(1) })
@@ -25,7 +25,7 @@ const turnEndedMessageSchema = z
   })
   .strict();
 
-export type TurnEndedMessage = { conversationId: string; turnId: string };
+export type TurnEndedMessage = { threadId: string; turnId: string };
 
 const turnEndedTopic = signedTopic<TurnEndedMessage>({
   topic: TURN_ENDED_TOPIC,
@@ -34,7 +34,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
     schema: turnEndedMessageSchema,
     signatureVersion: "v1",
     parts: (message) => [
-      message.conversationId,
+      message.threadId,
       message.turnId,
       message.traceContext?.trace ?? "",
     ],
@@ -43,7 +43,7 @@ const turnEndedTopic = signedTopic<TurnEndedMessage>({
     log.warn("turn.ended.queue_message.rejected", attributes),
   attributes: (message) => ({
     "app.turn.id": message.turnId,
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
@@ -64,7 +64,7 @@ export async function publishEndedTurns(
   const unsent = await findUnpublishedEnds(ctx, threadId);
   for (const turnId of unsent) {
     // oxlint-disable-next-line no-await-in-loop -- A Thread has few unsent ends.
-    await publishTurnEnded(ctx, { conversationId: threadId, turnId });
+    await publishTurnEnded(ctx, { threadId, turnId });
   }
   await reportTurnsEnded(ctx, await markEndsPublished(ctx, unsent));
 }
@@ -79,7 +79,7 @@ async function findUnpublishedEnds(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         isNotNull(juniorTurns.endedAt),
         isNull(juniorTurns.endPublishedAt),
       ),
@@ -91,13 +91,11 @@ async function findUnpublishedEnds(
 export async function findStaleUnpublishedEnds(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
-): Promise<
-  Array<{ conversationId: string; turnId: string; stalledMs: number }>
-> {
+): Promise<Array<{ threadId: string; turnId: string; stalledMs: number }>> {
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       turnId: juniorTurns.id,
       endedAt: juniorTurns.endedAt,
     })
@@ -115,8 +113,8 @@ export async function findStaleUnpublishedEnds(
     .orderBy(asc(juniorTurns.endedAt))
     .limit(limit);
   const nowMs = Date.now();
-  return rows.map(({ conversationId, turnId, endedAt }) => ({
-    conversationId,
+  return rows.map(({ threadId, turnId, endedAt }) => ({
+    threadId,
     turnId,
     stalledMs: endedAt ? Math.max(0, nowMs - endedAt.getTime()) : 0,
   }));
@@ -135,10 +133,7 @@ export function readTurnEndedMessages(
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnEndedTopic.consumer(ctx, (message, metadata) =>
-    handle(
-      { conversationId: message.conversationId, turnId: message.turnId },
-      metadata,
-    ),
+    handle({ threadId: message.threadId, turnId: message.turnId }, metadata),
   );
 }
 
@@ -190,9 +185,9 @@ async function finishEndWork(
   message: TurnEndedMessage,
 ): Promise<void> {
   await markEndWorkDone(ctx, message.turnId);
-  const open = await findOpenTurn(ctx, message.conversationId);
+  const open = await findOpenTurn(ctx, message.threadId);
   if (open?.state === "queued") {
-    await publishWake(ctx, message.conversationId, {
+    await publishWake(ctx, message.threadId, {
       idempotencyKey: `end-handled:${message.turnId}`,
     });
   }
@@ -201,13 +196,11 @@ async function finishEndWork(
 export async function findStaleUnhandledEnds(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
-): Promise<
-  Array<{ conversationId: string; turnId: string; stalledMs: number }>
-> {
+): Promise<Array<{ threadId: string; turnId: string; stalledMs: number }>> {
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       turnId: juniorTurns.id,
       endPublishedAt: juniorTurns.endPublishedAt,
     })
@@ -225,8 +218,8 @@ export async function findStaleUnhandledEnds(
     .orderBy(asc(juniorTurns.endPublishedAt))
     .limit(limit);
   const nowMs = Date.now();
-  return rows.map(({ conversationId, turnId, endPublishedAt }) => ({
-    conversationId,
+  return rows.map(({ threadId, turnId, endPublishedAt }) => ({
+    threadId,
     turnId,
     stalledMs: endPublishedAt
       ? Math.max(0, nowMs - endPublishedAt.getTime())

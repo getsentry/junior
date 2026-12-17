@@ -56,7 +56,7 @@ describe("Slack status of a core step", () => {
 
   async function runningTurn(): Promise<string> {
     const { turnId } = await createTurn(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       priority: TURN_PRIORITY.normal,
     });
     await claimTurn(harness.engineCtx, turnId);
@@ -87,7 +87,7 @@ describe("Slack status of a core step", () => {
 
     await cancelTurns(
       harness.engineCtx,
-      (await findStoppableTurns(harness.engineCtx, harness.conversationId)).map(
+      (await findStoppableTurns(harness.engineCtx, harness.threadId)).map(
         (turn) => turn.turnId,
       ),
       [],
@@ -112,7 +112,7 @@ describe("Slack status of a core step", () => {
       clearTurnStatus(
         testApp(),
         harness.engineCtx,
-        { turnId: first.turnId, conversationId: harness.conversationId },
+        { turnId: first.turnId, threadId: harness.threadId },
         await findTurnInputs(harness.engineCtx, first.turnId),
       );
 

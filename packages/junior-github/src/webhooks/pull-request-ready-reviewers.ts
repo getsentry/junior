@@ -42,7 +42,7 @@ export async function requestGitHubReviewersWhenReady(args: {
         repositoryFullName: target.repositoryFullName,
       })
     ).get(target.number);
-    if (!opener?.conversationId) return;
+    if (!opener?.threadId) return;
     const named = await readGitHubDraftReviewers(args.state, target);
     const requester = named
       ? undefined

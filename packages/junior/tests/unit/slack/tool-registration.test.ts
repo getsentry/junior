@@ -68,10 +68,10 @@ function ctx(
     return {
       app,
       turnTools: rootTurnTools,
-      conversationId: "local:test:tool-registration",
+      threadId: "local:test:tool-registration",
       destination: {
         platform: "local" as const,
-        conversationId: "local:test:tool-registration",
+        threadId: "local:test:tool-registration",
       },
       egress: noopEgress,
       source: createLocalSource("local:test:tool-registration"),
@@ -82,7 +82,7 @@ function ctx(
   return {
     app,
     turnTools: rootTurnTools,
-    conversationId: `slack:${channelId}:1700000000.100000`,
+    threadId: `slack:${channelId}:1700000000.100000`,
     conversationPrivacy:
       sourceVisibility ?? (channelId.startsWith("C") ? "public" : "private"),
     slackActionToken: actionToken,
@@ -247,7 +247,7 @@ describe("Slack tool registration", () => {
         {
           ...ctx(testApp(), "C12345"),
           attachmentStorage: createMemoryAttachmentStorage(),
-          parentConversationId: "slack:C12345:1700000000.100000",
+          parentThreadId: "slack:C12345:1700000000.100000",
           turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
           listedTools: LISTED_TURN_TOOLS,
         },
@@ -459,7 +459,7 @@ describe("Slack tool registration", () => {
       {},
       {
         ...ctx(testApp(), "C12345"),
-        parentConversationId: "slack:C12345:1700000000.000",
+        parentThreadId: "slack:C12345:1700000000.000",
         turnTools: turnBehavior({
           kind: "task",
           hasParent: true,
@@ -480,10 +480,10 @@ describe("Slack tool registration", () => {
       {
         app: testApp(),
         turnTools: rootTurnTools,
-        conversationId: "local:test:run-test",
+        threadId: "local:test:run-test",
         destination: {
           platform: "local",
-          conversationId: "local:test:run-test",
+          threadId: "local:test:run-test",
         },
         egress: noopEgress,
         source: createLocalSource("local:test:run-test"),
@@ -536,11 +536,11 @@ describe("agent tool binding", () => {
       environment,
       messageAgent,
       run: {
-        conversationId: "local:agent-tools",
+        threadId: "local:agent-tools",
         turnId: "turn-agent-tools",
         instruction: { text: "hello" },
         source: createLocalSource("local:agent-tools"),
-        destination: { platform: "local", conversationId: "local:agent-tools" },
+        destination: { platform: "local", threadId: "local:agent-tools" },
         environment,
       } satisfies AgentRun,
       spawnAgent,

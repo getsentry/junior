@@ -159,7 +159,7 @@ export interface CreateToolsOptions {
   toolState: ToolState;
 }
 
-type ModelCost = { conversationId: string; turnId?: string };
+type ModelCost = { threadId: string; turnId?: string };
 
 interface ToolRun {
   availableSkills: SkillMetadata[];
@@ -192,7 +192,7 @@ function threadSearchEmbedder(run: ToolRun) {
   return createThreadEmbedder(run.context.app, {
     modelId: run.context.app.config.bot.embeddingModelId,
     cost: {
-      conversationId: run.context.conversationId,
+      threadId: run.context.threadId,
       ...(run.context.turnId ? { turnId: run.context.turnId } : undefined),
     },
     operation: "conversation_search_embedding",
@@ -293,7 +293,7 @@ const STATIC_TOOL_BINDERS = {
   listAutomationRuns: (run) =>
     createListAutomationRunsTool({
       app: run.context.app,
-      conversationId: run.context.conversationId,
+      threadId: run.context.threadId,
       db: run.context.app.sql.db(),
       embedder: threadSearchEmbedder(run),
     }),
@@ -319,9 +319,9 @@ const STATIC_TOOL_BINDERS = {
     workspaceWriteTool(run, () => createDeleteWorkspaceTool(run.context.app)),
   listWorkspaces: ({ context: { app, workspaces } }) =>
     workspaces ? createListWorkspacesTool(app, workspaces) : undefined,
-  switchWorkspace: ({ context: { app, conversationId, workspaces } }) =>
+  switchWorkspace: ({ context: { app, threadId, workspaces } }) =>
     workspaces
-      ? createSwitchWorkspaceTool(app, { conversationId, workspaces })
+      ? createSwitchWorkspaceTool(app, { threadId, workspaces })
       : undefined,
   runOperatorSql: (run) =>
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
@@ -356,7 +356,7 @@ const STATIC_TOOL_BINDERS = {
             embedder: createThreadEmbedder(run.context.app, {
               modelId: run.context.app.config.bot.embeddingModelId,
               cost: {
-                conversationId: run.context.conversationId,
+                threadId: run.context.threadId,
                 ...(run.context.turnId
                   ? { turnId: run.context.turnId }
                   : undefined),
@@ -371,7 +371,7 @@ const STATIC_TOOL_BINDERS = {
     run.context.spawnAgent
       ? createStartAgentTool(
           run.context.app,
-          run.context.conversationId,
+          run.context.threadId,
           run.context.spawnAgent,
           {
             cost: run.modelCost,
@@ -381,11 +381,11 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   stopAgent: (run) =>
     run.context.spawnAgent
-      ? createStopAgentTool(run.context.app, run.context.conversationId)
+      ? createStopAgentTool(run.context.app, run.context.threadId)
       : undefined,
   archiveAgent: (run) =>
     run.context.spawnAgent
-      ? createArchiveAgentTool(run.context.app, run.context.conversationId)
+      ? createArchiveAgentTool(run.context.app, run.context.threadId)
       : undefined,
   listAgents: (run) =>
     createListAgentsTool(run.context.app, {
@@ -397,9 +397,9 @@ const STATIC_TOOL_BINDERS = {
             ),
           }
         : undefined),
-      conversationId: run.context.conversationId,
+      threadId: run.context.threadId,
       embedder: threadSearchEmbedder(run),
-      parentConversationId: run.context.parentConversationId,
+      parentThreadId: run.context.parentThreadId,
       resolvePersonUserId: async () =>
         (await run.context.resolveActorIdentity?.())?.user?.id,
     }),
@@ -417,7 +417,7 @@ const STATIC_TOOL_BINDERS = {
     createSlackCanvasWriteTool(run.context.app, run.state),
   slackThreadRead: (run) =>
     createSlackThreadReadTool(run.context.app, run.slack, {
-      conversationId: run.context.conversationId,
+      threadId: run.context.threadId,
       db: run.context.app.sql,
     }),
   slackChannelJoin: (run) =>
@@ -427,7 +427,7 @@ const STATIC_TOOL_BINDERS = {
       ? createSlackThreadMessageSearchTool(
           run.context.app,
           slackOf(run).teamId,
-          run.context.conversationId,
+          run.context.threadId,
         )
       : undefined,
   slackPublicSearch: (run) =>
@@ -530,7 +530,7 @@ function artifactToolArgs(run: ToolRun): ArtifactToolArgs | undefined {
   return config && runActorCommand
     ? {
         app: run.context.app,
-        conversationId: run.context.conversationId,
+        threadId: run.context.threadId,
         ...config,
         resolveUser: async () => {
           const actor = await resolveActorIdentity?.();
@@ -564,7 +564,7 @@ function attachmentStore(run: ToolRun) {
   const storage = run.context.attachmentStorage;
   return storage
     ? {
-        conversationId: run.context.conversationId,
+        threadId: run.context.threadId,
         db: run.context.app.sql,
         storage,
       }
@@ -697,7 +697,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
   unpublishImage: (run) =>
     run.context.attachmentStorage
       ? createUnpublishImageTool({
-          conversationId: run.context.conversationId,
+          threadId: run.context.threadId,
           db: run.context.app.sql,
         })
       : undefined,
@@ -706,7 +706,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const createDownloadUrl = storage?.createDownloadUrl?.bind(storage);
     return storage && createDownloadUrl
       ? createTranscribeAudioTool(run.context.app, {
-          conversationId: run.context.conversationId,
+          threadId: run.context.threadId,
           db: run.context.app.sql,
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
@@ -752,14 +752,14 @@ const RUN_BUILT_TOOL_BUILDERS = {
       post,
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
-      run.context.conversationId,
+      run.context.threadId,
       attachmentStore(run),
     );
   },
   addReaction: (run) => {
-    const { conversationId, requesterMessageId } = run.context;
+    const { threadId, requesterMessageId } = run.context;
     const target = requesterMessageId
-      ? { conversationId, messageId: requesterMessageId }
+      ? { threadId, messageId: requesterMessageId }
       : undefined;
     const post = run.slack?.post;
     const renderer =
@@ -769,7 +769,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
       resolveChannelCapabilities(post.locationChannelId).canAddReactions
         ? slackReactionRenderer(run.context.app, {
             channelId: post.messageChannelId,
-            conversationId,
+            threadId,
             messageTs: post.messageTs,
           })
         : undefined;
@@ -806,7 +806,7 @@ export function createTools(
     slack,
     catalog: buildEventCatalog(context.app),
     modelCost: {
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
     canSendFilesToActiveConversation: Boolean(

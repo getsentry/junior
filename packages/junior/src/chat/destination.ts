@@ -43,7 +43,7 @@ export function sameDestination(
     return false;
   }
   if (left.platform === "local" && right.platform === "local") {
-    return left.conversationId === right.conversationId;
+    return left.threadId === right.threadId;
   }
   if (left.platform === "slack" && right.platform === "slack") {
     return left.teamId === right.teamId && left.channelId === right.channelId;
@@ -53,7 +53,7 @@ export function sameDestination(
 
 export function destinationKey(destination: Destination): string {
   if (destination.platform === "local") {
-    return destination.conversationId;
+    return destination.threadId;
   }
   return `slack:${destination.teamId}:${destination.channelId}`;
 }

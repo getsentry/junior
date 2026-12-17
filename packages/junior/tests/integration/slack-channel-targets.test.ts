@@ -20,7 +20,7 @@ const testApp = useAppContext();
 const NO_EVENTS: EventCatalog = {};
 
 const context: AutomationToolContext = {
-  conversationId: "slack:TDELIVERY:CHOME",
+  threadId: "slack:TDELIVERY:CHOME",
   destination: { platform: "slack", teamId: "TDELIVERY", channelId: "CHOME" },
   titleModelId: "test-fast-model",
   users: { resolveActor: async () => undefined },
@@ -130,7 +130,7 @@ describe("Slack channel targets", () => {
   it("gives no facts for a run that a person did not start", async () => {
     const tool = createAgentOperationTool(runAutomationNowOperation, {
       app: testApp(),
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       destination: context.destination,
       source: createSlackSource({
         teamId: "TDELIVERY",

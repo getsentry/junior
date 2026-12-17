@@ -200,7 +200,7 @@ describe.each(ENGINES)(
           await (
             await fixture.dashboardRequest(
               SLACK_PERSON_EMAIL,
-              `${threadPath(fixture.conversationId(THREAD_TS))}/agents`,
+              `${threadPath(fixture.threadId(THREAD_TS))}/agents`,
             )
           ).json(),
         );
@@ -284,11 +284,11 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-ASKS",
-          conversationId: threadId,
+          threadId,
         });
         const sent = person.requested.then(async () => {
           await fixture.settleNewWork(() =>
-            fixture.webMessage({ text: "FOLLOW-UP", conversationId: rootId }),
+            fixture.webMessage({ text: "FOLLOW-UP", threadId: rootId }),
           );
           person.release();
         });
@@ -341,14 +341,14 @@ describe.each(ENGINES)(
           ).authorization;
         await fixture.webMessage({
           text: "/eval-auth SIGN-IN-ASK",
-          conversationId: threadId,
+          threadId,
         });
         await settle(fixture);
         const paused = await authorization();
 
         await fixture.webMessage({
           text: "FOLLOW-UP",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await settle(fixture);
 
@@ -425,7 +425,7 @@ describe.each(ENGINES)(
         );
 
         installTestClock().set(Date.now() + 1000);
-        await fixture.webMessage({ text: "RESUME", conversationId: rootId });
+        await fixture.webMessage({ text: "RESUME", threadId: rootId });
         await settle(fixture);
         await settle(fixture);
 

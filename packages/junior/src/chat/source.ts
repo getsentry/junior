@@ -19,14 +19,14 @@ export function normalizeSessionSource(
     return {
       kind: "local",
       visibility: value.visibility,
-      conversationId: value.conversationId,
+      threadId: value.threadId,
     };
   }
   if (value.kind === "web") {
     return {
       kind: "web",
       visibility: value.visibility,
-      conversationId: value.conversationId,
+      threadId: value.threadId,
     };
   }
   if (

@@ -58,10 +58,9 @@ function subtreeDetailVersions(
 ) {
   return db
     .select({
-      conversationId:
-        sql<string>`${threadSubtreeColumns.scopeConversationId}`.as(
-          "conversation_id",
-        ),
+      threadId: sql<string>`${threadSubtreeColumns.scopeThreadId}`.as(
+        "conversation_id",
+      ),
       conversations: sql<number>`count(*)::int`.as("conversations"),
       memberIds: sql<string[]>`array_agg(${juniorThreads.threadId})`.as(
         "member_ids",
@@ -74,9 +73,9 @@ function subtreeDetailVersions(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(threadIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
-    .groupBy(threadSubtreeColumns.scopeConversationId)
+    .groupBy(threadSubtreeColumns.scopeThreadId)
     .as(SUBTREE);
 }
 
@@ -165,7 +164,7 @@ export function threadVersionsQuery(
     : sql`null`;
   return db
     .select({
-      conversationId: subtree.conversationId,
+      threadId: subtree.threadId,
       memberIds: subtree.memberIds,
       version:
         sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowThreadId)}, ${viewerState})`.as(
@@ -182,7 +181,7 @@ async function readDetailStateRow(
 ) {
   const rootThreadId = sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`;
   const forkIds = db
-    .select({ conversationId: fork.threadId })
+    .select({ threadId: fork.threadId })
     .from(fork)
     .where(and(eq(fork.forkedFromThreadId, threadId), listedKind(fork)))
     .orderBy(asc(fork.createdAt))
@@ -213,7 +212,7 @@ async function readDetailStateRow(
         : sql<null>`null`,
       pinnedAt: juniorThreadParticipants.pinnedAt,
       pinPosition: juniorThreadParticipants.pinPosition,
-      rootConversationId: rootThreadId,
+      rootThreadId,
       spaceId: spaceRoot.spaceId,
       spaceName: spaceRoot.title,
       leftAt: juniorThreadParticipants.leftAt,
@@ -273,14 +272,14 @@ async function readDetailState(
           ...(stored?.forkSourceId
             ? {
                 forkedFrom: {
-                  conversationId: stored.forkSourceId,
+                  threadId: stored.forkSourceId,
                   title: stored.forkSourceTitle,
                 },
               }
             : undefined),
           forkable: stored
             ? isForkable({
-                parentConversationId: stored.conversation.parentThreadId,
+                parentThreadId: stored.conversation.parentThreadId,
               })
             : false,
         },
@@ -320,7 +319,7 @@ async function readDetailState(
       ...(viewerMarks ? { viewerMarks } : undefined),
     },
     subtree: row?.subtreeMemberIds
-      ? { conversationId: threadId, memberIds: row.subtreeMemberIds }
+      ? { threadId, memberIds: row.subtreeMemberIds }
       : undefined,
     version: row?.version ?? undefined,
   };

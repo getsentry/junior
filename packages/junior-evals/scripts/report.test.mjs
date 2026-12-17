@@ -99,7 +99,7 @@ test("uploads shards with scores, usage, failures, and PR metadata", async (t) =
             cacheCreationTokens: 1,
           },
         },
-        artifacts: { conversationId: "conversation-1" },
+        artifacts: { threadId: "conversation-1" },
         errors: [],
       },
     },

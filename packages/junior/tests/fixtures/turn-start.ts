@@ -7,7 +7,7 @@ export async function recordTurnStart(
   turnId: string,
 ): Promise<void> {
   await createTurnLifecycle(app).start({
-    conversationId: threadId,
+    threadId,
     createdAtMs: 0,
     inputMessageIds: [`${turnId}:input`],
     surface: "internal",

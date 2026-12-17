@@ -159,7 +159,7 @@ async function findStarterWatch(
     );
   }
   const target = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   return target && watcherStartedThread(target, watcherThreadId)
     ? {
@@ -233,14 +233,14 @@ export function createWatchEventsTool(
       ) {
         const starterWatch = await findStarterWatch(
           context.app,
-          context.conversationId,
+          context.threadId,
           identifier,
         );
         if (starterWatch) return starterWatch;
       }
       const nowMs = Date.now();
       const subscription = await createWatch(context.app, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         creator: context.watchCreator,
         events,
         expiresAtMs: nowMs + ttlMs(input),

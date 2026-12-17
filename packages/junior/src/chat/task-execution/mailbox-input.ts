@@ -186,11 +186,11 @@ function pendingSwitchInputs(
         ]
       : [];
   });
-  const threadId = messages[0]?.conversationId;
+  const threadId = messages[0]?.threadId;
   if (events.length === 0 || !threadId) return undefined;
   return async (switchSandbox, signal) => {
     const switched = await switchOnSnapshotReady(app, {
-      conversationId: threadId,
+      threadId,
       events,
       switchSandbox,
       signal,
@@ -228,7 +228,7 @@ export async function saveSwitchedEventText(
   app: Pick<AppContext, "stores">,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     messageId: string;
     text: string;
   },
@@ -242,6 +242,6 @@ export async function saveSwitchedEventText(
   upsertThreadMessage(args.conversation, message);
   await appendThreadMessages(app.stores.events, {
     conversation: { ...args.conversation, messages: [message] },
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
 }

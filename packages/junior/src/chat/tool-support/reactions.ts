@@ -1,5 +1,5 @@
 export type ReactionTarget = {
-  conversationId: string;
+  threadId: string;
   messageId: string;
 };
 

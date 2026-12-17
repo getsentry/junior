@@ -126,10 +126,10 @@ export async function readLiveAnnotationsById(
   );
   let offset = 0;
   return new Map(
-    entries.map(([conversationId, annotations]) => {
+    entries.map(([threadId, annotations]) => {
       const slice = live.slice(offset, offset + annotations.length);
       offset += annotations.length;
-      return [conversationId, slice];
+      return [threadId, slice];
     }),
   );
 }

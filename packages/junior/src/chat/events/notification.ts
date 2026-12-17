@@ -104,7 +104,7 @@ export function timerWatchCredentialSubject(
       !parsed.success ||
       !metadata.event.subscriptionId ||
       !verifyTimerWatchCredentialSubject(app, {
-        conversationId: threadId,
+        threadId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,
       }) ||
@@ -302,7 +302,7 @@ export function createEventInboundMessage(input: {
   event: EventNotification;
   subscription: Pick<
     Watch,
-    "conversationId" | "creator" | "credentialSubject" | "id"
+    "threadId" | "creator" | "credentialSubject" | "id"
   >;
   text: string;
   task?: EventTaskFacts;
@@ -331,7 +331,7 @@ export function createEventInboundMessage(input: {
     },
   };
   return {
-    conversationId: input.subscription.conversationId,
+    threadId: input.subscription.threadId,
     createdAtMs: input.event.occurredAtMs,
     inboundMessageId: eventInboundMessageId(
       input.subscription.id,
@@ -352,12 +352,12 @@ export async function addQuietEventNote(
   app: Pick<AppContext, "stores">,
   args: {
     event: EventNotification;
-    subscription: Pick<Watch, "conversationId" | "id" | "label">;
+    subscription: Pick<Watch, "threadId" | "id" | "label">;
   },
 ): Promise<void> {
   const { event, subscription } = args;
   await addThreadNote(app, {
-    conversationId: subscription.conversationId,
+    threadId: subscription.threadId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
     text: `A Watch received this Event quietly: it started no Turn, and nobody was told. Use it as current state. Do not tell people about it unless they ask or your work needs it. ${subscription.label}, ${event.eventType}: ${event.trustedSummary}`,
@@ -414,7 +414,7 @@ export async function enqueueEventNotification(
       author: args.author,
       event: args.event,
       subscription: {
-        conversationId: args.subscription.conversationId,
+        threadId: args.subscription.threadId,
         creator: args.subscription.creator,
         credentialSubject: args.subscription.credentialSubject,
         id: args.subscription.id,

@@ -2,7 +2,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -10,6 +9,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import { sql, type SQL } from "drizzle-orm";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";

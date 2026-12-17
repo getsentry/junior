@@ -8,13 +8,13 @@ import { nextDetailVersion } from "./detail-version";
 const privacyRoot = alias(juniorThreads, "privacy_root");
 
 export interface RootThreadVisibility {
-  rootConversationId: string;
+  rootThreadId: string;
   visibility: ThreadPrivacy | null;
 }
 
 interface PrivacyRoot {
   destinationId: string | null;
-  rootConversationId: string;
+  rootThreadId: string;
 }
 
 async function readRoot(
@@ -24,28 +24,28 @@ async function readRoot(
   const rows = await executor
     .db()
     .select({
-      requestedConversationId: juniorThreads.threadId,
-      requestedParentConversationId: juniorThreads.parentThreadId,
-      requestedRootConversationId: juniorThreads.rootThreadId,
-      rootConversationId: privacyRoot.threadId,
+      requestedThreadId: juniorThreads.threadId,
+      requestedParentThreadId: juniorThreads.parentThreadId,
+      requestedRootThreadId: juniorThreads.rootThreadId,
+      rootThreadId: privacyRoot.threadId,
       rootDestinationId: privacyRoot.destinationId,
-      rootParentConversationId: privacyRoot.parentThreadId,
-      rootRootConversationId: privacyRoot.rootThreadId,
+      rootParentThreadId: privacyRoot.parentThreadId,
+      rootRootThreadId: privacyRoot.rootThreadId,
     })
     .from(juniorThreads)
     .leftJoin(privacyRoot, eq(privacyRoot.threadId, juniorThreads.rootThreadId))
     .where(eq(juniorThreads.threadId, threadId));
   const row = rows[0];
   return row !== undefined &&
-    row.requestedRootConversationId !== null &&
-    (row.requestedParentConversationId !== null ||
-      row.requestedRootConversationId === row.requestedConversationId) &&
-    row.rootConversationId === row.requestedRootConversationId &&
-    row.rootRootConversationId === row.rootConversationId &&
-    row.rootParentConversationId === null
+    row.requestedRootThreadId !== null &&
+    (row.requestedParentThreadId !== null ||
+      row.requestedRootThreadId === row.requestedThreadId) &&
+    row.rootThreadId === row.requestedRootThreadId &&
+    row.rootRootThreadId === row.rootThreadId &&
+    row.rootParentThreadId === null
     ? {
         destinationId: row.rootDestinationId,
-        rootConversationId: row.rootConversationId,
+        rootThreadId: row.rootThreadId,
       }
     : undefined;
 }
@@ -56,16 +56,16 @@ export async function resolveRootVisibility(
 ): Promise<RootThreadVisibility> {
   const root = await readRoot(executor, threadId);
   if (!root) {
-    return { rootConversationId: threadId, visibility: null };
+    return { rootThreadId: threadId, visibility: null };
   }
   await lockRootDestination(executor, root.destinationId, "share");
   const [locked] = await executor
     .db()
     .select({ visibility: juniorThreads.visibility })
     .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, root.rootConversationId));
+    .where(eq(juniorThreads.threadId, root.rootThreadId));
   return {
-    rootConversationId: root.rootConversationId,
+    rootThreadId: root.rootThreadId,
     visibility: locked?.visibility ?? null,
   };
 }

@@ -33,7 +33,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
   }
 
   async search(args: {
-    currentConversationId: string;
+    currentThreadId: string;
     filters: ThreadMessageSearchFilters;
     limit: number;
   }): Promise<ThreadMessageSearchResult[]> {
@@ -58,7 +58,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       eq(juniorThreads.source, "slack"),
       topLevelThread(),
       isNull(juniorThreads.transcriptPurgedAt),
-      ne(juniorThreads.threadId, args.currentConversationId),
+      ne(juniorThreads.threadId, args.currentThreadId),
       isPublicThread(juniorThreads),
       eq(juniorThreadEvents.type, "message"),
       sql`${role} in ('user', 'assistant')`,
@@ -104,7 +104,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
     const bestPerThread = db
       .selectDistinctOn([juniorThreads.threadId], {
         channelName: juniorDestinations.displayName,
-        conversationId: juniorThreads.threadId,
+        threadId: juniorThreads.threadId,
         excerpt: excerpt.as("excerpt"),
         lastActivityAt: juniorThreads.lastActivityAt,
         messageCreatedAt: juniorThreadEvents.createdAt,
@@ -141,7 +141,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       .limit(args.limit);
 
     return rows.map((row) => ({
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       excerpt: row.excerpt,
       messageCreatedAtMs: row.messageCreatedAt.getTime(),
       messageId: row.messageId,

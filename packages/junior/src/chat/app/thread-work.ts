@@ -119,7 +119,7 @@ export function createThreadWork(
       if (stopSignal?.aborted) {
         await stopChildAgentsOf(
           options.app,
-          context.conversationId,
+          context.threadId,
           options.app.state,
         );
       }
@@ -155,18 +155,17 @@ export function createThreadWork(
   ): Promise<ThreadWorkerResult> => {
     await resumeForPersonInput(
       options.app,
-      context.conversationId,
+      context.threadId,
       context.attempt.messages,
     );
     const thread = await options.conversationStore.get({
-      conversationId: context.conversationId,
+      threadId: context.threadId,
     });
     const topLevel = !thread || isTopLevel(thread);
     return await withLogContext(
       {
-        rootConversationId:
-          thread?.rootConversationId ??
-          (topLevel ? context.conversationId : undefined),
+        rootThreadId:
+          thread?.rootThreadId ?? (topLevel ? context.threadId : undefined),
       },
       () => runWithStopCascade(context),
     );
