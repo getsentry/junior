@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { cn } from "../../styles";
 import { SectionTitle } from "./SectionTitle";
 
-/** Render a consistent card heading, supporting copy, and optional trailing content. */
 export function CardHeader(props: {
   title: ReactNode;
   description?: ReactNode;

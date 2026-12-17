@@ -24,17 +24,17 @@ async function recordTurnCost(
   args: {
     actorIdentityId: string | undefined;
     atMs: number;
-    conversationId: string;
+    threadId: string;
     costUsd: number;
     turnId?: string;
   },
 ) {
   await store.recordExecution({
     actorIdentityId: args.actorIdentityId,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.atMs,
     execution: {
-      runId: args.turnId ?? `${args.conversationId}:turn`,
+      runId: args.turnId ?? `${args.threadId}:turn`,
       status: "idle",
       updatedAtMs: args.atMs,
     },
@@ -81,7 +81,7 @@ describe("personal spend API", () => {
       );
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -92,7 +92,7 @@ describe("personal spend API", () => {
       });
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
         execution: {
           runId: "older-turn",
@@ -106,7 +106,7 @@ describe("personal spend API", () => {
       });
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -117,7 +117,7 @@ describe("personal spend API", () => {
       });
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         createdAtMs: Date.parse("2026-06-16T12:00:00.000Z"),
         execution: {
           runId: "future-turn",
@@ -135,13 +135,10 @@ describe("personal spend API", () => {
         "http://localhost/api/people/me/spend",
       );
       const first = personalSpendReportSchema.parse(await firstResponse.json());
-      // Seeded Turns cost 0.25 and 0.17. The older Turn adds 0.4.
       expect(first).toMatchObject({
         sevenDaysUsd: 0.42,
         thirtyDaysUsd: 0.82,
       });
-      // A later read of unchanged spend keeps the token, so it comes back
-      // empty.
       const version = firstResponse.headers.get(CONTENT_VERSION_HEADER)!;
       const readWithVersion = () =>
         app.request("http://localhost/api/people/me/spend", {
@@ -154,7 +151,7 @@ describe("personal spend API", () => {
 
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:123",
+        threadId: "slack:C1:123",
         createdAtMs: Date.parse("2026-06-14T12:00:00.000Z"),
         execution: {
           runId: "new-turn",
@@ -179,7 +176,7 @@ describe("personal spend API", () => {
       vi.advanceTimersByTime(1_000);
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
         execution: {
           runId: "later-turn",
@@ -212,7 +209,7 @@ describe("personal spend API", () => {
 
     try {
       await seedPeople(testApp(), fixture);
-      const webConversationId = createThreadId({
+      const webThreadId = createThreadId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
       });
@@ -224,8 +221,8 @@ describe("personal spend API", () => {
       } satisfies WebActor;
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
-        conversationId: webConversationId,
-        conversationStore: store,
+        threadId: webThreadId,
+        threadStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
       await recordTurnCost(store, {
@@ -234,12 +231,11 @@ describe("personal spend API", () => {
           fixture.sql,
           webAlice,
         ),
-        conversationId: webConversationId,
+        threadId: webThreadId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
 
-      // A system identity never counts as a person, even when linked.
       const [alice] = await fixture.sql
         .db()
         .select({ id: juniorUsers.id })
@@ -260,23 +256,22 @@ describe("personal spend API", () => {
       });
       await fixture.sql.db().insert(juniorThreads).values({
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         createdAt: now,
         executionStatus: "idle",
         lastActivityAt: now,
-        rootConversationId: "local:system-spend",
+        rootThreadId: "local:system-spend",
         schemaVersion: 1,
         source: "local",
         updatedAt: now,
       });
       await recordTurnCost(store, {
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         costUsd: 5,
         atMs: now.getTime(),
       });
 
-      // Seeded Slack spend is 0.25 + 0.17; the web conversation adds 0.05.
       expect(
         await readPersonalSpendFromSql(
           testApp().sql.db(),

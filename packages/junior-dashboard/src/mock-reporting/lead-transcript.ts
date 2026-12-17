@@ -11,38 +11,31 @@ import { NOW_MS } from "./fixtures";
 
 type MockEventData = ThreadReportEvent["data"];
 
-type MockStart = { conversationId: string; task: string; title: string };
+type MockStart = { threadId: string; task: string; title: string };
 
 const MINUTE_MS = 60_000;
 
 const latency: MockStart = {
-  conversationId: "slack:CQA123:1770003600.000200",
+  threadId: "slack:CQA123:1770003600.000200",
   task: "Find why checkout p95 latency rose this morning and name the change that caused it.",
   title: "Investigate checkout latency",
 };
 const sentaur: MockStart = {
-  conversationId: "slack:CQA456:1770028800.000900",
+  threadId: "slack:CQA456:1770028800.000900",
   task: "Triage the failed Sentaur GoCD deployments and get the canary healthy again.",
   title: "Triage Sentaur GoCD deployment failures",
 };
 const triage: MockStart = {
-  conversationId: "slack:CQA123:1770000000.000100",
+  threadId: "slack:CQA123:1770000000.000100",
   task: "Triage last night's checkout latency alert.",
   title: "Checkout latency triage",
 };
 const deploy: MockStart = {
-  conversationId: "slack:CQA777:1770014400.000500",
+  threadId: "slack:CQA777:1770014400.000500",
   task: "Find why the snuba deploy failed and whether to roll back.",
   title: "Deployment investigation failed",
 };
 
-/**
- * A mock Lead's transcript, at fixture time: two Turns that start fixture
- * Conversations in each state and watch some, two routine Watch reports, then
- * a Watch report for one that needs the viewer and one that failed. Another
- * member asks first, and the viewer asks next, since members share their
- * Space's Lead.
- */
 export function mockLeadEvents(
   actorIdentity: ActorIdentity,
   otherMember: ActorIdentity,
@@ -60,7 +53,6 @@ export function mockLeadEvents(
     id: string;
     input: MockEventData & { type: "message" };
     reply: string;
-    /** Messages to Conversations that the Lead started. */
     sends?: { text: string; to: MockStart }[];
     starts?: MockStart[];
     watches?: MockStart[];
@@ -97,7 +89,7 @@ export function mockLeadEvents(
         type: "subagent",
         startedSeq: childStartedSeq,
         startedAt: childStartedAt,
-        childConversationId: start.conversationId,
+        childThreadId: start.threadId,
         childKind: "thread",
         subagentKind: "agent",
         task: start.task,
@@ -114,7 +106,7 @@ export function mockLeadEvents(
             status: "completed",
             startedAt,
             startedSeq,
-            output: { conversation_id: start.conversationId },
+            output: { conversation_id: start.threadId },
           },
         ],
       });
@@ -134,7 +126,7 @@ export function mockLeadEvents(
             startedSeq,
             input: {
               events: ["agent.update"],
-              identifier: watched.conversationId,
+              identifier: watched.threadId,
               intent: "Tell the person when it needs them or ends.",
               label: `Conversation ${watched.title}`,
               namespace: "junior",
@@ -161,10 +153,9 @@ export function mockLeadEvents(
         toolCallId: `${args.id}-send-${index}`,
         startedAt: new Date(step()).toISOString(),
         startedSeq: events.length,
-        to: send.to.conversationId,
+        to: send.to.threadId,
         text: send.text,
-        // A message to another top-level agent waits in its mailbox.
-        result: { conversationId: send.to.conversationId, delivery: "queued" },
+        result: { threadId: send.to.threadId, delivery: "queued" },
       });
       push(at, sending);
       push(step(), sent);
@@ -189,13 +180,13 @@ export function mockLeadEvents(
     n = 0,
   ): MockEventData & { type: "message" } => ({
     type: "message",
-    messageId: `mock-lead-${status}-${watched.conversationId}${n ? `-${n}` : ""}`,
+    messageId: `mock-lead-${status}-${watched.threadId}${n ? `-${n}` : ""}`,
     role: "user",
     eventType: "agent.update",
     eventNamespace: "junior",
-    eventIdentifier: watched.conversationId,
+    eventIdentifier: watched.threadId,
     eventStatus: status,
-    eventWatchId: `mock-lead-watch-${watched.conversationId}`,
+    eventWatchId: `mock-lead-watch-${watched.threadId}`,
     trustedSummary: summary,
     text,
   });
@@ -238,14 +229,13 @@ export function mockLeadEvents(
     starts: [latency, sentaur],
     watches: [latency, sentaur],
   });
-  // The morning triage answers the Lead with a message of its own.
   turn({
     atMs: NOW_MS - 50 * MINUTE_MS,
     id: "mock-lead-triage-message",
     input: mockReceivedAgentMessage({
       messageId: "mock-lead-triage-message-input",
       sender: {
-        conversationId: triage.conversationId,
+        threadId: triage.threadId,
         source: "top_level_agent",
       },
       text: "No. Last night's spike came from the cache eviction bug, and its fix shipped at 2 AM. This morning's rise is only in the EU region, so it has another cause.",
@@ -253,7 +243,6 @@ export function mockLeadEvents(
     reply:
       "Last night's cause is fixed, so this morning's EU-only rise is new. The latency investigation is on it.",
   });
-  // Updates that no reply follows. They fold into one row with the next.
   for (const [n, minutesAgo] of [42, 38].entries()) {
     push(
       NOW_MS - minutesAgo * MINUTE_MS,

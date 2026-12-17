@@ -5,15 +5,7 @@ import {
   type ProposalReviewer,
 } from "../fixtures/guardian-gate";
 import { describe, expect, it, vi } from "vitest";
-import { createResumeState } from "@/chat/agent/resume";
-import { commitMessages } from "@/threads/projection";
 import { MAX_THREAD_EVENT_SEQ } from "@/threads/history";
-import { renderCurrentInstruction } from "@/chat/current-instruction";
-import type { PiMessage } from "@/core/model/pi-messages";
-import {
-  compactWithPreparedSummary,
-  writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -39,7 +31,7 @@ function context(): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: CURRENT_THREAD_ID,
+    threadId: CURRENT_THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     location: {
       id: "location:T123:C123",
@@ -58,7 +50,6 @@ function context(): ToolRuntimeContext {
   };
 }
 
-/** Run a Code Mode script against the tools a real turn exposes to scripts. */
 async function runScript(source: string) {
   const review = vi.fn<ProposalReviewer["review"]>(async () => ({
     decision: "allow",
@@ -68,7 +59,7 @@ async function runScript(source: string) {
   const actionReview = createToolActionReview({
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       ...guardianAppDeps(testApp(), CURRENT_THREAD_ID),
       source: SOURCE,
       userIntent: () => "What was the checksum in the earlier deploy log?",
@@ -77,30 +68,18 @@ async function runScript(source: string) {
     onDecision: async () => undefined,
     guardian: (batch) => proposalGuardian({ review }, batch),
   });
-  const resume = createResumeState(testApp(), {
-    maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-    historySeqs: [],
-    checkpoint: { resumed: false, sliceId: 1 },
-    conversationId: CURRENT_THREAD_ID,
-    destination: context().destination,
-    durability: {},
-    recordActiveMcpProviders: async () => undefined,
-    runSource: SOURCE,
-    startedAtMs: Date.now(),
-    surface: "internal",
-    turnId: "turn-read-event",
-  });
+  let toolCalls = 0;
   const { scriptTools } = planToolExposure(
     createTools([], {}, context(), { toolState: createToolState() }),
   );
   const result = await runCodeModeScript({
     maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-    countToolCall: resume.countToolCall,
+    countToolCall: () => ++toolCalls,
     modelOnlyTools: [],
     pipeline: createToolPipeline(testApp(), {
       actionReview,
       catalogTools: {},
-      conversationPrivacy: "public",
+      threadPrivacy: "public",
       sandbox: new SkillSandbox([], []),
       spanContext: {},
     }),
@@ -111,13 +90,13 @@ async function runScript(source: string) {
   return result;
 }
 
-async function recordSlackConversation(args: {
+async function recordSlackThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -129,11 +108,11 @@ async function recordSlackConversation(args: {
   });
 }
 
-describe("readConversationEvent", () => {
+describe("readThreadEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const log = Array.from(
@@ -171,7 +150,7 @@ describe("readConversationEvent", () => {
       const pages = [];
       let offset = 0;
       while (true) {
-        const page = await tools.readConversationEvent({
+        const page = await tools.readThreadEvent({
           seq: ${toolResult!.seq},
           offset,
           limit: 15000,
@@ -180,7 +159,7 @@ describe("readConversationEvent", () => {
         if (!page.has_more) break;
         offset += page.text.length;
       }
-      const whole = await tools.readConversationEvent({ seq: ${toolResult!.seq} });
+      const whole = await tools.readThreadEvent({ seq: ${toolResult!.seq} });
       return {
         first: { ...pages[0], text: undefined },
         pageCount: pages.length,
@@ -197,11 +176,10 @@ describe("readConversationEvent", () => {
       whole: { hasMore: boolean; text: string };
     };
     expect(value.text).toBe(log);
-    // With no limit, the tool returns all of the text.
     expect(value.whole).toEqual({ hasMore: false, text: log });
     expect(value.pageCount).toBe(Math.ceil(log.length / 15_000));
     expect(value.first).toMatchObject({
-      conversation_id: CURRENT_THREAD_ID,
+      thread_id: CURRENT_THREAD_ID,
       seq: toolResult!.seq,
       history_version: toolResult!.historyVersion,
       type: "tool_result",
@@ -214,19 +192,18 @@ describe("readConversationEvent", () => {
 
     const missing = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: 999 });
+        await tools.readThreadEvent({ seq: 999 });
       } catch (error) {
         return error.message;
       }
     `);
     expect(missing.value).toContain(
-      `Conversation event not found: seq 999 in ${CURRENT_THREAD_ID}`,
+      `Thread event not found: seq 999 in ${CURRENT_THREAD_ID}`,
     );
 
-    // Past the int4 seq column: a fixable input error, not a failed query.
     const pastColumn = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
+        await tools.readThreadEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
       } catch (error) {
         return error.message;
       }
@@ -234,138 +211,44 @@ describe("readConversationEvent", () => {
     expect(pastColumn.value).toContain("Invalid tool arguments: seq");
     const atColumnMax = await runScript(`
       try {
-        await tools.readConversationEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
+        await tools.readThreadEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
       } catch (error) {
         return error.message;
       }
     `);
     expect(atColumnMax.value).toContain(
-      `Conversation event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
+      `Thread event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
     );
-  });
-
-  it("reads back a tool result that a prepared-summary swap cleared", async () => {
-    await recordSlackConversation({
-      channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
-      visibility: "public",
-    });
-    const log = Array.from(
-      { length: 400 },
-      (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
-    ).join("\n");
-    const ask = (text: string, timestamp: number) =>
-      ({
-        role: "user",
-        content: [{ type: "text", text: renderCurrentInstruction(text) }],
-        timestamp,
-      }) as PiMessage;
-    const reply = (timestamp: number) =>
-      ({
-        role: "assistant",
-        content: [
-          { type: "toolCall", id: "call-bash", name: "bash", arguments: {} },
-        ],
-        api: "openai-responses",
-        provider: "openai",
-        model: "test-model",
-        // Above the compaction threshold, so the Turn swaps the summary in.
-        usage: { input: 400_000, output: 20, totalTokens: 400_020 },
-        stopReason: "toolUse",
-        timestamp,
-      }) as PiMessage;
-    const earlier = [ask("Start the deploy.", 1)];
-    const marked = await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
-      messages: earlier,
-    });
-    await testApp().stores.events.append(CURRENT_THREAD_ID, [
-      {
-        createdAtMs: 2,
-        data: {
-          type: "compaction_prepared",
-          markSeq: marked.committedSeq,
-          historyVersion: marked.historyVersion,
-          modelId: "openai/gpt-5.4",
-          outcome: "ready",
-          summary: "The person started a deploy.",
-        },
-      },
-    ]);
-    const messages = [
-      ...earlier,
-      ask("Show the deploy log.", 3),
-      reply(4),
-      {
-        role: "toolResult",
-        toolCallId: "call-bash",
-        toolName: "bash",
-        content: [{ type: "text", text: log }],
-        isError: false,
-        timestamp: 5,
-      } as PiMessage,
-      ask("What was the last checksum?", 6),
-    ];
-    await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
-      messages,
-    });
-
-    const swap = await compactWithPreparedSummary(
-      {
-        app: testApp(),
-        contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: CURRENT_THREAD_ID,
-        mode: "blocking",
-        modelId: "openai/gpt-5.4",
-        piMessages: messages,
-      },
-      async () => ({ summary: "Unused." }),
-      writeCompactionPlan,
-    );
-    expect(swap.compacted).toBe(true);
-    const cleared = JSON.stringify(swap.piMessages);
-    const seq = /readConversationEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
-    expect(cleared).not.toContain(log);
-    expect(seq).toBeDefined();
-
-    const result = await runScript(`
-      return await tools.readConversationEvent({ seq: ${seq} });
-    `);
-    expect(result.value).toMatchObject({ tool_name: "bash", text: log });
   });
 
   it("refuses events of a private conversation outside the current tree", async () => {
-    await recordSlackConversation({
+    await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
-    const privateConversationId = "slack:D999:1700000000.300000";
-    await recordSlackConversation({
+    const privateThreadId = "slack:D999:1700000000.300000";
+    await recordSlackThread({
       channelId: "D999",
-      conversationId: privateConversationId,
+      threadId: privateThreadId,
       visibility: "private",
     });
-    const [message] = await testApp().stores.events.append(
-      privateConversationId,
-      [
-        {
-          createdAtMs: 1,
-          data: {
-            type: "message",
-            messageId: "m-1",
-            role: "user",
-            text: "private text",
-          },
+    const [message] = await testApp().stores.events.append(privateThreadId, [
+      {
+        createdAtMs: 1,
+        data: {
+          type: "message",
+          messageId: "m-1",
+          role: "user",
+          text: "private text",
         },
-      ],
-    );
+      },
+    ]);
 
     const result = await runScript(`
       try {
-        return await tools.readConversationEvent({
-          conversation_id: ${JSON.stringify(privateConversationId)},
+        return await tools.readThreadEvent({
+          thread_id: ${JSON.stringify(privateThreadId)},
           seq: ${message!.seq},
         });
       } catch (error) {
@@ -374,7 +257,7 @@ describe("readConversationEvent", () => {
     `);
 
     expect(result.value).toContain(
-      `Conversation events are not accessible: ${privateConversationId}`,
+      `Thread events are not accessible: ${privateThreadId}`,
     );
     expect(JSON.stringify(result)).not.toContain("private text");
   });

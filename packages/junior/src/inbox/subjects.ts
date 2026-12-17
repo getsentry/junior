@@ -1,35 +1,14 @@
-/**
- * The subject of an Inbox item: what it is about, as a `{ kind, id }` pair.
- * The kind says what the item asks and who changes it. A plugin kind starts
- * with the plugin name, such as `github:pull_request`. The core kinds
- * are below. The item stores only the pair. Its title, state, and link come
- * from the subject when Junior shows it (`resolve-subjects.ts`).
- */
 import type {
   PluginInboxKindAction,
   PluginInboxSubjectKind,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 
-/** What an Inbox item is about. */
 export interface InboxItemSubject {
-  /**
-   * The object, such as a pull request, a To-do, or an Automation, or a
-   * question's key. Search matches it exactly.
-   */
   id: string;
   kind: string;
 }
 
-/**
- * The core subject kinds:
- * - `question`: an item that an agent adds, a question or a notice. The id
- *   is the question (`junior_questions`), so it names only that item. What
- *   a question is about comes from its related links.
- * - `automation`: an Automation alert. The id is the Automation.
- * - `reply`: a reply notice. The id is the Conversation.
- * - `todo`: a To-do for a person. The id is `<conversationId>:<todoId>`.
- */
 export const INBOX_SUBJECT_KINDS = {
   automation: "automation",
   question: "question",
@@ -37,27 +16,19 @@ export const INBOX_SUBJECT_KINDS = {
   todo: "todo",
 } as const;
 
-/** Return the stored kind of a plugin's own kind: `<plugin>:<kind>`. */
 export function pluginSubjectKind(plugin: string, kind: string): string {
   return `${plugin}:${kind}`;
 }
 
-/** Return the plugin that owns a subject kind, or undefined for core. */
 export function subjectKindPlugin(kind: string): string | undefined {
   const split = kind.indexOf(":");
   return split > 0 ? kind.slice(0, split) : undefined;
 }
 
-/** An item as its link reads it: its subject. */
 export interface InboxItemLinkSource {
   subject: InboxItemSubject;
 }
 
-/**
- * Return the http(s) links of a question's related links, such as a pull
- * request that it is about. They do not decide its card. Other kinds
- * return none.
- */
 export function questionLinks(item: {
   request?: { related?: ReadonlyArray<{ url?: string }> } | null | undefined;
   subject: InboxItemSubject;
@@ -70,7 +41,6 @@ export function questionLinks(item: {
   return [...new Set(links)];
 }
 
-// A link keeps its stored text, so it matches the same text in SQL.
 function webLink(value: string): string | undefined {
   const url = URL.parse(value);
   return url?.protocol === "https:" || url?.protocol === "http:"
@@ -78,15 +48,10 @@ function webLink(value: string): string | undefined {
     : undefined;
 }
 
-/**
- * Return the link of a subject whose id is a web URL, such as a pull
- * request, for the object link resolvers.
- */
 export function subjectLink(subject: InboxItemSubject): string | undefined {
   return webLink(subject.id);
 }
 
-// The registered plugin kind of a stored kind.
 function registeredSubjectKind(
   kind: string,
   plugins: readonly PluginRegistration[],
@@ -99,11 +64,6 @@ function registeredSubjectKind(
     ?.inboxSubjects?.find((subject) => subject.kind === own);
 }
 
-/**
- * Return the label that a stored plugin kind registered, such as `Pull
- * request`. Core kinds have none: the Inbox names them itself. The ask of
- * a plugin item is its title, which the plugin writes.
- */
 export function subjectKindLabel(
   kind: string,
   plugins: readonly PluginRegistration[],
@@ -111,10 +71,6 @@ export function subjectKindLabel(
   return registeredSubjectKind(kind, plugins)?.label;
 }
 
-/**
- * Return the actions that a plugin kind puts on its open items, such as
- * Resume. Core kinds have none here: a To-do closes with Mark done.
- */
 export function subjectKindActions(
   kind: string,
   plugins: readonly PluginRegistration[],
@@ -122,7 +78,6 @@ export function subjectKindActions(
   return registeredSubjectKind(kind, plugins)?.actions ?? [];
 }
 
-/** Return the label of a kind action by its id, such as Resume. */
 export function subjectKindActionLabel(
   kind: string,
   plugins: readonly PluginRegistration[],
@@ -132,16 +87,12 @@ export function subjectKindActionLabel(
     ?.label;
 }
 
-/**
- * Return the To-do of an item's subject, or undefined for another kind. A
- * Conversation id can hold colons, so the To-do id is after the last one.
- */
 export function subjectTodo(
   subject: InboxItemSubject,
-): { conversationId: string; id: number } | undefined {
+): { threadId: string; id: number } | undefined {
   if (subject.kind !== INBOX_SUBJECT_KINDS.todo) return undefined;
   const split = subject.id.lastIndexOf(":");
   const id = Number(subject.id.slice(split + 1));
   if (split <= 0 || !Number.isSafeInteger(id) || id <= 0) return undefined;
-  return { conversationId: subject.id.slice(0, split), id };
+  return { threadId: subject.id.slice(0, split), id };
 }

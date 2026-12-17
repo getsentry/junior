@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { sidebarThreads } from "../src/client/threads/sidebarThreads";
 import type { Thread } from "../src/client/types";
 
-/** Build a Thread whose last activity is `hour` hours into the day. */
 function thread(id: string, hour: number, threads?: Thread[]): Thread {
   const at = new Date(Date.UTC(2026, 0, 1, hour)).toISOString();
   return {
@@ -26,7 +25,6 @@ function rows(result: ReturnType<typeof sidebarThreads>) {
 }
 
 describe("sidebarThreads", () => {
-  // a1 is recent, but only direct Threads count toward the cap.
   const threads = [
     thread("b", 10),
     thread("c", 8),
@@ -71,7 +69,6 @@ describe("sidebarThreads", () => {
     const root = { omittedThreadCount: 7, threads };
     expect(sidebarThreads(root, { expanded: false }).omittedCount).toBe(0);
     expect(sidebarThreads(root, { expanded: true }).omittedCount).toBe(7);
-    // The open Thread past the sidebar cap leaves no loaded Thread hidden.
     expect(
       sidebarThreads(root, { expanded: false, selectedId: "d" }).omittedCount,
     ).toBe(7);
@@ -92,7 +89,6 @@ describe("sidebarThreads", () => {
         { ...thread("needs-you", 2), treeState: "needs_input" as const },
       ],
     };
-    // Needs you, then Working, then Done, newest first in each group.
     expect(rows(sidebarThreads(root, { expanded: true }))).toEqual([
       ["needs-you", 0],
       ["working", 0],
@@ -101,7 +97,6 @@ describe("sidebarThreads", () => {
       ["child-needs-you", 1],
       ["child-done", 1],
     ]);
-    // The cap keeps the first Threads in that order.
     expect(rows(sidebarThreads(root, { expanded: false }))).toEqual([
       ["needs-you", 0],
       ["working", 0],

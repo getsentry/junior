@@ -1,7 +1,3 @@
-// Who can find and change an Automation from a Slack Turn, on each engine:
-// anyone in the workspace manages a public-channel Automation from any
-// channel, a DM Automation stays with its creator, and only the creator
-// turns on creator credentials.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -17,7 +13,6 @@ const OTHER_CHANNEL_ID = "C0OTHER";
 const NOT_FOUND =
   "Automation was not found. Use searchAutomations to find its id. Automations in private channels and DMs can be managed only from there or by their creator.";
 
-/** A deferred tool's call, through executeTool. Lazy args read ids later. */
 const call = (
   name: string,
   args: Record<string, unknown> | (() => Record<string, unknown>),
@@ -49,7 +44,6 @@ const createWeekly = (instruction: string) =>
     },
   });
 
-/** The first tool result of the prompt's last message, parsed. */
 function firstResult(prompt: AgentPrompt | undefined): unknown {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
@@ -95,7 +89,6 @@ describe.each(ENGINES)(
         ).automation.id;
         ids.dm = automationSchema.parse(firstResult(created[3])).automation.id;
 
-        // Another person, in another channel.
         fixture.model.reply(
           call("searchAutomations", {}),
           call("updateAutomation", () => ({
@@ -115,7 +108,6 @@ describe.each(ENGINES)(
           ts: "other-person",
         });
         await fixture.drain();
-        // The creator, in that other channel.
         fixture.model.reply(
           call("updateAutomation", () => ({
             automation_id: ids.dm,
@@ -131,7 +123,6 @@ describe.each(ENGINES)(
           ts: "creator-elsewhere",
         });
         await fixture.drain();
-        // The other person, in the public Automation's channel.
         fixture.model.reply(
           call("searchAutomations", { scope: "current_conversation" }),
           call("deleteAutomation", () => ({ automation_id: ids.channel })),

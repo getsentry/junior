@@ -9,7 +9,6 @@ export type ThreadHistoryPage = ThreadEventPage & {
   requestedBefore: string;
 };
 
-/** Build the current transcript from independently cached REST resources. */
 export function buildThreadTranscript(
   detail: ThreadDetailReport,
   historyPages: ThreadHistoryPage[],
@@ -32,13 +31,6 @@ export function buildThreadTranscript(
   };
 }
 
-/**
- * Build a transcript that opens at the read position.
- *
- * `pages` hold one unbroken range of events around the read position. The
- * caller supplies `latestEvents` only when `pages` reach them, so the
- * transcript never shows a gap between the two.
- */
 export function buildUnreadThreadTranscript(
   detail: ThreadDetailReport,
   pages: ThreadEventPage[],
@@ -56,7 +48,6 @@ export function buildUnreadThreadTranscript(
   };
 }
 
-/** Materialize one immutable detail snapshot through its exact history cursor chain. */
 export async function loadCompleteThreadTranscript(args: {
   detail: ThreadDetailReport;
   historyPages: ThreadHistoryPage[];
@@ -71,7 +62,7 @@ export async function loadCompleteThreadTranscript(args: {
 
   while (before) {
     if (seenCursors.has(before)) {
-      throw new Error("Conversation history cursor did not advance");
+      throw new Error("Thread history cursor did not advance");
     }
     seenCursors.add(before);
 
@@ -89,19 +80,11 @@ export async function loadCompleteThreadTranscript(args: {
   return buildThreadTranscript(args.detail, pages);
 }
 
-/** Identify the oldest event owned by the loaded history resource. */
 export function threadHistoryVersion(pages: ThreadEventPage[]): string {
   const firstSeq = firstEventSeq(pages);
   return firstSeq === undefined ? "empty" : String(firstSeq);
 }
 
-/**
- * Return the next cursor needed to keep loaded history connected to detail.
- *
- * Pages remain reusable when detail polling slides the latest event window.
- * A new anchor page is fetched first, followed by bridge pages only until its
- * sequence range overlaps the history already in the query.
- */
 export function nextThreadHistoryCursor(
   detailCursor: string | undefined,
   pages: ThreadHistoryPage[],
@@ -112,7 +95,6 @@ export function nextThreadHistoryCursor(
   );
 }
 
-/** Return a missing cursor only when a changed detail anchor needs a bridge. */
 export function threadHistoryBridgeCursor(
   detailCursor: string | undefined,
   pages: ThreadHistoryPage[],
@@ -154,7 +136,6 @@ export function threadHistoryBridgeCursor(
   return undefined;
 }
 
-/** Report whether a history resource observed a different visibility state. */
 export function threadHistoryChanged(
   detail: ThreadDetailReport,
   historyPages: ThreadEventPage[],
@@ -200,7 +181,6 @@ function orderedEvents(events: ThreadReportEvent[]): ThreadReportEvent[] {
   );
 }
 
-/** Show only what restricted history allows, from detail or from a page. */
 function restrictedTranscript(
   detail: ThreadDetailReport,
   pages: ThreadEventPage[],
@@ -225,12 +205,6 @@ function withoutModelUsage(detail: ThreadDetailReport): ThreadDetailReport {
   return restricted;
 }
 
-/**
- * Reuse unchanged events and annotations without holding back fresh metadata.
- * Sequence and timestamp cover immutable event facts. Attachment metadata can
- * arrive after a Slack download, so compare it without walking other payloads.
- * Annotations can change independently and drive Message card display.
- */
 export function reuseThreadEventReferences(
   previous: ThreadDetailReport | undefined,
   next: ThreadDetailReport,
@@ -278,7 +252,6 @@ function sameThreadEventVersion(
   return true;
 }
 
-/** Show thinking only after a Turn starts, not when input merely enters the queue. */
 export function threadIsResponding(
   detail: ThreadDetailReport | undefined,
 ): boolean {
@@ -287,16 +260,9 @@ export function threadIsResponding(
     const data = detail.events[index]!.data;
     if (data.type === "turn_lifecycle") return data.state === "started";
   }
-  // An active Turn can start before the bounded history window.
   return Boolean(detail.previousCursor);
 }
 
-/**
- * Show thinking while a Turn runs, and from Enter for a send that history
- * does not have yet, because that send starts a Turn. An answer to a
- * question that a Turn added starts a Turn too, so it shows thinking from
- * Send.
- */
 export function threadShowsThinking(
   detail: {
     data: ThreadDetailReport | undefined;

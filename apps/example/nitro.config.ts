@@ -1,17 +1,17 @@
 import { defineConfig } from "nitro";
-import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";
+import { juniorNitro } from "@sentry/junior/nitro";
 import {
   exampleDashboardAuthRequired,
   exampleDashboardMockThreads,
 } from "./dashboard.ts";
 
-const config = defineConfig({
+export default defineConfig({
   preset: "vercel",
   modules: [
     juniorNitro({
       dashboard: {
         authRequired: exampleDashboardAuthRequired(),
-        mockConversations: exampleDashboardMockThreads(),
+        mockThreads: exampleDashboardMockThreads(),
       },
       plugins: "./plugins",
     }),
@@ -19,10 +19,4 @@ const config = defineConfig({
   routes: {
     "/**": { handler: "./server.ts" },
   },
-});
-
-export default withSentryConfig(config, {
-  authToken: process.env.SENTRY_AUTH_TOKEN,
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
 });

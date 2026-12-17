@@ -20,6 +20,8 @@ public enum LaunchArgument: String, CaseIterable, Sendable {
   /// Debug builds: type a long draft into each composer that opens, a word
   /// at a time, to show how the composer grows without dictating.
   case typeDraft = "JuniorTypeDraft"
+  /// Open Ask Junior at launch, as the Action button does.
+  case askJunior = "JuniorAskJunior"
 
   /// The flag to put in `launchArguments`.
   public var flag: String { "-\(rawValue)" }

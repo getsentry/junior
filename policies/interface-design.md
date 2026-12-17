@@ -92,11 +92,11 @@ function names are part of the interface.
 - Use short names that state product intent, not implementation mechanics.
 - Use one domain noun per concept across types, fields, functions, storage
   keys, and docs. Two names mean two concepts.
-- Prefer simple nouns (`Destination`, `Conversation`, `Lease`). Avoid
+- Prefer simple nouns (`Destination`, `Thread`, `Lease`). Avoid
   `Record`, `State`, `Data`, `Payload`, `Manager`, and `Handler` unless that
   role is the edge.
 - Let the module path and parent object carry context: `commitMessages` in
-  `state/session-log`, `execution` inside `Conversation`.
+  `state/session-log`, `execution` inside `Thread`.
 - Name files and modules by the concern they own, not the mechanism:
   `state/session-log.ts`, not `state/redis-agent-session-log-store.ts`.
 - Name shared indexes, queues, and keys by membership and order

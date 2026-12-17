@@ -2,8 +2,8 @@ import type { PluginCliDefinition } from "./cli";
 import type { PluginCodeLinks } from "./code";
 import {
   isPluginModelCostEventName,
-  type PluginConversationEventDefinition,
-} from "./conversation-events";
+  type PluginThreadEventDefinition,
+} from "./thread-events";
 import type { PluginHooks } from "./hooks";
 import type { PluginImageSource } from "./images";
 import {
@@ -22,25 +22,19 @@ import type { PluginUserPageDefinition } from "./user-pages";
 import { pluginEventsSchema, type PluginEvents } from "./events";
 
 export interface PluginModelConfig {
-  /** Host model family used when no explicit structured model id is configured. */
   structuredModel?: "default" | "fast";
-  /** Host model id used for this plugin's structured model calls. */
   structuredModelId?: string;
 }
 
 export type PluginRegistrationInput = {
   cli?: PluginCliDefinition;
-  /** Web pages of the code changes that this plugin records. */
   codeLinks?: PluginCodeLinks;
-  conversationEvents?: PluginConversationEventDefinition[];
+  threadEvents?: PluginThreadEventDefinition[];
   hooks?: PluginHooks;
-  /** Images that this plugin serves through the Junior image proxy. */
   images?: PluginImageSource;
-  /** The kinds of Inbox items that this plugin adds. */
   inboxSubjects?: PluginInboxSubjectKind[];
   manifest: PluginManifest;
   model?: PluginModelConfig;
-  /** URLs that this plugin shows as object cards. */
   objectLinks?: PluginObjectLinkDefinition[];
   packageName?: string | undefined;
   events?: PluginEvents;
@@ -53,8 +47,6 @@ export interface PluginRegistration extends PluginRegistrationInput {}
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const INBOX_SUBJECT_KIND_RE = /^[a-z][a-z0-9_]*$/;
 const SQL_IDENTIFIER_RE = /^[a-z][a-z0-9_]{0,62}$/;
-// Core Inbox subject kinds. A plugin kind starts with the plugin name, so a
-// plugin with one of these names could take over core items.
 const CORE_INBOX_SUBJECT_NAMESPACES = new Set([
   "automation",
   "question",
@@ -63,7 +55,6 @@ const CORE_INBOX_SUBJECT_NAMESPACES = new Set([
 ]);
 const USER_PAGE_ID_RE = /^[a-z][a-z0-9-]*$/;
 
-/** Define one Junior plugin registration for app and build-time wiring. */
 export function defineJuniorPlugin(
   plugin: PluginRegistrationInput,
 ): PluginRegistration {
@@ -116,10 +107,10 @@ export function defineJuniorPlugin(
     throw new Error(`Plugin "${name}" userPages must be an array.`);
   }
   if (
-    plugin.conversationEvents !== undefined &&
-    !Array.isArray(plugin.conversationEvents)
+    plugin.threadEvents !== undefined &&
+    !Array.isArray(plugin.threadEvents)
   ) {
-    throw new Error(`Plugin "${name}" conversationEvents must be an array.`);
+    throw new Error(`Plugin "${name}" threadEvents must be an array.`);
   }
   if (plugin.events !== undefined) {
     const parsed = pluginEventsSchema.safeParse(plugin.events);
@@ -137,8 +128,8 @@ export function defineJuniorPlugin(
   ) {
     throw new Error(`Plugin "${name}" images must have a resolve function.`);
   }
-  const conversationEventIds = new Set<string>();
-  for (const event of plugin.conversationEvents ?? []) {
+  const threadEventIds = new Set<string>();
+  for (const event of plugin.threadEvents ?? []) {
     if (
       !event ||
       (typeof event !== "object" && typeof event !== "function") ||
@@ -146,21 +137,19 @@ export function defineJuniorPlugin(
       typeof event.renderEvent !== "function"
     ) {
       throw new Error(
-        `Plugin "${name}" conversation event definitions must be created with defineConversationEvent().`,
+        `Plugin "${name}" Thread event definitions must be created with defineThreadEvent().`,
       );
     }
     if (isPluginModelCostEventName(event.eventName)) {
       throw new Error(
-        `Plugin "${name}" cannot register host-owned conversation event "${event.eventName}".`,
+        `Plugin "${name}" cannot register host-owned Thread event "${event.eventName}".`,
       );
     }
     const id = `${event.eventName}@${event.version}`;
-    if (conversationEventIds.has(id)) {
-      throw new Error(
-        `Plugin "${name}" has duplicate conversation event "${id}".`,
-      );
+    if (threadEventIds.has(id)) {
+      throw new Error(`Plugin "${name}" has duplicate Thread event "${id}".`);
     }
-    conversationEventIds.add(id);
+    threadEventIds.add(id);
   }
   const userPageIds = new Set<string>();
   for (const page of plugin.userPages ?? []) {
@@ -255,8 +244,6 @@ function nonEmptyLabel(label: unknown): boolean {
   return typeof label === "string" && label.trim() !== "";
 }
 
-// A fixed ask has one label. A stored ask names its table and columns,
-// which `junior upgrade` writes into SQL, so they must be identifiers.
 function validInboxSubjectAsk(ask: PluginInboxSubjectAsk): boolean {
   if (typeof ask !== "object" || ask === null) return false;
   if ("label" in ask) return nonEmptyLabel(ask.label);
@@ -297,13 +284,13 @@ function validateInboxSubjects(
     const owner = subject.owner;
     if (
       owner !== "annotation" &&
-      ![owner?.table, owner?.subjectId, owner?.conversationId].every(
+      ![owner?.table, owner?.subjectId, owner?.threadId].every(
         (identifier) =>
           typeof identifier === "string" && SQL_IDENTIFIER_RE.test(identifier),
       )
     ) {
       throw new Error(
-        `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and conversationId column in snake_case.`,
+        `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and threadId column in snake_case.`,
       );
     }
     if (subject.ask !== undefined && !validInboxSubjectAsk(subject.ask)) {

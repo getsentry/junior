@@ -1,6 +1,3 @@
-// The Slack status that `reportProgress` sets, on each engine: it shows
-// while the Turn works, stays across later tool calls, and is cleared when
-// the Turn waits for a sign-in.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -24,8 +21,6 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-// Main's status waits 1.2 s before it swaps in a new progress status, so
-// the reported progress shows only while a call runs that long.
 const slowPlugin = defineJuniorPlugin({
   manifest: { name: "slow", displayName: "Slow", description: "Waits" },
   hooks: {
@@ -50,9 +45,6 @@ const slowPlugin = defineJuniorPlugin({
   },
 });
 
-// The progress, reported directly, through `executeTool`, or from a script,
-// then the slow call. A script's calls run in order, so the wait runs after
-// the progress shows.
 const progress = (via: "direct" | "executeTool" | "codemode") => ({
   text: "",
   toolCalls:
@@ -79,8 +71,6 @@ const progress = (via: "direct" | "executeTool" | "codemode") => ({
         ],
 });
 
-// An MCP provider that needs the person's sign-in. `searchMcpTools` is
-// sequential, so the calls after it in its batch are skipped.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -94,10 +84,6 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-/**
- * The statuses of the thread whose Slack ts is `threadTs`, in order: the
- * loading messages that each one shows, or "" for a clear.
- */
 const threadStatuses = (threadTs: string) =>
   slackApiOutbox
     .calls("assistant.threads.setStatus")

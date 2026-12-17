@@ -10,19 +10,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useSkillsData } from "../../api";
 import { findProseSkillReferences } from "../skillReferences";
 
-// The name of the `::highlight()` rule in `tailwind.css`.
 const HIGHLIGHT_NAME = "skill-reference";
 
-/**
- * Show each complete `$name` of an installed skill in the draft in the link
- * color of a sent skill reference. A CSS highlight paints the text, so the
- * reference stays plain text in the editor and in the DOM: typing,
- * deleting, undo, and IME input work as on any other text. Code spans and
- * fences stay plain, as in a sent message. A click only moves the caret:
- * the skill menu and the selection card open the SKILL.md.
- */
 export function useSkillReferenceHighlights(editor: LexicalEditor): void {
-  // Fetch the skill list only once the draft has a reference.
   const [referenced, setReferenced] = useState(false);
   const skills = useSkillsData({ enabled: referenced }).data;
   const installed = useMemo(
@@ -35,8 +25,6 @@ export function useSkillReferenceHighlights(editor: LexicalEditor): void {
     const highlight = sharedHighlight();
     let painted: Range[] = [];
 
-    // The DOM is up to date in an update listener, so ranges can point
-    // into it. A caret move keeps the text nodes, and so the ranges.
     const paint = () => {
       for (const range of painted) highlight.delete(range);
       const found = editor.getEditorState().read($proseSkillReferences);
@@ -66,7 +54,6 @@ export function useSkillReferenceHighlights(editor: LexicalEditor): void {
   }, [editor, installed]);
 }
 
-// Each composer adds its own ranges to one highlight of the page.
 function sharedHighlight(): Highlight {
   const existing = CSS.highlights.get(HIGHLIGHT_NAME);
   if (existing) return existing;
@@ -75,7 +62,6 @@ function sharedHighlight(): Highlight {
   return highlight;
 }
 
-// A reference with its text node and offsets in that node.
 type NodeSkillReference = {
   name: string;
   nodeKey: string;
@@ -83,15 +69,9 @@ type NodeSkillReference = {
   end: number;
 };
 
-/**
- * Each prose skill reference in the draft. A name has no space, chip, or
- * line break, so a reference is in one text node.
- */
 function $proseSkillReferences(): NodeSkillReference[] {
   const references = findProseSkillReferences($getRoot().getTextContent());
   if (!references.length) return [];
-  // Each text node with its offset in the draft text. The draft is one
-  // paragraph, as `$readComposerText` reads it.
   const nodes: { key: string; start: number; end: number }[] = [];
   let offset = 0;
   const paragraph = $getRoot().getFirstChild();

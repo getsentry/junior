@@ -2,28 +2,18 @@ import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
-import { Hono } from "hono";
 import { expect, vi } from "vitest";
-import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
-import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { patchConfig } from "../config";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
-  SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
 } from "../thread-work";
-import { slackEventsApiEnvelope } from "./factories/events";
 import { createSlackWebhookTestClient } from "./webhook-client";
 import { resetTestEnv } from "../stub-env";
 export const THREAD = "slack:C123:1712345.0001";
-export const OTHER_THREAD = "slack:C456:1712345.0009";
-// The Slack API mock gives every posted message this ts.
 export const CARD_TS = "1700000000.100";
 
 export const SHIP_QUESTION = {
@@ -35,34 +25,20 @@ export const SHIP_QUESTION = {
   ],
 };
 
-/** `SHIP_QUESTION` with other choices, for `updateInboxItem`. */
-export function shipQuestions(labels: string[]) {
-  return [
-    {
-      ...SHIP_QUESTION,
-      options: labels.map((label) => ({
-        label,
-        description: `Pick ${label}.`,
-      })),
-    },
-  ];
-}
-
 export async function slackThread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  const [, channelId, threadTs] = conversationId.split(":");
-  await app.stores.conversations.recordActivity({
-    // Ana takes part, so her agent can link the thread.
+  const [, channelId, threadTs] = threadId.split(":");
+  await app.stores.threads.recordActivity({
     actor: {
       email: "ana@example.com",
       platform: "slack",
       slackUserId: "U123",
       teamId: "T123",
     },
-    conversationId,
+    threadId,
     destination: {
       channelId: channelId!,
       platform: "slack",
@@ -75,33 +51,26 @@ export async function slackThread(
   });
 }
 
-// A Slack person without a Junior User when `user` is undefined. Their
-// questions have no assignees, so they are for Everyone.
 function actorIdentity(user: User | undefined) {
   return user
     ? { identity: { id: `identity:${user.id}` } as Identity, user }
     : { identity: { id: "identity:slack:UNOUSER" } as Identity };
 }
 
-/**
- * Ask a question as `user`'s agent, or as a Slack person without a User when
- * `user` is undefined. `conversation_ids` links more Conversations after the
- * ask, with `updateInboxItem`, as an agent does.
- */
 export async function addItem(
   app: AppContext,
   user: User | undefined,
-  { conversation_ids, ...input }: Record<string, unknown>,
-  conversationId = THREAD,
+  { thread_ids, ...input }: Record<string, unknown>,
+  threadId = THREAD,
 ) {
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(app),
   );
   const added = (await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -109,34 +78,29 @@ export async function addItem(
   )) as {
     item: { assignees: string[]; id: string; subject: { id: string } };
   };
-  if (conversation_ids) {
-    await updateItem(
-      app,
-      user,
-      { id: added.item.id, conversation_ids },
-      conversationId,
-    );
+  if (thread_ids) {
+    await updateItem(app, user, { id: added.item.id, thread_ids }, threadId);
   }
   return added;
 }
 
-export async function updateItem(
+async function updateItem(
   app: AppContext,
   user: User | undefined,
   input: Record<string, unknown>,
-  conversationId = THREAD,
+  threadId = THREAD,
 ) {
   const tool = createUpdateInboxItemTool(
     {
       app: app,
-      conversationId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(app),
   );
   return (await (tool as any).execute(input, {})) as {
-    item: { assignees: string[]; conversation_ids: string[]; id: string };
+    item: { assignees: string[]; thread_ids: string[]; id: string };
   };
 }
 
@@ -157,7 +121,6 @@ export function blocksOf(
   }>;
 }
 
-/** The value of one button on a posted card, as Slack sends it back. */
 export function buttonValue(
   call: { params: Record<string, unknown> } | undefined,
   actionId: string,
@@ -169,27 +132,20 @@ export function buttonValue(
   return value;
 }
 
-/** Give each test the Slack bot token and fresh Slack API mocks. */
 export function setUpInboxItemCards(): void {
   resetTestEnv({ SLACK_BOT_TOKEN: "xoxb-test-token" });
   resetSlackApiMockState();
 }
 
-/** Restore the env and the Slack API mock after each test. */
 export function tearDownInboxItemCards(): void {
   vi.unstubAllEnvs();
   resetSlackApiMockState();
 }
 
-/**
- * Drive Slack card clicks, thread replies, and dashboard messages through
- * the real Slack webhook and API routes.
- */
 export function inboxItemCardHarness(
   base: AppContext,
   options: { allowedDomains?: string[] } = {},
 ) {
-  // Slack ingress reads the allowed domains that `createApp` applies.
   const appContext = patchConfig(base, {
     trust: {
       allowedBotUserIds: [],
@@ -197,7 +153,6 @@ export function inboxItemCardHarness(
     },
   });
   const state = appContext.state;
-  const queue = createThreadWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
     signingSecret: SLACK_SIGNING_SECRET,
@@ -212,8 +167,6 @@ export function inboxItemCardHarness(
       services: {
         app: appContext,
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
       },
     });
@@ -243,67 +196,5 @@ export function inboxItemCardHarness(
         },
       ],
     });
-  /**
-   * A message from a person in the card thread. Without a mention, it is a
-   * reply in a thread that Junior follows.
-   */
-  async function reply(userId: string, ts: string, { mention = true } = {}) {
-    const waitUntil = client.waitUntil();
-    const response = await handleSlackWebhook({
-      request: client.event({
-        ...slackEventsApiEnvelope({
-          eventType: mention ? "app_mention" : "message",
-          channel: "C123",
-          text: mention
-            ? `<@${SLACK_BOT_USER_ID}> Hold, the tests are red`
-            : "Hold, the tests are red",
-          threadTs: "1712345.0001",
-          ts,
-          user: userId,
-        }),
-        event_id: `Ev_${ts}`,
-      }),
-      waitUntil: waitUntil.fn,
-      services: {
-        app: appContext,
-        getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state,
-      },
-    });
-    expect(response.status).toBe(200);
-    await waitUntil.flush();
-  }
-  /** A message from a person to the Conversation on the dashboard. */
-  async function postInDashboard(viewer: User) {
-    const app = new Hono<JuniorApiEnv>();
-    app.use("*", async (context, next) => {
-      context.set("viewer", viewer);
-      await next();
-    });
-    app.route(
-      "/",
-      createJuniorApi({
-        app: {
-          ...appContext,
-          attachmentStorage: createMemoryAttachmentStorage(),
-        },
-        conversationWorkQueue: queue,
-        waitUntil: () => undefined,
-      }),
-    );
-    return await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(THREAD)}/messages`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey: "dashboard-reply",
-          message: "Hold, the tests are red.",
-        }),
-      },
-    );
-  }
-  return { click, interact, postInDashboard, queue, reply, state };
+  return { click, interact };
 }

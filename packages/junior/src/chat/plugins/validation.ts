@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import type { AppContext } from "@/app/context-types";
 import type { PluginManifest } from "@/chat/plugins/types";
 
-/** Validate hook registrations against the loaded plugin manifest catalog. */
 export function validatePluginRegistrations(
   catalog: AppContext["catalog"],
   registrations: PluginRegistration[],
@@ -33,7 +32,6 @@ export function validatePluginRegistrations(
   }
 }
 
-/** Validate credential hook registrations against the loaded plugin manifests. */
 export function validatePluginEgressCredentialHooks(
   catalog: AppContext["catalog"],
   registrations: PluginRegistration[],
@@ -75,8 +73,6 @@ export function validatePluginEgressCredentialHooks(
         `Plugin "${provider.manifest.name}" egress credential hooks must include both grantForEgress and issueCredential.`,
       );
     }
-    // Generic credentials keep their own domains. Hooks can then add grants on
-    // top and return no grant to use the generic credentials.
     if (!hasDomains && !hasGenericCredentials) {
       throw new Error(
         `Plugin "${provider.manifest.name}" egress credential hooks require manifest.domains to list sandbox egress hosts.`,

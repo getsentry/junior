@@ -6,7 +6,7 @@ import { liveModelId } from "../src/client/threads/ThreadMeta";
 function detail(events: ThreadDetailReport["events"]): ThreadDetailReport {
   return {
     kind: "thread",
-    conversationId: "slack:CQA123:1770003600.000200",
+    threadId: "slack:CQA123:1770003600.000200",
     displayTitle: "Live model resolution",
     startedAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:01:00.000Z",

@@ -18,10 +18,9 @@ describe("withCliAppContext", () => {
         await close();
         closed = true;
       };
-      cliContext.conversationTitles.set(
+      cliContext.threadTitles.set(
         "conversation-1",
         (async () => {
-          // Finish after the command returned and its close began.
           await waitTicks(10);
           closedBeforeWork = closed;
           return undefined;

@@ -15,7 +15,6 @@ new RuleTester({
     `const { pathname, search } = parsePath(path);`,
     `new URL(path, origin).searchParams.get("view");`,
     `identifier.split("#");`,
-    // A question mark in text is not a query separator.
     `sentence.lastIndexOf("?");`,
     `text.includes("?");`,
   ],

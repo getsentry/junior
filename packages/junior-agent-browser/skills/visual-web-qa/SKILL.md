@@ -1,7 +1,7 @@
 ---
 name: visual-web-qa
 description: Verifies user-visible web changes with scoped browser evidence and reports only what the captured screenshots, videos, or state checks support. Use when frontend, docs, CSS, layout, theme, responsive, navigation, loading, animation, or interaction changes need visual validation; use agent-browser for general automation that is not specifically visual QA.
-spec_hash: 7ef6809d0e08
+spec_hash: b8d65cb4222e
 allowed-tools: bash sendFiles viewImage publishImage unpublishImage
 ---
 
@@ -67,13 +67,12 @@ When the QA is for a pull request, attach screenshots to the PR when you can. Re
 
 1. Open each screenshot with `viewImage` and check it for sensitive data. See **Protect Sensitive Data**.
 2. If a screenshot shows sensitive data, do not publish it. Recapture it with the data out of view, or skip it.
-3. Publish each safe screenshot with `publishImage`. The URL is public to anyone who has it.
-4. Embed the returned URLs in the PR body or a PR comment, with one short caption for each page, state, viewport, or theme.
+3. Embed each safe screenshot by its sandbox path in the PR body or a PR comment, with one short caption for each page, state, viewport, or theme. The GitHub tool publishes each embedded image at a URL that is public to anyone who has it.
 
-- `publishImage` accepts only images. Do not publish videos. Describe the temporal result in text instead.
+- Embed only images. Do not embed videos. Describe the temporal result in text instead.
 - Do not link private Slack files or conversation attachment URLs in the PR.
 - If you publish an image by mistake, remove it with `unpublishImage` and remove it from the PR.
-- If `publishImage` or the PR update fails, report the failure and do not claim the PR has screenshots.
+- If the PR update fails, report the failure and do not claim the PR has screenshots.
 
 ## Protect Sensitive Data
 

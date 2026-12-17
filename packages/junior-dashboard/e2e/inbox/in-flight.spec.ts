@@ -18,10 +18,9 @@ test.describe("new UI", () => {
       inFlight.getByRole("link", { name: new RegExp(checkout) }),
     ).toBeVisible();
 
-    // A pin from a row joins In flight.
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await list.getByRole("link", { name: /^Roll out payments-v42/ }).hover();
     await list
@@ -31,13 +30,10 @@ test.describe("new UI", () => {
       name: /Roll out payments-v42/,
     });
     await expect(pinned).toBeVisible();
-    // A pin leads the row. It is its own button, not part of the link.
     const unpin = inFlight.getByRole("button", {
       name: "Unpin Roll out payments-v42",
     });
     await expect(unpin).toBeVisible();
-    // On hover, its `⋯` shows on the right.
-    // The shot keeps the pointer only at its own size.
     await page.setViewportSize(desktop);
     await pinned.hover();
     await expect(
@@ -51,7 +47,6 @@ test.describe("new UI", () => {
       target: inFlight,
       view: "desktop",
     });
-    // A right-click on an In flight row opens its Conversation menu.
     const menu = page.getByRole("menu");
     await pinned.click({ button: "right" });
     await expect(menu.getByRole("menuitem", { name: "Unpin" })).toBeVisible();
@@ -61,7 +56,6 @@ test.describe("new UI", () => {
     );
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-    // On hover, its `⋯` opens the same menu.
     await pinned.hover();
     await inFlight
       .getByRole("button", {
@@ -72,8 +66,6 @@ test.describe("new UI", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
 
-    // The Inbox lists what needs the viewer. A pinned or running
-    // Conversation shows only in In flight.
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox/ })
@@ -94,8 +86,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA123/);
     await outlineRead;
 
-    // A click on the pin unpins and opens nothing. The idle row leaves
-    // In flight.
     const unpinned = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
@@ -113,14 +103,14 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       const conversation = (
         index: number,
         displayTitle: string,
         fields: {
           space?: { id: string; name: string };
-          parentConversationId?: string;
+          parentThreadId?: string;
           pinnedAt: string | null;
           pinPosition?: number;
           lastMessageAt?: string;
@@ -128,8 +118,8 @@ test.describe("new UI", () => {
           turnActive?: boolean;
         },
       ) => ({
-        ...feed.conversations[0],
-        conversationId: `slack:CFLIGHT:${1770000000 + index}.000100`,
+        ...feed.threads[0],
+        threadId: `slack:CFLIGHT:${1770000000 + index}.000100`,
         displayTitle,
         turnActive: fields.status === "working",
         ...fields,
@@ -137,12 +127,10 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             ...Array.from({ length: 6 }, (_, index) =>
               conversation(index, `Running conversation ${index + 1}`, {
                 pinnedAt: null,
-                // An open action item reads `needs_input` while a Turn
-                // runs. It still runs, so it is in flight.
                 ...(index === 0
                   ? { status: "needs_input", turnActive: true }
                   : { status: "working" }),
@@ -158,15 +146,13 @@ test.describe("new UI", () => {
               pinPosition: 0,
               status: "done",
             }),
-            // Only roots that are not a Space's root show, so a Space's Threads
-            // show on its page, and the Space in the Spaces list.
             conversation(8, "Running Space thread", {
-              parentConversationId: "lead:space-billing",
+              parentThreadId: "lead:space-billing",
               pinnedAt: null,
               status: "working",
             }),
             conversation(9, "Pinned Space thread", {
-              parentConversationId: "lead:space-billing",
+              parentThreadId: "lead:space-billing",
               pinnedAt: "2026-08-07T10:00:00.000Z",
               pinPosition: 2,
               status: "working",
@@ -197,8 +183,6 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [] });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlight = page.getByRole("list", { name: "In flight" });
-    // Pins show first, in the stored order, whether they run or not. Every
-    // busy root follows: none hide behind Show more.
     const inFlightRows = [
       /Idle pin/,
       /Running pin/,
@@ -209,7 +193,6 @@ test.describe("new UI", () => {
     ];
     await expect(inFlight.getByRole("listitem")).toHaveText(inFlightRows);
 
-    // Show more adds the idle roots in place, newest first.
     const showMore = page.getByRole("button", { name: "Show more" });
     await expect(showMore).toHaveAttribute("aria-expanded", "false");
     await showMore.click();
@@ -223,21 +206,19 @@ test.describe("new UI", () => {
     await expect(showFewer).toHaveAttribute("aria-expanded", "true");
     await screenshot(page, "inbox-in-flight-expanded", { lightTheme: true });
 
-    // A pin still drags while the list is expanded.
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
-        response.url().includes("/api/conversations/pin-order"),
+        response.url().includes("/api/threads/pin-order"),
     );
     await inFlight.getByRole("link", { name: /Running pin/ }).focus();
     await page.keyboard.press("Alt+ArrowUp");
     expect((await save).request().postDataJSON()).toEqual({
-      conversationIds: [6, 7].map(
+      threadIds: [6, 7].map(
         (index) => `slack:CFLIGHT:${1770000000 + index}.000100`,
       ),
     });
 
-    // The list stays expanded when a row opens its Conversation.
     await inFlight
       .getByRole("link", { name: /Older idle conversation/ })
       .click();

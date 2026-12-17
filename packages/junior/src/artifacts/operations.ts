@@ -1,7 +1,3 @@
-/**
- * Own the operations that let a viewer open an artifact's dev preview
- * without asking the agent: read whether it runs, and start it again.
- */
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { throwApiError } from "@/api/http";
@@ -25,6 +21,7 @@ import {
   startPreviewServer,
 } from "./preview-server";
 import { artifactToolConfig } from "./tool-support";
+import { artifactVersionOperations } from "./version-operations";
 
 const paramsSchema = z.object({ slug: z.string().min(1) }).strict();
 
@@ -34,12 +31,10 @@ async function requirePreview(
   viewerId: string,
 ) {
   const preview = await readVisibleArtifactPreview(db, slug, viewerId);
-  // A viewer who cannot read its Thread gets the same 404 as a missing one.
   if (!preview) throwApiError(404, "Dev preview not found.");
   return preview;
 }
 
-/** Read whether an artifact's dev preview runs. */
 export const getArtifactPreviewOperation = defineOperation({
   name: "getArtifactPreview",
   description: "Read whether an artifact's dev preview runs.",
@@ -52,7 +47,6 @@ export const getArtifactPreviewOperation = defineOperation({
     { app },
   ): Promise<z.output<typeof artifactPreviewStatusSchema>> => {
     const preview = await requirePreview(app.sql, slug, viewer.id);
-    // Check before the session, which would start a stopped sandbox.
     if (!(await previewSandboxRuns(app, preview))) return { status: "stopped" };
     const session = await app.sandboxProvider.getSession({
       name: preview.sandboxId,
@@ -66,10 +60,6 @@ export const getArtifactPreviewOperation = defineOperation({
   api: { method: "GET", path: "/api/artifacts/:slug/preview" },
 });
 
-/**
- * Start an artifact's dev preview again in its Thread's sandbox, with no
- * Turn. It returns before the dev server answers.
- */
 export const startArtifactPreviewOperation = defineOperation({
   name: "startArtifactPreview",
   description: "Start an artifact's dev preview again in its Thread's sandbox.",
@@ -83,7 +73,6 @@ export const startArtifactPreviewOperation = defineOperation({
   ): Promise<z.output<typeof artifactPreviewStartSchema>> => {
     const preview = await requirePreview(app.sql, slug, viewer.id);
     const config = artifactToolConfig(app);
-    // A preview from before the checkout was stored cannot start here.
     if (!config || !preview.checkoutPath) return { status: "unavailable" };
     let session;
     try {
@@ -105,12 +94,10 @@ export const startArtifactPreviewOperation = defineOperation({
     if (!(await checkoutExists(session, server.cwd))) {
       return { status: "unavailable" };
     }
-    // Another viewer may have started it already.
     const running =
       (await pollPreviewServer(app, session, server)) === "answers";
     if (!running) await startPreviewServer(app, session, server);
     const upstreamUrl = await session.createPreview?.(DEV_SERVER_PORT);
-    // A new `updatedAt` makes the proxy check the sandbox again.
     await app.sql
       .db()
       .update(juniorArtifactPreviews)
@@ -124,8 +111,8 @@ export const startArtifactPreviewOperation = defineOperation({
   api: { method: "POST", path: "/api/artifacts/:slug/preview/start" },
 });
 
-/** Every artifact operation. */
 export const artifactOperations: readonly SignedInOperation[] = [
   getArtifactPreviewOperation,
   startArtifactPreviewOperation,
+  ...artifactVersionOperations,
 ];

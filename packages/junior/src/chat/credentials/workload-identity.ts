@@ -4,14 +4,6 @@ import { CredentialMintError } from "@/chat/credentials/broker";
 import { withSpan } from "@/chat/logging";
 import type { WorkloadIdentityCredentials } from "@/chat/plugins/types";
 
-// Module overview: trade the deployment's Vercel OIDC token for a short-lived
-// cloud credential on the host.
-//
-// Core owns this exchange because the endpoints are fixed federation protocol
-// details, like an OAuth token endpoint. Plugins supply the trust config
-// (provider, service account or app, audience, scope) in `plugin.yaml`.
-// Tokens stay on the host: callers turn them into egress header transforms.
-
 const REQUEST_TIMEOUT_MS = 20_000;
 const GCP_STS_URL = "https://sts.googleapis.com/v1/token";
 const GCP_IAM_CREDENTIALS_URL =
@@ -19,7 +11,6 @@ const GCP_IAM_CREDENTIALS_URL =
 const GCP_CLOUD_PLATFORM_SCOPE =
   "https://www.googleapis.com/auth/cloud-platform";
 const AZURE_VERCEL_AUDIENCE = "api://AzureADTokenExchange";
-// Identity-Aware Proxy rejects service account JWTs that live longer than 1h.
 const SERVICE_ACCOUNT_JWT_LIFETIME_S = 3600;
 
 type MintStep =
@@ -28,7 +19,6 @@ type MintStep =
   | "Google IAM Credentials"
   | "Microsoft Entra ID";
 
-/** A short-lived token and the time it stops working. */
 export interface WorkloadIdentityToken {
   expiresAtMs: number;
   token: string;
@@ -90,7 +80,6 @@ async function postForJson<T>(
     throw new MintStepError(step, `${step} request failed`, { cause: error });
   }
   if (!response.ok) {
-    // Release the error body without waiting on the upstream stream.
     void response.body?.cancel().catch(() => undefined);
     throw new MintStepError(step, `${step} returned HTTP ${response.status}`, {
       status: response.status,
@@ -137,9 +126,6 @@ function jwtExpiresAtMs(step: MintStep, token: string): number {
 async function mintGcp(
   gcp: NonNullable<WorkloadIdentityCredentials["gcp"]>,
 ): Promise<WorkloadIdentityToken> {
-  // The subject token is the deployment's own OIDC token, with its default
-  // audience. The provider must allow that audience, so plugin manifests need
-  // no setting for the host that Junior runs on.
   const subjectToken = await vercelOidcToken();
   const sts = await postForJson(
     "Google STS",
@@ -226,12 +212,6 @@ async function mintAzure(
   };
 }
 
-/**
- * Mint one workload identity token for a plugin on the host.
- *
- * Expected exchange failures become `CredentialMintError`, whose message names
- * the failing step and HTTP status. Each mint records one span.
- */
 export async function mintWorkloadIdentityToken(
   provider: string,
   credentials: WorkloadIdentityCredentials,

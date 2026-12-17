@@ -8,33 +8,29 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
+import { VERSION_HOST_COMMIT_LENGTH } from "./session";
 import { readArtifact } from "./store";
 
-/** Timeout of one git command in an artifact checkout. */
 export const GIT_TIMEOUT_MS = 60_000;
+export const ARTIFACT_CHECKOUT_PATH = `${SANDBOX_WORKSPACE_ROOT}/junior-artifacts`;
 
-/** Deferred tool catalog source for artifacts. */
 export const ARTIFACTS_TOOL_SOURCE = {
   id: "artifacts",
   description:
     "Build a small web page or app, such as an interactive explainer, a diagram to explore, a data explorer, or a prototype, preview it while you build it, and publish or unpublish it at its own URL.",
 } as const;
 
-/** What the artifact tools need from their run. */
 export interface ArtifactToolArgs {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
-  /** The Conversation that the tools annotate. */
-  conversationId: string;
-  /** Domain whose subdomains serve artifacts. */
+  threadId: string;
   domain: string;
-  /** Git URL of the repository that holds artifact source. */
   repository: string;
-  /** The Junior User who runs the Turn, or undefined for no person. */
-  resolveUserId(): Promise<string | undefined>;
+  resolveUser(): Promise<{ id: string; name: string } | undefined>;
+  runActorCommand: SandboxWorkspace["runCommand"];
   workspace: SandboxWorkspace;
 }
 
-/** Where artifacts serve and keep source, when this install has the tools. */
 export function artifactToolConfig(
   app: Pick<AppContext, "config">,
 ): { domain: string; repository: string } | undefined {
@@ -44,30 +40,30 @@ export function artifactToolConfig(
     : undefined;
 }
 
-/** The URL where an artifact's published version serves. */
 export function artifactUrl(domain: string, slug: string): string {
   return `https://${slug}.${domain}/`;
 }
 
-/** The URL where an artifact's dev preview serves. */
+export function artifactVersionUrl(
+  domain: string,
+  slug: string,
+  commitSha: string,
+): string {
+  return `https://${commitSha.slice(0, VERSION_HOST_COMMIT_LENGTH)}--${slug}.${domain}/`;
+}
+
 export function artifactPreviewUrl(domain: string, slug: string): string {
   return `https://dev--${slug}.${domain}/`;
 }
 
-/** The git branch that holds an artifact's source. */
 export function artifactBranch(slug: string): string {
   return `artifact/${slug}`;
 }
 
-/** The directory of an artifact's source, relative to the checkout root. */
 export function artifactDirectory(slug: string): string {
   return `artifacts/${slug}`;
 }
 
-/**
- * Host and path of a git URL, lowercased and without credentials or `.git`,
- * so the https and scp-style forms of one repository compare equal.
- */
 export function repositoryKey(url: string): string | undefined {
   const scp = /^[^/@\s]+@([^:/\s]+):(.+)$/.exec(url.trim());
   let host: string;
@@ -85,7 +81,6 @@ export function repositoryKey(url: string): string | undefined {
   return trimmed ? `${host}/${trimmed}`.toLowerCase() : undefined;
 }
 
-/** Read an artifact, or throw a repairable error when the slug is unknown. */
 export async function requireArtifact(
   db: JuniorSqlDatabase,
   slug: string,
@@ -100,15 +95,10 @@ export async function requireArtifact(
   return artifact;
 }
 
-/**
- * Record that the Conversation published an artifact, by its slug, so it
- * shows as a card and in Linked work. Returns the cards for the result.
- */
 export async function annotateArtifact(
-  args: Pick<ArtifactToolArgs, "app" | "conversationId" | "domain">,
+  args: Pick<ArtifactToolArgs, "app" | "threadId" | "domain">,
   artifact: {
     action: AnnotatedObject["action"];
-    /** The card is the dev preview, not the published version. */
     preview?: boolean;
     slug: string;
     title: string;
@@ -117,7 +107,7 @@ export async function annotateArtifact(
   const { preview, slug } = artifact;
   return await saveObjectAnnotations(
     args.app,
-    args.conversationId,
+    args.threadId,
     CORE_ANNOTATION_PLUGIN,
     [
       {
@@ -140,7 +130,6 @@ export async function annotateArtifact(
   );
 }
 
-/** The `<title>` of an HTML page, or undefined when it has none. */
 export function pageTitle(
   html: Uint8Array | null | undefined,
 ): string | undefined {
@@ -150,41 +139,4 @@ export function pageTitle(
     new TextDecoder().decode(html),
   );
   return match?.[1]?.trim() || undefined;
-}
-
-/**
- * Check that `cwd` is a git checkout of the artifacts repository, and return
- * its HEAD commit. Throws a repairable error otherwise.
- */
-export async function requireArtifactCheckout(
-  args: Pick<ArtifactToolArgs, "repository" | "workspace">,
-  cwd: string,
-  slug: string,
-): Promise<string> {
-  const git = (gitArgs: string[]) =>
-    args.workspace.runCommand({
-      args: gitArgs,
-      cmd: "git",
-      cwd,
-      timeoutMs: GIT_TIMEOUT_MS,
-    });
-  const head = await git(["rev-parse", "HEAD"]);
-  if (head.exitCode !== 0) {
-    throw new ToolInputError(
-      `${cwd} is not a git checkout. Set path to a checkout of ${args.repository}.`,
-      { reason: "artifact_checkout_missing" },
-    );
-  }
-  // The configured URL, not one that `insteadOf` rewrites.
-  const origin = await git(["config", "--get", "remote.origin.url"]);
-  // The key drops credentials, so the error never shows a token.
-  const originKey =
-    origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
-  if (!originKey || originKey !== repositoryKey(args.repository)) {
-    throw new ToolInputError(
-      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, check out ${artifactBranch(slug)}, and call this tool from there.`,
-      { reason: "artifact_checkout_wrong_repository" },
-    );
-  }
-  return head.stdout.trim();
 }

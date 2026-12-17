@@ -1,4 +1,3 @@
-/** Calendar arithmetic for core-owned scheduled automations. */
 import type {
   ScheduledLocalTime,
   ScheduledAutomation,
@@ -55,10 +54,6 @@ function getWeekStart(date: LocalDate): LocalDate {
   return addDays(date, -((getLocalDateWeekday(date) + 6) % 7));
 }
 
-/**
- * Check that a value is an IANA time zone that this runtime knows. This module
- * has no runtime imports, so the dashboard client bundle can use it.
- */
 export function isValidTimeZone(timezone: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format();
@@ -68,7 +63,6 @@ export function isValidTimeZone(timezone: string): boolean {
   }
 }
 
-/** Resolve a UTC timestamp into calendar parts for a named time zone. */
 export function getZonedDateTimeParts(
   timestampMs: number,
   timezone: string,
@@ -152,7 +146,6 @@ function localDateTimeToTimestampMs(args: {
   return Math.min(...matches);
 }
 
-/** Resolve local time, rejecting DST gaps and choosing the earlier instant in a fold. */
 export function resolveLocalScheduleAtMs(args: {
   date: string;
   time: ScheduledLocalTime;
@@ -322,7 +315,6 @@ function findNextRunAtMs(args: {
   return undefined;
 }
 
-/** Compute the first recurring calendar occurrence strictly after a timestamp. */
 export function getFirstRunAtMs(args: {
   afterMs: number;
   recurrence: ScheduledAutomationRecurrence;
@@ -401,7 +393,6 @@ function buildCandidate(args: {
   });
 }
 
-/** Return the next fire time after a completed run, when the task recurs. */
 export function getNextRunAtMs(
   task: ScheduledAutomation,
   scheduledForMs: number,

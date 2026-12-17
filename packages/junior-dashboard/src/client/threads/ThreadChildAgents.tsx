@@ -19,15 +19,10 @@ const statusTones: Partial<Record<string, StatusChipTone>> = {
   working: "info",
 };
 
-/** Pick the status tone for a child agent, its transcript row, or its detail. */
 export function subagentStatusTone(status: string): StatusChipTone {
   return statusTones[status] ?? "neutral";
 }
 
-/**
- * Name what a child agent does now. Once it is idle, its last result says
- * more, such as `blocked`.
- */
 export function childAgentStatusLabel(
   agent: Pick<ThreadChildAgent, "lastResult" | "status">,
 ): string {
@@ -36,15 +31,14 @@ export function childAgentStatusLabel(
     : agent.status;
 }
 
-/** Load the child agents of one Conversation with runtime status. */
-export function useThreadChildAgents(conversationId: string, enabled = true) {
+export function useThreadChildAgents(threadId: string, enabled = true) {
   return useQuery({
     enabled,
     queryFn: revalidatedJsonQuery(
       threadChildAgentsReportSchema,
-      `/api/conversations/${encodeURIComponent(conversationId)}/agents`,
+      `/api/threads/${encodeURIComponent(threadId)}/agents`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "agents"),
+    queryKey: threadSideReadQueryKey(threadId, "agents"),
     retry: false,
   });
 }

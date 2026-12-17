@@ -56,7 +56,6 @@ async function setEnabled(
   });
 }
 
-// The Messages request body that one model call sends to the gateway.
 async function echoPayload(
   model: Model<Api>,
   _context: unknown,
@@ -73,7 +72,6 @@ const sentBody = (modelId: string) =>
 
 describe("gateway providers API", () => {
   beforeEach(async () => {
-    // Stands in for the gateway endpoints list of each model.
     const cache = createCache(testApp().state, "gateway-served-providers");
     for (const [modelId, providers] of Object.entries(SERVED)) {
       await cache.getOrLoad(modelId, async () => ({
@@ -96,13 +94,11 @@ describe("gateway providers API", () => {
     const admin = await authenticatedApi(ADMIN);
     const person = await authenticatedApi(PERSON);
 
-    // Routing changes for everyone, so only an admin can read or change it.
     expect(
       (await person.request(`${BASE_URL}/api/gateway-providers`)).status,
     ).toBe(403);
     expect((await setEnabled(person, ["anthropic"])).status).toBe(403);
 
-    // By default every provider is enabled and no filter is sent.
     const initial = await admin.request(`${BASE_URL}/api/gateway-providers`);
     expect(gatewayProvidersSchema.parse(await initial.json())).toEqual({
       enabled: null,
@@ -129,7 +125,6 @@ describe("gateway providers API", () => {
       messages: [],
       providerOptions: { gateway: { only: ["anthropic"] } },
     });
-    // No enabled provider serves this model, so it stays unfiltered.
     expect(await sentBody(UNLISTED_MODEL)).toEqual({
       model: UNLISTED_MODEL,
       messages: [],
@@ -164,8 +159,6 @@ describe("gateway providers API", () => {
     });
     expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
 
-    // Another process saves a new list. This process keeps its copy, and a
-    // model call makes no state read.
     await state.set("junior:gateway:enabled_providers", ["bedrock"]);
     const reads = vi.spyOn(state, "get");
     expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
@@ -175,7 +168,6 @@ describe("gateway providers API", () => {
     expect(await sentBody(MODEL_ID)).toEqual(only(["bedrock"]));
     expect(reads).toHaveBeenCalled();
 
-    // A save in this process applies to the next model call right away.
     await setEnabled(admin, null);
     expect(await sentBody(MODEL_ID)).toEqual({
       model: MODEL_ID,
@@ -201,8 +193,6 @@ describe("gateway providers API", () => {
           sandboxProvider: createSandboxProvider,
         }),
       );
-    // One model call of `app`: whether it failed, and the apps whose state
-    // it read for the setting.
     const modelCall = async (app: AppContext) => {
       for (const spy of reads.values()) spy.mockClear();
       const reply = await emulatedModelClient(app).complete(
@@ -236,17 +226,13 @@ describe("gateway providers API", () => {
       expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
       const appB = newApp("B");
       try {
-        // A's copy of the setting is fresh, but B reads its own state.
         expect(await modelCall(appB)).toEqual({ failed: false, read: ["B"] });
         expect(await modelCall(appA)).toEqual({ failed: false, read: [] });
       } finally {
         await appB.close();
       }
-      // Let every copy expire, so each call reads its app's state again.
       vi.setSystemTime(Date.now() + 61_000);
       expect(await modelCall(appA)).toEqual({ failed: false, read: ["A"] });
-      // A closed app's call tries only its own state, which throws, so the
-      // call fails and reaches no other app.
       expect(await modelCall(appB)).toEqual({ failed: true, read: ["B"] });
     } finally {
       await appA.close();

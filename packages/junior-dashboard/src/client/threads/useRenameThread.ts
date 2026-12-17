@@ -10,22 +10,18 @@ import { threadDetailQueryKey } from "./queries";
 
 type DetailCache = ThreadDetailReport & { detailEtag?: string };
 
-/**
- * Rename one conversation for every viewer. The feed and detail caches show
- * the new title at once. A failed request puts the old caches back.
- */
 export function useRenameThread(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(): void },
 ) {
   const queryClient = useQueryClient();
   const feeds = { queryKey: ["dashboard", "conversations"] };
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   const setTitle = (displayTitle: string) => {
     queryClient.setQueriesData<ThreadFeedCache>(feeds, (feed) =>
       feed
         ? mapThreadFeedCache(feed, (conversations) =>
-            patchFeedThread(conversations, conversationId, {
+            patchFeedThread(conversations, threadId, {
               displayTitle,
             }),
           )
@@ -41,7 +37,7 @@ export function useRenameThread(
     mutationFn: (title: string) =>
       patch(
         updateThreadResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { title },
       ),
     onMutate: async (title) => {
@@ -63,8 +59,6 @@ export function useRenameThread(
       queryClient.setQueryData(detailQueryKey, previous?.detail);
       options?.onError?.();
     },
-    // The answer's title is in every feed, so no feed refetches. The
-    // versions poll refreshes the feeds if another change moved them.
     onSuccess: (result, title) => setTitle(result.title ?? title),
     onSettled: () =>
       queryClient.invalidateQueries({

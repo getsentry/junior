@@ -8,7 +8,6 @@ export interface SlackWebhookClientOptions {
   signingSecret: string;
 }
 
-/** Build signed Slack webhook requests with deterministic test credentials. */
 export class SlackWebhookTestClient {
   readonly signingSecret: string;
 
@@ -74,7 +73,6 @@ export class SlackWebhookTestClient {
   }
 }
 
-/** Create a Slack webhook client for signed Events API and interaction tests. */
 export function createSlackWebhookTestClient(
   options: SlackWebhookClientOptions,
 ): SlackWebhookTestClient {

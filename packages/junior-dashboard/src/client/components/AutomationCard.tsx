@@ -10,7 +10,6 @@ import { cn } from "@dashboard/lib/utils";
 import { MessageCard } from "./MessageCard";
 import { automationPath } from "../format";
 
-/** Show a saved automation inside a reply, with a preview and a detail link. */
 export function AutomationCard({
   card,
   className,

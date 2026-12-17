@@ -1,5 +1,3 @@
-// Where a new Automation delivers, and the Annotation that its tool saves,
-// on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -14,7 +12,7 @@ const WEEKLY = {
   timezone: "America/Los_Angeles",
 };
 const NO_LOCATION =
-  "This Conversation has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.";
+  "This Thread has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.";
 const NO_LINKED_SLACK =
   "An automation delivers to Slack, and your account has no linked Slack account in this workspace. Link Slack, or ask from the Slack channel where it should deliver.";
 
@@ -105,11 +103,11 @@ describe.each(ENGINES)(
         const { id } = createdSchema.parse(
           JSON.parse(created!.content),
         ).automation;
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const detail = detailSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(threadId)}`,
               { method: "GET" },
             )
           ).json(),

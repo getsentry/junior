@@ -16,7 +16,6 @@ import {
 } from "@/automations/skill";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { logInfo } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { settleEventAutomationRuns } from "@/automations/events/runs";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
@@ -47,10 +46,6 @@ function singleLineMetadataValue(value: string): string {
     .trim();
 }
 
-/**
- * Render the due scheduled automation as plain agent input, with the open
- * questions of its earlier runs.
- */
 async function buildDispatchInput(
   db: JuniorDatabase,
   task: ScheduledAutomation,
@@ -113,7 +108,6 @@ async function logRunOutcome(args: {
     | "scheduled_automation.run.blocked";
   run: ScheduledRun;
   db: JuniorDatabase;
-  /** Prefer a fresh task load after terminal status transitions. */
   task?: ScheduledAutomation;
   extras?: Record<string, unknown> | undefined;
 }): Promise<void> {
@@ -187,7 +181,6 @@ async function applyDispatchResult(
       run: args.run,
       status: "blocked",
     });
-    // Notify only when the block is stored, so the dashboard matches.
     if (storedBlock) {
       await notifyAutomationBlocked(app, {
         automationId: args.run.taskId,
@@ -281,10 +274,6 @@ async function finishClaimedRun(
   });
 }
 
-/**
- * Settle finished runs of both Automation kinds, then enqueue a bounded batch
- * of due Scheduled automations.
- */
 export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
@@ -300,7 +289,6 @@ export async function runScheduledAutomationHeartbeat(
     | "stores"
   >,
   args: {
-    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
   },
 ): Promise<number> {
@@ -333,8 +321,6 @@ export async function runScheduledAutomationHeartbeat(
       processedCount += 1;
       continue;
     }
-    // Dispatch work does not run past this age. A dispatch that is still
-    // open now lost its work, and its run would block every later run.
     if (
       !isTerminalDispatchStatus(dispatch.status) &&
       args.nowMs - (run.startedAtMs ?? run.claimedAtMs) >
@@ -414,7 +400,6 @@ export async function runScheduledAutomationHeartbeat(
     try {
       dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
-        conversationWorkQueue: args.conversationWorkQueue,
         nowMs: args.nowMs,
         options: {
           idempotencyKey: run.id,

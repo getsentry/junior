@@ -5,7 +5,6 @@ import {
 import { handleWebhookRequest } from "@/handlers/webhooks";
 import type { WaitUntilFn } from "@/handlers/types";
 
-/** Handle the production Slack webhook route. */
 export async function POST(
   request: Request,
   waitUntil: WaitUntilFn,

@@ -1,5 +1,3 @@
-// A Watch Event's Turn on the core Turn engine, from the timer heartbeat to
-// the reply's send. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
@@ -20,8 +18,6 @@ import {
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
@@ -33,13 +29,10 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Fires a timer Watch that ACTOR set on the harness's Conversation, then runs
-// its Turn once the Event batching window ends. Placement reads the window
-// on the database clock, so the Event arrives a window earlier.
 async function fireTimer(harness: TurnHarness, intent: string) {
-  const app = patchConfig(testApp(), { turnEngine: "core" });
+  const app = testApp();
   await createTimerWatch(app, {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     creator: { actor: ACTOR },
     toolCallId: randomUUID(),
     afterMs: 0,
@@ -47,7 +40,6 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createThreadWorkQueueTestAdapter(),
   });
   await harness.engineCtx.executor
     .db()
@@ -55,24 +47,20 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     .set({
       createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
-    .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnInbox.threadId, harness.threadId));
   await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
 
-// The host's key of each outbox row's Destination.
 async function outboxKeys(harness: TurnHarness) {
   const rows = await harness.engineCtx.executor
     .db()
     .select({ destinationKey: juniorTurnOutbox.destinationKey })
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnOutbox.threadId, harness.threadId));
   return rows.map((row) => row.destinationKey);
 }
 
-// A harness whose Conversation is an Automation run's, on the host's tools,
-// so its Turns are gated: they answer with `reply`, `noReply`, or
-// `reportBlocked`.
 async function automationRunHarness(): Promise<TurnHarness> {
   const harness = await createTurnHarness(testApp(), {
     tools: hostTurnTools(testApp()),
@@ -82,7 +70,7 @@ async function automationRunHarness(): Promise<TurnHarness> {
     .db()
     .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
   return harness;
 }
 
@@ -110,7 +98,6 @@ describe("a Watch Event's Turn on core", () => {
         destination: { platform: "slack", teamId, channelId, threadTs },
       },
     ]);
-    // Ingress keys the input's Destination, and the reply's row copies it.
     await expect(outboxKeys(harness)).resolves.toEqual([
       `slack:${teamId}:${channelId}:${threadTs}`,
     ]);
@@ -129,7 +116,7 @@ describe("a Watch Event's Turn on core", () => {
       .db()
       .select({ payload: juniorTurnInbox.payload })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(
       rows.map((row) => turnInputPayloadSchema.parse(row.payload).watch),
     ).toEqual([
@@ -146,7 +133,7 @@ describe("a Watch Event's Turn on core", () => {
         .db()
         .select({ state: juniorTurnOutbox.state })
         .from(juniorTurnOutbox)
-        .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+        .where(eq(juniorTurnOutbox.threadId, harness.threadId));
       return rows.map((row) => row.state);
     }
 
@@ -156,15 +143,14 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
       await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
-      // As main, the reply stays in the transcript.
       const messages = (await harness.events()).map((event) => event.data);
       expect(messages).toContainEqual(
         expect.objectContaining({
@@ -182,9 +168,9 @@ describe("a Watch Event's Turn on core", () => {
         createAssistantMessage({ type: "text", text: "Detached digest." }),
         createAssistantMessage({ type: "text", text: "Attached digest." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the next digest.");
 
@@ -196,9 +182,8 @@ describe("a Watch Event's Turn on core", () => {
     it("does not post the failure notice of a failed Event Turn", async () => {
       const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
-      // Injected fault: the model provider rejects the request.
       await setModelReplies([modelRejected()]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
 
@@ -209,15 +194,14 @@ describe("a Watch Event's Turn on core", () => {
     it("never posts an Automation run's reply", async () => {
       const harness = await automationRunHarness();
       await setModelReplies([answer("reply", { text: "Detached digest." })]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
       await expect(outboxStates(harness)).resolves.toEqual(["skipped"]);
-      // As main, the reply stays in the transcript.
       const messages = (await harness.events()).map((event) => event.data);
       expect(messages).toContainEqual(
         expect.objectContaining({
@@ -234,7 +218,7 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();
@@ -261,7 +245,6 @@ describe("a Watch Event's Turn on core", () => {
       await expect(outboxKeys(harness)).resolves.toEqual([
         `slack:${teamId}:${channelId}:${threadTs}`,
       ]);
-      // Compat: as main, the run's Turn succeeded with its posted reply.
       expect(
         (await harness.events()).map((event) => event.data),
       ).toContainEqual(
@@ -306,7 +289,7 @@ describe("a Watch Event's Turn on core", () => {
         updatedAtMs: Date.now(),
       });
       await recordAutomationExecution(testApp(), automationId, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         executionId: `${automationId}:run`,
       });
       await setModelReplies([

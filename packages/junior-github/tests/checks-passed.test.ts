@@ -16,7 +16,6 @@ import { memoryCache, passThroughHttpCache } from "./plugin-harness";
 
 const HEAD_SHA = "abcdef1234567890abcdef1234567890abcdef12";
 
-/** One check suite in the commit check-suites list. */
 interface Suite {
   app: { slug: string };
   conclusion: string | null;
@@ -26,7 +25,6 @@ interface Suite {
   updated_at?: string;
 }
 
-/** A signed `check_suite.completed` delivery for pull request 946. */
 function suiteCompleted(
   deliveryId: string,
   suiteId: number,
@@ -75,7 +73,6 @@ function suiteCompleted(
   });
 }
 
-/** A signed `pull_request` delivery for pull request 946. */
 function pullRequestChanged(
   deliveryId: string,
   action: string,
@@ -124,18 +121,14 @@ function pullRequestChanged(
 
 describe("commit check events on check suite webhooks", () => {
   let fixture: GitHubFixture;
-  /** Cached pull request entries, which pull request webhooks write. */
   let cache: ReturnType<typeof memoryCache>;
   let suites: Suite[];
   let suiteReads: number;
   let pullRequestReads: number;
   let matchKeyReads: number;
   let published: EventInput[];
-  /** Events that a deduping consumer, like core, delivers once per key. */
   let delivered: Map<string, EventInput>;
-  /** One Watch on pull request 946. */
   let watch: { events: string[]; match?: EventMatch };
-  /** Tasks that the webhooks started and that have not run yet. */
   let started: PluginTaskStartInput[];
 
   const watches = (event: EventInput) =>
@@ -156,7 +149,6 @@ describe("commit check events on check suite webhooks", () => {
     },
     async publish(event) {
       published.push(event);
-      // Core delivers one Event key once to each Watch.
       if (!watches(event)) return;
       const key = `${event.identifier}\0${event.eventKey}`;
       if (!delivered.has(key)) delivered.set(key, event);
@@ -169,10 +161,6 @@ describe("commit check events on check suite webhooks", () => {
     },
   };
 
-  /**
-   * Run the started commit check tasks once per key, as the task queue does.
-   * Patches read GitHub later, outside the webhook, and do not run here.
-   */
   async function runStartedTasks(): Promise<void> {
     const byKey = new Map<string, PluginTaskStartInput>();
     for (const task of started.splice(0)) {
@@ -197,7 +185,7 @@ describe("commit check events on check suite webhooks", () => {
     const [route] = githubPlugin().hooks!.routes!({
       httpCache: passThroughHttpCache,
       annotations: {
-        forConversation() {
+        forThread() {
           return {
             async upsert() {},
             async remove() {},
@@ -225,7 +213,6 @@ describe("commit check events on check suite webhooks", () => {
     expect(response.status).toBe(202);
   }
 
-  /** Send one check suite webhook, then run the tasks that it started. */
   async function deliver(
     deliveryId: string,
     suiteId: number,
@@ -287,8 +274,6 @@ describe("commit check events on check suite webhooks", () => {
         latest_check_runs_count: 1,
         status: "completed",
       },
-      // GitHub makes a suite for each app that can write checks. One that
-      // never adds a check run stays queued.
       {
         app: { slug: "vercel" },
         conclusion: null,
@@ -358,7 +343,6 @@ describe("commit check events on check suite webhooks", () => {
     await deliver("delivery-last", 1);
 
     expect(suiteReads).toBe(1);
-    // One read for the suite's own events, one for the commit check events.
     expect(matchKeyReads).toBe(2);
     expect(publishedTypes()).toEqual([
       "pull_request.checks.recovered",
@@ -384,7 +368,6 @@ describe("commit check events on check suite webhooks", () => {
         }),
       }),
     ]);
-    // The repository copy shares the key, so a broad trigger runs once.
     expect(
       published
         .filter((event) => event.eventType === "pull_request.checks.passed")
@@ -459,7 +442,6 @@ describe("commit check events on check suite webhooks", () => {
     expect(suiteReads).toBe(0);
     expect(publishedTypes()).not.toContain("pull_request.checks.passed");
 
-    // A Watch on checks.passed makes the same suite read the others.
     watch = { events: ["pull_request.checks.passed"] };
     await deliver("delivery-passed-watched", 1);
 
@@ -487,7 +469,6 @@ describe("commit check events on check suite webhooks", () => {
   });
 
   it("takes the draft state of check suite events from pull request webhooks", async () => {
-    // The Watch that Junior adds to its own draft.
     watch = {
       events: ["pull_request.checks.completed"],
       match: { isDraft: true },
@@ -531,7 +512,6 @@ describe("commit check events on check suite webhooks", () => {
     await deliver("suite-draft-again", 3);
     expect(completedDrafts()).toEqual([true, false, true]);
 
-    // Each check suite took the draft state from the webhook's entry.
     expect(pullRequestReads).toBe(0);
   });
 
@@ -552,7 +532,6 @@ describe("commit check events on check suite webhooks", () => {
   });
 
   it("reads the suites and the pull request once for a burst of suites on one commit", async () => {
-    // Only the commit task's events need the draft state.
     watch = {
       events: ["pull_request.checks.passed"],
       match: { isDraft: false },
@@ -570,7 +549,6 @@ describe("commit check events on check suite webhooks", () => {
 
     expect(suiteReads).toBe(0);
     expect(pullRequestReads).toBe(0);
-    // Every suite of the window waits at least 5 s for the read.
     expect(
       started
         .filter((task) => task.name === GITHUB_COMMIT_CHECKS_TASK)
@@ -584,7 +562,6 @@ describe("commit check events on check suite webhooks", () => {
 
     expect(suiteReads).toBe(1);
     expect(pullRequestReads).toBe(1);
-    // The event names the suite that finished last, not the first webhook's.
     expect(passed()).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
@@ -597,8 +574,6 @@ describe("commit check events on check suite webhooks", () => {
   });
 
   it("delivers checks.passed again when GitHub adds a suite after an early green", async () => {
-    // Only the first suite exists yet, such as an app that finishes before
-    // the required workflows start.
     const later = suites.slice(1);
     suites = suites.slice(0, 1);
     await deliver("delivery-early", 1);
@@ -627,12 +602,10 @@ describe("commit check events on check suite webhooks", () => {
       }),
     ]);
 
-    // The failed suite finishing last also completes the commit.
     await deliver("delivery-completed-failed", 3, "failure");
 
     expect(delivered.size).toBe(1);
 
-    // A rerun of the failed suite that passes makes a new set.
     suites[2] = { ...suites[2], conclusion: "success" };
     await deliver("delivery-rerun", 3, "success");
 
@@ -668,15 +641,12 @@ describe("commit check events on check suite webhooks", () => {
 
     await deliver("delivery-stale-pass", 1, "success", newerHead);
 
-    // No Watch on the pull request wants it, so the other suites stay unread.
     expect(suiteReads).toBe(0);
     expect(delivered.size).toBe(0);
     expect(
       published.map((event) => [event.eventType, event.identifier]),
     ).toEqual([["pull_request.checks.recovered", "getsentry/junior"]]);
 
-    // A failed suite of an old commit still reaches the pull request, but
-    // the old commit's checks.completed does not.
     await deliver("delivery-stale-fail", 1, "failure", newerHead);
 
     expect([...delivered.values()]).toEqual([

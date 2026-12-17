@@ -1,11 +1,6 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-/**
- * API fields that hold display text. `title`, `description`, and `content`
- * are left out: most dashboard uses of those names are UI copy or React
- * nodes.
- */
 const DISPLAY_TEXT_NAMES = new Set([
   "body",
   "instruction",
@@ -31,7 +26,6 @@ function resolveVariable(
   return undefined;
 }
 
-/** Return true when a parameter's own type literal declares `field`, as in `props: { text: string }`. */
 function parameterDeclaresField(variable: Variable, field: string): boolean {
   const definition = variable.defs[0];
   if (definition?.type !== "Parameter") return false;
@@ -47,11 +41,6 @@ function parameterDeclaresField(variable: Variable, field: string): boolean {
   );
 }
 
-/**
- * Return the display-text field name that a local variable holds, as in
- * `const text = message.text ?? ""` or `const { text } = message`.
- * Parameters are inputs, so the caller decides how to render them.
- */
 function variableDisplayTextName(
   sourceCode: SourceCode,
   variable: Variable,
@@ -84,7 +73,6 @@ function variableDisplayTextName(
     : undefined;
 }
 
-/** Return the display-text field name that this expression renders as a raw string. */
 function displayTextName(
   sourceCode: SourceCode,
   node: Node,
@@ -108,7 +96,6 @@ function displayTextName(
       const field = node.property.name;
       if (node.object.type === "Identifier") {
         const owner = resolveVariable(sourceCode, node.object);
-        // `props.text` with `props: { text: string }` is a component input.
         if (owner && parameterDeclaresField(owner, field)) return undefined;
       }
       return field;
@@ -118,7 +105,6 @@ function displayTextName(
     case "TSAsExpression":
       return displayTextName(sourceCode, node.expression, seen);
     case "LogicalExpression":
-      // `a && text` renders only `text`. `text ?? ""` and `text || ""` can render either side.
       return node.operator === "&&"
         ? displayTextName(sourceCode, node.right, seen)
         : (displayTextName(sourceCode, node.left, seen) ??
@@ -133,7 +119,6 @@ function displayTextName(
   }
 }
 
-/** Reject display text that JSX renders as a raw string instead of through `DisplayText`. */
 export const noRawDisplayTextRule = defineRule({
   meta: {
     type: "problem",
@@ -166,7 +151,6 @@ export const noRawDisplayTextRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules that keep display text on the shared renderer. */
 export default eslintCompatPlugin({
   meta: { name: "display-text" },
   rules: { "no-raw-display-text": noRawDisplayTextRule },

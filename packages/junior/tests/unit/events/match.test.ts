@@ -128,7 +128,6 @@ describe("requireValidEventTrigger", () => {
       ["pull_request.opened", "pull_request.comment.created"],
       { base: "main" },
     );
-    // The agent sees the input key, so it knows what to change.
     expect(() =>
       requireValidEventTrigger(catalog, unmatchable, "event_automation"),
     ).toThrow(
@@ -142,7 +141,6 @@ describe("requireValidEventTrigger", () => {
   });
 
   it("reports removed filters, unknown events, and wrong values", () => {
-    // A filter a plugin renamed, such as the old authorUsername, is unknown.
     expect(
       problems(["pull_request.merged"], {
         authorUsername: "dcramer",
@@ -437,13 +435,17 @@ describe("triggers with no identifier", () => {
         ...github,
         events: {
           "deployment.failed": { reach: { anyOf: ["isDraft"] } },
-          "pull_request.opened": { reach: "all" },
+          "pull_request.opened": {
+            reach: "all",
+            coveredBy: ["pull_request.reopened"],
+          },
           "issue.closed": { reach: "all" },
         },
       }),
     ).toEqual([
       'Event type "pull_request.merged" has no declaration in events.',
       'Reach filter "isDraft" is not set on "deployment.failed".',
+      'Covering event type "pull_request.reopened" has no declaration in events.',
       'Declared event type "issue.closed" is not supported.',
     ]);
   });

@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +128,7 @@ describe("connections API", () => {
       {
         botName: appContext.config.bot.name,
         catalog: appContext.catalog,
+        engineCtx: createEngineContext(appContext),
       },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
@@ -201,7 +203,6 @@ describe("connections API", () => {
     const app = authenticatedApi(appContext, "person@example.com");
     const viewer = await resolveViewerUser(appContext, "person@example.com");
     const legacyUserId = legacyWebActorUserId("person@example.com");
-    // Read the raw keys: the runtime store moves legacy tokens on read.
     const rawStore = new StateAdapterTokenStore(appContext, appContext.state);
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "legacy-access",
@@ -222,7 +223,6 @@ describe("connections API", () => {
       accessToken: "legacy-access",
     });
 
-    // An old instance in a rolling deploy can save legacy keys again.
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "old-instance-access",
       refreshToken: "old-instance-refresh",

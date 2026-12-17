@@ -8,10 +8,8 @@ import {
 
 import type { ThreadSection } from "./threadSections";
 
-/** The row order of a list at one moment: section keys and labels, row ids. */
 export type HeldOrder = { ids: string[]; key: string; label: string }[];
 
-/** Read the row order that a list shows now. */
 export function sectionOrder(sections: ThreadSection[]): HeldOrder {
   return sections.map((section) => ({
     ids: section.conversations.map((conversation) => conversation.id),
@@ -20,15 +18,6 @@ export function sectionOrder(sections: ThreadSection[]): HeldOrder {
   }));
 }
 
-/**
- * Show the latest conversations in a held row order. A row keeps its held
- * section and place but shows its latest data. A row that is gone drops out.
- * Rows that the latest order puts after every held row, such as the next
- * page that the reader scrolls to, join at the end, so no held row moves.
- * `pending` counts the rows that the latest order would add or move: a new
- * row above a held row, a row in another section, or a row out of order in
- * its section.
- */
 export function holdSectionOrder(
   held: HeldOrder,
   latest: ThreadSection[],
@@ -74,7 +63,6 @@ export function holdSectionOrder(
   };
 }
 
-/** Length of the longest increasing subsequence: the rows that need no move. */
 function longestIncreasingRun(values: number[]): number {
   const tails: number[] = [];
   for (const value of values) {
@@ -92,21 +80,9 @@ function longestIncreasingRun(values: number[]): number {
 
 type Hold = { following: boolean; order: HeldOrder };
 
-/**
- * Hold a list's row order while the pointer is over it or focus is in it, so
- * a row does not move under the reader's pointer. The hold starts only once
- * the list is `settled`, so a pointer that rests on the list during a page
- * load does not hold back the first rows. New activity waits as
- * `pending` until the reader calls `applyPending`, or the pointer and focus
- * leave. React events bubble through portals, so a row menu counts as in
- * the list. `releaseHold` follows the latest order until the hold ends; row
- * actions such as pin and archive call it, so their result
- * shows at once.
- */
 export function useHeldListOrder(
   sections: ThreadSection[],
   options: {
-    /** False until the reads that place rows finish, so they can settle. */
     settled: boolean;
   },
 ) {
@@ -114,8 +90,6 @@ export function useHeldListOrder(
   const [pointerInside, setPointerInside] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
   const holding = options.settled && (pointerInside || focusInside);
-  // Start and end the hold during render, from the inputs that set it, so the
-  // first held render already shows the held order.
   if (holding && !hold) {
     setHold({ following: false, order: sectionOrder(sections) });
   }
@@ -126,7 +100,6 @@ export function useHeldListOrder(
       ? holdSectionOrder(hold.order, sections)
       : { pending: 0, sections };
 
-  // A focused pill that unmounts sends no blur, and focus falls to the body.
   useEffect(() => {
     if (focusInside && document.activeElement === document.body) {
       setFocusInside(false);
@@ -154,7 +127,6 @@ export function useHeldListOrder(
       }
     },
     onFocus: () => setFocusInside(true),
-    // Touch has no hover, so only a mouse or pen holds the order.
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "touch") setPointerInside(true);
     },

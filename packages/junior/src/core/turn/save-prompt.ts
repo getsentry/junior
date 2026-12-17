@@ -8,25 +8,19 @@ import {
 } from "@/core/turn/history-entries";
 import { holdsLease, type TurnLease } from "@/core/turn/state";
 
-/**
- * Saves a model request's new messages, with the inputs it read and the
- * host events of its fragments, to history before the model call. A Turn
- * that then fails or stops keeps its input for the next Turn. False, with no
- * write, when the lease is lost.
- */
 export async function savePrompt(
   { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+  turn: TurnLease & { threadId: string; stepSeq: number },
   prompt: PromptMessage[],
 ): Promise<boolean> {
   return executor.transaction(() =>
-    withThreadEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       if (!(await holdsLease({ executor }, turn))) {
         return false;
       }
       await appendTurnHistory(
         executor,
-        turn.conversationId,
+        turn.threadId,
         turn.turnId,
         promptHistoryEntries(turn, prompt),
         [...promptHostEvents(prompt), ...promptInputReadEvents(prompt)],

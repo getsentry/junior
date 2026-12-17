@@ -1,8 +1,3 @@
-/**
- * The task that applies a pull request outcome again when the webhook's
- * inline write fails. GitHub does not send a failed webhook again, so this
- * task is the retry. Its payload is the outcome in JSON form.
- */
 import type { PluginStartedTaskDefinition } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { gitHubDbSchema } from "../db/database.js";
@@ -24,14 +19,12 @@ const pullRequestOutcomePayloadSchema =
     updatedAt: isoDateSchema,
   });
 
-/** One task per outcome. A later change of the pull request is a new outcome. */
 export function githubPullRequestOutcomeTaskKey(
   outcome: GitHubPullRequestOutcomeInput,
 ): string {
   return `pull-request-outcome:${outcome.pullRequestId}:${outcome.state}:${outcome.updatedAt.toISOString()}`;
 }
 
-/** Apply the outcome in the task payload. The outcome row, code index, and Inbox closes all repeat safely. */
 export const githubPullRequestOutcomeTask: PluginStartedTaskDefinition<
   typeof pullRequestOutcomePayloadSchema
 > = {
@@ -39,7 +32,7 @@ export const githubPullRequestOutcomeTask: PluginStartedTaskDefinition<
   async run(ctx) {
     await applyGitHubPullRequestOutcome({
       codeChanges: ctx.codeChanges,
-      conversationChanges: ctx.conversationChanges,
+      threadChanges: ctx.threadChanges,
       db: gitHubDbSchema.parse(ctx.db),
       log: ctx.log,
       outcome: ctx.payload,

@@ -1,12 +1,3 @@
-/**
- * The `codemode` tool: the model writes a script that calls other tools with
- * `tools.<name>(args)`. The bridge runs it, and each nested call takes the
- * normal tool path. Only the script output, the return value, and one status
- * line for each call come back to the model.
- *
- * The tool is `modelOnly`, so a script cannot start another script. The
- * tool pipeline cuts long results for the model, the same as for other tools.
- */
 import * as z from "zod";
 import {
   CODE_MODE_SCRIPT_TIMEOUT_MS,
@@ -23,9 +14,6 @@ import { renderToolResultNudge } from "@/chat/plugins/after-tool-hooks";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-// The tool list is in the `<script-tools>` system prompt section, so this text
-// stays the same when the tools change. A changed tool definition would
-// invalidate the provider prompt cache.
 const DESCRIPTION = [
   "Run a JavaScript script that calls other tools, and get back only what the script returns or prints. Use it when several calls need no judgment from you between them, such as the same lookup for many items, results you only filter, count, or combine, or independent calls to different tools. Call a tool directly when one call is enough or when you must read a result to decide the next call.",
   "",
@@ -55,7 +43,6 @@ function renderValue(result: CodeModeResult): string | undefined {
   if (result.value === undefined) {
     return undefined;
   }
-  // A returned string shows as plain text.
   return typeof result.value === "string"
     ? result.value
     : JSON.stringify(result.value);
@@ -85,11 +72,7 @@ function renderResult(result: CodeModeResult): string {
   ].join("\n");
 }
 
-/**
- * Create the `codemode` tool for one Run's script tools and pipeline.
- *
- * @runBuilt codemode
- */
+/** @runBuilt codemode */
 export function createCodeModeTool(options: CodeModeToolOptions) {
   const {
     countToolCall,
@@ -106,7 +89,6 @@ export function createCodeModeTool(options: CodeModeToolOptions) {
       readOnlyHint: false,
     },
     description: DESCRIPTION,
-    // One script at a time. Its nested calls run at the same time.
     executionMode: "sequential",
     exposure: "modelOnly",
     inputSchema: z

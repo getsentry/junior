@@ -35,7 +35,6 @@ function dashboardEnabled(
   return Boolean(dashboard && !dashboard.disabled);
 }
 
-/** Render the virtual config module consumed by createApp(). */
 export function renderVirtualConfig(options: {
   botName: string;
   botSlackName: string;
@@ -64,7 +63,6 @@ export function renderVirtualConfig(options: {
   return lines.join("\n");
 }
 
-/** Inject a virtual module so createApp() can read the plugin list at runtime. */
 export function injectVirtualConfig(
   nitro: Nitro,
   options: {

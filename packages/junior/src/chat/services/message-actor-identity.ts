@@ -11,7 +11,6 @@ import {
 import { mapBounded } from "@/fan-out";
 
 const messageActors = new WeakMap<Message, UserActor>();
-// What ingress learned about a message's author.
 const messageAuthors = new WeakMap<
   Message,
   { identityId?: string; trusted?: true }
@@ -51,7 +50,6 @@ function applyActorToAuthor(author: Author, actor: UserActor): void {
   author.fullName = actor.fullName ?? "";
 }
 
-/** Preserve runtime-owned identity on Chat SDK messages before persistence. */
 export function bindMessageActorIdentity(
   message: Message,
   actor: UserActor,
@@ -70,10 +68,6 @@ export function bindMessageActorIdentity(
   return currentActor;
 }
 
-/**
- * Keep the author Identity id that ingress resolved, next to the Actor.
- * The Message write reads it, so the write does not guess the author again.
- */
 export function bindMessageAuthorIdentityId(
   message: Message,
   authorIdentityId: string | undefined,
@@ -86,10 +80,6 @@ export function bindMessageAuthorIdentityId(
   }
 }
 
-/**
- * Mark a message whose author passed the allowed-domain check. Only such a
- * Slack line can authorize, so a message without the mark fails closed.
- */
 export function markMessageAuthorTrusted(message: Message): void {
   messageAuthors.set(message, {
     ...messageAuthors.get(message),
@@ -97,26 +87,22 @@ export function markMessageAuthorTrusted(message: Message): void {
   });
 }
 
-/** Whether ingress marked the message's author as trusted. */
 export function isMessageAuthorTrusted(message: Message): boolean {
   return messageAuthors.get(message)?.trusted === true;
 }
 
-/** Read the author Identity id that ingress bound to a Chat SDK message. */
 export function getMessageAuthorIdentityId(
   message: Message,
 ): string | undefined {
   return messageAuthors.get(message)?.identityId;
 }
 
-/** Read message identity without promoting adapter display fallbacks. */
 export function getMessageActorIdentity(
   message: Message,
 ): MessageActorIdentity | undefined {
   return messageActors.get(message) ?? actorFromAuthor(message.author);
 }
 
-/** Attach Slack display fields only after the author id is exact. */
 export async function ensureSlackMessageActorIdentity(
   message: Message,
   teamId: string,
@@ -146,10 +132,6 @@ export async function ensureSlackMessageActorIdentity(
   return actor;
 }
 
-/**
- * Looks up the Slack profile of each fetched thread message's author that
- * has no display name yet, as a Turn does before it seeds the thread.
- */
 export async function ensureSlackThreadMessageActors(
   messages: Message[],
   teamId: string,

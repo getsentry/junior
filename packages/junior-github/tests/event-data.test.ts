@@ -36,7 +36,6 @@ afterAll(async () => {
 
 const opener = { email: "dcramer@example.com", login: "dcramer" };
 
-/** The values that one set of fixture deliveries uses. */
 interface FixtureScope {
   checkSha: string;
   deploymentId: number;
@@ -48,7 +47,6 @@ interface FixtureScope {
   tag: string;
 }
 
-// Mixed case, to show that scope values are lowercase like identifiers.
 const BASE_SCOPE: FixtureScope = {
   checkSha: "B".repeat(40),
   deploymentId: 3001,
@@ -60,7 +58,6 @@ const BASE_SCOPE: FixtureScope = {
   tag: "V1.2.0",
 };
 
-/** The fullest delivery of each webhook, so every optional value is set. */
 function fixtureDeliveries(
   scope: FixtureScope,
 ): Array<{ eventName: string; body: unknown }> {
@@ -196,7 +193,6 @@ function fixtureDeliveries(
     },
     { eventName: "check_suite", body: checkSuite("failure") },
     { eventName: "check_suite", body: checkSuite("success") },
-    // A main-branch suite that GitHub links to no pull request.
     {
       eventName: "check_suite",
       body: {
@@ -223,7 +219,6 @@ function releaseDelivery(repo: string, tag: string) {
   };
 }
 
-/** The events that a pull request read adds to a webhook delivery. */
 function mergeConflictEvents(scope: FixtureScope): EventInput[] {
   const ref = { number: scope.pullRequest, repositoryFullName: scope.repo };
   return [
@@ -239,7 +234,6 @@ function mergeConflictEvents(scope: FixtureScope): EventInput[] {
   ];
 }
 
-/** Publish deliveries the way the webhook route does, with every lookup. */
 async function publish(
   deliveries: Array<{ eventName: string; body: unknown }>,
   deliveryPrefix: string,
@@ -284,8 +278,6 @@ async function publish(
         return fieldNames;
       },
     });
-    // Core skips broad triggers whose filters fail on the data it gets
-    // before the lookups, so every published copy must have that data.
     for (const data of known) {
       for (const event of published) {
         expect(event.data).toMatchObject(data);
@@ -296,18 +288,11 @@ async function publish(
   return events;
 }
 
-/**
- * Turn a saved GitHub identifier into filters, the way a saved trigger is
- * converted. Saved identifiers are lowercase. The environment and tag parts are
- * URI-encoded, so conversion decodes them. `owner/repo#n` names an issue on
- * issue events and a pull request on the others.
- */
 function gitHubIdentifierMatch(event: {
   eventType: string;
   identifier: string;
 }): EventMatch | undefined {
   const { eventType } = event;
-  // Saved identifiers went through the plugin's `normalizeIdentifier`.
   const identifier = event.identifier.toLowerCase();
   const deployment =
     /^deployment-source:([^:]+\/[^:]+)(?::([^:]+))?:([0-9a-f]{40})$/.exec(
@@ -341,7 +326,6 @@ function gitHubIdentifierMatch(event: {
     : undefined;
 }
 
-/** Scopes that differ from `BASE_SCOPE` in each part of an identifier. */
 const SIBLING_SCOPE: FixtureScope = {
   ...BASE_SCOPE,
   checkSha: "C".repeat(40),
@@ -351,17 +335,12 @@ const SIBLING_SCOPE: FixtureScope = {
   pullRequest: 947,
   tag: "Release/Ü1",
 };
-// A tag that differs from the sibling tag only in a non-ASCII letter.
 const LOWERCASE_TAG_SCOPE: FixtureScope = { ...BASE_SCOPE, tag: "Release/ü1" };
 const OTHER_REPO_SCOPE: FixtureScope = {
   ...BASE_SCOPE,
   repo: "getsentry/sentry",
 };
 
-/**
- * Build the subscribable resources that GitHub tools return for one scope,
- * with the values as the GitHub API reports them.
- */
 function scopeSubscribables(scope: FixtureScope) {
   const canSubscribe = true;
   const { repo } = scope;
@@ -404,9 +383,6 @@ describe("GitHub event data", () => {
 
     expect(filterEventMismatches({ resourceTypes, events })).toEqual([]);
 
-    // Events of one kind set the same scope values, so one filter fits them
-    // all. Check results on a branch with no pull request have no
-    // `pullRequest`; the fixture above proves that the filter allows it.
     const requiredKeys = (eventType: string) =>
       eventType.startsWith("pull_request.checks.")
         ? ["repo", "commitSha"]
@@ -424,7 +400,6 @@ describe("GitHub event data", () => {
     );
     expect(missing).toEqual([]);
 
-    // Scope values are lowercase, the same form as identifiers.
     const scopeValues = (key: string) =>
       new Set(events.flatMap((event) => event.data?.[key] ?? []));
     expect(scopeValues("repo")).toEqual(new Set(["getsentry/junior"]));
@@ -437,14 +412,11 @@ describe("GitHub event data", () => {
   it("turns each identifier and each subscribable match into filters that select only its events", async () => {
     const events = [
       ...(await publish(fixtureDeliveries(BASE_SCOPE), "base")),
-      // The same repository and commit, with other numbers, another
-      // environment, and a tag with a slash and a non-ASCII letter.
       ...(await publish(fixtureDeliveries(SIBLING_SCOPE), "sibling")),
       ...(await publish(
         [releaseDelivery(LOWERCASE_TAG_SCOPE.repo, LOWERCASE_TAG_SCOPE.tag)],
         "lowercase-tag",
       )),
-      // The same numbers in another repository.
       ...(await publish(fixtureDeliveries(OTHER_REPO_SCOPE), "other-repo")),
       ...mergeConflictEvents(BASE_SCOPE),
       ...mergeConflictEvents(SIBLING_SCOPE),
@@ -459,10 +431,6 @@ describe("GitHub event data", () => {
         toMatch: gitHubIdentifierMatch,
       }),
     ).toEqual([]);
-    // An event automation copies `match` from the tool result, and a Watch
-    // copies `identifier`. Both must select the same events. Core compares
-    // identifiers after `normalizeIdentifier`, and reads the snake_case
-    // match keys as declared keys.
     const normalize = githubPlugin().events!.normalizeIdentifier!;
     const byIdentifier = (key: "issues" | "others") =>
       new Map(
@@ -487,7 +455,6 @@ describe("GitHub event data", () => {
           ),
       }),
     ).toEqual([]);
-    // Tags keep their text: no URI encoding, and only ASCII letters change.
     expect(
       new Set(events.flatMap((event) => event.data?.["tag"] ?? [])),
     ).toEqual(new Set(["v1.2.0", "release/Ü1", "release/ü1"]));

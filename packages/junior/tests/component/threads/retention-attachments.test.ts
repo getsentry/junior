@@ -29,7 +29,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** Write one placeholder object so tests can check that cleanup removed it. */
 async function putObject(
   storage: MemoryAttachmentStorage,
   key: string,
@@ -57,7 +56,7 @@ describe("retention purge job: attachments", () => {
   it("deletes attachment blobs after conversation content expires", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "with-attachment",
+      threadId: "with-attachment",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
@@ -66,7 +65,7 @@ describe("retention purge job: attachments", () => {
       .insert(juniorAttachments)
       .values({
         id: "attachment-1",
-        conversationId: "with-attachment",
+        threadId: "with-attachment",
         storageProvider: "memory",
         storageKey: "key-1",
         title: "report.txt",
@@ -94,7 +93,7 @@ describe("retention purge job: attachments", () => {
   it("deletes attachments 30 days after they are stored", async () => {
     const destinationId = await seedDestination(fixture.sql, "public");
     await seedThread(fixture.sql, {
-      conversationId: "active-with-attachments",
+      threadId: "active-with-attachments",
       destinationId,
       lastActivityAtMs: BASE_MS + 31 * DAY_MS,
     });
@@ -104,7 +103,7 @@ describe("retention purge job: attachments", () => {
       .values([
         {
           id: "expired-attachment",
-          conversationId: "active-with-attachments",
+          threadId: "active-with-attachments",
           storageProvider: "memory",
           storageKey: "expired-key",
           title: "old.txt",
@@ -115,7 +114,7 @@ describe("retention purge job: attachments", () => {
         },
         {
           id: "current-attachment",
-          conversationId: "active-with-attachments",
+          threadId: "active-with-attachments",
           storageProvider: "memory",
           storageKey: "current-key",
           title: "new.txt",
@@ -148,7 +147,7 @@ describe("retention purge job: attachments", () => {
   it("keeps marked attachment rows when blob delete fails", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "with-attachment",
+      threadId: "with-attachment",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
@@ -157,7 +156,7 @@ describe("retention purge job: attachments", () => {
       .insert(juniorAttachments)
       .values({
         id: "attachment-1",
-        conversationId: "with-attachment",
+        threadId: "with-attachment",
         storageProvider: "memory",
         storageKey: "key-1",
         title: "report.txt",
@@ -194,7 +193,7 @@ describe("retention purge job: attachments", () => {
   it("collects unmarked attachments owned by purged conversations", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "purged-owner",
+      threadId: "purged-owner",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
@@ -202,13 +201,13 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .insert(juniorAttachments)
       .values({
         id: "orphan-attachment",
-        conversationId: "purged-owner",
+        threadId: "purged-owner",
         storageProvider: "memory",
         storageKey: "orphan-key",
         title: "late.txt",
@@ -234,7 +233,7 @@ describe("retention purge job: attachments", () => {
   it("rejects attachment stores into purged conversations", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "purged-owner",
+      threadId: "purged-owner",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
@@ -242,12 +241,12 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     const storage = createMemoryAttachmentStorage();
 
     await expect(
       storeAttachment({
-        conversationId: "purged-owner",
+        threadId: "purged-owner",
         db: fixture.sql,
         file: {
           data: Buffer.from("late"),
@@ -265,13 +264,12 @@ describe("retention purge job: attachments", () => {
   it("marks and cleans a raced insert when purge wins after put", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "race-owner",
+      threadId: "race-owner",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
     const memoryStorage = createMemoryAttachmentStorage();
     const puts: string[] = [];
-    // Purge the conversation after the object is written, before the SQL row.
     const storage = {
       ...memoryStorage,
       put: async (input: AttachmentWrite) => {
@@ -281,13 +279,13 @@ describe("retention purge job: attachments", () => {
           .db()
           .update(juniorThreads)
           .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-          .where(eq(juniorThreads.conversationId, "race-owner"));
+          .where(eq(juniorThreads.threadId, "race-owner"));
       },
     };
 
     await expect(
       storeAttachment({
-        conversationId: "race-owner",
+        threadId: "race-owner",
         db: fixture.sql,
         file: {
           data: Buffer.from("late"),
@@ -308,7 +306,7 @@ describe("retention purge job: attachments", () => {
   it("rejects live-row reuse when the conversation is already purged", async () => {
     const destinationId = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
-      conversationId: "purged-owner",
+      threadId: "purged-owner",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
@@ -320,7 +318,7 @@ describe("retention purge job: attachments", () => {
     };
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId: "purged-owner",
+      threadId: "purged-owner",
       db: fixture.sql,
       file,
       storage,
@@ -330,8 +328,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
-    // Leave the row unmarked so reuse hits the live-row path, not revive.
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .update(juniorAttachments)
@@ -340,14 +337,13 @@ describe("retention purge job: attachments", () => {
 
     await expect(
       storeAttachment({
-        conversationId: "purged-owner",
+        threadId: "purged-owner",
         db: fixture.sql,
         file,
         storage,
       }),
     ).rejects.toThrow(/purged conversation/);
 
-    // Early live-row reuse rejects before writing or deleting an object.
     expect([...storage.objects.keys()]).toEqual(storedKeys);
     const rows = await fixture.sql.db().select().from(juniorAttachments);
     expect(rows).toHaveLength(1);

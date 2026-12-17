@@ -22,11 +22,6 @@ import { useSheet } from "../../components/ui/useSheet";
 import { sendFeedback, type FeedbackTopic } from "../../sentry";
 import type { Identity } from "../../types";
 
-/**
- * Ask what the feedback is about and for a comment, then send it as Sentry
- * user feedback, like a Reply rating. No topic is chosen at first, so each
- * feedback names one on purpose.
- */
 export function FeedbackDialog(props: {
   onClose(): void;
   reader: Identity["user"];

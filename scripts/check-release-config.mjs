@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// CI runs this check in its own job, on release changes.
 export const lint = false;
 
 function readFile(relativePath) {
@@ -104,10 +103,7 @@ function describeMismatch(expected, actual) {
   return { missing, extra };
 }
 
-/** Check that every release package list matches the publishable packages. */
 export function run() {
-  // Craft must create the approved tag before npm. Only the tag workflow publishes assets.
-  // The npm target publishes every public workspace package, so it has no list to check.
   const craftConfig = readFile(".craft.yml");
   assert.match(
     craftConfig,

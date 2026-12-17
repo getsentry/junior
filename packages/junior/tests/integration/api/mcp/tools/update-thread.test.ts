@@ -11,45 +11,45 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1700000000.000400";
 
-describe("updateConversation MCP tool", () => {
+describe("updateThread MCP tool", () => {
   it("renames a Conversation and returns the stored title", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Generated title",
     });
     const call = await connectMcpTools();
 
-    const renamed = await call("updateConversation", {
-      conversationId: THREAD_ID,
+    const renamed = await call("updateThread", {
+      threadId: THREAD_ID,
       title: "  Checkout fix  ",
     });
-    const read = await call("getConversation", {
-      conversationId: THREAD_ID,
+    const read = await call("getThread", {
+      threadId: THREAD_ID,
     });
 
     expect(renamed.structuredContent).toEqual({ title: "Checkout fix" });
     expect(read.structuredContent).toMatchObject({
-      conversation: { title: "Checkout fix" },
+      thread: { title: "Checkout fix" },
     });
   });
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
     const call = await connectMcpTools();
 
-    const result = await call("updateConversation", {
-      conversationId: THREAD_ID,
+    const result = await call("updateThread", {
+      threadId: THREAD_ID,
       title: "Taken",
     });
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

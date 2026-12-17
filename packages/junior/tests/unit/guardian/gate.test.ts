@@ -24,9 +24,11 @@ import {
   proposalGuardian,
   type ProposalReviewer,
 } from "../../fixtures/guardian-gate";
+import { useLogRecords } from "../../fixtures/logging";
 
 describe("tool action review", () => {
   const testApp = useAppContext();
+  const records = useLogRecords();
 
   it("returns ask and deny decisions as expected tool rejections", async () => {
     for (const decision of ["ask", "deny"] as const) {
@@ -53,6 +55,37 @@ describe("tool action review", () => {
           : "If the reason is missing or withheld authorization",
       );
     }
+  });
+
+  it("logs each recorded decision without Guardian's reason", async () => {
+    const action = reviewToolAction(
+      "tool-call",
+      "generateReport",
+      definition({ approvalMode: "review" }),
+      { reportId: "weekly" },
+      reviewContext(testApp(), {
+        review: async () => ({
+          decision: "deny",
+          rule: "data_exposure",
+          reason: "The report names a customer.",
+        }),
+      }),
+    );
+
+    await expect(action).rejects.toMatchObject({ decision: "deny" });
+    const event = records.find(
+      (record) => record.eventName === "guardian.action_review.completed",
+    );
+    expect(event).toMatchObject({
+      level: "info",
+      attributes: {
+        "app.guardian.decision": "deny",
+        "app.guardian.rule": "data_exposure",
+        "gen_ai.tool.name": "generateReport",
+        "gen_ai.tool.call.id": "tool-call",
+      },
+    });
+    expect(JSON.stringify(event)).not.toContain("names a customer");
   });
 
   it("fails closed before Guardian when authoritative context is missing", async () => {
@@ -163,7 +196,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -185,7 +218,6 @@ describe("tool action review", () => {
       cause: failure,
       name: "ToolActionReviewUnavailableError",
     });
-    // The current gate ends the Run when review cannot run.
     expect(onFatal).toHaveBeenCalledOnce();
   });
 
@@ -197,11 +229,11 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor,
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "yes",
-          rootConversation: async () => ({
+          rootThread: async () => ({
             messages: [
               { author: "user", text: "Draft the weekly report." },
               { author: "assistant", text: "Send it to the list?" },
@@ -236,7 +268,6 @@ describe("tool action review", () => {
       "Send it to the list?",
       "yes",
     ]);
-    // An Event's text answers nothing, so the agent's text stays out.
     expect(await sent({ platform: "system", name: "scheduler" })).toEqual([
       "Draft the weekly report.",
       "yes",
@@ -248,11 +279,11 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
-        rootConversation: async () => ({
+        rootThread: async () => ({
           messages: [
             { author: "user", text: "Draft the weekly report." },
             { author: "assistant", text: "Generate report weekly now?" },
@@ -291,7 +322,6 @@ describe("tool action review", () => {
     expect(requests[0]!.messages).toEqual([
       { from: "context", text: "[Older messages are not shown.]" },
       { from: "instruction", text: "Draft the weekly report." },
-      // Only the agent's questions that a person's next line answers.
       { from: "context", text: "Generate report weekly now?" },
       { from: "instruction", text: "Also send it to me." },
       { from: "context", text: "Send it to them too?" },
@@ -327,7 +357,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(app, "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
@@ -373,7 +403,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
@@ -394,7 +424,6 @@ describe("tool action review", () => {
     await reviewToolAction(
       "tool-call",
       "bash",
-      // Like the real bash tool, it has no approval mode.
       definition(),
       {
         command:
@@ -406,7 +435,7 @@ describe("tool action review", () => {
     expect(requests[0]!.actions[0]!).toMatchObject({
       tool: "bash",
     });
-    expect(requests[0]!.sandbox).toEqual({ placeholders: [] });
+    expect(requests[0]!.sandbox).toEqual({ placeholders: [], hosts: [] });
   });
 
   it("reviews the tools that have no approval mode but hand work on", async () => {
@@ -418,7 +447,7 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor: { platform: "local", userId: "local-user" },
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
@@ -438,8 +467,6 @@ describe("tool action review", () => {
       await reviewToolAction(
         "tool-call",
         toolName,
-        // Like the real watchEvents and messageAgent tools, it has no
-        // approval mode.
         definition(),
         input,
         actionReview,
@@ -464,7 +491,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
@@ -519,7 +546,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -556,7 +583,6 @@ describe("tool action review", () => {
 
   it("rejects a batch over the limit before any review", async () => {
     const reviewer = { review: vi.fn() };
-    // Actions that need no review count toward the limit.
     const actions: ToolAction[] = Array.from(
       { length: MAX_TOOL_ACTION_BATCH + 1 },
       (_, index) => ({
@@ -618,18 +644,15 @@ describe("tool action review", () => {
         exhausted,
       );
 
-    // An allowed action does not cancel a rejection in the same attempt.
     const first = await attempt("m", [
       ["m1", false],
       ["m2", true],
     ]);
     expect(limited(first, "m2")).toBe(false);
     expect(limited(await attempt("n", [["n1", true]]), "n1")).toBe(false);
-    // An attempt over several batches adds one to the count from before it.
     await attempt("o", [["o1", false]]);
     expect(limited(await attempt("o", [["o2", true]]), "o2")).toBe(true);
     expect(limited(await attempt("o", [["o3", true]]), "o3")).toBe(true);
-    // An attempt with only allowed actions resets the count.
     await attempt("p", [["p1", false]]);
     expect(limited(await attempt("q", [["q1", true]]), "q1")).toBe(false);
   });
@@ -638,7 +661,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -671,7 +694,6 @@ describe("tool action review", () => {
       const result = results.get(id) as { error?: Error };
       return result.error?.message.includes(exhausted) ?? false;
     };
-    // Never three in a row, so only the Turn's total can stop it.
     for (let index = 1; index < 20; index++) {
       expect(await limited(`deny-${index}`, "deny")).toBe(false);
       await limited(`allow-${index}`, "allow");

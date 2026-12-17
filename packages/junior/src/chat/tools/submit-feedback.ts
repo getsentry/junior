@@ -10,8 +10,6 @@ const submitFeedbackInputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    // Sentry accepts at most 4096 code points of User Feedback. 4096 UTF-16
-    // units is never more than that.
     .max(4096)
     .describe(
       "What you tried, the tool and its error or delay, and whether you finished. Do not quote message text, file contents, secrets, or personal data.",
@@ -29,8 +27,6 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
     openWorldHint: true,
     readOnlyHint: false,
   },
-  // Feedback goes to this deployment's own Sentry project. The allow marks
-  // the agent's own work, so data rules still apply.
   guardian: () => ({
     target: { ref: "this deployment's maintainers", audience: "internal" },
     toolDecision: {
@@ -44,15 +40,8 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
   outputSchema: submitFeedbackOutputSchema,
 });
 
-/**
- * Send the agent's report of a tool or runtime problem to the maintainers as
- * Sentry user feedback, next to the dashboard Reply ratings.
- */
 export function createSubmitFeedbackTool(
-  context: Pick<
-    ToolRuntimeContext,
-    "app" | "conversationId" | "conversationPrivacy"
-  >,
+  context: Pick<ToolRuntimeContext, "app" | "threadId" | "threadPrivacy">,
 ) {
   return zodTool({
     ...submitFeedbackToolDefinition,
@@ -62,12 +51,12 @@ export function createSubmitFeedbackTool(
         name: `${context.app.config.bot.name} agent`,
         source: "junior_agent",
         tags: {
-          "gen_ai.conversation.id": context.conversationId,
-          ...(context.conversationPrivacy
-            ? { "app.conversation.privacy": context.conversationPrivacy }
+          "gen_ai.conversation.id": context.threadId,
+          ...(context.threadPrivacy
+            ? { "app.conversation.privacy": context.threadPrivacy }
             : undefined),
         },
-        url: getDashboardThreadLink(context.app, context.conversationId),
+        url: getDashboardThreadLink(context.app, context.threadId),
       });
       return { feedback_id: feedbackId };
     },

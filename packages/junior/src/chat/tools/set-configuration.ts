@@ -5,7 +5,6 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
-import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
   readThreadSpace,
@@ -39,7 +38,6 @@ export const setConfigurationToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  // Configuration is read only by Junior in this organization.
   guardian: ({ key }) => ({
     target: { ref: `configuration key ${key}`, audience: "internal" },
   }),
@@ -76,21 +74,13 @@ export const setConfigurationToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Build the tool that changes the configuration of the current
- * Conversation: its Slack channel's, read from the Run, and its Space's,
- * read when the tool runs. It changes every one that applies, and checks
- * them all before it writes any. The actor comes from the runtime, and only
- * a member of the Space changes the Space. Contracts:
- * `chat/configuration/service.ts` and `spaces/configuration.ts`.
- */
 export function createSetConfigurationTool(
   context: Pick<
     ToolRuntimeContext,
     | "actor"
     | "app"
     | "configuration"
-    | "conversationId"
+    | "threadId"
     | "locationConfiguration"
     | "resolveActorIdentity"
   >,
@@ -100,10 +90,8 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      // A move earlier in the Turn can change the Space, so read it now.
-      const spaceId = (
-        await readThreadSpace(context.app, context.conversationId)
-      )?.id;
+      const spaceId = (await readThreadSpace(context.app, context.threadId))
+        ?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -111,7 +99,7 @@ export function createSetConfigurationTool(
       }
       const error =
         validateConfigKey(key) ??
-        (value === null ? undefined : validateConfigValue(key, value));
+        (value === null ? undefined : validateConfigValue(value));
       if (error) throw new ToolInputError(error);
       const space = spaceId
         ? await readMemberSpace(context, spaceId)
@@ -143,8 +131,6 @@ export function createSetConfigurationTool(
           });
         }
       }
-      // Later tools in this Turn read the new value. A removed key falls
-      // back to the install default, as it does in the next Turn.
       if (context.configuration) {
         const next = value ?? getConfigDefaults(context.app)[key];
         if (next === undefined) delete context.configuration[key];
@@ -179,29 +165,25 @@ export function createSetConfigurationTool(
   });
 }
 
-// A typo still saves, the same as a key that a plugin adds later, but the
-// warning names the keys that the installed plugins read.
 function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  // The runtime reads `turn.engine` itself.
-  const knownKeys = [
-    compat__TURN_ENGINE_KEY,
-    ...app.catalog
-      .getProviders()
-      .flatMap((plugin) => [...plugin.manifest.configKeys]),
-  ];
+  const knownKeys = app.catalog
+    .getProviders()
+    .flatMap((plugin) => [...plugin.manifest.configKeys]);
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
   const suggestions = prefix
     ? knownKeys.filter((known) => known.startsWith(prefix))
     : [];
-  return `No installed plugin reads "${key}". ${
-    suggestions.length > 0
-      ? `Known keys with prefix "${prefix}": ${suggestions.join(", ")}`
-      : `Known keys: ${knownKeys.join(", ")}`
-  }`;
+  const warning = `No installed plugin reads "${key}".`;
+  if (suggestions.length > 0) {
+    return `${warning} Known keys with prefix "${prefix}": ${suggestions.join(", ")}`;
+  }
+  return knownKeys.length > 0
+    ? `${warning} Known keys: ${knownKeys.join(", ")}`
+    : warning;
 }
 
 async function readMemberSpace(

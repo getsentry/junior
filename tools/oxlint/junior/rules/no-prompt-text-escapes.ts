@@ -6,7 +6,6 @@ import { calledMethod, staticString } from "../prompt-tag-patterns.ts";
 
 const ENTITY = /&(?:lt|gt|amp|quot|apos|#\d+|#x[\da-f]+);/i;
 const ONLY_ENTITY = new RegExp(`^${ENTITY.source}$`, "i");
-// The XML helpers that prompt text used before prompt-tags.ts owned it.
 const REMOVED_HELPERS = new Set(["escapeXml", "escapeXmlText"]);
 const XML_MODULE = /(?:^|\/)xml(?:\.[jt]s)?$/;
 
@@ -19,11 +18,6 @@ function importsRemovedHelper(node: ESTree.ImportDeclaration): boolean {
   );
 }
 
-/**
- * Ban escape code for prompt text outside `@sentry/junior-plugin-api`
- * prompt-tags.ts. A second escape drifts from the first, and text that one
- * escape misses can end a tag that the other one fences.
- */
 export const noPromptTextEscapesRule = defineRule({
   meta: {
     type: "problem",
@@ -48,7 +42,6 @@ export const noPromptTextEscapesRule = defineRule({
           context.report({ node, messageId: "localEscape" });
         }
       },
-      // A character-to-entity map, such as `{ "<": "&lt;" }`.
       Property(node) {
         const value = staticString(node.value);
         if (value !== undefined && ONLY_ENTITY.test(value)) {

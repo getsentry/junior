@@ -15,8 +15,6 @@ import {
   pullRequestAction,
 } from "./pull-request-webhooks";
 
-// A ready Junior pull request that asks nothing of its requester is in
-// limbo, and Junior asks for the requester's review on GitHub.
 describe("limbo review ask", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -30,8 +28,6 @@ describe("limbo review ask", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
-    // Junior opened it ready, but the requester linked GitHub only later,
-    // so no one asked them.
     const github: GitHubState = {
       draft: false,
       mergeableStates: ["blocked"],
@@ -51,10 +47,14 @@ describe("limbo review ask", () => {
       github.checks = [
         { conclusion: "SUCCESS", name: "test", status: "COMPLETED" },
       ];
+      const before = requests.length;
       await webhook.handler(checkSuiteCompleted());
       expect(
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
+      expect(
+        requests.slice(before).filter((request) => request === "pull"),
+      ).toEqual(["pull"]);
       expect(calls).toMatchObject([
         { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
@@ -75,8 +75,6 @@ describe("limbo review ask", () => {
       reviews: [],
       state: "open",
     };
-    // The first read of the checks finds them pending. Later reads find
-    // them passing.
     let checkReads = 0;
     Object.defineProperty(github, "checks", {
       get: () =>
@@ -149,8 +147,6 @@ describe("limbo review ask", () => {
   }>([
     { asks: true, github: {}, name: "waits on nobody" },
     {
-      // The v2 backfill asks as a webhook does, so it does not ask a
-      // requester who acted before the last push again.
       asks: false,
       github: {
         comments: [{ at: "2026-07-02T11:00:00.000Z", login: "Requester" }],
@@ -196,6 +192,15 @@ describe("limbo review ask", () => {
         ],
       },
       name: "the requester removed their own review request",
+    },
+    {
+      asks: false,
+      github: {
+        readiedForReview: [
+          { actor: "Requester", at: "2026-07-02T13:00:00.000Z" },
+        ],
+      },
+      name: "the requester marked it ready after the last push",
     },
     {
       asks: true,
@@ -282,7 +287,6 @@ describe("limbo review ask", () => {
         const h = createPluginHarness(fixture, requesterUsers);
         await h.heartbeat(Date.parse("2026-07-03T12:00:00.000Z"));
         await h.runStartedTasks();
-        // Only the requester, never a team or a code owner.
         expect(
           requests.filter((request) => request.startsWith("request")),
         ).toEqual(asks ? ["request Requester"] : []);

@@ -14,6 +14,19 @@ extension JSONDecoder {
   }
 }
 
+extension CodingUserInfoKey {
+  /// The base URL of the server that sent a REST payload. A model builds the
+  /// dashboard links that REST leaves out from it.
+  static let juniorBaseURL = CodingUserInfoKey(rawValue: "juniorBaseURL")!
+}
+
+/// The dashboard link at `path` on the server that sent the payload, or nil
+/// when the decoder has no server.
+func dashboardLink(_ decoder: Decoder, _ path: String) -> String? {
+  guard let base = decoder.userInfo[.juniorBaseURL] as? URL else { return nil }
+  return URL(string: path, relativeTo: base)?.absoluteString
+}
+
 extension Date {
   public static func junior(_ text: String) -> Date? {
     let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)

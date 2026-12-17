@@ -1,16 +1,3 @@
-/**
- * Link cards for one Sentry alert: a workflow that notifies people when its
- * monitors open or change an issue.
- *
- * The viewer's own Sentry account reads the alert, so Sentry decides who
- * may see it. The result is cached per viewer and alert for a minute:
- * `canView` reads the alert and the projects of its monitors, and `resolve`
- * draws the card from the same entry. Junior's org read token only finds
- * the org's region host.
- *
- * The card says when the alert fires and who it notifies, in plain words.
- * It never shows an email address.
- */
 import type {
   ObjectAnnotation,
   ObjectFacts,
@@ -28,14 +15,9 @@ import { sentryRegionOrigin } from "./region.js";
 
 type AlertFacts = Extract<ObjectFacts, { type: "alert" }>;
 
-// The same time as the card cache.
 const ALERT_CACHE_TTL_MS = 60_000;
-// Sentry refuses an alert that the token may not read, or a bad id.
 const REFUSED = [400, 401, 403, 404];
-// The card lists at most five projects and five notifications.
 const LIST_MAX = 5;
-// Monitors read to name the projects. An alert on more monitors than this
-// names the projects of the first ones.
 const DETECTORS_READ = 10;
 
 const conditionSchema = z.object({
@@ -83,13 +65,11 @@ const detectorsSchema = z.array(
 
 const projectsSchema = z.array(z.object({ id: z.string(), slug: z.string() }));
 
-/** What an alert card shows, read with the viewer's own token. */
 interface SentryAlert {
   name: string;
   facts: AlertFacts;
 }
 
-// What starts an alert, in Sentry's words where they are short.
 const TRIGGERS: Record<string, string> = {
   first_seen_event: "First seen",
   regression_event: "Regressed",
@@ -101,7 +81,6 @@ const TRIGGERS: Record<string, string> = {
   seer_activity_trigger: "Seer activity",
 };
 
-// `GroupCategory` in getsentry/sentry `issues/grouptype.py`.
 const ISSUE_CATEGORIES: Record<number, string> = {
   1: "Error",
   2: "Performance",
@@ -138,14 +117,12 @@ const MATCHES: Record<string, string> = {
   ns: "is not set",
 };
 
-// Issue priority, as `PriorityLevel` in getsentry/sentry stores it.
 const PRIORITIES: Record<number, string> = {
   25: "low",
   50: "medium",
   75: "high",
 };
 
-// Event level, as Python's `logging` numbers it.
 const LEVELS: Record<number, string> = {
   0: "sample",
   10: "debug",
@@ -178,7 +155,6 @@ const EMAIL_TARGETS: Record<string, string> = {
   issue_owners: "Email issue owners",
 };
 
-// A target can name a person by email, which the card never shows.
 const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 
 function text(value: string | null | undefined): string | undefined {
@@ -191,7 +167,6 @@ function isoTime(value: string | null | undefined): string | undefined {
   return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 }
 
-// An unknown condition type still reads as words, such as "Issue type".
 function humanize(type: string): string {
   const words = type.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -205,8 +180,6 @@ function matchText(subject: unknown, match: unknown, value: unknown): string {
 
 type FilterFields = { comparison: unknown; fields: Record<string, unknown> };
 
-// Plain words for each filter condition type. Undefined falls back to the
-// type name.
 const FILTER_TEXTS: Record<
   string,
   (filter: FilterFields) => string | undefined
@@ -246,7 +219,6 @@ const FILTER_TEXTS: Record<
     `Over ${String(fields["value"])} users in ${String(fields["interval"])}`,
 };
 
-/** Say what one filter condition of an alert checks, in plain words. */
 function filterText({ type, comparison }: z.infer<typeof conditionSchema>) {
   const fields =
     z.record(z.string(), z.unknown()).safeParse(comparison).data ?? {};
@@ -256,7 +228,6 @@ function filterText({ type, comparison }: z.infer<typeof conditionSchema>) {
   return read?.({ comparison, fields }) ?? humanize(type);
 }
 
-/** Summarize when an alert fires, such as "First seen · Feedback". */
 function triggerText(
   workflow: z.infer<typeof workflowSchema>,
 ): string | undefined {
@@ -276,7 +247,6 @@ function triggerText(
   );
 }
 
-/** Name each notification of an alert, such as "Slack @burak.kaya". */
 function notifyTexts(workflow: z.infer<typeof workflowSchema>): string[] {
   const names = (workflow.actionFilters ?? []).flatMap(({ actions }) =>
     (actions ?? []).map(({ type, config }) => {
@@ -296,7 +266,6 @@ function notifyTexts(workflow: z.infer<typeof workflowSchema>): string[] {
   );
 }
 
-/** Name the projects of an alert's monitors, as the viewer may see them. */
 async function readProjects(
   ctx: ObjectLinkContext,
   origin: string,
@@ -321,7 +290,6 @@ async function readProjects(
   const projectIds = [
     ...new Set(parsed.data.map(({ projectId }) => projectId ?? undefined)),
   ];
-  // The org-wide monitor has no project: the alert covers every project.
   if (projectIds.includes(undefined)) return ["All projects"];
   const ids = projectIds.filter((id) => id !== undefined).slice(0, LIST_MAX);
   if (ids.length === 0) return [];
@@ -345,7 +313,6 @@ async function readProjects(
     .map((slug) => slug.slice(0, 160));
 }
 
-/** Read the alert with the viewer's token. Nothing when Sentry refuses. */
 async function readAlert(
   ctx: ObjectLinkContext,
   origin: string,
@@ -378,7 +345,6 @@ async function readAlert(
   };
 }
 
-/** Read the alert for this viewer, cached per viewer and alert. */
 async function viewerAlert(
   ctx: ObjectLinkContext,
   url: URL,
@@ -423,7 +389,6 @@ async function resolveSentryAlertLink(
   };
 }
 
-/** Sentry alert links, on sentry.io and customer domains. */
 export const sentryAlertLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryAlertLink,
   filters: SENTRY_ALERT_LINK_FILTERS,

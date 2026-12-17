@@ -29,7 +29,6 @@ import { fenceLock, withLock } from "@/chat/state/locks";
 import { getWorkspace } from "@/workspaces/store";
 import type { Workspace, WorkspaceSnapshotBuild } from "@/workspaces/types";
 
-/** Input for the named, persistent Sandbox that owns one Workspace build. */
 export interface CreateWorkspaceSnapshotBuilderInput {
   name: string;
   runtime: string;
@@ -38,9 +37,7 @@ export interface CreateWorkspaceSnapshotBuilderInput {
   signal?: AbortSignal | undefined;
 }
 
-/** Detached setup command in a Workspace snapshot builder Sandbox. */
 export interface WorkspaceSnapshotCommand {
-  /** Wait until the command exits. `signal` stops only this wait. */
   wait(options: { signal: AbortSignal }): Promise<{
     exitCode: number;
     stdout(options?: { signal?: AbortSignal | undefined }): Promise<string>;
@@ -48,13 +45,9 @@ export interface WorkspaceSnapshotCommand {
   }>;
 }
 
-/** Saved Workspace snapshot builder Sandbox that one build job can continue. */
 export interface WorkspaceSnapshotBuilder {
-  /** Session pinned to the current VM session, without SDK replay. */
   session(): SandboxSession;
-  /** Start a command that keeps running after this request ends. */
   startDetachedCommand(input: SandboxCommandInput): Promise<string>;
-  /** Load a detached command that an earlier job started. */
   getCommand(
     commandId: string,
     options?: { signal?: AbortSignal | undefined },
@@ -64,8 +57,6 @@ export interface WorkspaceSnapshotBuilder {
   }): Promise<{ snapshotId: string; sizeBytes?: number }>;
 }
 
-// This module saves build progress and owns the Sandbox that runs the build.
-// Each call completes at most one saved step.
 const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
 const BUILD_TIMEOUT_ERROR = "Workspace snapshot build timed out after 1 hour";
 const BUILD_LOCK_TTL_MS = 2 * 60 * 1000;
@@ -76,10 +67,8 @@ const BUILD_COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 const BUILD_COMMAND_TIMEOUT_ERROR =
   "Workspace snapshot build phase timed out after 10 minutes";
 const COMMAND_STATUS_POLL_TIMEOUT_MS = 1_000;
-/** Leave time to save the build state before this request ends. */
 const STOP_BUFFER_MS = 40_000;
 
-/** Keep the build open when a request stops or the provider has a short failure. */
 function isCancelOrTransient(
   app: Pick<AppContext, "sandboxProvider">,
   error: unknown,
@@ -139,7 +128,6 @@ async function snapshotFromSql(
   };
 }
 
-/** Return a build only when it has enough saved state to continue. */
 function activeBuild(
   build: WorkspaceSnapshotBuild | null,
 ): WorkspaceSnapshotBuild | null {
@@ -172,7 +160,6 @@ function requireBuildWrite(
   }
 }
 
-/** Save a build failure, then delete its Sandbox. */
 async function markFailed(
   app: Pick<
     AppContext,
@@ -197,8 +184,6 @@ async function markFailed(
       "sandbox.workspace_snapshot.failure_persist_failed",
       { "app.workspace.id": workspace.id },
     );
-    // Another job may now use this Sandbox. Do not delete it unless this job
-    // saved the failure.
     return;
   }
   try {
@@ -212,7 +197,6 @@ async function markFailed(
   }
 }
 
-/** Stop a build after one hour. */
 async function requireRemainingBuildTime(
   app: Pick<
     AppContext,
@@ -229,7 +213,6 @@ async function requireRemainingBuildTime(
   throw new Error(BUILD_TIMEOUT_ERROR);
 }
 
-/** Save the snapshot when its setup command ends. */
 async function finishBuild(
   app: Pick<
     AppContext,
@@ -255,7 +238,6 @@ async function finishBuild(
       signal,
     );
     const command = await builder.getCommand(build.commandId, { signal });
-    // Start the poll timeout after the command loads so only the wait is soft.
     const pollSignal = AbortSignal.timeout(COMMAND_STATUS_POLL_TIMEOUT_MS);
     const waitSignal = signal
       ? AbortSignal.any([signal, pollSignal])
@@ -341,7 +323,6 @@ async function finishBuild(
   }
 }
 
-/** Create the Sandbox and save its name. */
 async function startBuild(
   app: Pick<
     AppContext,
@@ -416,12 +397,9 @@ async function startBuild(
             },
             { insertIfMissing: true, expectedRecipe: workspace },
           );
-        } catch {
-          // The build can still be cleaned up when this save fails.
-        }
+        } catch {}
       }
     } finally {
-      // The provider can create the Sandbox before it returns an error.
       try {
         await deleteBuilder(app, name);
       } catch (cleanupError) {
@@ -436,7 +414,6 @@ async function startBuild(
   }
 }
 
-/** Complete one saved setup step in the build Sandbox. */
 async function continueBuild(
   app: Pick<
     AppContext,
@@ -577,7 +554,6 @@ async function continueBuild(
   }
 }
 
-/** Use a ready snapshot or complete one saved build step. */
 async function advanceWorkspaceSnapshot(
   app: Pick<
     AppContext,
@@ -688,7 +664,6 @@ async function advanceWorkspaceSnapshot(
   return locked.acquired ? (locked.value ?? null) : null;
 }
 
-/** Check whether this request must stop soon. */
 function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
   if (shouldStop?.()) return true;
 
@@ -698,7 +673,6 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
   );
 }
 
-/** Return the ready snapshot or report that the Workspace must build one. */
 export async function requireReadyWorkspaceSnapshot(
   app: Pick<
     AppContext,
@@ -727,10 +701,6 @@ export async function requireReadyWorkspaceSnapshot(
   return snapshot;
 }
 
-/**
- * Continue a Workspace snapshot build from its saved state.
- * The full build can run for up to one hour.
- */
 export async function resolveWorkspaceSnapshot(
   app: Pick<
     AppContext,
@@ -751,7 +721,6 @@ export async function resolveWorkspaceSnapshot(
     removeCredentialRoute: boolean;
   },
 ): Promise<Snapshot> {
-  // Do some work before the first time check. This prevents empty job runs.
   let advanced = false;
   /* oxlint-disable no-await-in-loop -- Advance the snapshot one step at a time until it is ready. */
   for (;;) {

@@ -106,7 +106,6 @@ const listResponseSchema = z.object({
 
 type EventTime = z.infer<typeof eventTimeSchema>;
 
-/** Google's all-day `end.date` is exclusive; return the last day of the event. */
 function lastAllDayDate(end: EventTime): string | undefined {
   if (!end.date) return undefined;
   const day = new Date(`${end.date}T00:00:00Z`);
@@ -133,13 +132,6 @@ function eventLabel(
     : `${first}, all day`;
 }
 
-/**
- * Read the events Junior's account can see on one person's calendar.
- *
- * Google sharing settings decide what Junior sees. A calendar shared as
- * free/busy only returns busy blocks without titles. Descriptions are never
- * returned, because they often hold links and notes meant only for attendees.
- */
 export const listCalendarEventsTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -181,7 +173,6 @@ export const listCalendarEventsTool = definePluginTool({
       calendar,
       time_zone: timeZone,
     };
-    // Google returns 404 when Junior's account cannot see the calendar.
     if (response.status === 404) {
       return { ...result, events: [], truncated: false, visible: false };
     }

@@ -12,11 +12,9 @@ import type { InboxItem, InboxItemAssignee } from "./store";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 import type { UserInputAnswer } from "./user-input-request";
 
-/** How one close changes an open Inbox item. */
 export interface InboxItemClose {
   action?: string;
   answer?: UserInputAnswer;
-  /** The person who closed it. Unset when an agent closes it. */
   closedByUserId?: string;
   id: string;
   nowMs: number;
@@ -24,12 +22,6 @@ export interface InboxItemClose {
   status: "done" | "dismissed";
 }
 
-/**
- * Close one open Inbox item. Return false when the item was already closed,
- * so only the first close wins. One statement closes the item and its
- * question, clears its sent pushes, and moves the detail version of its
- * owner Conversation, so all of them commit together.
- */
 export async function closeInboxItem(
   db: JuniorDatabase,
   input: InboxItemClose,
@@ -40,7 +32,6 @@ export async function closeInboxItem(
     db
       .update(juniorInboxItems)
       .set({
-        // A question holds its own answer, who gave it, and when.
         answer: input.answer
           ? sql`case when ${juniorInboxItems.subjectKind} = ${INBOX_SUBJECT_KINDS.question} then null else ${JSON.stringify(input.answer)}::jsonb end`
           : null,
@@ -59,9 +50,7 @@ export async function closeInboxItem(
       )
       .returning({
         id: juniorInboxItems.id,
-        ownerConversationId: inboxItemOwnerThreadId().as(
-          "owner_conversation_id",
-        ),
+        ownerThreadId: inboxItemOwnerThreadId().as("owner_conversation_id"),
         subjectId: juniorInboxItems.subjectId,
         subjectKind: juniorInboxItems.subjectKind,
       }),
@@ -112,11 +101,11 @@ export async function closeInboxItem(
       .set({ detailVersion: nextDetailVersion })
       .where(
         inArray(
-          juniorThreads.conversationId,
-          db.select({ id: closed.ownerConversationId }).from(closed),
+          juniorThreads.threadId,
+          db.select({ id: closed.ownerThreadId }).from(closed),
         ),
       )
-      .returning({ conversationId: juniorThreads.conversationId }),
+      .returning({ threadId: juniorThreads.threadId }),
   );
   const rows = await db
     .with(closed, question, pushes, detail)
@@ -125,12 +114,6 @@ export async function closeInboxItem(
   return rows.length > 0;
 }
 
-/**
- * Return `item` as the close that just won changed it, so the caller does
- * not read it again. `closedBy` is the person who closed it. A question
- * keeps its earlier answer when the close gives none; another item drops it.
- * Keep it the same as what `getInboxItem` reads after the close.
- */
 export function closedInboxItem(
   item: InboxItem,
   close: Omit<InboxItemClose, "closedByUserId" | "id">,

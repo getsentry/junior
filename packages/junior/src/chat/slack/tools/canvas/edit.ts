@@ -79,7 +79,6 @@ export const slackCanvasEditToolDefinition = zodToolDefinition({
   outputSchema: slackCanvasEditOutputSchema,
 });
 
-/** Create a tool that edits a Slack canvas like a markdown file. */
 export function createSlackCanvasEditTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

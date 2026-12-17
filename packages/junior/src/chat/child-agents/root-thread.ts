@@ -1,10 +1,3 @@
-/**
- * Reads the authority of an action from the `message` events of the Run's
- * own Conversation, never one above it; compaction never rewrites them. A
- * message is the user's only when its stored author Identity belongs to the
- * person behind the Run's Actor or, in a Run that an agent started, when the
- * parent agent sent it. Others are context (`design/guardian.md`).
- */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
@@ -16,16 +9,9 @@ import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
 
-/**
- * Most root context messages that Guardian reads, newest first. Codex uses
- * 16. Messages that can authorize do not count toward this number.
- */
 const MAX_ROOT_MESSAGES = 16;
-/** Most characters of one root message. */
 const MAX_ROOT_MESSAGE_CHARS = 4_000;
-/** Most characters of all root messages together, with their labels. */
 const MAX_ROOT_THREAD_CHARS = 24_000;
-/** Message events read from the log. Edits and skipped messages use some. */
 const MAX_ROOT_MESSAGE_EVENTS = 64;
 
 type MessageData = Extract<
@@ -38,10 +24,6 @@ const messageAuthorSchema = z.object({
   userId: z.string(),
 });
 
-/**
- * Build the Actor that wrote one root message, from the runtime-recorded
- * author and the root's provider. Returns nothing when it is not known.
- */
 function messageAuthor(root: Thread, data: MessageData): Actor | undefined {
   const author = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
   const userId = author?.userId.trim();
@@ -64,11 +46,6 @@ function messageAuthor(root: Thread, data: MessageData): Actor | undefined {
     : undefined;
 }
 
-/**
- * Return the Identity ids of the person behind `actor`: every Identity of
- * their User, or only the Actor's own Identity when it has no User. A system
- * or local Actor has no user Identity, so this set is empty for it.
- */
 async function actorIdentityIds(
   app: Pick<AppContext, "sql" | "state">,
   actor: Actor,
@@ -79,7 +56,6 @@ async function actorIdentityIds(
   return new Set(identities.map((identity) => identity.id));
 }
 
-/** Label one root message with its real author. */
 function messageLabel(
   root: Thread,
   data: MessageData,
@@ -93,15 +69,12 @@ function messageLabel(
     return "system";
   }
   const stored = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
-  // In a Run that an agent started, a parent message is the instruction.
   if (!actor && isParentMessageAuthor(stored)) {
     return "user";
   }
-  // An Event Turn input, such as a child agent result, is not a person.
   if (data.meta?.["eventType"] !== undefined) {
     return "event";
   }
-  // A bot's or a parent agent's message is never a person's line.
   if (stored?.isBot === true || isParentMessageAuthor(stored)) {
     return "agent";
   }
@@ -109,8 +82,6 @@ function messageLabel(
     return "user";
   }
   const author = messageAuthor(root, data);
-  // The local CLI has no per-person Identity. Its messages use the system
-  // Identity, which events use too, so a local message counts by its Actor.
   if (
     author?.platform === "local" &&
     actor &&
@@ -118,25 +89,21 @@ function messageLabel(
   ) {
     return "user";
   }
-  // Only a line whose author ingress trusted can authorize.
   if (data.meta?.["trustedAuthor"] !== true) {
     return "untrusted person";
   }
   return "other person";
 }
 
-/** Characters of one message as Guardian reads it, with a label per line. */
 function renderedChars(message: RootThreadMessage): number {
   const lines = message.text.split("\n").length;
   return message.text.length + lines * (message.author.length + 2);
 }
 
-/** Only these labels can authorize an action. */
 function canAuthorize(message: RootThreadMessage): boolean {
   return message.author === "user" || message.author === "other person";
 }
 
-/** Use one line break, so a label cannot hide inside another line. */
 function normalizeLines(text: string): string {
   return text.split(LINE_BREAK).join("\n");
 }
@@ -149,11 +116,6 @@ function truncate(text: string, maxChars: number): string {
   return `${text.slice(0, half)}\n[truncated ${text.length - 2 * half} characters]\n${text.slice(-half)}`;
 }
 
-/**
- * Read the opening message of a Conversation: the oldest message, which
- * usually holds the original request or task. `seq` is set only when the
- * message is older than the read page.
- */
 async function readOpeningMessage(
   app: Pick<AppContext, "stores">,
   root: Thread,
@@ -161,7 +123,7 @@ async function readOpeningMessage(
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
   const store = app.stores.events;
   const event = (
-    await store.query(root.conversationId, {
+    await store.query(root.threadId, {
       afterSeq: -1,
       limit: 1,
       types: ["message"],
@@ -170,38 +132,27 @@ async function readOpeningMessage(
   if (event?.data.type !== "message") {
     return undefined;
   }
-  // The read page has the newest edit when the message is in it.
   const inPage = page.get(event.data.messageId);
   return inPage ? { data: inPage } : { data: event.data, seq: event.seq };
 }
 
-/**
- * Read a bounded projection of the Run's own Conversation for Guardian review
- * of one action. `actor` is the requester: the Actor whose instructions the
- * Run follows, or nothing when an agent writes them. Any person's messages
- * are labeled as authority. For a Run that an agent started, the requester's
- * are its parent agent's tasks and messages.
- */
 export async function readRootThread(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor: Actor | undefined;
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<RootThread> {
-  const root = await app.stores.conversations.get({
-    conversationId: args.conversationId,
+  const root = await app.stores.threads.get({
+    threadId: args.threadId,
   });
   if (!root) {
     return { messages: [], truncated: false };
   }
-  const page = await app.stores.events.query(root.conversationId, {
+  const page = await app.stores.events.query(root.threadId, {
     limit: MAX_ROOT_MESSAGE_EVENTS,
     types: ["message", "message_updated"],
   });
-  // Each message keeps the position of its original event. An edit changes
-  // only the text, never the author. An edit of a message older than the page
-  // has no position, so it is left out like the original.
   const byId = new Map<string, MessageData>();
   const orphanEdits = new Map<string, string>();
   for (const event of page.events) {
@@ -217,10 +168,7 @@ export async function readRootThread(
       orphanEdits.set(data.messageId, data.text);
     }
   }
-  // The opening message holds the original request or task, so it stays when
-  // newer messages push it out of the window.
   const pinnedRead = await readOpeningMessage(app, root, byId);
-  // The opening message has a position, so an edit of it in the page counts.
   const openingEdit = pinnedRead
     ? orphanEdits.get(pinnedRead.data.messageId)
     : undefined;
@@ -237,8 +185,6 @@ export async function readRootThread(
   const all: Array<RootThreadMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
     const text = normalizeLines(data.text).trim();
-    // A message that Junior did not answer still counts. It can hold a
-    // restriction or a revocation.
     if (!text || data.messageId === opening?.messageId) {
       continue;
     }
@@ -248,8 +194,6 @@ export async function readRootThread(
       text: truncate(text, MAX_ROOT_MESSAGE_CHARS),
     });
   }
-  // The opening message is not one of the newest messages, so it does not
-  // count toward their number. Its characters do count.
   const openingText = opening ? normalizeLines(opening.text).trim() : "";
   const pinned: RootThreadMessage[] =
     opening && openingText
@@ -260,9 +204,6 @@ export async function readRootThread(
           },
         ]
       : [];
-  // Messages that can authorize come first, newest first, so a later
-  // restriction or revocation stays when the read is cut. Context messages
-  // fill the rest, newest first.
   const kept = new Set<number>();
   let chars = pinned[0] ? renderedChars(pinned[0]) : 0;
   for (let index = all.length - 1; index >= 0; index -= 1) {
@@ -270,8 +211,6 @@ export async function readRootThread(
     if (!canAuthorize(message)) {
       continue;
     }
-    // Stop at the first one that does not fit. An older message must never
-    // stay when a newer one that can narrow it is cut.
     if (chars + renderedChars(message) > MAX_ROOT_THREAD_CHARS) {
       break;
     }
@@ -291,8 +230,6 @@ export async function readRootThread(
     chars += renderedChars(message);
     contextMessages += 1;
   }
-  // Keep the event order. A note marks each gap, so a reply is not read as
-  // the answer to a message that is not shown.
   const messages: RootThreadMessage[] = [];
   let omitted = 0;
   const addGapNote = () => {
@@ -313,14 +250,12 @@ export async function readRootThread(
     messages.push({ author: message.author, text: message.text });
   }
   addGapNote();
-  // When the opening message is older than the page, only messages between
-  // it and the page are missing.
   const firstSeq = page.events[0]?.seq;
   const hasOlder =
     pinnedRead?.seq === undefined || firstSeq === undefined
       ? page.hasOlder
       : (
-          await app.stores.events.query(root.conversationId, {
+          await app.stores.events.query(root.threadId, {
             afterSeq: pinnedRead.seq,
             beforeSeq: firstSeq,
             limit: 1,

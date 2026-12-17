@@ -1,8 +1,3 @@
-// The request text of a Turn on each engine: what plugin hooks read as
-// `text`, and what can unlock a manual-only skill. An Automation run's
-// instructions are its creator's request, without the task and Event text
-// around them. A parent agent's task is a request too, but it unlocks no
-// skill.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,7 +16,6 @@ const SKILL = {
   disableModelInvocation: true,
 };
 
-/** A plugin whose userPrompt hook records each request text it reads. */
 function recordingPlugin() {
   const texts: string[] = [];
   const plugin = defineJuniorPlugin({

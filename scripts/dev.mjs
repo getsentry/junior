@@ -1,9 +1,3 @@
-// `pnpm dev` entry. Runs `dev-server.mjs` inside one
-// `sentry local run --session junior`, so Nitro and every restart of it report
-// to the `junior` session of the Sentry Local daemon. The session stays
-// queryable after `pnpm dev` exits. The wrapper sets `SENTRY_SPOTLIGHT` for its
-// child. When it is already set, for example under another
-// `sentry local run`, this runs the dev server directly.
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,8 +7,6 @@ const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(scriptsDir, "..");
 const devServer = path.join(scriptsDir, "dev-server.mjs");
 
-// Read the env files into a copy, so that `.env.local` can set
-// `OPEN_SPOTLIGHT_WEB`. The dev server loads them itself.
 const env = { ...process.env };
 loadEnvFiles([workspaceRoot, path.join(workspaceRoot, "apps", "example")], {
   env,
@@ -25,10 +17,8 @@ if (env.SENTRY_SPOTLIGHT?.trim()) {
 } else {
   const openLocalUi = env.OPEN_SPOTLIGHT_WEB?.trim() === "1";
   const wrapper = spawn(
-    "pnpm",
+    path.join(workspaceRoot, "node_modules", ".bin", "sentry"),
     [
-      "exec",
-      "sentry",
       "local",
       "run",
       ...(openLocalUi ? ["--open"] : []),
@@ -41,7 +31,6 @@ if (env.SENTRY_SPOTLIGHT?.trim()) {
     ],
     { cwd: workspaceRoot, stdio: "inherit" },
   );
-  // The wrapper passes the signal to the dev server and exits with its code.
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => wrapper.kill(signal));
   }

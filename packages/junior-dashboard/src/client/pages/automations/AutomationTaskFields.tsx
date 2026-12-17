@@ -21,10 +21,6 @@ type InputState = {
   "aria-describedby"?: string;
 };
 
-/**
- * Edit what an Automation runs: a written instruction, or a skill with
- * optional context. Switching modes restores the saved task of that mode.
- */
 export function AutomationTaskFields(props: {
   task: AutomationTaskDraft;
   original: AutomationEdit;
@@ -34,14 +30,12 @@ export function AutomationTaskFields(props: {
   onChange(task: AutomationTaskDraft): void;
 }) {
   const { task, original } = props;
-  // Keep the context field open while its text is cleared.
   const [contextOpen, setContextOpen] = useState(
     task.kind === "skill" && task.context !== "",
   );
   const skills = useSkillsData().data;
   return (
     <>
-      {/* Field stretches its children. The toggle keeps its own width. */}
       <Field className="*:w-fit">
         <span id="run-label" className="text-sm font-semibold">
           Run
@@ -114,7 +108,6 @@ function SkillFields(props: {
 }) {
   const { task } = props;
   const selected = props.skills?.find((skill) => skill.name === task.skill);
-  // Wait for the skill list before calling a saved skill missing.
   const missing = Boolean(task.skill && props.skills && !selected);
   const skillError =
     props.fieldError("task.skill") ??
@@ -161,7 +154,6 @@ function SkillFields(props: {
           <Textarea
             id="task.context"
             rows={4}
-            // The person just asked to add context.
             autoFocus={task.context === ""}
             value={task.context}
             placeholder="What this automation needs beyond the skill, such as a repo, a threshold, or who to tag."

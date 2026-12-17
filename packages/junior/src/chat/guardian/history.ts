@@ -49,17 +49,12 @@ const rejectionMarkerSchema = z
     version: z.literal(1),
   })
   .strict();
-/**
- * Core-owned versioned transcript state for one rejected action. Stored
- * transcripts keep it, so a shape change needs a new version.
- */
 export type ToolActionRejectionMarker = z.output<typeof rejectionMarkerSchema>;
 
 const markedMessageSchema = z.object({
   details: z.object({ guardianActionRejection: rejectionMarkerSchema }),
 });
 
-/** Read a core-owned action rejection marker from one durable Pi message. */
 export function getToolActionRejectionMarker(
   message: unknown,
 ): ToolActionRejectionMarker | undefined {
@@ -67,12 +62,6 @@ export function getToolActionRejectionMarker(
     .guardianActionRejection;
 }
 
-/**
- * Consume and project one core-owned rejection into Pi's durable tool result.
- *
- * The marker field is reserved: tool-supplied values are stripped so only
- * state produced by the execution gate can survive into history.
- */
 export function projectToolActionRejection<
   TResult extends { details?: unknown; isError?: boolean },
 >(

@@ -25,10 +25,10 @@ const rootTurnTools = turnBehavior({
 
 async function webFiles() {
   const fixture = await createThreadFixture(testApp());
-  const conversationId = "local:web:send-files";
-  const destination = { platform: "local" as const, conversationId };
-  await fixture.conversationStore.recordActivity({
-    conversationId,
+  const threadId = "local:web:send-files";
+  const destination = { platform: "local" as const, threadId };
+  await fixture.threadStore.recordActivity({
+    threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
     destination,
     source: "web",
@@ -44,10 +44,10 @@ async function webFiles() {
   const context: ToolRuntimeContext = {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId,
-    conversationPrivacy: "private",
+    threadId,
+    threadPrivacy: "private",
     destination,
-    source: createWebSource(conversationId, "private"),
+    source: createWebSource(threadId, "private"),
     actor: fixture.actor,
     attachmentStorage: storage,
     egress: { fetch: ({ request }) => fetch(request) },
@@ -55,15 +55,16 @@ async function webFiles() {
       readFileToBuffer: async ({ path }) => files.get(path) ?? null,
       runCommand: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
       writeFiles: async () => undefined,
+      writeFileStream: async () => undefined,
     },
   };
-  return { ...fixture, context, storage, conversationId };
+  return { ...fixture, context, storage, threadId };
 }
 
 describe("web file delivery", () => {
   it("attaches sandbox files to a web Conversation without Slack or public publishing", async () => {
     const fixture = await webFiles();
-    const { context, conversationId, storage } = fixture;
+    const { context, threadId, storage } = fixture;
     expect(
       createTools(
         [],
@@ -95,11 +96,10 @@ describe("web file delivery", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: fixture.queue,
         waitUntil: () => undefined,
       }),
     );
-    const base = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const base = `/api/threads/${encodeURIComponent(threadId)}`;
     const headers = { "x-test-viewer": fixture.actor.email };
     const report = await (await app.request(base, { headers })).json();
     const delivered = report.events.filter(
@@ -140,7 +140,7 @@ describe("web file delivery", () => {
   });
 
   it("does not report delivery when storage fails and can retry the same files", async () => {
-    const { context, conversationId, storage } = await webFiles();
+    const { context, threadId, storage } = await webFiles();
     const tool = createTools([], {}, context, { toolState: createToolState() })[
       "sendFiles"
     ];
@@ -153,7 +153,7 @@ describe("web file delivery", () => {
     await expect(
       tool.execute(input, { toolCallId: "send-failed" }),
     ).rejects.toThrow("Storage unavailable");
-    const history = await testApp().stores.events.loadHistory(conversationId);
+    const history = await testApp().stores.events.loadHistory(threadId);
     expect(
       history.filter((event) => event.data.type === "attachments_delivered"),
     ).toEqual([]);

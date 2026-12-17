@@ -1,17 +1,14 @@
 import { sourceSchema, type Source } from "@sentry/junior-plugin-api";
 
-// TODO(dcramer): Delete SessionSource and this module after resume and SQL
-// Location reads no longer use Conversation.sessionSource.
-/** Legacy provider Source fields stored on a Conversation. */
+/*
+ * TODO(dcramer): Delete SessionSource and this module after resume and SQL
+ * Location reads no longer use Thread.sessionSource.
+ */
 export type SessionSource =
   | Extract<Source, { kind: "web" }>
   | Extract<Source, { kind: "local" }>
   | Omit<Extract<Source, { kind: "slack" }>, "messageTs">;
 
-/**
- * Normalize a Turn Source into legacy provider fields stored on a Conversation.
- * System Sources do not contain a Conversation Location.
- */
 export function normalizeSessionSource(
   value: Source | undefined,
 ): SessionSource | undefined {
@@ -22,14 +19,14 @@ export function normalizeSessionSource(
     return {
       kind: "local",
       visibility: value.visibility,
-      conversationId: value.conversationId,
+      threadId: value.threadId,
     };
   }
   if (value.kind === "web") {
     return {
       kind: "web",
       visibility: value.visibility,
-      conversationId: value.conversationId,
+      threadId: value.threadId,
     };
   }
   if (
@@ -51,7 +48,6 @@ export function normalizeSessionSource(
   };
 }
 
-/** Parse a serialized Source into legacy provider fields stored on a Conversation. */
 export function parseSessionSource(value: unknown): SessionSource | undefined {
   const parsed = sourceSchema.safeParse(value);
   return parsed.success ? normalizeSessionSource(parsed.data) : undefined;

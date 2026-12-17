@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** Show one period total inside a chart card, above its chart. */
 export function StatTile(props: {
   label: ReactNode;
   value: ReactNode;

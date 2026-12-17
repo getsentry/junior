@@ -12,7 +12,6 @@ import {
 } from "../components/ui/dialog";
 import { useSheet } from "../components/ui/useSheet";
 
-/** Ask for a new conversation title. Saving closes the dialog at once. */
 export function RenameThreadDialog(props: {
   title: string;
   onClose(): void;
@@ -30,8 +29,6 @@ export function RenameThreadDialog(props: {
       <DialogContent
         {...sheet.contentProps}
         finalFocus={() => {
-          // Base UI returns focus to the opener. After a save from the
-          // input, the browser rings that focus. Drop the ring before paint.
           if (savedRef.current) requestAnimationFrame(focusWithoutRing);
           return sheet.contentProps.finalFocus();
         }}
@@ -45,7 +42,7 @@ export function RenameThreadDialog(props: {
             sheet.close();
           }}
         >
-          <DialogTitle>Rename conversation</DialogTitle>
+          <DialogTitle>Rename thread</DialogTitle>
           <Field>
             <FieldLabel htmlFor={inputId}>Title</FieldLabel>
             <Input

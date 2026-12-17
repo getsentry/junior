@@ -53,7 +53,6 @@ class PostgresExecutor implements JuniorSqlExecutor {
   ): Promise<T[]> {
     const client = await this.pool.connect();
     try {
-      // A named statement uses the extended protocol, which accepts one statement only.
       const result = await client.query<QueryResultRow>({
         name: `junior_isolated_${++this.isolatedQueryId}`,
         text: statement,
@@ -148,7 +147,6 @@ class PostgresExecutor implements JuniorSqlExecutor {
       });
       return await callback();
     } finally {
-      // Ending the session releases the lock without replacing a migration error.
       client.release(true);
     }
   }
@@ -162,7 +160,6 @@ class PostgresExecutor implements JuniorSqlExecutor {
   }
 }
 
-/** Create the shared Node Postgres-backed Junior SQL executor. */
 export function createPostgresJuniorSqlExecutor(args: {
   applicationName?: string;
   connectionString: string;
@@ -175,8 +172,6 @@ export function createPostgresJuniorSqlExecutor(args: {
     max: 3,
     statement_timeout: args.statementTimeoutMs,
   });
-  // An idle client can fail when the server closes it. The pool replaces the
-  // client, so report the error instead of crashing the process.
   pool.on("error", (error) => {
     logException(error, "db.pool.client.failed", {
       "app.db.driver": "postgres",

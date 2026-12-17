@@ -28,7 +28,6 @@ import { FeedThreads } from "./feedThreads";
 import { DoneCheck } from "./DoneCheck";
 import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 
-/** Where a child Conversation stands, from its own run only. */
 export type ChildState =
   | "needs_you"
   | "blocked"
@@ -39,12 +38,6 @@ export type ChildState =
   | "stopped"
   | "done";
 
-/**
- * Read where a child Conversation stands. An open ask for the viewer comes
- * first, then a run that is going, then how an earlier Turn ended. An
- * answer that the viewer has not read is not an ask, so it does not lead.
- * An archived child is done.
- */
 export function childState(
   child: ThreadChildAgent,
   asksViewer: boolean,
@@ -54,23 +47,15 @@ export function childState(
   if (asksViewer) return "needs_you";
   if (status === "working") return "running";
   if (status === "failed") return "failed";
-  // It waits on someone else, such as a sign-in.
   if (status === "needs_input") return "needs_input";
   if (status === "idle" && lastResult === "blocked") return "blocked";
-  // A nested child can still work after this child's own run ended.
   if (treeState === "working") return "running";
   if (child.watching) return "watching";
   return status === "stopped" ? "stopped" : "done";
 }
 
-/** Finished children hide behind "Show more". */
 const FINISHED_STATES: ReadonlySet<ChildState> = new Set(["done", "stopped"]);
 
-/**
- * Read why each child is blocked or failed from the parent's loaded Events:
- * the latest blocked or failed agent update that a child sent, by child
- * Conversation id.
- */
 export function childUpdateReasons(
   events: ThreadDetailReport["events"] | undefined,
 ): Map<string, string> {
@@ -93,8 +78,7 @@ export function childUpdateReasons(
   return reasons;
 }
 
-/** Name a child Conversation: a Thread's own title first, then its task. */
-function childTitle(
+export function childTitle(
   child: ThreadChildAgent,
   feedTitle: string | undefined,
 ): string {
@@ -103,15 +87,12 @@ function childTitle(
   return feedTitle || child.title || child.name || kind;
 }
 
-// The status that each child state shows. Only an open ask from the child
-// is amber, as the panel sorts it.
 const CHILD_STATUSES: Partial<Record<ChildState, ThreadReportStatus>> = {
   failed: "failed",
   needs_you: "needs_input",
   running: "working",
 };
 
-/** Read a child's status indicator from its own run and its tree. */
 function childIndicatorState(child: ThreadChildAgent, state: ChildState) {
   return statusIndicatorState({
     archivedAt: child.archivedAt,
@@ -119,41 +100,28 @@ function childIndicatorState(child: ThreadChildAgent, state: ChildState) {
   });
 }
 
-/**
- * List the child Conversations of one Conversation, Threads and Tasks, by
- * their own state. A blocked or failed child names why. Finished and
- * archived children hide behind "Show more".
- */
 export function ThreadAgents(props: {
-  /** Children with an open ask that Needs you shows. */
   askingChildIds: ReadonlySet<string>;
-  /** List every child, grouped by state. */
   all?: boolean;
-  /** Open the full list. Overview links to it with a count. */
   onShowAll?: () => void;
   canEdit: boolean;
-  conversationId: string;
-  /** The parent's loaded Events, which hold each child's last update. */
+  threadId: string;
   events: ThreadDetailReport["events"] | undefined;
   onOpenTask(target: ThreadDrawerTarget): void;
 }) {
-  const children =
-    useThreadChildAgents(props.conversationId).data?.agents ?? [];
+  const children = useThreadChildAgents(props.threadId).data?.agents ?? [];
   const reasons = childUpdateReasons(props.events);
   const rows = children.map((child) => {
-    const state = childState(
-      child,
-      props.askingChildIds.has(child.conversationId),
-    );
+    const state = childState(child, props.askingChildIds.has(child.threadId));
     const row = (
       <ChildRow
         canEdit={props.canEdit}
         child={child}
-        key={child.conversationId}
+        key={child.threadId}
         onOpenTask={props.onOpenTask}
         reason={
           state === "blocked" || state === "failed"
-            ? reasons.get(child.conversationId)
+            ? reasons.get(child.threadId)
             : undefined
         }
         state={state}
@@ -161,8 +129,6 @@ export function ThreadAgents(props: {
     );
     return { row, state };
   });
-  // The children to look at lead, then running ones, then waiting ones.
-  // `sort` is stable, so each state keeps the loaded order.
   const rank = (state: ChildState) =>
     state === "needs_you" || state === "blocked" || state === "failed"
       ? 0
@@ -209,9 +175,8 @@ function ChildRow(props: {
   state: ChildState;
 }) {
   const { child } = props;
-  const feedThread = useContext(FeedThreads).get(child.conversationId);
+  const feedThread = useContext(FeedThreads).get(child.threadId);
   const title = childTitle(child, feedThread?.displayTitle);
-  // Archive checks the child's last activity, which only a feed Thread has.
   const lastSeenAt = feedThread?.lastSeenAt;
   const menu =
     props.canEdit && !child.redacted && lastSeenAt ? (
@@ -246,18 +211,17 @@ function ChildRow(props: {
   );
 }
 
-/** A Thread opens its page. A Task opens its transcript beside this page. */
-function childOpener(
+export function childOpener(
   child: ThreadChildAgent,
   onOpenTask: (target: ThreadDrawerTarget) => void,
 ): { onClick(): void } | { to: string } {
   if (child.kind === "thread") {
-    return { to: threadPath(child.conversationId) };
+    return { to: threadPath(child.threadId) };
   }
   return {
     onClick: () =>
       onOpenTask({
-        conversationId: child.conversationId,
+        threadId: child.threadId,
         ...(child.redacted
           ? undefined
           : {
@@ -269,18 +233,13 @@ function childOpener(
   };
 }
 
-/**
- * Archive a child after a confirm. A Task, or an archived Thread, has no
- * feed row with its last activity, so it is archived or restored from its
- * own page.
- */
 function ChildMenu(props: {
   child: ThreadChildAgent;
   lastSeenAt: string;
   title: string;
 }) {
   const { child, lastSeenAt } = props;
-  const archive = useArchiveThread(child.conversationId);
+  const archive = useArchiveThread(child.threadId);
   const [confirmArchive, setConfirmArchive] = useState(false);
   return (
     <>

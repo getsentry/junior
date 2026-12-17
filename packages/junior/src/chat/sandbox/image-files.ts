@@ -8,10 +8,6 @@ import {
   SandboxFileNotFoundError,
 } from "@/chat/sandbox/file-uploads";
 
-/**
- * Read a sandbox image for a model request. The file signature, not the file
- * name, sets the MIME type.
- */
 export async function readSandboxImage(
   path: string,
   readFile: (path: string) => Promise<Buffer | null | undefined>,

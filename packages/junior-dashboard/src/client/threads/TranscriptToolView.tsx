@@ -21,10 +21,6 @@ type ToolViewProps = {
   timestamp?: number | undefined;
 };
 
-/**
- * Render one tool invocation as it advances from running to a terminal
- * result. A message to another agent shows as its message row.
- */
 export const TranscriptToolView = memo(
   function TranscriptToolView(props: ToolViewProps) {
     const sent = sentAgentMessage(props.part);
@@ -38,13 +34,10 @@ export const TranscriptToolView = memo(
       <ToolCallView {...props} />
     );
   },
-  // A message row reads titles from the rest of the Conversation. Events
-  // store them before the message is sent, so newer events do not change
-  // them. The agent tree takes the current titles, such as after a rename.
   (previous, next) =>
     previous.part === next.part &&
     previous.timestamp === next.timestamp &&
-    previous.conversation.conversationId === next.conversation.conversationId &&
+    previous.conversation.threadId === next.conversation.threadId &&
     previous.conversation.agentTree === next.conversation.agentTree,
 );
 
@@ -93,13 +86,11 @@ function ToolCallView(props: ToolViewProps) {
     </ToolFrame>
   );
 
-  // A question that Junior asked shows as its one-line record. The tool call
-  // shows only when the viewer cannot read the item.
   const inboxItemId = inboxItemIdFromToolCall(props.part);
   if (inboxItemId) {
     return (
       <InboxItemAskRow
-        conversationId={props.conversation.conversationId}
+        threadId={props.conversation.threadId}
         fallback={frame}
         itemId={inboxItemId}
       />

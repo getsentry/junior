@@ -7,7 +7,6 @@ import { isValidPackageName, resolvePackageDir } from "@/package-resolution";
 const DASHBOARD_PACKAGE_NAME = "@sentry/junior-dashboard";
 const JUNIOR_PACKAGE_NAME = "@sentry/junior";
 
-/** Copy app, built-in skill, and declared plugin content into server output. */
 export function copyRuntimeContent(
   cwd: string,
   serverRoot: string,
@@ -64,7 +63,6 @@ export function copyRuntimeContent(
   }
 }
 
-/** Find the dashboard folder of content-hashed browser files that Nitro serves as static assets. */
 export function resolveDashboardPublicAssetsDir(cwd: string): string {
   const packageDir = resolvePackageDir(cwd, DASHBOARD_PACKAGE_NAME);
   if (!packageDir) {
@@ -75,7 +73,6 @@ export function resolveDashboardPublicAssetsDir(cwd: string): string {
   return dashboardAssetPath(packageDir, "public");
 }
 
-/** Copy extra file patterns into server output for files the bundler cannot trace. */
 export function copyIncludedFiles(
   cwd: string,
   serverRoot: string,

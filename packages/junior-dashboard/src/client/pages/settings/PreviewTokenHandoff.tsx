@@ -5,7 +5,6 @@ import { Button } from "../../components/ui/button";
 import { InlineError } from "../../components/InlineError";
 import { DashboardApiError, post } from "../../http";
 
-/** Return `value` when it is an http(s) origin, such as a Preview URL. */
 export function parsePreviewOrigin(value: string | null): string | undefined {
   if (!value) return undefined;
   try {
@@ -19,7 +18,6 @@ export function parsePreviewOrigin(value: string | null): string | undefined {
   }
 }
 
-// The example app's live preview reads the token from this form POST.
 function sendTokenToPreview(previewOrigin: string, token: string): void {
   const form = document.createElement("form");
   form.method = "post";
@@ -33,10 +31,6 @@ function sendTokenToPreview(previewOrigin: string, token: string): void {
   form.submit();
 }
 
-/**
- * Create a personal token for a Preview that Junior made for the viewer, and
- * send it to the Preview. The API refuses any other Preview.
- */
 export function PreviewTokenHandoff(props: {
   onCancel: () => void;
   previewOrigin: string;

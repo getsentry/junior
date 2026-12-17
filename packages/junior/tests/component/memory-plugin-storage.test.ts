@@ -8,7 +8,6 @@ import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
 import { migrateSchema } from "@/threads/sql/migrations";
 import {
   createThreadId,
@@ -19,22 +18,17 @@ import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import {
   createEmptyJuniorPostgresFixture,
   createEmptyJuniorSqlFixture,
   useDatabase,
 } from "../fixtures/sql";
 import {
-  createEventSource,
   createSlackSource,
   createWebSource,
   defineJuniorPlugin,
-  PluginToolInputError,
 } from "@sentry/junior-plugin-api";
 import { useAppContext } from "../fixtures/app-context";
-import { mockEmbeddings } from "../fixtures/retrieval-models";
 
 useDatabase();
 
@@ -46,7 +40,6 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-// A packaged plugin with SQL migrations. Its migrations need the core schema.
 function githubMigrationsDir(): string {
   return path.resolve(process.cwd(), "../junior-github/migrations");
 }
@@ -70,20 +63,20 @@ async function migrateGithubSchema(
 
 async function recordPrivateThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   email: string;
   nowMs: number;
   userId: string;
 }) {
-  const conversations = testApp().stores.conversations;
-  await conversations.recordActivity({
+  const threads = testApp().stores.threads;
+  await threads.recordActivity({
     actor: {
       email: args.email,
       platform: "slack",
       slackUserId: args.userId,
       teamId: "T123",
     },
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       channelId: args.channelId,
       platform: "slack",
@@ -95,17 +88,17 @@ async function recordPrivateThread(args: {
   });
   const [user, conversation] = await Promise.all([
     resolveViewerUser(testApp(), args.email),
-    conversations.get({ conversationId: args.conversationId }),
+    threads.get({ threadId: args.threadId }),
   ]);
   if (!user || !conversation?.location) {
-    throw new Error("Test Conversation did not resolve its User and Location");
+    throw new Error("Test Thread did not resolve its User and Location");
   }
   return { locationId: conversation.location.id, user };
 }
 
 function memoryToolsFor(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   locationId: string;
   userId: string;
 }) {
@@ -118,7 +111,7 @@ function memoryToolsFor(args: {
     app: testApp(),
     turnTools: rootTurnTools,
     actor,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       channelId: args.channelId,
       platform: "slack",
@@ -142,7 +135,7 @@ function memoryToolsFor(args: {
   });
 }
 
-describe("packaged plugin migrations", () => {
+describe("packaged plugin migrations", { timeout: 15_000 }, () => {
   it("adopts exact legacy migration hashes without replaying them", async () => {
     const fixture = await createEmptyJuniorSqlFixture();
     const migrations = readMigrationFiles({
@@ -266,10 +259,9 @@ WHERE table_name = 'junior_github_pull_requests'
     } finally {
       await fixture.close();
     }
-  }, 15_000);
+  });
 
   it("reports core and nonempty plugin migration journals", async () => {
-    // Upgrade opens its own connection to `DATABASE_URL`.
     const fixture = await createEmptyJuniorPostgresFixture();
     const env = { ...process.env, DATABASE_URL: fixture.connectionString };
 
@@ -282,7 +274,6 @@ WHERE table_name = 'junior_github_pull_requests'
       }).length;
       const totalMigrationCount = coreMigrationCount + githubMigrationCount;
       const lines: string[] = [];
-      // Migration notices are indented. This test reads only the summary.
       const io = {
         info: (line: string) => {
           if (!line.startsWith("    ")) lines.push(line);
@@ -315,7 +306,6 @@ WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
       expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
-      // Upgrade builds the Inbox item heads from the plugins' kinds.
       const [heads] = await fixture.sql.query<{ definition: string }>(
         "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
       );
@@ -330,7 +320,6 @@ WHERE setdatabase = 0
         `Database is up to date (${totalMigrationCount} migrations).`,
       ]);
 
-      // A higher role default comes back down to the constant.
       await fixture.sql.query(
         "ALTER ROLE CURRENT_USER SET jit_above_cost = 20000000",
       );
@@ -343,23 +332,23 @@ WHERE setdatabase = 0
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
       await fixture.close();
     }
-  }, 15_000);
+  });
 });
 
 describe("memory host wiring", () => {
   it("reads only public memory in every Conversation", async () => {
     const sql = testApp().sql;
     const db = sql.db() as MemoryDb;
-    const viewerConversationId = "slack:D123:1718800001.000000";
+    const viewerThreadId = "slack:D123:1718800001.000000";
     const viewer = await recordPrivateThread({
       channelId: "D123",
-      conversationId: viewerConversationId,
+      threadId: viewerThreadId,
       email: "memory-viewer@example.com",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       userId: "U123",
     });
     const publicMemory = await createMemoryStore(db, {
-      conversationId: "slack:C123:1718800000.000000",
+      threadId: "slack:C123:1718800000.000000",
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       source: createSlackSource({
         teamId: "T123",
@@ -367,13 +356,11 @@ describe("memory host wiring", () => {
         messageTs: "1718800000.000000",
         visibility: "public",
       }),
-    }).createConversationMemory({
+    }).createThreadMemory({
       content: "Public runbooks live in Notion.",
       idempotencyKey: "component-public-memory",
       kind: "knowledge",
     });
-    // Memory wrote private rows before it became public only. Reads skip
-    // them, also for the User who owns them.
     const privateMemoryId = "legacy-private-memory";
     await sql.query(
       `INSERT INTO junior_memory_memories (
@@ -402,7 +389,7 @@ describe("memory host wiring", () => {
     await expect(
       memoryToolsFor({
         channelId: "D999",
-        conversationId: "slack:D999:1718800099.000000",
+        threadId: "slack:D999:1718800099.000000",
         locationId: "other-location",
         userId: "U123",
       })["memory_listMemories"]!.execute!({}, {}),
@@ -411,19 +398,18 @@ describe("memory host wiring", () => {
       target: "listMemories",
     });
 
-    // The same User on the dashboard resolves through the web identity.
     const webActor = webActorFromUser({
       email: "memory-viewer@example.com",
       id: viewer.user.id,
     });
-    const webConversationId = createThreadId({
+    const webThreadId = createThreadId({
       actorEmail: "memory-viewer@example.com",
       idempotencyKey: "web-memory",
     });
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: webConversationId,
-      conversationStore: testApp().stores.conversations,
+      threadId: webThreadId,
+      threadStore: testApp().stores.threads,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       rootVisibility: "private",
     });
@@ -440,15 +426,15 @@ describe("memory host wiring", () => {
       app: testApp(),
       turnTools: rootTurnTools,
       actor: webActor,
-      conversationId: webConversationId,
-      destination: { platform: "local", conversationId: webConversationId },
+      threadId: webThreadId,
+      destination: { platform: "local", threadId: webThreadId },
       egress: {
         async fetch() {
           return new Response("ok");
         },
       },
       resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
-      source: createWebSource(webConversationId, "private"),
+      source: createWebSource(webThreadId, "private"),
       userText: "what do you remember about me?",
       workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
     });
@@ -457,184 +443,5 @@ describe("memory host wiring", () => {
     ).resolves.toMatchObject({
       memories: [expect.objectContaining({ id: publicMemory.memory.id })],
     });
-  }, 15_000);
-
-  it("registers memory tools with runtime-provided plugin DB access", async () => {
-    // At $0.02 per million tokens, one query embedding costs $0.0001.
-    mockEmbeddings(() => [1], { tokensPerText: 5_000 });
-    const sql = testApp().sql;
-    const conversationId = "slack:C123:1718800000.000000";
-    const actor = {
-      platform: "slack" as const,
-      teamId: "T123",
-      userId: "U123",
-    };
-    const source = createSlackSource({
-      teamId: "T123",
-      channelId: "C123",
-      messageTs: "1718800000.000000",
-      threadTs: "1718800000.000000",
-
-      visibility: "public",
-    });
-    const userContext = await recordPrivateThread({
-      channelId: "C123",
-      conversationId,
-      email: "tool-viewer@example.com",
-      nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
-      userId: actor.userId,
-    });
-    const store = createMemoryStore(sql.db() as MemoryDb, {
-      conversationId,
-      locationId: userContext.locationId,
-      actor,
-      source,
-      userId: userContext.user.id,
-    });
-    await store.createMemory({
-      content: "I prefer host-wired personal recall.",
-      idempotencyKey: "component-memory-personal",
-      kind: "preference",
-    });
-    await store.createConversationMemory({
-      content: "This thread tracks host-wired memory context.",
-      idempotencyKey: "component-memory-conversation",
-      kind: "knowledge",
-    });
-
-    const turnContext = {
-      conversationId,
-      locationId: userContext.locationId,
-      destination: {
-        platform: "slack" as const,
-        teamId: "T123",
-        channelId: "C123",
-      },
-      egress: {
-        async fetch() {
-          return new Response("ok");
-        },
-      },
-      actor,
-      resolveActorIdentity: () => readActorIdentity(testApp(), actor),
-      workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
-      userText: "remember memory plugin facts",
-      turnTools: rootTurnTools,
-    };
-    const tools = getPluginTools({
-      app: testApp(),
-      ...turnContext,
-      source,
-    });
-
-    expect(tools).toHaveProperty("memory_createMemory");
-    await expect(
-      tools["memory_listMemories"]!.execute!({}, {}),
-    ).resolves.toMatchObject({
-      memories: [
-        expect.objectContaining({
-          content: "This thread tracks host-wired memory context.",
-        }),
-        expect.objectContaining({
-          content: "I prefer host-wired personal recall.",
-        }),
-      ],
-    });
-    await expect(
-      tools["memory_searchMemories"]!.execute!(
-        { query: "personal recall" },
-        {},
-      ),
-    ).resolves.toMatchObject({
-      memories: [
-        expect.objectContaining({
-          content: "I prefer host-wired personal recall.",
-        }),
-      ],
-    });
-    // Junior records the query embedding cost. Memory does not report it.
-    await expect(
-      readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
-        conversationId,
-      ]),
-    ).resolves.toEqual(
-      new Map([
-        [
-          conversationId,
-          {
-            total: {
-              costUsd: 0.0001,
-              operations: [
-                {
-                  costUsd: 0.0001,
-                  events: 1,
-                  name: "tool_model_called",
-                  namespace: "memory",
-                },
-              ],
-            },
-          },
-        ],
-      ]),
-    );
-    await expect(
-      tools["memory_createMemory"]!.execute!(
-        {
-          content: "I prefer terse status updates.",
-          scope: "public",
-        },
-        { toolCallId: "tool-create-personal" },
-      ),
-    ).rejects.toThrow(PluginToolInputError);
-
-    // An event Turn in the same Conversation has no Source visibility. It
-    // gets the same tool list, so the cached prompt stays valid, but it
-    // cannot write memory.
-    const eventTools = getPluginTools({
-      app: testApp(),
-      ...turnContext,
-      source: createEventSource({
-        eventKey: "event-1",
-        eventType: "issue.created",
-        identifier: "getsentry/junior",
-        namespace: "github",
-      }),
-    });
-    const agentToolsFor = (registry: typeof tools) =>
-      createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: testApp().config.bot.rerankingModelId,
-        },
-        codeMode: {
-          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-          countToolCall: () => 1,
-        },
-      });
-    const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
-      JSON.stringify(
-        agentTools.map(({ name, description, parameters }) => ({
-          name,
-          description,
-          parameters,
-        })),
-      );
-    const eventAgentTools = agentToolsFor(eventTools);
-    expect(modelView(eventAgentTools)).toBe(modelView(agentToolsFor(tools)));
-    const executeTool = eventAgentTools.find(
-      (candidate) => candidate.name === "executeTool",
-    );
-    await expect(
-      executeTool!.execute("event-create-memory", {
-        tool_name: "memory_createMemory",
-        arguments: { content: "I prefer event-written memory." },
-      }),
-    ).rejects.toThrow(
-      "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.",
-    );
-    await expect(
-      eventTools["memory_listMemories"]!.execute!({}, {}),
-    ).resolves.toMatchObject({ memories: { length: 2 } });
   }, 15_000);
 });

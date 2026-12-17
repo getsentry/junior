@@ -13,7 +13,6 @@ import { renderInDocument } from "./render-in-document";
 
 const shimmerClass = /class="[^"]*\bshimmer\b/;
 
-/** Read rendered markup as plain text, one space between elements. */
 function text(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
@@ -22,7 +21,6 @@ function text(html: string): string {
     .trim();
 }
 
-/** Hover a metric like a person does and return its markup and open tooltip. */
 async function hoverMetric(node: ReactNode): Promise<string> {
   const container = await renderInDocument(
     <TooltipProvider>{node}</TooltipProvider>,
@@ -127,7 +125,7 @@ describe("CostMetric", () => {
       ),
     );
     expect(html).toContain("this agent $0.1900");
-    expect(html).toContain("3 child conversations $0.1100");
+    expect(html).toContain("3 child threads $0.1100");
   });
 
   it("lists the largest models and operations, then rolls up the rest", async () => {
@@ -219,7 +217,6 @@ describe("CostMetric", () => {
       ),
     );
 
-    // Model history wins over the stale saved cost.
     expect(html).toContain("Estimated cost $0.0430");
     expect(html).toContain(
       "Guardian $0.0014 Memory recall $0.0004 Thinking routing $0.0002",
@@ -253,7 +250,6 @@ describe("TokenMetric", () => {
     );
     expect(html).toContain("Tokens 2.4k");
     expect(html).toContain("By model gpt-5 2k gpt-5-mini 400");
-    // Token types belong in the Details drawer.
     expect(html).not.toContain("input");
   });
 

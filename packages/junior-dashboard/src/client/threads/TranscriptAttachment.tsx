@@ -25,12 +25,10 @@ import { TextAttachmentPreview } from "./TextAttachmentPreview";
 import { textPreviewLanguage } from "./textPreview";
 import { HighlightText, useTranscriptSearch } from "./transcriptSearch";
 
-/** True for a local file that the transcript can show as an image. */
 export function isImageFile(file: File): boolean {
   return INPUT_IMAGE_TYPES.some((type) => type === file.type);
 }
 
-/** Object URL that previews a local file while the component shows it. */
 export function useFileUrl(file: File): string | undefined {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
@@ -41,15 +39,13 @@ export function useFileUrl(file: File): string | undefined {
   return url;
 }
 
-/** Build the private read route for one stored conversation attachment. */
 export function threadAttachmentUrl(
-  conversationId: string,
+  threadId: string,
   attachmentId: string,
 ): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  return `/api/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
-/** Short size label, such as `3.2 MB`. */
 export function formatAttachmentBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -71,36 +67,30 @@ function attachmentMeta(attachment: MessageAttachment): string {
 }
 
 function previewImages(
-  conversationId: string,
+  threadId: string,
   attachments: readonly MessageAttachment[],
 ): PreviewImage[] {
   return attachments.filter(isInlineImage).map((attachment) => ({
     context: attachmentMeta(attachment),
     filename: attachment.filename,
-    src: threadAttachmentUrl(conversationId, attachment.id),
+    src: threadAttachmentUrl(threadId, attachment.id),
   }));
 }
 
-/**
- * Group stored transcript images so one preview pages through one group. A
- * user message keeps its own images. The images Junior sends after it, across
- * any number of messages, form that message's response.
- */
 export function transcriptImageGroups(
-  conversationId: string,
+  threadId: string,
   messages: readonly TranscriptViewMessage[],
 ): PreviewImage[][] {
   const groups: PreviewImage[][] = [];
   let response: PreviewImage[] | undefined;
   for (const message of messages) {
     if (message.role === "user") {
-      const sent = previewImages(conversationId, message.attachments ?? []);
+      const sent = previewImages(threadId, message.attachments ?? []);
       if (sent.length > 0) groups.push(sent);
-      // A context message can arrive during a response. It does not start one.
       if (!message.context) response = undefined;
       continue;
     }
-    const delivered = previewImages(conversationId, [
+    const delivered = previewImages(threadId, [
       ...(message.attachments ?? []),
       ...message.parts.flatMap((part) =>
         part.type === "attachments_delivered" ? part.attachments : [],
@@ -120,15 +110,14 @@ const TranscriptImageGroupsContext = createContext<
   readonly (readonly PreviewImage[])[]
 >([]);
 
-/** Share the transcript image groups with each image preview below it. */
 export function TranscriptImagesProvider(props: {
   children: ReactNode;
-  conversationId: string;
+  threadId: string;
   messages: readonly TranscriptViewMessage[];
 }) {
   const groups = useMemo(
-    () => transcriptImageGroups(props.conversationId, props.messages),
-    [props.conversationId, props.messages],
+    () => transcriptImageGroups(props.threadId, props.messages),
+    [props.threadId, props.messages],
   );
   return (
     <TranscriptImageGroupsContext.Provider value={groups}>
@@ -137,26 +126,20 @@ export function TranscriptImagesProvider(props: {
   );
 }
 
-// Every media tile shares one column width and one 4:3 frame, so images and
-// videos of any size line up. Files use a row of the same width below them.
 const ATTACHMENT_COLUMNS_CLASS = "sm:grid-cols-[repeat(auto-fill,15rem)]";
 const MEDIA_GRID_CLASS = `grid min-w-0 grid-cols-2 gap-2 ${ATTACHMENT_COLUMNS_CLASS}`;
-// A file row needs the full phone width to show its name and size.
 const FILE_GRID_CLASS = `grid min-w-0 grid-cols-1 gap-2 ${ATTACHMENT_COLUMNS_CLASS}`;
 const MEDIA_FRAME_CLASS =
   "block aspect-[4/3] w-full overflow-hidden rounded-lg border border-dashboard-border bg-dashboard-fill-faint";
 const TRANSCRIPT_IMAGE_CLASS = "size-full object-cover";
 const TRANSCRIPT_IMAGE_TRIGGER_CLASS = `${MEDIA_FRAME_CLASS} transition-colors hover:border-dashboard-border-interactive focus-visible:outline-2 focus-visible:outline-dashboard-focus`;
 
-/** Show message media in equal tiles, then files in equal rows below them. */
 export function TranscriptAttachments(props: {
   attachments: MessageAttachment[];
-  conversationId: string;
+  threadId: string;
 }) {
   const search = useTranscriptSearch();
   if (props.attachments.length === 0) return null;
-  // Search highlights filenames, so every attachment shows as a file row.
-  // A pending file has no bytes to show yet, so it stays a file row.
   const isMedia = (attachment: MessageAttachment) =>
     !search.active &&
     !attachment.pending &&
@@ -174,7 +157,7 @@ export function TranscriptAttachments(props: {
           {media.map((entry) => (
             <TranscriptMediaTile
               attachment={entry.attachment}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               key={entry.key}
             />
           ))}
@@ -185,7 +168,7 @@ export function TranscriptAttachments(props: {
           {files.map((entry) => (
             <TranscriptFileRow
               attachment={entry.attachment}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               key={entry.key}
             />
           ))}
@@ -195,7 +178,6 @@ export function TranscriptAttachments(props: {
   );
 }
 
-/** Show the files of a send before the server stores them. */
 export function TranscriptLocalFiles(props: { files: File[] }) {
   const entries = props.files.map((file, index) => ({
     file,
@@ -284,13 +266,12 @@ function MediaCaption(props: {
   );
 }
 
-/** Render one stored image or video in a fixed media frame. */
 function TranscriptMediaTile(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const groups = useContext(TranscriptImageGroupsContext);
-  const href = threadAttachmentUrl(props.conversationId, props.attachment.id);
+  const href = threadAttachmentUrl(props.threadId, props.attachment.id);
   const { filename, bytes } = props.attachment;
 
   if (isInlineImage(props.attachment)) {
@@ -313,8 +294,6 @@ function TranscriptMediaTile(props: {
     );
   }
 
-  // A small frame crowds the native controls on a phone, so a video takes
-  // the full row there.
   return (
     <figure className="col-span-2 grid min-w-0 gap-1 sm:col-span-1">
       <video
@@ -334,27 +313,18 @@ function TranscriptMediaTile(props: {
   );
 }
 
-// Every file row shares this look. A stored file is a preview button or a
-// download link; a file that is still sending is neither. A large Slack file
-// that Junior has not stored yet has its own Download button.
 const FILE_ROW_SHELL_CLASS =
   "grid w-full min-w-0 items-center gap-2 rounded-lg border border-dashboard-border bg-dashboard-fill-faint px-3 py-2 text-left font-sans no-underline";
 const FILE_ROW_BASE_CLASS = `${FILE_ROW_SHELL_CLASS} grid-cols-[auto_minmax(0,1fr)]`;
 const FILE_ROW_CLASS = `${FILE_ROW_BASE_CLASS} cursor-pointer transition-colors hover:border-dashboard-border-interactive hover:bg-dashboard-fill-hover focus-visible:outline-2 focus-visible:outline-dashboard-focus`;
 const PENDING_FILE_ROW_CLASS = `${FILE_ROW_SHELL_CLASS} grid-cols-[auto_minmax(0,1fr)_auto]`;
 
-/**
- * Render a large Slack file that Junior has not stored yet. Download loads the
- * file URL in a hidden frame, and the server streams it from Slack. A saved
- * file never loads a document in the frame. An error response does, and the
- * conversation page stays in place, so the row then asks the server why.
- */
 function PendingFileRow(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const downloadHref = `${threadAttachmentUrl(
-    props.conversationId,
+    props.threadId,
     props.attachment.id,
   )}?download=true`;
   const { filename } = props.attachment;
@@ -411,13 +381,12 @@ function PendingFileRow(props: {
   );
 }
 
-/** Render one stored file as a row that previews text or downloads the file. */
 function TranscriptFileRow(props: {
   attachment: MessageAttachment;
-  conversationId: string;
+  threadId: string;
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
-  const href = threadAttachmentUrl(props.conversationId, props.attachment.id);
+  const href = threadAttachmentUrl(props.threadId, props.attachment.id);
   const meta = attachmentMeta(props.attachment);
   const language = textPreviewLanguage(props.attachment);
   const label = (
@@ -426,16 +395,11 @@ function TranscriptFileRow(props: {
 
   if (props.attachment.pending) {
     return (
-      <PendingFileRow
-        attachment={props.attachment}
-        conversationId={props.conversationId}
-      />
+      <PendingFileRow attachment={props.attachment} threadId={props.threadId} />
     );
   }
 
   if (!language) {
-    // `target="_blank"`: an installed iOS home screen app has no back button.
-    // Opening a file in the same window traps the user in the iOS file preview.
     return (
       <a
         className={FILE_ROW_CLASS}
@@ -475,7 +439,6 @@ function TranscriptFileRow(props: {
 function FileRowLabel(props: {
   filename: string;
   meta: string;
-  /** A line under the meta, such as download progress or its failure. */
   status?: { error?: boolean; label: string };
 }) {
   return (

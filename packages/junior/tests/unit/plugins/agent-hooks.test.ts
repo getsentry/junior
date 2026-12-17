@@ -43,7 +43,7 @@ import {
 import {
   getPluginApiRoutes,
   getPluginRoutes,
-  getPluginSlackConversationLink,
+  getPluginSlackFooterLink,
 } from "@/chat/plugins/hooks/routes";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
@@ -102,9 +102,9 @@ const TEST_ACTOR = {
 
 const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:test:agent-hooks",
+  threadId: "local:test:agent-hooks",
 } as const;
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 const TEST_EGRESS = {
   async fetch() {
     return new Response("ok");
@@ -194,10 +194,10 @@ function fakeSandbox(
         })),
       );
     },
+    async writeFileStream() {},
   };
 }
 
-/** Operational reports of the test plugins, without the core Memory report. */
 async function testPluginReports(app: AppContext) {
   const reports = await getPluginOperationalReports(app, 123);
   return reports.filter((report) => report.pluginName !== "memory");
@@ -213,7 +213,6 @@ describe("agent plugin hooks", () => {
         threadTs: "1718800000.000000",
       }).visibility,
     ).toBe("public");
-    // Without a signal, C-prefixed channels fail closed to private.
     expect(
       createSlackSource({
         teamId: "T123",
@@ -371,7 +370,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
           userText: "remember this",
@@ -421,7 +420,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           actor: webActor,
           destination: slackDestination,
           source: webSource,
@@ -471,7 +470,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
           userText: "hello",
@@ -516,7 +515,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
           userText: "hello",
@@ -546,7 +545,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
           userText: "hello",
@@ -588,7 +587,7 @@ describe("agent plugin hooks", () => {
       getPluginUserPromptContributions(builtApp, {
         context: {
           app: builtApp,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           source: LOCAL_SOURCE,
           destination: LOCAL_DESTINATION,
           userText: "hello",
@@ -647,7 +646,6 @@ describe("agent plugin hooks", () => {
             tools() {
               return {
                 demoTool: demoPluginTool("Demo tool"),
-                // Only a core registration can skip review.
                 writeTool: {
                   ...demoPluginTool("Write tool"),
                   approvalMode: "approve",
@@ -667,7 +665,7 @@ describe("agent plugin hooks", () => {
     const context = {
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
       actor: TEST_ACTOR,
       egress: TEST_EGRESS,
@@ -754,7 +752,7 @@ describe("agent plugin hooks", () => {
     const tools = getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: "local:web:dashboard-1",
+      threadId: "local:web:dashboard-1",
       destination: LOCAL_DESTINATION,
       actor: webActor,
       egress: TEST_EGRESS,
@@ -792,7 +790,7 @@ describe("agent plugin hooks", () => {
     getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       destination: SLACK_DESTINATION,
       actor: TEST_ACTOR,
       egress: TEST_EGRESS,
@@ -835,7 +833,7 @@ describe("agent plugin hooks", () => {
     const tools = getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       source: LOCAL_SOURCE,
@@ -887,7 +885,7 @@ describe("agent plugin hooks", () => {
     const tools = getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       source: LOCAL_SOURCE,
@@ -921,7 +919,7 @@ describe("agent plugin hooks", () => {
     const tools = getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       source: LOCAL_SOURCE,
@@ -954,7 +952,7 @@ describe("agent plugin hooks", () => {
     const tools = getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       source: LOCAL_SOURCE,
@@ -992,7 +990,7 @@ describe("agent plugin hooks", () => {
       {
         app: builtApp,
         turnTools: rootTurnTools,
-        conversationId: LOCAL_DESTINATION.conversationId,
+        threadId: LOCAL_DESTINATION.threadId,
         destination: LOCAL_DESTINATION,
         egress: TEST_EGRESS,
         source: LOCAL_SOURCE,
@@ -1047,7 +1045,7 @@ describe("agent plugin hooks", () => {
     getPluginTools({
       app: builtApp,
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       mcpToolManager: {
@@ -1467,7 +1465,6 @@ describe("agent plugin hooks", () => {
     expect(routes[0]?.pluginName).toBe("agent-demo");
     const viewer = await resolveUser?.("person@example.com");
     expect(viewer).toMatchObject({ email: "person@example.com" });
-    // The same email resolves to the user that the first call created.
     await expect(resolveUser?.("Person@Example.com")).resolves.toEqual(viewer);
     const response = await routes[0]!.app.fetch(
       new Request("http://localhost/demo"),
@@ -1518,15 +1515,15 @@ describe("agent plugin hooks", () => {
             description: "Agent demo",
           },
           hooks: {
-            slackConversationLink() {
+            slackFooterLink() {
               return { url: "javascript:alert(1)" };
             },
           },
         }),
       ],
     });
-    expect(() => getPluginSlackConversationLink(app, "slack:C1:123")).toThrow(
-      'Plugin "agent-demo" slackConversationLink must return an absolute http(s) URL',
+    expect(() => getPluginSlackFooterLink(app, "slack:C1:123")).toThrow(
+      'Plugin "agent-demo" slackFooterLink must return an absolute http(s) URL',
     );
   });
 
@@ -1777,8 +1774,6 @@ describe("agent plugin hooks", () => {
             },
             beforeToolExecute(ctx) {
               expect(ctx.actor).toEqual(TEST_ACTOR);
-              // No `actors` getter was passed to createPluginHookRunner, so the
-              // hook context falls back to the single run actor.
               expect(ctx.actors).toEqual([TEST_ACTOR]);
               ctx.env.set("AGENT_PLUGIN", TEST_ACTOR.userId);
               if (
@@ -1898,7 +1893,7 @@ describe("agent plugin hooks", () => {
     let activeWorkspaceId: string | undefined;
     const runner = createPluginHookRunner(app, {
       toolRun: {
-        conversationId: "slack:C1:1700000000.000100",
+        threadId: "slack:C1:1700000000.000100",
         models: app.config.bot,
         turnId: "turn-1",
         sandbox: () => ({
@@ -2067,9 +2062,6 @@ describe("agent plugin hooks", () => {
       teamId: "T123",
       userId: "U456",
     } as const;
-    // Mirrors how the run threads committed instruction provenance: the
-    // getter reads live state, so mid-run growth (steering) is visible to
-    // the next tool call without re-creating the hook runner.
     let liveActors: unknown[] = [TEST_ACTOR];
     const runner = createPluginHookRunner(app, {
       actor: TEST_ACTOR,
@@ -2084,7 +2076,6 @@ describe("agent plugin hooks", () => {
   });
 });
 
-// The context of each runtime, without the app that the test adds.
 type ContextWithoutApp = ToolRuntimeContext extends infer Context
   ? Context extends unknown
     ? Omit<Context, "app">
@@ -2095,7 +2086,7 @@ describe("getPluginTools channel resolution", () => {
   function capturePluginContext(
     context: ContextWithoutApp = {
       turnTools: rootTurnTools,
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       destination: LOCAL_DESTINATION,
       egress: TEST_EGRESS,
       source: LOCAL_SOURCE,
@@ -2135,7 +2126,7 @@ describe("getPluginTools channel resolution", () => {
   it("passes runtime-owned destination directly to plugin hooks", () => {
     const source = slackSource("DDM");
     const ctx = capturePluginContext({
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source,
       destination: {
@@ -2155,9 +2146,8 @@ describe("getPluginTools channel resolution", () => {
   });
 
   it("computes channelCapabilities from the Conversation Location", () => {
-    // DM channel: canvas and reactions yes, standalone channel-post no
     const ctx = capturePluginContext({
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
       location: {
@@ -2183,7 +2173,7 @@ describe("getPluginTools channel resolution", () => {
   it("exposes Slack context and Actor for a Parent message", () => {
     const ctx = capturePluginContext({
       turnTools: rootTurnTools,
-      conversationId: "agent-invocation:invocation-1",
+      threadId: "agent-invocation:invocation-1",
       source: { kind: "parent_message" },
       actor: TEST_ACTOR,
       destination: SLACK_DESTINATION,
@@ -2204,7 +2194,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("creates a direct credential subject when channelId is a DM", () => {
     const ctx = capturePluginContext({
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("DDM"),
       destination: {
@@ -2226,7 +2216,7 @@ describe("getPluginTools channel resolution", () => {
 
   it("does not create a credential subject when channelId is not a DM", () => {
     const ctx = capturePluginContext({
-      conversationId: "slack:DDM:1712345.0001",
+      threadId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,
       source: slackSource("CSOURCE"),
       destination: {
@@ -2242,9 +2232,9 @@ describe("getPluginTools channel resolution", () => {
     expect(ctx.slack?.credentialSubject).toBeUndefined();
   });
 
-  it("exposes conversationId to plugins", () => {
+  it("exposes threadId to plugins", () => {
     const ctx = capturePluginContext({
-      conversationId: "slack:DDM:1780479160.406339",
+      threadId: "slack:DDM:1780479160.406339",
       destination: SLACK_DESTINATION,
       egress: TEST_EGRESS,
       turnTools: rootTurnTools,
@@ -2252,7 +2242,7 @@ describe("getPluginTools channel resolution", () => {
       workspace: {} as any,
     });
 
-    expect(ctx.conversationId).toBe("slack:DDM:1780479160.406339");
+    expect(ctx.threadId).toBe("slack:DDM:1780479160.406339");
   });
 
   it("exposes db to plugin hooks", () => {
@@ -2276,8 +2266,8 @@ describe("getPluginTools channel resolution", () => {
     });
     const ctx = capturePluginContext(undefined, configured.config);
     expect(ctx.slack).toBeUndefined();
-    expect(ctx.conversationLink).toEqual({
-      url: `https://junior.example.com/conversations/${encodeURIComponent(LOCAL_DESTINATION.conversationId)}`,
+    expect(ctx.threadLink).toEqual({
+      url: `https://junior.example.com/conversations/${encodeURIComponent(LOCAL_DESTINATION.threadId)}`,
     });
   });
 });

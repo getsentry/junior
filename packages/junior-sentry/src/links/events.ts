@@ -1,13 +1,3 @@
-/**
- * Link cards for one Sentry event, opened by project and event id.
- *
- * The viewer's own Sentry account reads the event, so Sentry decides who
- * may see it. The result is cached per viewer and event for a minute:
- * `canView` reads the event, and `resolve` draws the card from the same
- * entry. Junior's org read token only finds the org's region host. The
- * card shows the title, level, project, release, environment, and time,
- * never the event's data or tags beyond those.
- */
 import {
   objectSummary,
   type ObjectAnnotation,
@@ -23,12 +13,9 @@ import {
 } from "./event-urls.js";
 import { sentryRegionOrigin } from "./region.js";
 
-// The same time as the card cache.
 const EVENT_CACHE_TTL_MS = 60_000;
-// Sentry refuses an event that the token may not read, or a bad id.
 const REFUSED = [400, 401, 403, 404];
 
-/** What an event card shows, read with the viewer's own token. */
 interface SentryEvent {
   title: string;
   culprit?: string | undefined;
@@ -53,7 +40,6 @@ function text(value: string | null | undefined): string | undefined {
   return trimmed ? trimmed.slice(0, 160) : undefined;
 }
 
-/** Keep only the fields the card shows. */
 function sentryEvent(data: z.infer<typeof eventSchema>): SentryEvent {
   const tag = (key: string) =>
     text(data.tags?.find((entry) => entry.key === key)?.value);
@@ -68,7 +54,6 @@ function sentryEvent(data: z.infer<typeof eventSchema>): SentryEvent {
   };
 }
 
-/** Read the event with the viewer's token. Nothing when Sentry refuses. */
 async function readEvent(
   ctx: ObjectLinkContext,
   origin: string,
@@ -90,7 +75,6 @@ async function readEvent(
   return parsed?.success ? sentryEvent(parsed.data) : null;
 }
 
-/** Read the event for this viewer, cached per viewer and event. */
 async function viewerEvent(
   ctx: ObjectLinkContext,
   url: URL,
@@ -142,7 +126,6 @@ async function resolveSentryEventLink(
   };
 }
 
-/** Sentry project event links, on sentry.io and customer domains. */
 export const sentryEventLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryEventLink,
   filters: SENTRY_EVENT_LINK_FILTERS,

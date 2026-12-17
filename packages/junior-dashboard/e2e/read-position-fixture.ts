@@ -4,7 +4,6 @@ import { withRequestedMailbox } from "./harness";
 
 const PAGE_SIZE = 40;
 
-/** Record the query of each events page request. */
 export function recordPageRequests(page: Page) {
   const requests: string[] = [];
   page.on("request", (request) => {
@@ -14,20 +13,14 @@ export function recordPageRequests(page: Page) {
   return requests;
 }
 
-/**
- * Mock one completed Conversation whose server read position moves forward.
- * Its detail brings `unreadPage` only when `servesUnreadPage` is set. Else the
- * page around the read position comes from the events API, like when the
- * first fetch did not ask for it.
- */
 export async function mockReadPositionThread(
   page: Page,
   input: { eventCount: number; lastReadSeq: number },
 ) {
   const generatedAt = "2026-08-07T11:00:00.000Z";
-  const conversationId = "read-position";
+  const threadId = "read-position";
   const conversation = {
-    conversationId,
+    threadId,
     cumulativeDurationMs: 1_000,
     displayTitle: "Read position",
     isParticipant: true,
@@ -41,33 +34,20 @@ export async function mockReadPositionThread(
   };
   const pageReads: Request[] = [];
   const state = {
-    conversationId,
+    threadId,
     eventCount: input.eventCount,
-    /** Holds detail responses until it resolves. */
     detailGate: Promise.resolve(),
-    /** Holds `around`, `after`, and link page responses until it resolves. */
     newerGate: Promise.resolve(),
-    /** The first `around` or `after` cursor or link seq that it holds. */
     newerGateAfter: 0,
-    /** Fail the pages that `newerGate` holds. */
     failNewer: false,
-    /** The event that starts Turn `turn-<seq>`. */
     turnStartSeq: -1,
-    /** The event that captured the memories of the shared memory mock. */
     memoryCaptureSeq: -1,
-    /** Events that finish a Turn. */
     turnEndSeqs: [] as number[],
-    /** Events that record a Task of the Turn. */
     taskSeqs: [] as number[],
-    /** Messages that are taller than the viewport. */
     tallSeqs: [] as number[],
-    /** Return only the latest page in detail, like the server. */
     pagedDetail: false,
-    /** Return the page around the read position when a detail asks for it. */
     servesUnreadPage: false,
-    /** The query of each detail request. */
     detailRequests: [] as string[],
-    /** Wait for the response of each events page read so far. */
     pageReadsLanded: () =>
       Promise.all(pageReads.map((request) => request.response())),
     reported: [] as number[],
@@ -75,31 +55,28 @@ export async function mockReadPositionThread(
   let stored = input.lastReadSeq;
 
   await page.route(
-    (url) => url.pathname === "/api/conversations",
+    (url) => url.pathname === "/api/threads",
     async (route) => {
-      if (new URL(route.request().url()).pathname !== "/api/conversations") {
+      if (new URL(route.request().url()).pathname !== "/api/threads") {
         await route.fallback();
         return;
       }
       await route.fulfill({
         json: {
-          conversations: [conversation],
+          threads: [conversation],
           generatedAt,
           source: "conversation_index",
         },
       });
     },
   );
+  await page.route(`**/api/threads/${threadId}/messages`, async (route) => {
+    await route.fulfill({
+      json: { threadId, messageId: "sent", status: "accepted" },
+    });
+  });
   await page.route(
-    `**/api/conversations/${conversationId}/messages`,
-    async (route) => {
-      await route.fulfill({
-        json: { conversationId, messageId: "sent", status: "accepted" },
-      });
-    },
-  );
-  await page.route(
-    `**/api/conversations/${conversationId}/read-position`,
+    `**/api/threads/${threadId}/read-position`,
     async (route) => {
       const { lastReadSeq } = route.request().postDataJSON() as {
         lastReadSeq: number;
@@ -139,7 +116,7 @@ export async function mockReadPositionThread(
                     type: "subagent",
                     startedSeq: seq,
                     startedAt: generatedAt,
-                    childConversationId: `task-${seq}`,
+                    childThreadId: `task-${seq}`,
                     childKind: "task",
                     subagentKind: "agent",
                     agentName: "planner",
@@ -169,48 +146,42 @@ export async function mockReadPositionThread(
         seq,
       };
     });
-  await page.route(
-    `**/api/conversations/${conversationId}/events?*`,
-    async (route) => {
-      pageReads.push(route.request());
-      const query = new URL(route.request().url()).searchParams;
-      const after = query.get("after");
-      const turn = query.get("turn");
-      if (turn && turn !== `turn-${state.turnStartSeq}`) {
-        await route.fulfill({
-          status: 404,
-          json: { error: "Turn not found." },
-        });
+  await page.route(`**/api/threads/${threadId}/events?*`, async (route) => {
+    pageReads.push(route.request());
+    const query = new URL(route.request().url()).searchParams;
+    const after = query.get("after");
+    const turn = query.get("turn");
+    if (turn && turn !== `turn-${state.turnStartSeq}`) {
+      await route.fulfill({
+        status: 404,
+        json: { error: "Turn not found." },
+      });
+      return;
+    }
+    const around =
+      query.get("around") ??
+      query.get("event") ??
+      query.get("message")?.replace(/^message-/, "") ??
+      (turn ? String(state.turnStartSeq) : null);
+    const newer = after ?? around;
+    if (newer && Number(newer) >= state.newerGateAfter) {
+      await state.newerGate;
+      if (state.failNewer) {
+        await route.fulfill({ status: 500, json: { error: "failed" } });
         return;
       }
-      // Like the server, a link asks for the page around its event.
-      const around =
-        query.get("around") ??
-        query.get("event") ??
-        query.get("message")?.replace(/^message-/, "") ??
-        (turn ? String(state.turnStartSeq) : null);
-      const newer = after ?? around;
-      if (newer && Number(newer) >= state.newerGateAfter) {
-        await state.newerGate;
-        if (state.failNewer) {
-          await route.fulfill({ status: 500, json: { error: "failed" } });
-          return;
-        }
-      }
-      const latestSeq = state.eventCount - 1;
-      const [from, to] = after
-        ? [Number(after) + 1, Math.min(Number(after) + PAGE_SIZE, latestSeq)]
-        : around
-          ? aroundRange(Number(around))
-          : [
-              Math.max(0, Number(query.get("before")) - PAGE_SIZE),
-              Number(query.get("before")) - 1,
-            ];
-      await route.fulfill({ json: eventPage(from, to) });
-    },
-  );
-  // Like the server, an `around` page ends half of its events with the
-  // cursor event.
+    }
+    const latestSeq = state.eventCount - 1;
+    const [from, to] = after
+      ? [Number(after) + 1, Math.min(Number(after) + PAGE_SIZE, latestSeq)]
+      : around
+        ? aroundRange(Number(around))
+        : [
+            Math.max(0, Number(query.get("before")) - PAGE_SIZE),
+            Number(query.get("before")) - 1,
+          ];
+    await route.fulfill({ json: eventPage(from, to) });
+  });
   const aroundRange = (around: number): [number, number] => [
     Math.max(0, around - PAGE_SIZE / 2 + 1),
     Math.min(around + PAGE_SIZE / 2, state.eventCount - 1),
@@ -222,7 +193,7 @@ export async function mockReadPositionThread(
     ...(from > 0 ? { previousCursor: String(from) } : undefined),
     ...(to < state.eventCount - 1 ? { nextCursor: String(to) } : undefined),
   });
-  await page.route(`**/api/conversations/${conversationId}*`, async (route) => {
+  await page.route(`**/api/threads/${threadId}*`, async (route) => {
     const { search, searchParams } = new URL(route.request().url());
     state.detailRequests.push(search);
     await state.detailGate;

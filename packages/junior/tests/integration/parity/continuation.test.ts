@@ -19,7 +19,6 @@ const REPLY = "Here is the deploy status.";
 const STEER = "actually check the other service";
 const TIMEOUT = { status: 408, message: "Request timed out" };
 
-/** A plugin whose sequential `bump` tool counts its runs. */
 function counterPlugin() {
   const runs = { count: 0 };
   const plugin = defineJuniorPlugin({
@@ -53,7 +52,6 @@ function counterPlugin() {
   return { plugin, runs };
 }
 
-/** A plugin whose `slow` tool runs until the abort, then throws. */
 const slowPlugin = defineJuniorPlugin({
   manifest: { name: "slowpoke", displayName: "Slow", description: "Slow" },
   hooks: {
@@ -100,7 +98,7 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["success"]);
       });
 
@@ -112,7 +110,6 @@ describe.each(ENGINES)(
         );
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-        // Main waits out its 2 s, 4 s, and 8 s backoffs in the run.
         await vi.waitFor(() => expect(fixture.model.agentRequests()).toBe(4), {
           timeout: 30_000,
         });
@@ -142,7 +139,7 @@ describe.each(ENGINES)(
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
     });
@@ -166,14 +163,12 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
         expect(fixture.model.agentRequests()).toBe(2);
         const texts = messageTexts(fixture.model.agentPrompts()[1]!);
-        // As main, the steered mention follows the step's tool result with
-        // no Turn context of its own and no author name.
         expect(
           texts.filter((text) => text.includes("<runtime-turn-context>")),
         ).toHaveLength(1);
@@ -192,8 +187,6 @@ describe.each(ENGINES)(
           "Looking at the deploy.",
           "Checked the other service.",
         );
-        // The Turn's first step reads the thread's Slack history before its
-        // prompt, and the steering mention joins the Turn meanwhile.
         let fetched!: () => void;
         const historyRead = new Promise<void>((resolve) => {
           fetched = resolve;
@@ -208,7 +201,6 @@ describe.each(ENGINES)(
             async () => {
               fetched();
               await historyHeld;
-              // Falls through to the fixture's thread history.
               return undefined;
             },
             { once: true },
@@ -227,8 +219,6 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(2);
         const [first, next] = fixture.model.agentPrompts().map(messageTexts);
-        // The first step starts the prompt: its Turn context and the
-        // author's name, which a steered input has not.
         expect(
           first!.filter((text) => text.includes("<runtime-turn-context>")),
         ).toHaveLength(1);
@@ -248,7 +238,6 @@ describe.each(ENGINES)(
           text: "",
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
-        // The step after the steering outlives the time limit.
         fixture.model.reply(step, heldReply(REPLY), REPLY);
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
@@ -277,7 +266,6 @@ describe.each(ENGINES)(
           engine,
           limits: { turnTimeoutMs: 1_500 },
         });
-        // The first request outlives the time limit, so the step runs again.
         const step = heldReply(REPLY);
         fixture.model.reply(step, REPLY);
 
@@ -291,8 +279,6 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentRequests()).toBe(2);
-        // Main reads it at the start of its next slice, with the author's
-        // profile, not as a steering message.
         expect(messageTexts(fixture.model.agentPrompts()[1]!).at(-1)).toMatch(
           new RegExp(
             `^<current-instruction author_id="U0TEST" author_name="Test User" slack_ts="[\\d.]+">\\n${STEER}\\n`,
@@ -309,7 +295,6 @@ describe.each(ENGINES)(
         });
         const failure = heldReply({ text: "", error: TIMEOUT });
         const nextSlice = heldReply(REPLY);
-        // The retry waits out a 2 s backoff, then outlives the time limit.
         fixture.model.reply(failure, heldReply(REPLY), nextSlice);
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
@@ -325,10 +310,7 @@ describe.each(ENGINES)(
         nextSlice.release();
         await drained;
 
-        // Main's retry ends at the first request's time limit. Core retries
-        // in a new invocation with its own time limit, so it ends 5 s or
-        // more after the start.
-        expect(elapsedMs >= 4_000).toBe(engine === "core");
+        expect(elapsedMs).toBeGreaterThanOrEqual(4_000);
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
@@ -353,12 +335,7 @@ describe.each(ENGINES)(
           fixture.model.agentPrompts()[1]!.messages,
         );
         expect(prompt).toContain('\\"timed_out\\":true');
-        // Main sees the call throw after the abort and names its target.
-        // Core stops waiting at the deadline, so it has no target.
-        expect(prompt.includes('\\"target\\":\\"slowpoke_slow\\"')).toBe(
-          engine === "main",
-        );
-        expect(prompt.includes('\\"target\\"')).toBe(engine === "main");
+        expect(prompt).not.toContain('\\"target\\"');
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
     });
@@ -422,7 +399,6 @@ describe.each(ENGINES)(
           engine,
           limits: { turnTimeoutMs: 1_000 },
         });
-        // The first request outlives the time limit, so the slice stops it.
         fixture.model.reply(heldReply(REPLY), REPLY);
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
@@ -430,7 +406,7 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
@@ -444,23 +420,18 @@ describe.each(ENGINES)(
           engine,
           limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
         });
-        // Main fails at its slice limit. Core has no slices: the time limit
-        // cuts off each try, and the Turn fails when the step has no tries
-        // left (MAX_ATTEMPTS in src/turn-steps/consumer.ts).
-        const requests = engine === "main" ? 1 : 5;
         fixture.model.reply(
-          ...Array.from({ length: requests }, () => heldReply(REPLY)),
+          ...Array.from({ length: 5 }, () => heldReply(REPLY)),
         );
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
 
-        expect(fixture.model.agentRequests()).toBe(requests);
-        // Both post main's execution-limit note.
+        expect(fixture.model.agentRequests()).toBe(5);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringContaining("reached its execution limit"),
         ]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.find((event) => event.type === "turn_failed")?.payload,
         ).toEqual({

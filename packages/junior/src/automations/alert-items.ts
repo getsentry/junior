@@ -35,18 +35,6 @@ import {
   juniorInboxItems,
 } from "@/db/schema";
 
-// An Automation alert is an Inbox item that the Automation owns. It asks the
-// creator to fix an Automation that needs attention: blocked, a trigger that
-// the enabled plugins cannot serve, or a last run that failed or blocked.
-// These are the rules of the `attention` scope in `collection.ts`. Core adds,
-// changes, and closes the alert at each write that can change them. A
-// different alert closes the old item and adds a new one. A failed-run alert
-// offers Run again and Pause, which core takes (`answerAutomationAlert`).
-// An alert that a person closed does not open again. When a person
-// dismisses an alert, no alert of that Automation shows again until it
-// recovers: it is active, its last run succeeded, and its trigger is
-// available.
-
 type AutomationRow = {
   kind: "scheduled" | "event";
   lastRunEndedAtMs: number | null;
@@ -62,7 +50,6 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** The trigger problems of an event Automation with the enabled plugins. */
 function triggerProblems(
   record: AutomationRow["record"],
   catalog: EventCatalog,
@@ -75,10 +62,8 @@ function triggerProblems(
   );
 }
 
-/** Field id of the step that a person picks on a failed-run alert. */
 export const AUTOMATION_ALERT_STEP_FIELD_ID = "step";
 
-/** The steps of a failed-run alert, by the label that the person picks. */
 export const AUTOMATION_ALERT_STEPS = {
   Pause: "pause",
   "Run again": "run",
@@ -86,7 +71,6 @@ export const AUTOMATION_ALERT_STEPS = {
 
 type AutomationAlertStepLabel = keyof typeof AUTOMATION_ALERT_STEPS;
 
-/** The request that shows a failed-run alert's steps as buttons. */
 function stepsRequest(
   body: string,
   steps: readonly AutomationAlertStepLabel[],
@@ -104,17 +88,12 @@ function stepsRequest(
   });
 }
 
-/** The alert that an Automation needs now, if any, as the Inbox orders them. */
 function automationAlert(
   row: AutomationRow,
   catalog: EventCatalog,
 ):
   | {
       body: string;
-      /**
-       * When the cause of the alert began, such as the end of the run that
-       * failed. A person who closed the same text since then saw this alert.
-       */
       sinceMs?: number;
       steps?: AutomationAlertStepLabel[];
     }
@@ -151,20 +130,16 @@ function automationAlert(
       ...(row.lastRunEndedAtMs === null
         ? undefined
         : { sinceMs: row.lastRunEndedAtMs }),
-      // Only a scheduled Automation can run now. An event one runs when a
-      // matching event arrives.
       steps: row.kind === "scheduled" ? ["Run again", "Pause"] : ["Pause"],
     };
   }
   return undefined;
 }
 
-/** An Automation with what its alert reads. */
 type AlertState = AutomationRow & {
   alertRecoveredAtMs: number | null;
   creatorId: string | null;
   id: string;
-  /** Its open alerts, and the ones that a person closed since it recovered. */
   items: Array<{
     body: string | null;
     closedAt: Date | null;
@@ -174,14 +149,12 @@ type AlertState = AutomationRow & {
   }>;
 };
 
-/** The writes that make the alert of one Automation right. */
 type AlertPlan = {
   dismissIds: string[];
   recovered: boolean;
   write?: { content: InboxItemContent; openId?: string };
 };
 
-// A person closed the item after the Automation last recovered.
 function closedSinceRecovery(): SQL | undefined {
   return and(
     isNotNull(juniorInboxItems.closedByUserId),
@@ -192,11 +165,6 @@ function closedSinceRecovery(): SQL | undefined {
   );
 }
 
-/**
- * Read the alert state of Automations in two statements, however many there
- * are. `lock` locks the Automation rows, so syncs of one Automation run one
- * after another.
- */
 async function readAlertStates(
   db: JuniorDatabase,
   automationIds: readonly string[],
@@ -266,17 +234,10 @@ async function readAlertStates(
   }));
 }
 
-/** Decide the writes that make an Automation's alert match its state. */
 function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
   const needed = automationAlert(state, catalog);
-  // Nobody can see an alert without a User, so it needs none.
   const alert = state.creatorId ? needed : undefined;
   const open = state.items.filter((item) => item.status === "open");
-  // Since the Automation last recovered, a person dismissed one of its
-  // alerts, so they stay hidden, or a person closed this same alert, such
-  // as with Run again, so it stays closed. The same alert has the same
-  // text, and the person closed it after its cause began. An alert that
-  // core closed hides nothing.
   const hidden = state.items.some(
     (item) =>
       item.closedByUserId !== null &&
@@ -287,33 +248,23 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
             (item.closedAt !== null &&
               item.closedAt.getTime() >= alert.sinceMs)))),
   );
-  // An open alert that is not the one needed now is stale. A hidden
-  // alert shows nothing, so an open alert with other text closes too,
-  // such as a Blocked alert after the Automation is active again.
   const dismissIds = !alert || hidden ? open.map((item) => item.id) : [];
-  // Recovered: active, its last run succeeded, and it needs no alert, so
-  // its trigger is available. A paused Automation needs no alert, but its
-  // problem can still be there, so a pause is no recovery.
   const recovered =
     !needed && state.status === "active" && state.lastRunStatus === "completed";
   if (!alert || !state.creatorId || hidden) {
     return { dismissIds, recovered: recovered && hidden };
   }
-  // The Automation's Destination decides who can see its alerts
-  // (`inbox/owner.ts`).
   const content: InboxItemContent = {
     assignedToEveryone: false,
     assigneeUserIds: [state.creatorId],
     body: alert.body,
-    conversationIds: [],
+    threadIds: [],
     kind: "action",
     subject: { id: state.id, kind: INBOX_SUBJECT_KINDS.automation },
     ...(alert.steps
       ? { request: stepsRequest(alert.body, alert.steps) }
       : undefined),
   };
-  // The Automation is the subject, so it has at most one open alert. A
-  // newer alert changes that item.
   const [current] = open;
   if (current?.body === content.body) {
     return { dismissIds, recovered: false };
@@ -331,14 +282,6 @@ function plansWrite(plan: AlertPlan): boolean {
   );
 }
 
-/**
- * Add, change, or close the Automation alert of one Automation, to match
- * its state now. Call it after each write that can change whether the
- * Automation needs attention: a run outcome, a status change, an edit, or a
- * delete. It locks the Automation row, so concurrent calls for one
- * Automation run one after another. It writes nothing when the alert is
- * already right.
- */
 export async function syncAutomationAlert(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -377,14 +320,6 @@ export async function syncAutomationAlert(
   });
 }
 
-/**
- * Sync the alerts that no write to an Automation syncs. A plugin change can
- * make an event trigger unavailable, or available again, with no write to
- * the Automation. An Automation that needed attention before alerts were
- * Inbox items has never synced. The heartbeat calls this. It syncs each
- * event Automation whose trigger cannot work, each one with an open alert,
- * and each blocked or failed Automation that has never had an alert.
- */
 export async function syncAutomationAlerts(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -416,9 +351,6 @@ export async function syncAutomationAlerts(
       and(
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.automation),
         eq(juniorAutomations.kind, "event"),
-        // An open alert, or a dismiss that hides alerts until a recovery
-        // that a fixed trigger can bring without a run. Only an active
-        // Automation can recover so; any other status waits for a write.
         or(
           eq(juniorInboxItems.status, "open"),
           and(
@@ -468,7 +400,6 @@ export async function syncAutomationAlerts(
       ...neverAlerted.map((row) => row.id),
     ]),
   ];
-  // Only an Automation whose alert is wrong takes the lock and writes.
   const due = (await readAlertStates(db, ids)).filter((state) =>
     plansWrite(planAlert(state, catalog)),
   );

@@ -9,21 +9,21 @@ import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-describe("stopConversation MCP tool", () => {
+describe("stopThread MCP tool", () => {
   it("reports no work when no Turn is running", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000300",
+      threadId: "slack:C123:1700000000.000300",
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const call = await connectMcpTools();
 
-    const result = await call("stopConversation", {
-      conversationId: "slack:C123:1700000000.000300",
+    const result = await call("stopThread", {
+      threadId: "slack:C123:1700000000.000300",
     });
 
     expect(result.structuredContent).toEqual({
-      conversationId: "slack:C123:1700000000.000300",
+      threadId: "slack:C123:1700000000.000300",
       status: "no_work",
       stoppedInboundMessageIds: [],
       stoppedMessages: [],
@@ -32,19 +32,19 @@ describe("stopConversation MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
     const call = await connectMcpTools();
 
-    const result = await call("stopConversation", {
-      conversationId: "slack:C123:1700000000.000400",
+    const result = await call("stopThread", {
+      threadId: "slack:C123:1700000000.000400",
     });
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

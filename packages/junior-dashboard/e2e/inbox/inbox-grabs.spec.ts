@@ -9,8 +9,6 @@ import {
 import { expect, test } from "../test";
 
 test.describe("new UI", () => {
-  // An ask that names the viewer and someone else. The server lets the
-  // viewer take it, but To do offers no take.
   const shared = {
     ...license,
     assignees: [
@@ -36,7 +34,6 @@ test.describe("new UI", () => {
     await expect(asks.getByRole("radio").first()).toBeVisible();
     await expect(asks.getByRole("button", { name: /take/i })).toHaveCount(0);
 
-    // The ask for Everyone is up for grabs instead.
     const grabs = page.getByRole("region", { name: "Up for grabs" });
     await expect(rowHead(grabs, grab.title)).toBeVisible();
     await expect(todo.getByText(grab.title)).toHaveCount(0);
@@ -59,7 +56,6 @@ test.describe("new UI", () => {
       .toEqual([{ body: { action: "take" }, id: grab.id }]);
     const todo = page.getByRole("region", { name: "To do" });
     await expect(rowHead(todo, grab.title)).toBeVisible();
-    // The section leaves once nothing is up for grabs.
     await expect(grabs).toHaveCount(0);
   });
 

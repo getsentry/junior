@@ -20,7 +20,7 @@ describe("withSpan", () => {
       "chat.reply",
       "chat.reply",
       {
-        conversationId: "thread_123",
+        threadId: "thread_123",
         runId: "run_123",
       },
       async () => {
@@ -50,7 +50,6 @@ describe("withSpan", () => {
     expect(inner?.["gen_ai.conversation.id"]).toBe("thread_123");
     expect(inner?.["app.run.id"]).toBe("run_123");
     expect(inner?.["gen_ai.request.model"]).toBe("openai/gpt-4o-mini");
-    // A span's own attribute wins over the bound one.
     expect(endedSpan("gen_ai.chat")?.attributes?.["gen_ai.request.model"]).toBe(
       "anthropic/claude-haiku-4.5",
     );

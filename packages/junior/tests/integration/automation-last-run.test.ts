@@ -29,7 +29,7 @@ describe("Automation last run", () => {
           slackUserId: "U123",
           teamId: "T123",
         },
-        conversationId: "slack:C123:last-run",
+        threadId: "slack:C123:last-run",
         destination,
         title: "Seed",
         visibility: "public",
@@ -89,7 +89,6 @@ describe("Automation last run", () => {
           status: "failed",
         });
 
-      // A failed pointer update leaves no run that the list cannot see.
       await fixture.sql.query(
         `create function fail_last_run() returns trigger language plpgsql as $$ begin raise exception 'last run write failed'; end $$`,
       );
@@ -99,7 +98,6 @@ describe("Automation last run", () => {
       await record();
       expect(await state()).toEqual({ lastRunId: null, runs: [] });
 
-      // The retry stores both.
       await fixture.sql.query(
         `drop trigger fail_last_run on junior_automations`,
       );

@@ -11,7 +11,6 @@ const testApp = useAppContext();
 
 const TEAM_ID = "T0AVATAR";
 
-/** Save the photo of one Slack user, then read their saved Slack photo. */
 async function savedSlackPhoto(userId: string, isCustomImage: boolean) {
   queueSlackApiResponse("users.info", {
     body: usersInfoOk({
@@ -58,7 +57,6 @@ describe("Slack actor profile photo", () => {
       .update(juniorIdentities)
       .set({ avatarUrl: "https://avatars.slack-edge.com/earlier_512.png" })
       .where(eq(juniorIdentities.providerSubjectId, "U0DAILY"));
-    // A second Turn on the same day does not save the photo again.
     expect(await savedSlackPhoto("U0DAILY", true)).toEqual([
       "https://avatars.slack-edge.com/earlier_512.png",
     ]);

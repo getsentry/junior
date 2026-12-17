@@ -1,8 +1,3 @@
-// A pending switch on core Turns (`workspaces/pending-switch.ts`): the step
-// switches the sandbox for each unread snapshot ready Event of one before
-// its model request, and the prompt shows that Event with the outcome. It
-// runs in the step, not where the Event arrives, because the switch needs
-// the Turn's sandbox and its requester's credentials.
 import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import {
   WORKSPACE_SNAPSHOT_NAMESPACE,
@@ -36,11 +31,6 @@ function snapshotReadyEvents(
   });
 }
 
-/**
- * The pending switches of one step. `beforeRequest` switches once, for the
- * snapshot ready Events among the Turn's unread inputs, and `facts` then
- * holds the task facts that the prompt shows for each, by input id.
- */
 export function stepPendingSwitches(
   deps: Pick<EngineContext, "executor"> & {
     app: Parameters<typeof switchOnSnapshotReady>[0];
@@ -60,14 +50,13 @@ export function stepPendingSwitches(
     beforeRequest(signal) {
       if (events.length === 0) return Promise.resolve();
       switched ??= (async () => {
-        // A read Event switched in an earlier step.
         const unread = new Set(
           (await findUnreadInputs(deps, turn.turnId)).map(
             (input) => input.inputId,
           ),
         );
         const outcomes = await switchOnSnapshotReady(deps.app, {
-          conversationId: turn.conversationId,
+          threadId: turn.threadId,
           events: events.filter((event) => unread.has(event.inputId)),
           switchSandbox,
           signal,

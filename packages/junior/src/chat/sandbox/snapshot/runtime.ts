@@ -1,2 +1,1 @@
-/** Runtime used to build and start reusable Sandbox snapshots. */
-export const SANDBOX_RUNTIME = "node24";
+export const SANDBOX_RUNTIME = "vercel/sandbox/node:24";

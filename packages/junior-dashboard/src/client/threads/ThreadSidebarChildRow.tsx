@@ -25,29 +25,16 @@ import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 import { formatCompactAge } from "../time";
 import { threadTurnIsActive } from "./turnActivity";
 
-// Threads start on the row title's left edge, 2rem in, then step in per
-// level. Deep trees stop stepping in, so titles keep their width. The glyph
-// column and gap match the sidebar rows (`sidebarGrid`).
 const DEPTH_INDENT = ["pl-7", "pl-11", "pl-15"];
 const ROW_GRID = "grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-3 pr-2";
 const TOGGLE_GRID = "grid-cols-[1rem_minmax(0,1fr)] gap-x-3 pr-2";
 
-/**
- * Render one Thread under its parent in the sidebar. The row shows its
- * status indicator, the title, and its age. A running Thread shows no age,
- * so the feed token skips its activity. Participants can archive it
- * from the row. A Thread archive applies to everyone, so it asks first.
- * Threads have no pin here, and archived Threads leave the sidebar, so the
- * row has no restore.
- */
 export const ThreadSidebarChildRow = memo(
-  function ConversationSidebarThreadRow(props: {
+  function ThreadSidebarThreadRow(props: {
     conversation: Thread;
-    /** 0 for a Thread directly under a root. */
     depth: number;
     onArchiveError(conversation: Thread, wasArchiving: boolean): void;
     onArchived(conversation: Thread): void;
-    /** Runs before the archive, so its result shows. */
     onRowAction?(): void;
     selected: boolean;
   }) {
@@ -62,9 +49,6 @@ export const ThreadSidebarChildRow = memo(
     const [confirmArchive, setConfirmArchive] = useState<{
       hasChildren: boolean;
     }>();
-    // The feed lists only visible Threads, so the detail tells whether the
-    // archive takes child conversations with it. A hover has usually read
-    // it already.
     const openArchiveConfirm = async () => {
       await prefetchThreadDetail(queryClient, props.conversation.id);
       const detail = queryClient.getQueryData<ThreadSnapshot>(
@@ -77,7 +61,6 @@ export const ThreadSidebarChildRow = memo(
       });
     };
     const title = threadDisplayTitle(props.conversation);
-    // The API takes an archive only from participants.
     const participant = props.conversation.isParticipant;
     return (
       <div
@@ -112,8 +95,6 @@ export const ThreadSidebarChildRow = memo(
             <span
               className={cn(
                 "font-sans text-xs tabular-nums text-dashboard-text-faint",
-                // The archive button takes the age's place. The fade alone
-                // leaves part of the age showing beside the one button.
                 participant &&
                   "sm:group-hover:invisible sm:group-focus-within:invisible",
               )}
@@ -166,7 +147,6 @@ export const ThreadSidebarChildRow = memo(
   },
 );
 
-/** Show or hide the Threads that the sidebar left out under one root. */
 export function ThreadSidebarChildToggle(props: {
   expanded: boolean;
   hiddenCount: number;
@@ -192,10 +172,6 @@ export function ThreadSidebarChildToggle(props: {
   );
 }
 
-/**
- * Say how many of a root's Threads the feed left out. The root's own page
- * lists them all.
- */
 export function ThreadSidebarChildrenOmitted(props: { count: number }) {
   return (
     <p

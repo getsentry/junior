@@ -2,8 +2,9 @@
 # .github/workflows/ios-beta.yml.
 #
 # Before the first beta, io.sentry.junior needs an app in App Store Connect
-# and profiles in the match repo for it and its sticker pack: run `bundle
-# exec fastlane ios create_signing` once, with the workflow's environment.
+# and profiles in the match repo for it and its extensions: run `bundle exec
+# fastlane ios create_signing` once, with the workflow's environment, and
+# again after an extension is added.
 
 require "json"
 require "shellwords"
@@ -12,8 +13,11 @@ require "tmpdir"
 BUNDLE_ID = "io.sentry.junior"
 TEAM_ID = "97JCY7859U"
 STICKERS_BUNDLE_ID = "#{BUNDLE_ID}.stickers"
+SHARE_BUNDLE_ID = "#{BUNDLE_ID}.share"
 # Each target that a beta signs, and its bundle ID.
-TARGETS = { "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID }.freeze
+TARGETS = { "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID, "JuniorShare" => SHARE_BUNDLE_ID }.freeze
+# The extensions' bundle IDs, which create_signing registers, and their names.
+EXTENSIONS = { STICKERS_BUNDLE_ID => "Junior Stickers", SHARE_BUNDLE_ID => "Junior Share" }.freeze
 
 def profile(bundle_id) = "match AppStore #{bundle_id}"
 
@@ -135,9 +139,11 @@ platform :ios do
   desc "Create the certificates and profiles in the match repo. Run once, by hand."
   lane :create_signing do
     key = api_key
-    # match makes no bundle IDs. The app's exists; register the sticker pack's.
-    unless Spaceship::ConnectAPI::BundleId.find(STICKERS_BUNDLE_ID)
-      Spaceship::ConnectAPI::BundleId.create(name: "Junior Stickers", platform: "IOS", identifier: STICKERS_BUNDLE_ID)
+    # match makes no bundle IDs. The app's exists; register the extensions'.
+    EXTENSIONS.each do |bundle_id, name|
+      next if Spaceship::ConnectAPI::BundleId.find(bundle_id)
+
+      Spaceship::ConnectAPI::BundleId.create(name: name, platform: "IOS", identifier: bundle_id)
     end
     match(type: "appstore", readonly: false, api_key: key)
     # The development profile holds the devices registered to the team when it

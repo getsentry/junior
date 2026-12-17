@@ -71,7 +71,6 @@ const CHECKOUT_DASHBOARD = {
       aggregates: ["p95(span.duration)"],
       conditions: "transaction:/checkout",
     }),
-    // Discover-backed and table widgets are never queried.
     widget("Errors by release", "error-events", "line"),
     widget("Slow spans", "spans", "table"),
     widget(
@@ -94,13 +93,6 @@ const CHECKOUT_DASHBOARD = {
   ],
 };
 
-/**
- * Fake Sentry's org, dashboard, project, and events-timeseries APIs. A
- * token reads the dashboard only when `access` lists its viewer, and it
- * then sees the projects that `access` lists. Like Sentry, a chart query
- * over a project that the token cannot see is 403. Junior's org read token
- * reads no dashboard.
- */
 function fakeSentry(access: Record<string, string[]>) {
   const requests: Array<{
     token: string;
@@ -266,13 +258,9 @@ describe("Sentry dashboard link cards", () => {
       },
     ]);
     expect(body).not.toContain("owner@example.com");
-    // Alice's own token reads everything on the region host. Junior's org
-    // read token reads nothing there.
     expect(new Set(requests.map(({ token }) => token))).toEqual(
       new Set(["Bearer alice-token"]),
     );
-    // One query each for the first three charts that a card can draw, with
-    // the dashboard filters. No Discover-backed widget is queried.
     expect(chartQueries(requests)).toEqual([
       {
         token: "Bearer alice-token",
@@ -328,7 +316,6 @@ describe("Sentry dashboard link cards", () => {
       project: "12",
       environment: "staging",
       statsPeriod: "7d",
-      // A 5 minute interval is too fine for 7 days.
       interval: "30m",
     });
   });
@@ -392,7 +379,6 @@ describe("Sentry dashboard link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached dashboard and widget must not reach Bob.
     const urls = [DASHBOARD_URL, `${DASHBOARD_URL}widget/0/`];
     expect((await readCards(app, alice, urls)).objects).toHaveLength(2);
     const { body, objects } = await readCards(app, bob, urls);
@@ -427,7 +413,6 @@ describe("Sentry dashboard link cards", () => {
     const { objects } = await readCards(app, alice, [DASHBOARD_URL]);
 
     expect(objects).toHaveLength(1);
-    // The dashboard, its projects, and three charts, read once.
     expect(requests).toHaveLength(5);
   });
 });

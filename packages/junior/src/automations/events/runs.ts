@@ -16,40 +16,27 @@ import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import { mapBounded } from "@/fan-out";
 
-/**
- * Record an event automation run with the Automation version it runs, before
- * its dispatch, so the dispatch can link the run's Conversation as soon as it
- * exists. A retry of the same Event keeps the row it has. A run whose
- * dispatch is never stored fails when the heartbeat settles it.
- */
 export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
   args: { automation: EventAutomation; dispatchId: string; nowMs: number },
 ): Promise<void> {
-  const conversationId = getDispatchThreadId({ id: args.dispatchId });
+  const threadId = getDispatchThreadId({ id: args.dispatchId });
   await db
     .insert(juniorAutomationRuns)
     .values({
       id: args.dispatchId,
       automationId: args.automation.id,
       automationVersion: automationVersionOf(args.automation),
-      conversationId: existingThreadId(conversationId),
-      // The dispatch can write usage before this row exists.
-      costMicroUsd: threadCostOf(conversationId),
+      threadId: existingThreadId(threadId),
+      costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
       status: "running",
     })
     .onConflictDoNothing({ target: juniorAutomationRuns.id });
 }
 
-// The ingest writes a run's row just before its dispatch record, so a
-// missing record means a lost dispatch only after this long.
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
-/**
- * Settle running event automation runs whose dispatch has ended. A run whose
- * dispatch record is still missing after a short grace fails.
- */
 export async function settleEventAutomationRuns(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
@@ -89,7 +76,7 @@ export async function settleEventAutomationRuns(
     }
     // oxlint-disable-next-line no-await-in-loop -- Record runs in order, so an Automation's latest run is recorded last.
     await recordAutomationExecution(app, run.automationId, {
-      conversationId: getDispatchThreadId({ id: run.id }),
+      threadId: getDispatchThreadId({ id: run.id }),
       errorMessage: dispatch
         ? dispatch.errorMessage
         : "Event automation dispatch record is missing.",

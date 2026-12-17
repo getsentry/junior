@@ -33,21 +33,12 @@ import {
   type InboxItemToolServices,
 } from "@/inbox/tool-support";
 
-// Unlike Claude Code's AskUserQuestion, the call returns before the person
-// answers, so the result says that no answer exists yet. A model that reads
-// a finished call as an answer invents one.
 const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The answer arrives in a later Turn as a \`<question-answer>\` with the id of this call; a dismiss comes as a note. Do not guess the answer. If your next step needs it, end the Turn now with \`${NO_REPLY_TOOL_NAME}\` and no text: the card is your reply. Otherwise, finish the work that does not need it, then end the Turn.`;
 
-/**
- * Pick who is asked: the Actor's User, else the Automation's creator, else
- * the Conversation's active Participants. A Slack
- * Actor without a Junior User gets no assignees, so the agent can still ask
- * and any person in the thread can answer on the card.
- */
 async function defaultAssignees(
   app: Pick<AppContext, "sql">,
   scope: InboxItemAgentScope,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const userId =
     scope.user?.id ??
@@ -56,10 +47,7 @@ async function defaultAssignees(
       : undefined);
   if (userId) return [userId];
   if (scope.actorIsPerson) return [];
-  const participants = await activeParticipantUserIds(
-    app.sql.db(),
-    conversationId,
-  );
+  const participants = await activeParticipantUserIds(app.sql.db(), threadId);
   return participants.filter((id) => id !== scope.appUserId);
 }
 
@@ -80,7 +68,6 @@ export const askUserQuestionToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the tool that asks a person questions in a new Inbox item. */
 export function createAskUserQuestionTool(
   context: InboxItemToolContext,
   services: InboxItemToolServices,
@@ -91,22 +78,18 @@ export function createAskUserQuestionTool(
       const content = questionContent(input.questions);
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
-      // Each call asks a new question. A retry of the same tool call keeps
-      // the same question id, so it cannot add a second item.
-      // Its answer names the call, so a call without an id gets none.
       const subject = questionSubject(
         options.toolCallId
-          ? askQuestionId(context.conversationId, options.toolCallId)
+          ? askQuestionId(context.threadId, options.toolCallId)
           : `question:${randomUUID()}`,
       );
-      // The item is as private as the Conversation that asks it.
       const visibility: InboxItemVisibility = scope.inPrivateConversation
         ? "private"
         : "public";
-      const conversationIds = [context.conversationId];
+      const threadIds = [context.threadId];
       await requireInboxItemLinks(context.app, {
-        allowedIds: new Set(conversationIds),
-        conversationIds,
+        allowedIds: new Set(threadIds),
+        threadIds,
         scope,
         tenant: scope.tenant,
         visibility,
@@ -114,29 +97,24 @@ export function createAskUserQuestionTool(
       const assignees = await defaultAssignees(
         context.app,
         scope,
-        context.conversationId,
+        context.threadId,
       );
-      // Only an assignee gets the item in their Inbox count. A Turn
-      // without a person, such as one that an app asked for, has nobody to
-      // show it to, so it needs an assignee.
       if (assignees.length === 0 && !scope.actorIsPerson) {
         throw new ToolInputError(
           "Only people answer questions, and this Turn has nobody to ask: it has no person, and no Automation creator or Participant has a User. Reply in text instead.",
         );
       }
-      // A Turn replays a call that committed before its result was saved.
-      // Its question already has the item, so the replay goes on with it.
       const item =
         (await insertInboxItem(context.app, db, {
           assignedToEveryone: false,
           assigneeUserIds: assignees,
           body: content.body,
-          conversationIds,
+          threadIds,
           kind: "action",
           subject,
           title: content.title,
           request: content.request,
-          owner: { id: context.conversationId, kind: "conversation" },
+          owner: { id: context.threadId, kind: "conversation" },
           ...(context.turnId ? { addedByTurnId: context.turnId } : undefined),
           nowMs: Date.now(),
         })) ?? (await getOpenInboxItemBySubject(db, subject));
@@ -150,7 +128,7 @@ export function createAskUserQuestionTool(
         item,
         nowMs: Date.now(),
       });
-      await publishWaiting(context.app, services, context.conversationId, item);
+      await publishWaiting(context.app, context.threadId, item);
       return {
         awaits_answer: true as const,
         item: itemResult(context.app, item),
@@ -160,25 +138,19 @@ export function createAskUserQuestionTool(
   });
 }
 
-/**
- * Report that the Conversation that asked waits on a person. The Event key
- * is the item, so it reports each item once.
- */
 async function publishWaiting(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  services: InboxItemToolServices,
-  conversationId: string,
+  threadId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {
   await publishAgentUpdate(
     app,
-    conversationId,
+    threadId,
     { type: "waiting", inboxItemId: item.id },
     {
-      queue: services.queue(),
       update: async () => ({
         status: "waiting",
         text: item.body,

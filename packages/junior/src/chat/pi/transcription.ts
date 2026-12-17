@@ -19,20 +19,13 @@ import {
 } from "@/chat/services/provider-error";
 
 const GEN_AI_OPERATION_TRANSCRIPTION = "transcription" as const;
-// ElevenLabs puts its error code at the end of the message, such as
-// "File is corrupted. Please ensure it is playable audio. (invalid_audio)".
-// It returns this code for a video with no audio track and for a file that
-// is not media.
 const NO_AUDIO_PATTERN = /\(invalid_audio\)\s*$/;
-// A sentence end, so a long turn of one speaker still has timestamps.
 const SENTENCE_END_PATTERN = /[.?!]["')\]]*$/;
 
-/** The file has no audio that the model can transcribe. */
 export class NoAudioError extends Error {
   override readonly name = "NoAudioError";
 }
 
-/** One timed line of a transcript: speech by one speaker, or a sound. */
 export interface TranscriptEntry {
   kind: "speech" | "sound";
   speaker?: string;
@@ -40,7 +33,6 @@ export interface TranscriptEntry {
   text: string;
 }
 
-/** Text and timing of the speech in one audio or video file. */
 export interface Transcript {
   costUsd?: number;
   durationSeconds?: number;
@@ -48,8 +40,6 @@ export interface Transcript {
   language?: string;
 }
 
-// ElevenLabs Scribe returns each word, space, and audio event with its
-// speaker when `diarize` is set.
 const diarizedWordsSchema = z.object({
   elevenlabs: z.object({
     words: z.array(
@@ -63,11 +53,6 @@ const diarizedWordsSchema = z.object({
   }),
 });
 
-/**
- * Group diarized words into entries. A speech entry ends when the speaker
- * changes or a sentence ends. Each audio event is its own sound entry.
- * Spaces join words and never start an entry.
- */
 function transcriptEntries(
   words: z.infer<typeof diarizedWordsSchema>["elevenlabs"]["words"],
 ): TranscriptEntry[] {
@@ -79,7 +64,6 @@ function transcriptEntries(
       continue;
     }
     if (word.type === "audio_event") {
-      // ElevenLabs writes events as "[laughs]". The brackets are markup.
       entries.push({
         kind: "sound",
         startSeconds: word.start,
@@ -106,10 +90,6 @@ function transcriptEntries(
     .filter((entry) => entry.text.length > 0);
 }
 
-/**
- * Keep the classification of a failed call, but not the SDK error. That
- * error keeps the request body, and the body holds the signed URL.
- */
 function withoutSourceUrl(
   error: unknown,
   sourceUrl: string,
@@ -120,9 +100,6 @@ function withoutSourceUrl(
     sourceUrl,
     "<signed URL>",
   );
-  // Classify the redacted message. The URL path holds the storage key, and a
-  // key can match a provider pattern such as "timeout" or "forbidden".
-  // The cause keeps transport codes such as ECONNRESET.
   const classified = createProviderError(
     Object.assign(new Error(message, { cause: failure?.cause }), {
       code: failure && "code" in failure ? failure.code : undefined,
@@ -141,17 +118,9 @@ function withoutSourceUrl(
   });
 }
 
-/**
- * Transcribe speech in a file that the provider downloads from `sourceUrl`.
- *
- * The URL goes to the provider as `sourceUrl` with empty audio, so the file
- * never passes through this process. The URL is a bearer credential: it is
- * not put on spans, logs, or errors.
- */
 export async function transcribeFromUrl(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
-  conversationId?: string;
+  threadId?: string;
   modelId: string;
   signal?: AbortSignal | undefined;
   sourceUrl: string;
@@ -164,14 +133,11 @@ export async function transcribeFromUrl(params: {
       "gen_ai.transcription",
       {
         modelId: params.modelId,
-        ...(params.conversationId
-          ? { conversationId: params.conversationId }
-          : undefined),
+        ...(params.threadId ? { threadId: params.threadId } : undefined),
       },
       async (setSpanAttributes) => {
         const result = await transcribe({
           model: provider.transcriptionModel(params.modelId),
-          // A URL here makes the SDK download the file in this process.
           audio: new Uint8Array(),
           providerOptions: {
             elevenlabs: {

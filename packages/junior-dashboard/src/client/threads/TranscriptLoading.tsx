@@ -7,11 +7,10 @@ import {
   transcriptColumnsClass,
 } from "./TranscriptRows";
 
-/** Match the usual transcript rhythm while the selected conversation loads. */
 export function TranscriptLoading() {
   return (
     <TranscriptRows aria-busy="true" aria-live="polite" role="status">
-      <span className="sr-only">Loading conversation transcript</span>
+      <span className="sr-only">Loading thread transcript</span>
       <MessageLoading width="w-3/4" />
       <TranscriptRow indent>
         <div className="grid gap-2 py-1">

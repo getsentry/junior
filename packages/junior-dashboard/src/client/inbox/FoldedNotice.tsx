@@ -17,11 +17,6 @@ import { InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import { itemThreadId, inboxItemText } from "./inboxItemFormat";
 
-/**
- * A notice about the item's subject, as one quiet line in the item's card.
- * It opens to the notice's text and its own Dismiss. `onAction` takes the
- * Dismiss in place of its own action, as `InboxItemActions` says.
- */
 export function FoldedNotice(props: {
   notice: InboxItemPayload;
   onAction?(body: InboxItemActionBody): Promise<void>;
@@ -43,7 +38,7 @@ export function FoldedNotice(props: {
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-2 pt-2 pl-5">
-        <InboxItemObjects conversationId={itemThreadId(notice)}>
+        <InboxItemObjects threadId={itemThreadId(notice)}>
           <ClampedDisplayText
             className="max-w-[80ch] leading-6"
             label={notice.title}

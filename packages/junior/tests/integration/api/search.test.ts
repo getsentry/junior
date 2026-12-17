@@ -38,15 +38,11 @@ const testApp = useAppContext();
 const TEAM_ID = "T123";
 const VIEWER = { email: "ana@example.com", slackUserId: "UANA" };
 const OTHER = { email: "bob@example.com", slackUserId: "UBOB" };
-// The longest title that the add tool takes.
 const INBOX_ITEM_TITLE_MAX_LENGTH = 200;
-// The longest title that `todos_updateTodos` takes.
 const TODO_TITLE_MAX_LENGTH = 200;
-// Vectors of a stored size that the exact search reads.
 const MEMORY_VECTOR = [1, ...Array<number>(1_535).fill(0)];
 const UNRELATED_VECTOR = [0, 1, ...Array<number>(1_534).fill(0)];
 
-/** Store a person with a Slack account in `T123`, and return their User. */
 async function person(
   app: AppContext,
   args: { email: string; slackUserId: string },
@@ -58,7 +54,7 @@ async function person(
       slackUserId: args.slackUserId,
       teamId: TEAM_ID,
     },
-    conversationId: `slack:C123:${args.slackUserId}`,
+    threadId: `slack:C123:${args.slackUserId}`,
     destination: { channelId: "C123", platform: "slack", teamId: TEAM_ID },
     visibility: "public",
   });
@@ -67,7 +63,6 @@ async function person(
   return user;
 }
 
-/** A dashboard API signed in as one person. */
 function signedIn(
   app: AppContext,
   viewer: NonNullable<Awaited<ReturnType<typeof person>>>,
@@ -98,11 +93,10 @@ async function inboxItem(args: {
   visibility?: "private" | "public";
 }) {
   const visibility = args.visibility ?? "private";
-  // The item is as private as the channel of the Conversation that asked.
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
-  const conversationId = `slack:${channelId}:1.000001`;
-  await testApp().stores.conversations.recordActivity({
-    conversationId,
+  const threadId = `slack:${channelId}:1.000001`;
+  await testApp().stores.threads.recordActivity({
+    threadId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
     source: "slack",
@@ -112,11 +106,11 @@ async function inboxItem(args: {
     assignedToEveryone: false,
     assigneeUserIds: args.assigneeUserIds ?? [],
     body: args.body ?? "",
-    conversationIds: [],
+    threadIds: [],
     subject: { id: args.title, kind: "question" },
     kind: "notice",
     nowMs: args.nowMs,
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     title: args.title,
   });
   if (!item) throw new Error(`Inbox item ${args.title} was not stored`);
@@ -171,7 +165,6 @@ async function automation(args: {
 
 type MemoryRow = typeof juniorMemoryMemories.$inferInsert;
 
-/** Store an active public memory with a vector, then apply `changes`. */
 async function memory(
   id: string,
   content: string,
@@ -194,6 +187,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
+    deadlineMs: nowMs + 10_000,
     embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
@@ -204,17 +198,16 @@ async function memory(
   }
 }
 
-/** Add To-dos to a stored Conversation, one change each, so each is newer. */
 async function todos(
-  conversationId: string,
+  threadId: string,
   rows: readonly { status: TodoStatus; title: string }[],
 ) {
   for (const row of rows) {
     await changeTodos(testApp(), testApp().sql, {
-      conversationId,
+      threadId,
       nowMs: Date.now(),
       change: {
-        add: [{ ...row, assignee: { conversationId } }],
+        add: [{ ...row, assignee: { threadId } }],
         remove: [],
         update: [],
       },
@@ -222,15 +215,14 @@ async function todos(
   }
 }
 
-/** Store a local root Conversation, with `participantId` as a Participant. */
 async function rootThread(args: {
-  conversationId: string;
+  threadId: string;
   participantId?: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
-    destination: { platform: "local", conversationId: args.conversationId },
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
+    destination: { platform: "local", threadId: args.threadId },
     nowMs: Date.now(),
     source: "internal",
     visibility: args.visibility,
@@ -238,7 +230,7 @@ async function rootThread(args: {
   if (args.participantId) {
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: args.conversationId,
+      rootThreadId: args.threadId,
       userId: args.participantId,
     });
   }
@@ -268,14 +260,11 @@ describe("search API", () => {
       nowMs: 4_000,
       status: "done",
     });
-    // A public item in the viewer's Slack workspace, for anyone.
     await inboxItem({
       nowMs: 500,
       title: "Approve the deploy window",
       visibility: "public",
     });
-    // The viewer cannot see another person's private item, and a public
-    // item assigned only to another person is not in the viewer's Inbox.
     await inboxItem({
       assigneeUserIds: [other.id],
       nowMs: 5_000,
@@ -287,7 +276,6 @@ describe("search API", () => {
       title: "Deploy the public fix",
       visibility: "public",
     });
-    // A body match ranks below title matches.
     const bodyMatch = await inboxItem({
       assigneeUserIds: [viewer.id],
       body: "Deploy it.",
@@ -303,8 +291,6 @@ describe("search API", () => {
       }),
     );
 
-    // Open items first, each best match first: title matches, newest
-    // first, then the body match.
     expect(found).toEqual({
       inboxItems: [
         expect.objectContaining({ title: "Deployment of payments-v42" }),
@@ -319,7 +305,6 @@ describe("search API", () => {
         (item) => item.title,
       ),
     ).toEqual(["Deployment of payments-v42"]);
-    // A missing letter still finds the title, and ranks it first.
     expect(
       (await report(search("deploymnt", "inboxItems"))).inboxItems?.[0],
     ).toEqual(expect.objectContaining({ title: "Deployment of payments-v42" }));
@@ -360,7 +345,6 @@ describe("search API", () => {
       title: "Deleted digest",
       visibility: "private",
     });
-    // An instruction match ranks below title matches.
     await automation({
       creator: viewer,
       id: "sched_viewer_triage",
@@ -369,7 +353,6 @@ describe("search API", () => {
       title: "Issue triage",
       visibility: "private",
     });
-    // An untitled Automation shows the title that its list row shows.
     await automation({
       creator: viewer,
       id: "sched_viewer_untitled",
@@ -404,17 +387,13 @@ describe("search API", () => {
         expect.objectContaining({ id: "sched_viewer_triage" }),
       ],
     });
-    // A missing letter still finds the title.
     expect(await ids("wekly")).toEqual(["sched_viewer_digest"]);
-    // A pasted dashboard URL finds its Automation by id.
     expect(
       await ids("https://junior.example.com/automations/sched_viewer_triage"),
     ).toEqual(["sched_viewer_triage"]);
   });
 
   it("finds only the active public memories that the Memories page shows", async () => {
-    // A typed prefix gets a vector far from every memory, so words alone
-    // match it.
     mockEmbeddings((text) =>
       text === "relea" ? UNRELATED_VECTOR : MEMORY_VECTOR,
     );
@@ -445,38 +424,34 @@ describe("search API", () => {
     const ids = async (q: string) =>
       (await report(search(q, "memories"))).memories?.map(({ id }) => id);
 
-    // A half-typed word matches the words that it starts.
     expect(await ids("relea")).toEqual(["memory-visible"]);
-    // Every stored vector is the query vector, so the vector leg alone
-    // finds a memory with no matching word, and still hides the others.
     expect(await ids("zebra")).toEqual(["memory-visible"]);
   });
 
   it("finds To-dos only where the viewer sees the Conversation's private content, open ones first", async () => {
     const viewer = await person(testApp(), VIEWER);
     await rootThread({
-      conversationId: "local:search:public",
+      threadId: "local:search:public",
       visibility: "public",
     });
     await rootThread({
-      conversationId: "local:search:mine",
+      threadId: "local:search:mine",
       participantId: viewer.id,
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: "local:search:mine-task",
+    await testApp().stores.threads.createChild({
+      childThreadId: "local:search:mine-task",
       kind: "task",
-      parentConversationId: "local:search:mine",
+      parentThreadId: "local:search:mine",
     });
-    // The viewer sees only redacted To-dos here, at the root and in a child.
     await rootThread({
-      conversationId: "local:search:redacted",
+      threadId: "local:search:redacted",
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: "local:search:redacted-task",
+    await testApp().stores.threads.createChild({
+      childThreadId: "local:search:redacted-task",
       kind: "task",
-      parentConversationId: "local:search:redacted",
+      parentThreadId: "local:search:redacted",
     });
     await todos("local:search:mine", [
       { status: "done", title: "Ship the hotfix" },
@@ -499,8 +474,6 @@ describe("search API", () => {
     const titles = async (q: string) =>
       (await report(search(q, "todos"))).todos?.map(({ title }) => title);
 
-    // Open and in-progress To-dos first, newest first on equal matches, then
-    // the closed ones.
     expect(await titles("shi")).toEqual([
       "Ship the release notes",
       "Ship the task summary",
@@ -509,7 +482,6 @@ describe("search API", () => {
       "Ship the hotfix",
     ]);
     expect(await titles("secret")).toEqual([]);
-    // A typo in a title still matches.
     expect(await titles("documentaton")).toEqual(["Ship the documentation"]);
   });
 
@@ -524,12 +496,10 @@ describe("search API", () => {
         ({ id }) => id,
       );
 
-    // `english` stems "running" to "run", which "runn" does not start.
     expect(await ids("runn")).toEqual(["memory-running"]);
   });
 
   it("embeds typed text of 3 or more characters once, and records its cost", async () => {
-    // 50 tokens of the default embedding model cost 1 micro-USD.
     const calls = mockEmbeddings(() => MEMORY_VECTOR, { tokensPerText: 50 });
     const viewer = await person(testApp(), VIEWER);
     await memory("memory-release", "Release notes go in the changelog.");
@@ -538,7 +508,6 @@ describe("search API", () => {
     const ids = async (q: string) =>
       (await report(search(q, "memories"))).memories?.map(({ id }) => id);
 
-    // Words alone match 2 characters.
     expect(await ids("re")).toEqual(["memory-release"]);
     expect(calls).toEqual([]);
     expect(await ids("release")).toEqual(["memory-release"]);
@@ -569,24 +538,20 @@ describe("search API", () => {
     });
     await automation({
       creator: viewer,
-      // As long as a stored id: `sched_` and 32 hex digits.
       id: `sched_${"0".repeat(32)}`,
       slackUserId: VIEWER.slackUserId,
       title: `Deploy ${"x".repeat(SHORT_TITLE_MAX_LENGTH - 7)}`,
       visibility: "private",
     });
-    // The query embedding costs 1 micro-USD, so its cost is always recorded.
     mockEmbeddings(() => MEMORY_VECTOR, { tokensPerText: 50 });
-    // As long as a stored id: a UUID.
     await memory(randomUUID(), `Deploy ${"x".repeat(1_000)}`);
-    // As long as a stored id: an agent id.
-    const budgetConversationId = `agent:${"0".repeat(32)}`;
+    const budgetThreadId = `agent:${"0".repeat(32)}`;
     await rootThread({
-      conversationId: budgetConversationId,
+      threadId: budgetThreadId,
       participantId: viewer.id,
       visibility: "private",
     });
-    await todos(budgetConversationId, [
+    await todos(budgetThreadId, [
       {
         status: "open",
         title: `Deploy ${"x".repeat(TODO_TITLE_MAX_LENGTH - 7)}`,
@@ -610,7 +575,6 @@ describe("search API", () => {
     expect(found.inboxItems).toHaveLength(1);
     expect(found.memories).toHaveLength(1);
     expect(found.todos).toHaveLength(1);
-    // Text with no letters or digits matches nothing and reads nothing.
     const punctuation = await measureSql(() => search("&|!", sources));
     expect(punctuation.sql.statements).toBe(0);
     expect(await report(punctuation.result)).toEqual({
@@ -623,15 +587,13 @@ describe("search API", () => {
   });
 
   it("finds a pull request's item by the pull request title, which the item does not store", async () => {
-    // The GitHub plugin registers the `pull_request` kind, whose objects are
-    // code changes.
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const viewer = await person(created.context, VIEWER);
     const change = (providerId: string, number: number, title: string) =>
       recordCodeChange(created.context.sql.db(), "github", {
-        conversationIds: [],
+        threadIds: [],
         number,
         openedAt: new Date(1_000),
         providerId,
@@ -643,7 +605,6 @@ describe("search API", () => {
     await change("1001", 946, "Make deploys resumable");
     await change("1002", 947, "Rotate the signing key");
     const pullRequestItem = async (id: string, number: number) => {
-      // The opener's row names the Conversation that owns the item.
       await created.context.sql
         .db()
         .execute(
@@ -653,7 +614,7 @@ describe("search API", () => {
         assignedToEveryone: false,
         assigneeUserIds: [viewer.id],
         body: `GitHub asks you to review #${number}.`,
-        conversationIds: [],
+        threadIds: [],
         kind: "notice",
         nowMs: number,
         owner: { id: "slack:C123:owner", kind: "conversation" },
@@ -665,7 +626,6 @@ describe("search API", () => {
     await pullRequestItem("1002", 947);
     const search = signedIn(created.context, viewer);
 
-    // One statement reads the item matches and the code change matches.
     const found = await report(
       expectSqlBudget(() => search("resumab", "inboxItems"), {
         statements: 1,
@@ -682,7 +642,6 @@ describe("search API", () => {
         },
       ],
     });
-    // The item's own text still matches.
     expect((await report(search("review", "inboxItems"))).inboxItems).toEqual([
       expect.objectContaining({
         title: "Review requested · getsentry/junior#947 Rotate the signing key",

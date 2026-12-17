@@ -5,12 +5,6 @@ interface NoticeSource {
   ): unknown;
 }
 
-/**
- * Send Postgres `INFO` messages from every pool connection to `onInfo`.
- * A migration uses `RAISE INFO` to report its result to the operator.
- * Postgres always sends `INFO` to the client. Its own messages, such as
- * "already exists, skipping", are `NOTICE`, so they stay out.
- */
 export function forwardInfoMessages(
   pool: {
     on(event: "connect", listener: (client: NoticeSource) => void): unknown;

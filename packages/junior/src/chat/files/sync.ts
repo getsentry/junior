@@ -1,13 +1,3 @@
-/**
- * Durable conversation files.
- *
- * Every file under the Sandbox `files/` directory belongs to its
- * Conversation and outlives the Sandbox. After a tool call that can change
- * files, the save step copies new and changed files to attachment storage
- * and records one row per path. When a Sandbox is prepared, the restore step
- * writes the live rows back. Nothing here reads outside `files/`, so
- * `/tmp/jr` scratch files are never copied out.
- */
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
@@ -21,7 +11,6 @@ import { inferMimeType } from "@/chat/sandbox/file-uploads";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorFiles } from "@/db/schema";
 
-/** Sandbox directory, relative to the workspace root, whose files are saved. */
 const FILES_DIR = "files";
 
 const MAX_FILES = 200;
@@ -29,20 +18,10 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 const TOO_LARGE = "larger than 10 MB";
 const OVER_TOTAL = "over the 50 MB total limit";
-/** Tools that can change files. Read-only tools skip the save step. */
 const SAVE_TOOLS = new Set(["bash", "editFile", "writeFile"]);
 
-// Regular files only. `-P` and `-type f` skip symlinks, so a link that points
-// outside the directory is never read. A missing or linked directory lists
-// nothing, and nothing creates it.
 const LIST_SCRIPT = `if [ -d ${FILES_DIR} ] && [ ! -L ${FILES_DIR} ]; then find -P ${FILES_DIR} -type f -printf '%s\\t%C@\\t%P\\0'; fi`;
 
-/**
- * Size and status change time of one listed file. Equal stats mean
- * unchanged. The change time (ctime), not the modification time, because
- * tools such as `cp -p` and `touch -d` can set the modification time back,
- * but every write moves the change time.
- */
 interface FileStat {
   bytes: number;
   changedAt: string;
@@ -52,21 +31,14 @@ interface ListedFile extends FileStat {
   path: string;
 }
 
-/** Run-scoped save and restore for one Conversation's files. */
 export interface FileSync {
-  /**
-   * Save changed files after a tool call. Returns a note for the agent when
-   * some files were not saved, or undefined.
-   */
   afterToolCall(
     toolName: string,
     workspace: SandboxWorkspace,
   ): Promise<string | undefined>;
-  /** Write the Conversation's live files into a new or resumed Sandbox. */
   restore(workspace: SandboxWorkspace): Promise<void>;
 }
 
-/** Return the relative path when it stays inside the files directory. */
 function safeFilePath(value: string): string | undefined {
   if (!value || value.includes("\0") || path.posix.isAbsolute(value)) {
     return undefined;
@@ -87,9 +59,8 @@ function sandboxPath(relativePath: string): string {
   return `${FILES_DIR}/${relativePath}`;
 }
 
-function storageKey(conversationId: string, sha256: string): string {
-  // Stored keys keep the prefix from before the rename.
-  return `conversations/${conversationId}/artifacts/${sha256}`;
+function storageKey(threadId: string, sha256: string): string {
+  return `conversations/${threadId}/artifacts/${sha256}`;
 }
 
 async function runChecked(
@@ -109,9 +80,6 @@ async function runChecked(
   return result.stdout;
 }
 
-// Saved files lived in `artifacts/` before. History can still name those
-// paths, so a Sandbox with saved files gets a link to the new directory.
-// A resumed Sandbox from before the rename moves its directory over first.
 const LEGACY_FILES_DIR = "artifacts";
 const LINK_LEGACY_SCRIPT = [
   "set -e",
@@ -119,7 +87,6 @@ const LINK_LEGACY_SCRIPT = [
   `[ -e ${LEGACY_FILES_DIR} ] || [ -L ${LEGACY_FILES_DIR} ] || ln -s ${FILES_DIR} ${LEGACY_FILES_DIR}`,
 ].join("\n");
 
-/** Point the old directory name at the files directory. */
 async function linkLegacyFilesDir(workspace: SandboxWorkspace): Promise<void> {
   await runChecked(workspace, "link legacy files directory", "sh", [
     "-c",
@@ -127,7 +94,6 @@ async function linkLegacyFilesDir(workspace: SandboxWorkspace): Promise<void> {
   ]);
 }
 
-/** List every regular file under the files directory in one command. */
 async function listSavedFiles(
   workspace: SandboxWorkspace,
 ): Promise<ListedFile[]> {
@@ -146,7 +112,6 @@ async function listSavedFiles(
     });
 }
 
-/** Hash listed files inside the Sandbox, so restore reads no bytes back. */
 async function hashSavedFiles(
   workspace: SandboxWorkspace,
   paths: string[],
@@ -171,10 +136,6 @@ const structuredResultSchema = z.object({
   details: z.looseObject({}),
 });
 
-/**
- * Put the note in the structured result, so direct calls and script calls
- * both see it. Other content parts stay after it.
- */
 export function withFileNote(result: unknown, note: string): unknown {
   const parsed = structuredResultSchema.safeParse(result);
   if (!parsed.success) return result;
@@ -187,21 +148,14 @@ export function withFileNote(result: unknown, note: string): unknown {
   return { ...output, content: [...output.content, ...rest] };
 }
 
-/** Create save and restore steps that share one file list for the Run. */
 export function createFileSync(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   storage: Pick<AttachmentStorage, "get" | "put">;
 }): FileSync {
-  const { conversationId, db, storage } = args;
-  // Files that match their saved rows, as of the last save or restore. Unset
-  // until a Sandbox is prepared in this Run. Only paths in this list can be
-  // marked deleted, so an empty list never deletes a row.
+  const { threadId, db, storage } = args;
   let known: Map<string, FileStat> | undefined;
-  // Parallel tool calls save one at a time, so each save sees the list that
-  // the one before it left.
   let pending: Promise<unknown> = Promise.resolve();
-  // Told to the agent with the next tool result after a failed restore.
   let restoreNote: string | undefined;
 
   const liveRows = async () =>
@@ -216,7 +170,7 @@ export function createFileSync(args: {
       .from(juniorFiles)
       .where(
         and(
-          eq(juniorFiles.conversationId, conversationId),
+          eq(juniorFiles.threadId, threadId),
           isNotNull(juniorFiles.path),
           isNull(juniorFiles.deleteRequestedAt),
         ),
@@ -230,7 +184,7 @@ export function createFileSync(args: {
   ) => {
     const sha256 = createHash("sha256").update(body).digest("hex");
     if (sha256 === savedSha) return;
-    const key = storageKey(conversationId, sha256);
+    const key = storageKey(threadId, sha256);
     const contentType = inferMimeType(file.path);
     if (!storedShas.has(sha256)) {
       await storage.put({
@@ -254,14 +208,14 @@ export function createFileSync(args: {
       .insert(juniorFiles)
       .values({
         ...values,
-        conversationId,
+        threadId,
         createdAt: new Date(),
         id: randomUUID(),
         path: file.path,
         visibility: "conversation",
       })
       .onConflictDoUpdate({
-        target: [juniorFiles.conversationId, juniorFiles.path],
+        target: [juniorFiles.threadId, juniorFiles.path],
         set: values,
       });
   };
@@ -287,9 +241,6 @@ export function createFileSync(args: {
     }
     const unchangedBytes = totalBytes;
 
-    // A known file that this save does not record stays known with a stat
-    // that never matches. The next save checks it again, and still marks its
-    // row deleted when the file goes away.
     const keepKnown = (filePath: string) => {
       if (previous.has(filePath))
         next.set(filePath, { bytes: -1, changedAt: "" });
@@ -325,8 +276,6 @@ export function createFileSync(args: {
       return skippedNote(skipped);
     }
 
-    // Files can grow after the listing, so the total limit also counts the
-    // bytes actually read.
     let budget = MAX_TOTAL_BYTES - unchangedBytes;
     const rows = await liveRows();
     const savedShas = new Map(rows.map((row) => [row.path, row.sha256]));
@@ -336,7 +285,6 @@ export function createFileSync(args: {
       const body = await workspace.readFileToBuffer({
         path: sandboxPath(file.path),
       });
-      // Deleted after the listing. The next save sees it gone.
       if (!body) {
         keepKnown(file.path);
         continue;
@@ -364,7 +312,7 @@ export function createFileSync(args: {
         .set({ deleteRequestedAt: new Date() })
         .where(
           and(
-            eq(juniorFiles.conversationId, conversationId),
+            eq(juniorFiles.threadId, threadId),
             inArray(juniorFiles.path, removed),
             isNull(juniorFiles.deleteRequestedAt),
           ),
@@ -374,7 +322,6 @@ export function createFileSync(args: {
     return skippedNote(skipped);
   };
 
-  /** Write live rows back, and return the files that now match them. */
   const restoreFiles = async (
     workspace: SandboxWorkspace,
   ): Promise<Map<string, FileStat>> => {
@@ -404,7 +351,7 @@ export function createFileSync(args: {
       const body = await storage.get(row.storageKey);
       if (!body) {
         logWarn("file.restore.skipped", {
-          "app.conversation.id": conversationId,
+          "app.conversation.id": threadId,
           "error.type": "object_missing",
         });
         continue;
@@ -418,7 +365,6 @@ export function createFileSync(args: {
       written.push(relativePath);
     }
     if (written.length > 0) {
-      // A write gives the file a new modification time.
       const relisted = new Map(
         (await listSavedFiles(workspace)).map((file) => [file.path, file]),
       );
@@ -445,11 +391,8 @@ export function createFileSync(args: {
         try {
           return await save(workspace, known);
         } catch (error) {
-          // The tool already ran. A failed save must not turn its result into
-          // a failure that the agent retries. The file list stays as it was,
-          // so the next save tries these files again.
           logException(error, "file.save.failed", {
-            "app.conversation.id": conversationId,
+            "app.conversation.id": threadId,
           });
           return `Files in ${FILES_DIR}/ were not saved because the save failed. The save runs again after the next bash, writeFile, or editFile call.`;
         }
@@ -465,11 +408,8 @@ export function createFileSync(args: {
       try {
         known = await restoreFiles(workspace);
       } catch (error) {
-        // Tools work without saved files, so a failed restore must not stop
-        // the Sandbox. The empty file list marks no row deleted, so the saved
-        // copies stay for the next restore.
         logException(error, "file.restore.failed", {
-          "app.conversation.id": conversationId,
+          "app.conversation.id": threadId,
         });
         restoreNote = `Saved files in ${FILES_DIR}/ could not be restored to this Sandbox, so some may be missing. Their saved copies are kept.`;
       }

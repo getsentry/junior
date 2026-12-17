@@ -1,10 +1,3 @@
-/**
- * Shared agent input for tasks: one `<task>` input tag. A task can come from
- * a schedule, an event, or a watch. Call sites supply facts; this module owns
- * layout and the reply contract. Unit snapshots in
- * `tests/unit/chat/task-input.test.ts` own the exact text. Event data stays in
- * its own child tags, and the outcome rule is always last.
- */
 import {
   agentEventKeys,
   escapeClosingTags,
@@ -23,20 +16,13 @@ import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import type { EventAuthorText } from "@/chat/identities/trust";
 
-/**
- * Shared closing lines. Automations pass outcomes and end with an answer
- * tool. Watches follow the Conversation's reply rules. A Watch reply goes
- * only to the Conversation, so a question asked in the provider must also get
- * its answer there. Watch instructions often say to stay silent, so this rule
- * sits in the contract, not in plugin guidance.
- */
 function replyContractLines(outcomes: TaskOutcome[] | undefined): string[] {
   if (!outcomes) {
     return [
-      "Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
+      "Your reply goes to this Thread. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
       "When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.",
       "When you reply, follow any reply format in the instructions.",
-      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
+      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Thread and notifies nobody, unless the Turn created something, such as a pull request: then the note is posted with its card. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
     ];
   }
   return [
@@ -57,28 +43,18 @@ function clip(value: string, maxLength: number | undefined): string {
 
 const CREATOR_REFERENCE = /\bthe Automation creator\b/gi;
 
-/**
- * Write the creator mention where the instructions say "the Automation
- * creator", so the run does not have to swap it in.
- */
 function mentionCreator(instructions: string, creator: string): string {
   return instructions.replace(CREATOR_REFERENCE, () => creator);
 }
 
-/** The linked person who did what an Event describes. */
 export interface EventDoneBy {
-  /** Slack mention of the person. */
   mention: string;
-  /** Provider handle that the Event text uses for the same person. */
   handle?: string | undefined;
 }
 
-/** A linked Event doer, merged across the Events of one task message. */
 interface Doer {
   mention: string;
-  /** What the person did, such as "did Event 2". */
   did: string;
-  /** Provider handles that the Event data uses for the same person. */
   handles: string[];
 }
 
@@ -86,16 +62,6 @@ function quoted(values: readonly string[]): string {
   return values.map((value) => `"${value}"`).join(" or ");
 }
 
-/**
- * Render each linked person once. A doer in `<people>` gets a note in that
- * list. Other doers get a `<done-by>` tag. Without one entry per person, the
- * agent can mention a person and then name them again by handle as if they
- * were someone else. The "you" rule covers doers outside `<people>` too,
- * because instructions can still ask to mention them, such as a requester who
- * reviews their own pull request. A child agent replies to its parent, not to
- * the person, so it writes the mention instead of the handle. That carries
- * who the person is up each level to the agent that replies to them.
- */
 function peopleTags(
   people: readonly string[],
   doers: readonly Doer[],
@@ -133,7 +99,6 @@ function peopleTags(
   ];
 }
 
-/** Merge the doers of numbered Events, in first-Event order. */
 function batchDoers(
   events: readonly { doneBy?: EventDoneBy | undefined; number: number }[],
 ): Doer[] {
@@ -157,9 +122,6 @@ function batchDoers(
   }));
 }
 
-// Plugin guidance is operator text, so it goes in raw.
-// The open questions of earlier runs, so a run changes one by its id
-// instead of asking it again (design/inbox.md).
 function openQuestionsLines(
   questions: ReadonlyArray<{ id: string; title: string }> | undefined,
 ): string[] {
@@ -182,9 +144,6 @@ function guidanceTag(text: string): string {
   ]);
 }
 
-// Event data keys are plugin match-field names. Write them as the
-// snake_case tool argument names, so the agent copies each value under the
-// name that a tool or match filter takes.
 function verifiedDetailsTag(
   details: Record<string, unknown> | undefined,
 ): string[] {
@@ -193,10 +152,6 @@ function verifiedDetailsTag(
     : [];
 }
 
-// Provider text, such as a title, a body, quoted lines, or check output,
-// goes last in its `<task>` or `<event>`, so the closing tag ends it. It is
-// escaped, so it cannot close that tag. The lead says what it is and how to
-// use it.
 function providerTextLines(
   text: string | undefined,
   source: string | undefined,
@@ -209,9 +164,6 @@ function providerTextLines(
     : [];
 }
 
-// An Event author's own text is a `<message>` with the same author
-// attributes as their other messages. The lead says what it is and how to
-// use it: the Watch or Automation gives the job.
 function authorMessageLines(
   author: EventAuthorText | undefined,
   source: string | undefined,
@@ -231,11 +183,6 @@ function authorMessageLines(
   ];
 }
 
-/**
- * Return the `<instructions>` text of a `renderTaskInput` task, without its
- * tag. Event text comes after the instructions and has its `<` escaped, so
- * it cannot add or end this tag.
- */
 export function readTaskInstructions(text: string): string | undefined {
   if (!startsWithTag(text, ["task"])) {
     return undefined;
@@ -244,45 +191,24 @@ export function readTaskInstructions(text: string): string | undefined {
   return block ? unescapeClosingTags(block.body) : undefined;
 }
 
-/**
- * Render agent input for a task run.
- *
- * The job comes before Event data. Empty optional fields are omitted.
- */
 export function renderTaskInput(args: {
-  /** Stored task instruction or skill context, or subscription intent. */
   instructions?: string | undefined;
-  /** Skill that an Automation in skill mode runs. The run loads it from the dispatch. */
   skill?: string;
-  /** Stored automation outcomes. Watches omit this and reply in the Conversation. */
   outcomes?: TaskOutcome[];
-  /** Human label for the matched resource, when present. */
   about?: string | undefined;
-  /** Event type, when an Event started the task. */
   event?: string;
-  /** Provider namespace of the Event text, when present. */
   source?: string;
-  /** Mention of the Automation creator. It replaces "the Automation creator" in the instructions. */
   creator?: string;
-  /** Mentions of the people involved in an Event. Guidance says when to address them. */
   people?: readonly string[] | undefined;
-  /** Linked person who did what the Event describes. */
   doneBy?: EventDoneBy | undefined;
-  /** Plugin guidance scoped under the instructions. */
   guidance?: string | undefined;
-  /** Open questions of the Automation's earlier runs, by Inbox item id. */
   openQuestions?: ReadonlyArray<{ id: string; title: string }>;
-  /** Trusted one-line summary, when available. */
   trustedSummary?: string | undefined;
-  /** Structured verified fields, when available. */
   verifiedDetails?: Record<string, unknown> | undefined;
-  /** The Event author's own text and who wrote it. */
   authorText?: EventAuthorText | undefined;
-  /** Untrusted provider text. */
   externalText?: string | undefined;
   externalTextMaxLength?: number;
   trustedSummaryMaxLength?: number;
-  /** A rendered `<agent-result>` that the Event delivers. */
   agentResult?: string | undefined;
 }): string {
   const instructions = args.instructions?.trim() ?? "";
@@ -305,7 +231,6 @@ export function renderTaskInput(args: {
       event: args.event,
     },
     [
-      // Say what to write, or the model drops the mention.
       ...(creator
         ? [
             renderInlineTag(
@@ -362,7 +287,6 @@ export function renderTaskInput(args: {
           ]
         : []),
       ...verifiedDetailsTag(args.verifiedDetails),
-      // Event text goes last, after the job, so its closing tag ends it.
       ...replyContractLines(args.outcomes),
       ...authorMessageLines(
         args.authorText,
@@ -378,24 +302,17 @@ export function renderTaskInput(args: {
   );
 }
 
-/** One Event in a Watch batch. */
 export interface TaskBatchEvent {
   eventType: string;
-  /** Guidance for this event type. Repeated text for one type shows once. */
   guidance?: string | undefined;
-  /** Provider namespace of the Event text. */
   source?: string;
   trustedSummary?: string | undefined;
   verifiedDetails?: Record<string, unknown> | undefined;
-  /** The Event author's own text and who wrote it. */
   authorText?: EventAuthorText | undefined;
-  /** Untrusted provider text. */
   externalText?: string | undefined;
-  /** Linked person who did what the Event describes. */
   doneBy?: EventDoneBy | undefined;
 }
 
-/** Events from one Watch, which share one set of instructions. */
 export interface TaskBatchGroup {
   about?: string;
   instructions: string;
@@ -415,13 +332,6 @@ function eventTag(event: TaskBatchEvent, index: number): string {
   ]);
 }
 
-/**
- * Render one `<task>` for several Watch Events that arrived together.
- *
- * Each `<watch>` group states its instructions once, then lists its Events.
- * Child tags match `renderTaskInput`. The outcome rule appears once, at the
- * end.
- */
 export function renderTaskBatchInput(args: {
   groups: readonly TaskBatchGroup[];
 }): string {

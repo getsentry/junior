@@ -31,7 +31,6 @@ import { getDashboardTimeZone } from "../../../time";
 
 const PAGE_SIZE = 25;
 
-/** Placeholder rows while a list of the repository loads. */
 export function RepositoryRowsLoading(props: { label: string }) {
   return (
     <div aria-busy="true" className="grid" role="status">
@@ -49,11 +48,6 @@ export function RepositoryRowsLoading(props: { label: string }) {
   );
 }
 
-/**
- * Conversations linked to the repository, in the home list layout. A pin
- * stays in its time section. `?state=` shows the Conversations in one viewer
- * state, or `?pinned=1` only the viewer's pins, in one control.
- */
 export function RepositoryThreadsTab(props: { repositoryId: string }) {
   const [page, setPage] = useState(1);
   const [params] = useSearchParams();
@@ -63,20 +57,16 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
     setPage(1);
   }, [pinnedOnly, state]);
   const feed = useCodeRepositoryThreadsData(props.repositoryId);
-  const waitingConversations = useWaitingThreads();
+  const waitingThreads = useWaitingThreads();
   const conversations = newestFirst(
-    buildThreads(feed.data?.conversations ?? []),
+    buildThreads(feed.data?.threads ?? []),
   ).filter(
     (conversation) =>
       (!pinnedOnly || conversation.pinnedAt) &&
-      inThreadState(
-        conversation,
-        waitingConversations.has(conversation.id),
-        state,
-      ),
+      inThreadState(conversation, waitingThreads.has(conversation.id), state),
   );
   return (
-    <section aria-label="Conversations" className="grid gap-3">
+    <section aria-label="Threads" className="grid gap-3">
       <div className="flex items-center justify-end gap-2">
         <ThreadStateFilters
           pinned={pinnedOnly}
@@ -86,17 +76,17 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
       </div>
       {feed.error ? (
         <EmptyTelemetry>
-          Conversations are unavailable. Try refreshing the dashboard.
+          Threads are unavailable. Try refreshing the dashboard.
         </EmptyTelemetry>
       ) : (
         <ThreadHomeList
           conversations={pageItems(conversations, page, PAGE_SIZE)}
           emptyLabel={
             state !== "all"
-              ? "No conversations match these filters."
+              ? "No threads match these filters."
               : pinnedOnly
-                ? "Nothing pinned. Pin a conversation from its menu."
-                : "No conversations are linked to this repository yet."
+                ? "Nothing pinned. Pin a thread from its menu."
+                : "No threads are linked to this repository yet."
           }
           loading={!feed.data}
           timeZone={getDashboardTimeZone()}
@@ -114,15 +104,9 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
   );
 }
 
-/**
- * Recent code changes in the repository, filtered by state. The command
- * palette finds a change.
- */
 export function RepositoryChangesTab(props: { data: CodeRepositoryReport }) {
   const [state, setState] = useState("");
   const [page, setPage] = useState(1);
-  // The report lists open changes first, up to its limit, so each state tab
-  // loads its own changes. The counts cover every change.
   const selectedState = codeChangeStateSchema.safeParse(state).data;
   const stateQuery = useCodeRepositoryData(
     selectedState && props.data.repository.id,

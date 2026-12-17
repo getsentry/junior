@@ -8,7 +8,6 @@ import { juniorDestinations } from "@/db/schema";
 import type { JuniorDestinationKind } from "@/db/schema/destination-kind";
 import type { JuniorDestinationVisibility } from "@/db/schema/destinations";
 
-/** One Destination row to insert or refresh. */
 export interface DestinationUpsert {
   displayName?: string;
   kind: JuniorDestinationKind;
@@ -20,19 +19,15 @@ export interface DestinationUpsert {
   visibility: JuniorDestinationVisibility;
 }
 
-function localWorkspaceFromThreadId(
-  conversationId: string,
-): string | undefined {
-  const match = /^local:([^:]+):/.exec(conversationId);
+function localWorkspaceFromThreadId(threadId: string): string | undefined {
+  const match = /^local:([^:]+):/.exec(threadId);
   return match?.[1];
 }
 
-/** Build the Destination row of a Conversation's Destination, if it has one. */
 export function destinationUpsertFromDestination(args: {
   channelName?: string | undefined;
-  conversationId?: string;
+  threadId?: string;
   destination: Destination | undefined;
-  /** Confirmed destination visibility; omit when unavailable. */
   visibility?: ThreadPrivacy;
 }): DestinationUpsert | undefined {
   const { destination } = args;
@@ -61,11 +56,9 @@ export function destinationUpsertFromDestination(args: {
     kind: "local_conversation",
     provider: "local",
     providerTenantId:
-      localWorkspaceFromThreadId(destination.conversationId) ??
-      localWorkspaceFromThreadId(args.conversationId ?? ""),
-    providerDestinationId: destination.conversationId,
-    // Match Slack: only refresh when a live visibility signal is present so
-    // execution-metadata writes cannot clobber public dashboard roots.
+      localWorkspaceFromThreadId(destination.threadId) ??
+      localWorkspaceFromThreadId(args.threadId ?? ""),
+    providerDestinationId: destination.threadId,
     refreshVisibility: args.visibility !== undefined,
     visibility: args.visibility ?? "direct",
     metadata: { platform: "local" },
@@ -74,8 +67,6 @@ export function destinationUpsertFromDestination(args: {
 
 type DestinationRow = typeof juniorDestinations.$inferSelect;
 
-// Return whether the refresh would keep every column of the stored row but
-// `updated_at`, which nothing reads.
 function keepsStoredRow(
   stored: DestinationRow,
   destination: DestinationUpsert,
@@ -95,13 +86,6 @@ function keepsStoredRow(
   );
 }
 
-/**
- * Insert or refresh a Destination row. Returns its id and the visibility that
- * a new root there takes, or null while the Destination's visibility is
- * unknown. A root keeps the first visibility that it gets, so a later change
- * here changes no root. A caller that read the row passes it as `stored`,
- * so a refresh that changes nothing writes nothing.
- */
 export async function upsertDestination(
   db: JuniorDatabase,
   destination: DestinationUpsert | undefined,
@@ -144,9 +128,6 @@ export async function upsertDestination(
       set: {
         kind: sql`excluded.kind`,
         displayName: sql`coalesce(excluded.display_name, ${juniorDestinations.displayName})`,
-        // Signal-less writes remain unknown and must not clobber an existing
-        // public/private value. Live source signals refresh this field so
-        // converted channels converge on the next message.
         visibility: visibilityUpdate,
         metadata: sql`coalesce(excluded.metadata_json, ${juniorDestinations.metadata})`,
         updatedAt: sql`excluded.updated_at`,
@@ -163,10 +144,6 @@ export async function upsertDestination(
   return { id: row.id, visibility: destinationVisibility(row.visibility) };
 }
 
-/**
- * The visibility that a root at a Destination takes: public stays public,
- * direct and private are private, and unknown or missing is null.
- */
 export function destinationVisibility(
   visibility: JuniorDestinationVisibility | undefined,
 ): ThreadPrivacy | null {

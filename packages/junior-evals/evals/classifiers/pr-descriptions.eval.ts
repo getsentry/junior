@@ -7,8 +7,6 @@ const testApp = useAppContext();
 const pullRequestDescriptionCheckEvals =
   createPullRequestDescriptionCheckEvals(testApp);
 
-// Drafts and finals of getsentry/junior PRs. A draft is the first body the
-// agent wrote. A final is the body after review, without the footer.
 function body(name: string): string {
   return readFileSync(
     new URL(`./fixtures/pr-descriptions/${name}.md`, import.meta.url),
@@ -21,8 +19,6 @@ const WORK_LOG = "work log";
 const CONVERSATION = "conversation";
 const REASON = "why the change is needed";
 
-// Bodies of a getsentry/toolkit change that only adds an e2e suite. The
-// second one was written by a person (getsentry/junior#5372).
 const TEST_SUITE_BODY =
   "Uploads that Sentry accepts can still fail to symbolicate, as getsentry/toolkit#2953 did. This runs Symbolicator inside the CLI's e2e suite, so that kind of mismatch is caught before a release.";
 const TEST_SUITE_MOTIVATION_BODY =

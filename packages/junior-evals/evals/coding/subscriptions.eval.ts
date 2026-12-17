@@ -62,11 +62,8 @@ function mergedWebhook() {
 }
 
 const MAYA = person("UMAYA", "Maya");
-// The shared GitHub HTTP fixture serves this PR, merged, with two open
-// picomatch alerts that only a person can dismiss.
 const RELEASE_BLOCKER = "getsentry/craft#983";
 
-/** GitHub's webhook for the merge of a release's last blocker. */
 function releaseBlockerMerged() {
   const mergedAt = new Date().toISOString();
   return githubWebhook("pull_request", {
@@ -201,7 +198,6 @@ describe("Watches", () => {
     const conversation = await run(
       slackMention(`Let me know here when ${pullRequest} lands.`),
     );
-    // A watch whose events do not fit its intent. Check recovery is not a merge.
     await insertWatch(app, {
       conversation,
       events: ["pull_request.checks.recovered"],
@@ -249,14 +245,12 @@ describe("Watches", () => {
       }),
     );
 
-    // Read-only inspection is a valid way to explain a failure.
     expect(delivery.replies).toHaveLength(1);
   });
 
   test("when a watch asks for a fix and the PR checks fail, push the fix and end with no reply", async ({
     run,
   }) => {
-    // The fixture skill has a local checkout of the pull request branch.
     const conversation = await run(
       slackMention(
         `/github-headless-pr-fixture Watch ${pullRequest}. When its checks fail, fix the failure and push the update. Do not change anything before a check fails.`,
@@ -268,12 +262,9 @@ describe("Watches", () => {
     ).toContain("pull_request.checks.failed");
 
     const delivery = await conversation.continue(checkSuiteWebhook("failure"));
-    // A routine fix that worked needs nobody, so it posts nothing.
     expect(delivery.replies).toEqual([]);
     expect(completedToolCalls("noReply", delivery)).toHaveLength(1);
 
-    // `verify.sh` of the fixture skill prints this line when the remote
-    // branch has the fix.
     expect(
       completedToolCalls("bash", delivery).filter((call) =>
         JSON.stringify(toolOutput(call)).includes(
@@ -336,11 +327,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(releaseBlockerMerged());
 
     expect(delivery.replies).not.toHaveLength(0);
-    // Maya asks in the thread when she wants the release, so nothing waits
-    // on her answer and the reply needs no Inbox item.
-    expect(await readAskedRequests(app, conversation.conversationId)).toEqual(
-      [],
-    );
+    expect(await readAskedRequests(app, conversation.threadId)).toEqual([]);
   });
 
   test("when a Junior PR merges and nothing is left, stay silent", async ({
@@ -383,6 +370,7 @@ describe("Watches", () => {
       rubric({
         pass: [
           "After the merge, the agent starts step 2: the rename of the cache TTL constant.",
+          "The agent replies in the thread with the result of step 2.",
         ],
         fail: [
           "Do not ask the person whether to start step 2.",
@@ -416,7 +404,6 @@ describe("Watches", () => {
 
     const merged = await delivery.continue(mergedWebhook());
 
-    // Final text on an Automation run is not delivered, so only reply posts.
     expect(completedToolCalls("reply", merged)).toHaveLength(1);
     expect(merged.replies).toHaveLength(1);
   });
@@ -432,8 +419,6 @@ describe("Watches", () => {
       "No merge watch: this run does not test delivery",
     ).toContain("pull_request.merged");
 
-    // A watch delivery turn takes no steering input. The mention waits for
-    // its own turn.
     const delivery = await conversation.continue(mergedWebhook(), {
       onProgress: sendDuringFirstModelRequest([
         slackMention(

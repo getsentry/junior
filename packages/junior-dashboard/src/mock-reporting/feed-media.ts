@@ -5,14 +5,8 @@ import type {
 
 type ThreadFeedMedia = NonNullable<ThreadFeedItem["media"]>[number];
 
-/** The API's `THREAD_FEED_MEDIA_LIMIT`, which its barrel doesn't export. */
 const THREAD_FEED_MEDIA_LIMIT = 3;
 
-/**
- * Match the API feed: a Conversation's newest stored files. Files sent
- * together share a time, so they keep the order they were sent in. Mock
- * files reuse ids, so the filename tells them apart.
- */
 export function mockFeedMedia(
   conversation: ThreadDetailReport,
 ): ThreadFeedMedia[] | undefined {

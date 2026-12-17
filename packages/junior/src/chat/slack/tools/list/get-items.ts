@@ -28,7 +28,6 @@ export const slackListGetItemsToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that reads items from an explicit Slack list. */
 export function createSlackListGetItemsTool(app: Pick<AppContext, "config">) {
   return zodTool({
     ...slackListGetItemsToolDefinition,

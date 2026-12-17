@@ -1,5 +1,3 @@
-// The failure notice of a failed core Turn: main's text and Reference, sent
-// to the Turn's Destination. Only the model and the Delivery are fakes.
 import { describe, expect, it, onTestFinished } from "vitest";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
@@ -24,7 +22,6 @@ async function startHarness(
   return harness;
 }
 
-/** A model reply that calls systemTime once, with `id`. */
 function timeCall(id: string) {
   return createAssistantMessage({
     type: "toolCalls",
@@ -45,7 +42,6 @@ async function failureNotices(harness: TurnHarness) {
 describe("a failed core Turn's notice", () => {
   it("names the model provider and links the failure's Sentry event", async () => {
     const harness = await startHarness();
-    // Injected fault: the model provider rejects the request.
     await setModelReplies([modelRejected()]);
 
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -63,7 +59,6 @@ describe("a failed core Turn's notice", () => {
         destination: expect.objectContaining({ platform: "slack" }),
       },
     ]);
-    // As main, the notice is a visible message only, not agent history.
     await expect(failureNotices(harness)).resolves.toHaveLength(1);
     expect(
       (await harness.history()).filter((item) => item.role === "assistant"),
@@ -95,7 +90,6 @@ describe("a failed core Turn's notice", () => {
   });
 
   it("has main's internal-error text for a Turn whose step throws on each try", async () => {
-    // Injected fault: building the step's tools fails each time.
     const harness = await startHarness({
       tools: () => Promise.reject(new Error("The tool registry is down")),
     });
@@ -124,7 +118,7 @@ describe("a failed core Turn's notice", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -141,7 +135,7 @@ describe("a failed core Turn's notice", () => {
     const { turnId } = await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
     await publishTurnEnded(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       turnId,
     });
     await harness.runUntilIdle();

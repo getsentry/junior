@@ -43,6 +43,7 @@ function options(
   overrides: Partial<AgentSandboxOptions> = {},
 ): AgentSandboxOptions {
   return {
+    actorCommandEnv: async () => ({}),
     skills: [],
     traceContext: {},
     prepareSandbox: vi.fn(),
@@ -104,7 +105,7 @@ describe("createAgentSandbox", () => {
     expect(createSession).not.toHaveBeenCalled();
   });
 
-  it("runs plugin commands with quoted arguments and lets auth handling fail them", async () => {
+  it("runs plugin commands with quoted arguments and lets auth handling fail only failed commands", async () => {
     const handled: unknown[] = [];
     const agentSandbox = createAgentSandbox(testApp(), options());
     const pluginSandbox = createPluginToolSandbox(agentSandbox, {
@@ -116,14 +117,17 @@ describe("createAgentSandbox", () => {
     await expect(
       pluginSandbox.run({ cmd: "printf", args: ["%s|", "a b", "it's"] }),
     ).resolves.toEqual({ exitCode: 0, stdout: "a b|it's|", stderr: "" });
-    expect(handled).toEqual([expect.objectContaining({ exit_code: 0 })]);
+    expect(handled).toEqual([]);
 
     const failing = createPluginToolSandbox(agentSandbox, {
       handleAuthSignal: async () => {
         throw new Error("authorization paused");
       },
     });
-    await expect(failing.run({ cmd: "true" })).rejects.toThrow(
+    await expect(failing.run({ cmd: "true" })).resolves.toMatchObject({
+      exitCode: 0,
+    });
+    await expect(failing.run({ cmd: "false" })).rejects.toThrow(
       "authorization paused",
     );
   });
@@ -144,8 +148,6 @@ describe("createAgentSandbox", () => {
 
     await bash(sandbox, "true");
 
-    // Each change, such as the new Sandbox and its tool session, goes to
-    // the run before it is persisted.
     expect(callOrder.length).toBeGreaterThan(0);
     expect(callOrder.join(",")).toMatch(/^run,durable(,run,durable)*$/);
     const session = await createSession.mock.results[0]!.value;

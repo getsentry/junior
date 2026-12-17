@@ -34,7 +34,6 @@ import {
 import { createTestApp } from "../../fixtures/test-app";
 
 describe("code API", () => {
-  // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
@@ -49,7 +48,7 @@ describe("code API", () => {
     try {
       await migrateSchema(fixture.sql);
       const codeChange = {
-        conversationIds: ["conversation-1"],
+        threadIds: ["conversation-1"],
         mergedAt: new Date("2026-08-22T12:00:00.000Z"),
         number: 42,
         openedAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -63,19 +62,18 @@ describe("code API", () => {
         updatedAt: new Date("2026-08-22T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       await recordCodeChange(fixture.sql.db(), "github", codeChange);
-      // A change costs its whole linked tree, child Conversations included.
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values([
           buildJuniorSqlThread({
-            conversationId: "conversation-1",
+            threadId: "conversation-1",
             usage: { cost: { total: 0.5 } },
           }),
           buildJuniorSqlThread({
-            conversationId: "conversation-1-child",
-            parentConversationId: "conversation-1",
-            rootConversationId: "conversation-1",
+            threadId: "conversation-1-child",
+            parentThreadId: "conversation-1",
+            rootThreadId: "conversation-1",
             usage: { cost: { input: 0.1, output: 0.15 } },
           }),
         ]);
@@ -130,8 +128,6 @@ describe("code API", () => {
       expect(
         report.activityHours?.find((hour) => hour.date === "2026-08-22T12"),
       ).toEqual({ closed: 0, created: 0, date: "2026-08-22T12", merged: 1 });
-      // No stored link: the GitHub plugin builds each link from the
-      // repository name and the change number.
       expect(report.repositories).toEqual([
         expect.objectContaining({
           created: 1,
@@ -171,7 +167,7 @@ describe("code API", () => {
           slackUserId: "U1",
           teamId: "T1",
         },
-        conversationId: "slack:C1:alice",
+        threadId: "slack:C1:alice",
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-05-01T10:00:00.000Z"),
         source: "slack",
@@ -179,7 +175,7 @@ describe("code API", () => {
       });
       const change = (number: number, at: string) =>
         ({
-          conversationIds: ["slack:C1:alice"],
+          threadIds: ["slack:C1:alice"],
           number,
           openedAt: new Date(at),
           providerId: `change-${number}`,
@@ -191,9 +187,6 @@ describe("code API", () => {
           title: `Change ${number}`,
           updatedAt: new Date(at),
         }) satisfies CodeChangeInput;
-      // More open changes than a page lists, all older than the closed ones.
-      // Change 1 is the oldest, so it falls past the limit, and it is the
-      // only one with no recent activity.
       for (let number = 1; number <= 105; number += 1) {
         await recordCodeChange(
           db,
@@ -213,8 +206,6 @@ describe("code API", () => {
           });
         }
       }
-      // More closed changes than a page too, all updated at the same time,
-      // so the id orders them.
       for (let number = 106; number <= 215; number += 1) {
         await recordCodeChange(db, "github", {
           ...change(number, "2026-08-20T12:00:00.000Z"),
@@ -243,11 +234,9 @@ describe("code API", () => {
       });
       expect(report.summary.open).toBe(105);
       expect(report.summary.idle).toBe(1);
-      // Without a state, the latest changes list first, as before.
       expect(report.changes).toHaveLength(100);
       expect(report.changes[0]).toMatchObject({ state: "closed" });
 
-      // Each state lists its own changes, past the newer ones.
       const open = codeRepositoryReportSchema.parse(
         await (
           await api.request(
@@ -270,7 +259,6 @@ describe("code API", () => {
       );
       expect(person.summary.open).toBe(105);
       expect(person.changes).toHaveLength(100);
-      // Longest idle first. The next page has the freshest open changes.
       expect(person.changes[0]).toMatchObject({ number: 1, state: "open" });
       expect(person.summary.idle).toBe(1);
       expect(person.nextCursor).toBeDefined();
@@ -282,8 +270,6 @@ describe("code API", () => {
             )
           ).json(),
         );
-      // The cursor crosses from open to closed changes, then pages the
-      // closed ones.
       const next = await page(person.nextCursor!);
       expect(next.changes.map((listed) => listed.state)).toEqual([
         ...Array<string>(5).fill("open"),
@@ -303,7 +289,6 @@ describe("code API", () => {
           )
         ).status,
       ).toBe(400);
-      // A well-formed cursor whose id is not a code change id is bad too.
       const notAnId = Buffer.from(
         JSON.stringify({ id: "nope", updatedAt: new Date().toISOString() }),
       ).toString("base64url");
@@ -332,17 +317,17 @@ describe("code API", () => {
         teamId: "T123",
         channelId: "C123",
       };
-      for (const [conversationId, title, visibility] of [
+      for (const [threadId, title, visibility] of [
         ["slack:C123:linked", "Fix the dashboard route", "public"],
         ["slack:D123:private-linked", "Private route notes", "private"],
         ["slack:C123:other-repository", "Update the docs", "public"],
         ["slack:C123:unlinked", "Unrelated question", "public"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           destination: {
             ...destination,
-            channelId: conversationId.split(":")[1]!,
+            channelId: threadId.split(":")[1]!,
           },
           nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
           title,
@@ -350,7 +335,7 @@ describe("code API", () => {
         });
       }
       const change = {
-        conversationIds: ["slack:C123:linked", "slack:D123:private-linked"],
+        threadIds: ["slack:C123:linked", "slack:D123:private-linked"],
         number: 7,
         openedAt: new Date("2026-08-21T12:00:00.000Z"),
         providerId: "change-7",
@@ -365,7 +350,7 @@ describe("code API", () => {
       await recordCodeChange(db, "github", change);
       await recordCodeChange(db, "github", {
         ...change,
-        conversationIds: ["slack:C123:other-repository"],
+        threadIds: ["slack:C123:other-repository"],
         providerId: "change-8",
         repository: {
           name: "getsentry/sentry-docs",
@@ -412,18 +397,16 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = threadFeedSchema.parse(
+      const threads = threadFeedSchema.parse(
         await (
           await api.request(
-            `http://localhost/api/conversations?codeRepositoryId=${repository!.id}`,
+            `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
-      expect(
-        conversations.conversations.map(
-          (conversation) => conversation.conversationId,
-        ),
-      ).toEqual(["slack:C123:linked"]);
+      expect(threads.threads.map((thread) => thread.threadId)).toEqual([
+        "slack:C123:linked",
+      ]);
 
       const missing = await api.request(
         "http://localhost/api/code/repositories/00000000-0000-4000-8000-000000000000",
@@ -450,7 +433,7 @@ describe("code API", () => {
       ) =>
         github.record({
           closedAt: state === "closed" ? new Date(updatedAt) : undefined,
-          conversationIds: [`conversation-${number}`],
+          threadIds: [`conversation-${number}`],
           mergedAt: state === "merged" ? new Date(updatedAt) : undefined,
           number,
           openedAt: new Date("2026-08-01T12:00:00.000Z"),
@@ -463,7 +446,7 @@ describe("code API", () => {
       await change(2, "open", "2026-08-02T12:00:00.000Z");
       await change(3, "merged", "2026-08-04T12:00:00.000Z");
       await createPluginCodeChanges(app, "gitlab").record({
-        conversationIds: [],
+        threadIds: [],
         number: 1,
         openedAt: new Date("2026-08-01T12:00:00.000Z"),
         providerId: "gitlab-change-1",
@@ -474,13 +457,12 @@ describe("code API", () => {
       const numbers = async (filter: CodeChangeFilter) =>
         (await github.list(filter)).map((found) => found.number);
 
-      // A webhook knows the repository name in any case, and the number.
       await expect(
         github.list({ repository: { name: "GETSENTRY/junior", numbers: [3] } }),
       ).resolves.toEqual([
         {
           closedAt: undefined,
-          conversationIds: ["conversation-3"],
+          threadIds: ["conversation-3"],
           mergedAt: new Date("2026-08-04T12:00:00.000Z"),
           number: 3,
           providerId: "change-3",
@@ -488,7 +470,6 @@ describe("code API", () => {
           state: "merged",
         },
       ]);
-      // Oldest update first, and only this plugin's code changes.
       await expect(numbers({})).resolves.toEqual([2, 1, 3]);
       await expect(
         numbers({
@@ -497,11 +478,9 @@ describe("code API", () => {
         }),
       ).resolves.toEqual([2]);
       await expect(
-        numbers({ conversationIds: ["conversation-1", "conversation-3"] }),
+        numbers({ threadIds: ["conversation-1", "conversation-3"] }),
       ).resolves.toEqual([1, 3]);
 
-      // A newer name renames the repository of every code change in it. An
-      // older name does not move it back.
       await github.recordRepository({
         name: "getsentry/junior-next",
         providerId: "repository-1",

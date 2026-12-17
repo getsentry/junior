@@ -47,7 +47,6 @@ function toTrimmedString(value: unknown, maxChars: number): string | undefined {
     : normalized;
 }
 
-/** Extract structured HTTP error metadata (status, headers, body preview) for logging. */
 export function extractHttpErrorDetails(
   error: unknown,
   options: ExtractHttpErrorDetailsOptions = {},

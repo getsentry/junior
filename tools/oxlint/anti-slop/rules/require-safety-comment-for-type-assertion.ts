@@ -47,9 +47,6 @@ function hasSafetyComment(
     if (parent === null) {
       return false;
     }
-    // Leading comments on `export const` / `export let` attach to the export
-    // wrapper, not the inner VariableDeclaration (the export token blocks them).
-    // Hop once to that wrapper, then stop — do not accept a distant ancestor.
     if (commentOwnerKinds.has(current.type)) {
       if (isExportWrapper(parent)) {
         current = parent;
@@ -64,7 +61,6 @@ function hasSafetyComment(
   }
 }
 
-/** Require every non-const type assertion to state the invariant TypeScript cannot express. */
 export const requireSafetyCommentForTypeAssertionRule = defineRule({
   meta: {
     type: "problem",

@@ -1,13 +1,3 @@
-/**
- * Load earlier turns as stored data before a call.
- *
- * Loading never runs the agent or calls the model. It writes rows with the
- * product functions that turns use: the Conversation store, the turn
- * lifecycle service, agent history commits, and `commitAcceptedReply`. For
- * Slack it also adds the messages to the Slack mock and subscribes the thread
- * when Junior replied in it. A message from another app is in the Slack mock
- * only.
- */
 import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { SlackFormatConverter } from "@chat-adapter/slack";
@@ -19,7 +9,6 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { appendThreadMessages } from "@/threads/messages";
 import { projectThreadMessages } from "@/threads/message-projection";
 import {
-  commitAcceptedReply,
   commitMessages,
   loadThreadProjection,
   recordToolExecutionStarted,
@@ -28,7 +17,11 @@ import {
   contextProvenance,
   type ThreadMessageProvenance,
 } from "@/threads/provenance";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { turnEndStatus } from "@/threads/sql/stored-status";
+import { historyItemFromPiMessage } from "@/core/history/items";
+import { piMessageSchema } from "@/core/model/pi-messages";
 import type { WebActor } from "@/chat/actor";
 import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -39,10 +32,8 @@ import { buildWebInboundMessage } from "@/threads/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { evalTurnEngine } from "./engine";
-import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/conversation-context";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
 import { parseContent } from "@/chat/slack/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { latestThreadMessageSeq } from "@/chat/services/thread-memory";
@@ -79,13 +70,10 @@ import {
   type SlackMock,
 } from "./slack";
 
-/** The web person whose dashboard messages the fixture sends. */
 export const WEB_VIEWER_EMAIL = "alice@example.com";
 
-/** Another dashboard person, who owns work that the web person is not in. */
 export const OTHER_WEB_VIEWER_EMAIL = "bea@example.com";
 
-/** Build the web Actor of one dashboard person, as the dashboard API does. */
 export async function webViewerActor(
   app: AppContext,
   email: string,
@@ -96,11 +84,11 @@ export async function webViewerActor(
 }
 
 export type LoadedThread =
-  | { conversationId: string; surface: "web" }
+  | { threadId: string; surface: "web" }
   | {
       channelId: string;
       channelType: "channel" | "im";
-      conversationId: string;
+      threadId: string;
       surface: "slack";
       threadTs: string;
     };
@@ -110,12 +98,11 @@ interface HistoryTurn {
   replies: HistoryReply[];
 }
 
-/** The highest saved Message seq, which a real Turn records as its cursor. */
 async function savedMessageSeq(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  const history = await app.stores.events.loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(threadId);
   return latestThreadMessageSeq({
     messages: projectThreadMessages(history),
   });
@@ -129,7 +116,6 @@ function groupTurns(items: HistoryItem[]): {
   const turns: HistoryTurn[] = [];
   for (const item of items) {
     if (item.kind === "app_message") {
-      // Junior stores a message that arrives after it joined the thread.
       if (turns.length > 0) {
         throw new Error("slackAppMessage() comes before the first input");
       }
@@ -142,11 +128,9 @@ function groupTurns(items: HistoryItem[]): {
       turn.replies.push(item);
       continue;
     }
-    // A real turn stores what it read from a file. History has no such data.
     if (item.files?.length) {
       throw new Error("history takes no files; send the file in a call");
     }
-    // A real turn stores the text that it read from a forwarded message.
     if (item.kind !== "web_message" && item.forwarded) {
       throw new Error(
         "history takes no forwarded message; send the input in a call",
@@ -157,10 +141,6 @@ function groupTurns(items: HistoryItem[]): {
   return { appMessages, turns };
 }
 
-/**
- * The visibility a real Slack turn learns from its input event. An
- * `app_mention` has no channel type, so the turn learns nothing.
- */
 function slackInputVisibility(
   conversation: Extract<LoadedThread, { surface: "slack" }>,
   input: MessageInput,
@@ -181,7 +161,7 @@ async function recordRoot(
   if (conversation.surface === "web") {
     await recordWebThreadActivity(app, {
       actor: await webViewerActor(app, WEB_VIEWER_EMAIL),
-      conversationId: conversation.conversationId,
+      threadId: conversation.threadId,
       nowMs,
     });
     return;
@@ -193,8 +173,8 @@ async function recordRoot(
   const visibility = firstInput
     ? slackInputVisibility(conversation, firstInput)
     : undefined;
-  await app.stores.conversations.recordActivity({
-    conversationId: conversation.conversationId,
+  await app.stores.threads.recordActivity({
+    threadId: conversation.threadId,
     destination,
     nowMs,
     sessionSource: createSlackSource({
@@ -223,8 +203,10 @@ function assistantPiMessage(
     stopReason: content.some((part) => part.type === "toolCall")
       ? "toolUse"
       : "stop",
-    // Pi stamps the requested level on every agent-loop response.
-    thinkingLevel: toPiReasoningLevel(app.config.bot.reasoningLevel),
+    thinkingLevel:
+      app.config.bot.reasoningLevel === "none"
+        ? "off"
+        : app.config.bot.reasoningLevel,
     timestamp,
     usage: {
       input: 0,
@@ -237,7 +219,6 @@ function assistantPiMessage(
   };
 }
 
-/** The model request and the tool output of one completed tool call. */
 function toolCallPiMessages(
   app: AppContext,
   call: HistoryToolCall,
@@ -270,7 +251,6 @@ function toolCallPiMessages(
   ];
 }
 
-/** Return whether a call loads any history. */
 export function hasHistory(
   history: HistoryItem[] | RecordedThread | undefined,
 ): history is HistoryItem[] | RecordedThread {
@@ -279,7 +259,6 @@ export function hasHistory(
     : Boolean(history?.length);
 }
 
-/** Insert a recording as a fork copies rows, then mirror it into Slack. */
 async function loadRecording(
   app: AppContext,
   args: {
@@ -297,7 +276,7 @@ async function loadRecording(
     );
   }
   await recordRoot(app, conversation, Date.now());
-  await insertRecordedEvents(app, conversation.conversationId, recording);
+  await insertRecordedEvents(app, conversation.threadId, recording);
   if (conversation.surface === "slack") {
     const messages = recordedMessages(recording);
     for (const [index, message] of messages.entries()) {
@@ -312,25 +291,19 @@ async function loadRecording(
       });
     }
     if (messages.some((message) => message.role === "assistant")) {
-      await app.state.subscribe(conversation.conversationId);
+      await app.state.subscribe(conversation.threadId);
     }
   }
   return lastEventSeq(
-    await readThreadDetail(
-      args.api,
-      conversation.conversationId,
-      args.viewerEmail,
-    ),
+    await readThreadDetail(args.api, conversation.threadId, args.viewerEmail),
   );
 }
 
-/** One user input as a turn stores it: visible message, agent input, actor. */
 async function historyUserMessage(
   app: AppContext,
   args: {
     conversation: LoadedThread;
     createdAtMs: number;
-    /** The first Slack message is the thread root. */
     first: boolean;
     input: MessageInput;
     slack: SlackMock;
@@ -338,7 +311,7 @@ async function historyUserMessage(
 ): Promise<{
   actor: ThreadMessageProvenance["actor"];
   agentMessage: PiMessage;
-  conversationMessage: ThreadMessage;
+  threadMessage: ThreadMessage;
 }> {
   const { conversation, input } = args;
   if (conversation.surface === "web") {
@@ -346,16 +319,15 @@ async function historyUserMessage(
       throw new Error("Web history needs webMessage() inputs");
     }
     const actor = await webViewerActor(app, WEB_VIEWER_EMAIL);
-    // Web ingress builds the mailbox Message, and the Turn saves it.
     const message = buildWebInboundMessage({
       actor,
       authorIdentityId: await resolveActorIdentityId(app, app.sql, actor),
-      conversationId: conversation.conversationId,
+      threadId: conversation.threadId,
       createdAtMs: args.createdAtMs,
       message: input.text,
       messageId: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
     });
-    const [conversationMessage] = webTurnInputMessages([
+    const [threadMessage] = webTurnInputMessages([
       { author: webMessageAuthor(actor), message },
     ]);
     return {
@@ -373,7 +345,7 @@ async function historyUserMessage(
         ],
         timestamp: args.createdAtMs,
       },
-      conversationMessage: conversationMessage!,
+      threadMessage: threadMessage!,
     };
   }
   if (input.kind === "web_message") {
@@ -383,8 +355,6 @@ async function historyUserMessage(
     input.author ?? DEFAULT_SLACK_AUTHOR,
   );
   const text = slackInputText(input.text);
-  // Junior routes every direct message like a mention. Only an app_mention
-  // carries the @Junior token in its text.
   const explicitMention =
     input.kind === "mention" || conversation.channelType === "im";
   const ts = args.slack.addThreadMessage(conversation.channelId, {
@@ -418,7 +388,7 @@ async function historyUserMessage(
       ],
       timestamp: args.createdAtMs,
     },
-    conversationMessage: {
+    threadMessage: {
       author: {
         fullName: author.fullName,
         isBot: false,
@@ -434,7 +404,6 @@ async function historyUserMessage(
         slackFileIds: [],
         slackTs: ts,
         source: "slack",
-        // Fixture authors are on the allowed domains, so ingress trusts them.
         trustedAuthor: true,
       },
       role: "user",
@@ -445,7 +414,6 @@ async function historyUserMessage(
 
 const slackFormat = new SlackFormatConverter();
 
-/** The text of a Slack message as Slack ingress stores it for the agent. */
 function slackInputText(text: string): string {
   return parseContent({
     attachments: [],
@@ -455,11 +423,6 @@ function slackInputText(text: string): string {
   }).text;
 }
 
-/**
- * Write `items` as earlier turns. Return the last event sequence. In a
- * Conversation that already started, the turns follow its current agent
- * history, as later real turns would.
- */
 export async function loadHistory(
   appContext: AppContext,
   args: {
@@ -473,7 +436,7 @@ export async function loadHistory(
   },
 ): Promise<number> {
   const { conversation } = args;
-  const conversationId = conversation.conversationId;
+  const threadId = conversation.threadId;
   if (isRecordedThread(args.items)) {
     if (args.started) throw new Error("A recording starts a Conversation");
     return await loadRecording(appContext, { ...args, recording: args.items });
@@ -495,14 +458,10 @@ export async function loadHistory(
       });
     }
   }
-  // Junior has no rows for a thread that only apps posted in.
   if (turns.length === 0) return BEFORE_FIRST_EVENT;
-  // Agent history commits take the full history, not only new messages.
   const current = args.started
-    ? await loadThreadProjection(appContext, { conversationId })
+    ? await loadThreadProjection(appContext, { threadId })
     : undefined;
-  // Earlier turns happened before the call, one millisecond apart, and after
-  // the turns that the Conversation already has.
   let clockMs = Math.max(
     Date.now() - args.items.length - 1,
     current?.messages.at(-1)?.timestamp ?? 0,
@@ -510,14 +469,14 @@ export async function loadHistory(
   const tick = () => (clockMs += 1);
   if (!args.started)
     await recordRoot(appContext, conversation, tick(), turns[0]?.input);
-  const lifecycle = createTurnLifecycle(appContext);
+  const events = appContext.stores.events;
   const state = coerceThreadState({});
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ThreadMessageProvenance[] = [
     ...(current?.provenance ?? []),
   ];
 
-  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Conversation. */
+  /* oxlint-disable no-await-in-loop -- History replays each Turn in order, like a real Thread. */
   for (const [index, turn] of turns.entries()) {
     const message = await historyUserMessage(appContext, {
       conversation,
@@ -526,50 +485,52 @@ export async function loadHistory(
       input: turn.input,
       slack: args.slack,
     });
-    const turnId = buildDeterministicTurnId(message.conversationMessage.id);
-    // Like a real turn, a later input can reveal the channel's visibility.
+    const turnId = buildDeterministicTurnId(message.threadMessage.id);
     const visibility =
       conversation.surface === "slack" && index > 0
         ? slackInputVisibility(conversation, turn.input)
         : undefined;
     if (visibility) {
-      await appContext.stores.conversations.recordActivity({
-        conversationId,
-        nowMs: message.conversationMessage.createdAtMs,
+      await appContext.stores.threads.recordActivity({
+        threadId,
+        nowMs: message.threadMessage.createdAtMs,
         visibility,
       });
     }
-    // A turn stores its input, then starts. Like a real turn, a Slack turn
-    // records the cursor after it reloads its input, and a web turn before.
-    const webCursor = await savedMessageSeq(appContext, conversationId);
-    state.messages.push(message.conversationMessage);
+    const webCursor = await savedMessageSeq(appContext, threadId);
+    state.messages.push(message.threadMessage);
     await appendThreadMessages(appContext.stores.events, {
       conversation: state,
-      conversationId,
+      threadId,
     });
     const threadContextThroughSeq =
       conversation.surface === "slack"
-        ? await savedMessageSeq(appContext, conversationId)
+        ? await savedMessageSeq(appContext, threadId)
         : webCursor;
-    await lifecycle.start({
-      conversationId,
-      createdAtMs: message.conversationMessage.createdAtMs,
-      inputMessageIds: [message.conversationMessage.id],
-      surface: conversation.surface === "slack" ? "slack" : "api",
-      ...(threadContextThroughSeq === undefined
-        ? undefined
-        : { threadContextThroughSeq }),
-      turnId,
-    });
+    await events.append(threadId, [
+      {
+        idempotencyKey: turnStartedKey(turnId),
+        createdAtMs: message.threadMessage.createdAtMs,
+        data: {
+          type: "turn_started",
+          turnId,
+          inputMessageIds: [message.threadMessage.id],
+          surface: conversation.surface === "slack" ? "slack" : "api",
+          ...(threadContextThroughSeq === undefined
+            ? undefined
+            : { threadContextThroughSeq }),
+        },
+      },
+    ]);
     agentHistory.push(message.agentMessage);
     agentProvenance.push({ authority: "instruction", actor: message.actor });
     await commitMessages(appContext, {
-      conversationId,
+      threadId,
       messages: agentHistory,
       provenance: agentProvenance,
     });
-    message.conversationMessage.meta = {
-      ...message.conversationMessage.meta,
+    message.threadMessage.meta = {
+      ...message.threadMessage.meta,
       replied: true,
     };
 
@@ -587,7 +548,7 @@ export async function loadHistory(
           }
         }
         await commitMessages(appContext, {
-          conversationId,
+          threadId,
           messages: agentHistory,
           provenance: agentProvenance,
         });
@@ -624,18 +585,25 @@ export async function loadHistory(
       );
       agentHistory.push(agentMessage);
       agentProvenance.push(contextProvenance);
-      await commitAcceptedReply(appContext, {
-        agentMessage,
+      await events.append(threadId, [
+        {
+          idempotencyKey: `message:${replyId}:agent`,
+          data: historyItemFromPiMessage(
+            piMessageSchema.parse(JSON.parse(JSON.stringify(agentMessage))),
+            contextProvenance,
+          ),
+          createdAtMs: agentMessage.timestamp,
+        },
+      ]);
+      await appendThreadMessages(events, {
         conversation: state,
-        conversationId,
-        conversationMessageId: replyId,
+        threadId,
         repliedAtMs,
       });
       args.replyMessages.set(historyReply, replyId);
     }
     if (turn.replies.length === 0) {
-      // Junior answered an input that addressed it with `noReply`.
-      if (message.conversationMessage.meta?.explicitMention) {
+      if (message.threadMessage.meta?.explicitMention) {
         const [request, output] = toolCallPiMessages(
           appContext,
           { name: NO_REPLY_TOOL_NAME, arguments: {}, result: {} },
@@ -645,35 +613,39 @@ export async function loadHistory(
           agentHistory.push(...messages);
           agentProvenance.push(...messages.map(() => contextProvenance));
           await commitMessages(appContext, {
-            conversationId,
+            threadId,
             messages: agentHistory,
             provenance: agentProvenance,
           });
         };
-        // Main records the tool start before it saves the call. Core saves
-        // the model's reply with the call as one step, then runs the call.
-        const core = evalTurnEngine() === "core";
-        if (core) await save(request);
+        await save(request);
         await recordToolExecutionStarted(appContext, {
-          conversationId,
+          threadId,
           createdAtMs: request.timestamp,
           idempotencyKey: undefined,
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });
-        await save(...(core ? [output] : [request, output]));
+        await save(output);
       }
       await appendThreadMessages(appContext.stores.events, {
         conversation: state,
-        conversationId,
+        threadId,
       });
     }
-    await lifecycle.complete({
-      conversationId,
-      createdAtMs: tick(),
-      outcome: turn.replies.length > 0 ? "success" : "no_reply",
-      turnId,
-    });
+    const outcome = turn.replies.length > 0 ? "success" : "no_reply";
+    const status = turnEndStatus({ outcome });
+    await events.append(
+      threadId,
+      [
+        {
+          idempotencyKey: turnTerminalKey(turnId),
+          createdAtMs: tick(),
+          data: { type: "turn_completed", turnId, outcome },
+        },
+      ],
+      status ? { status: { status, endedTurnId: turnId } } : {},
+    );
   }
   /* oxlint-enable no-await-in-loop */
 
@@ -681,10 +653,9 @@ export async function loadHistory(
     conversation.surface === "slack" &&
     turns.some((turn) => turn.replies.length > 0)
   ) {
-    // A thread Junior replied in stays subscribed for follow-ups.
-    await appContext.state.subscribe(conversationId);
+    await appContext.state.subscribe(threadId);
   }
   return lastEventSeq(
-    await readThreadDetail(args.api, conversationId, args.viewerEmail),
+    await readThreadDetail(args.api, threadId, args.viewerEmail),
   );
 }

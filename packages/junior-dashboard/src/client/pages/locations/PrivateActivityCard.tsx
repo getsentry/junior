@@ -5,7 +5,6 @@ import type { ThreadStatsItem } from "@sentry/junior/api/schema";
 import { Card } from "../../components/layout/Card";
 import { formatCompactNumber } from "../../format";
 
-/** Summarize private activity without exposing private destinations. */
 export function PrivateActivityCard(props: { item: ThreadStatsItem }) {
   return (
     <Card className="opacity-80" padding="sm">
@@ -24,7 +23,7 @@ export function PrivateActivityCard(props: { item: ThreadStatsItem }) {
         </div>
         <div className="text-right max-sm:col-start-2 max-sm:text-left">
           <div className="font-display text-2xl font-light text-dashboard-text">
-            {formatCompactNumber(props.item.conversations)}
+            {formatCompactNumber(props.item.threads)}
           </div>
           <div className="font-sans font-medium text-xs text-dashboard-text-muted">
             conversations

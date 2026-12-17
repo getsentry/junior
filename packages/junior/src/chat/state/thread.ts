@@ -15,10 +15,8 @@ export interface ThreadAuthor {
   userName?: string | undefined;
 }
 
-/** One Event listed on a conversation message. */
 export interface ThreadMessageEvent {
   eventType: string;
-  /** Resource label, used to group Events under one heading. */
   label?: string;
   objectType?: ObjectType;
   trustedSummary?: string;
@@ -30,60 +28,37 @@ export interface ThreadMessageMeta {
   attachments?: MessageAttachment[];
   slackFileIds?: string[];
   attachmentCount?: number;
-  /** Comments on selections in an artifact's dev preview, from the web. */
   artifactComments?: ArtifactComments;
-  /** Known message provenance. Omit when unknown; never invent a default. */
   source?: "slack" | "web";
-  /** First Event of the batch. Marks the message as an Event message. */
   eventType?: string;
-  /** Namespace of the first Event, such as `github`. */
   eventNamespace?: string;
-  /** Resource identifier of the first Event, such as a Conversation id. */
   eventIdentifier?: string;
   eventObjectType?: ObjectType | undefined;
-  /** What the first Event says happened, when it is an agent update. */
   eventStatus?: string;
-  /** Watch that delivered the first Event. Omitted for other input. */
   eventWatchId?: string;
-  /** The person whose Turn sent an agent message. It gives no authority. */
   senderIdentityId?: string;
-  /**
-   * The Watch Events when several arrived together. A Message that also
-   * records Inbox item changes lists its own Event here even when it has
-   * one. Omitted otherwise.
-   */
   events?: ThreadMessageEvent[];
   explicitMention?: boolean | undefined;
-  /** Short summary supplied by the Event publisher. */
   trustedSummary?: string;
   imageAttachmentCount?: number | undefined;
   imageFileIds?: string[];
   imagesHydrated?: boolean;
-  /** Quiet message from older history: stored, but not delivered. */
   quiet?: true;
   replied?: boolean;
-  /**
-   * The request words of an Event or parent agent Message's inputs, such
-   * as a parent agent's task, so a resumed Turn recalls from them as the first did.
-   */
   requestText?: string;
-  /** Person changes to Inbox items that this Message records. */
   reviewItemChanges?: InboxItemChangeRecord[];
   slackTs?: string;
   skippedReason?: string | undefined;
-  /** Ingress trusted the author: signed in, or on the allowed domains. */
   trustedAuthor?: true;
 }
 
 export interface ThreadMessage {
   author?: ThreadAuthor;
-  /** Identity of the author, resolved at ingress. Assistant output has none. */
   authorIdentityId?: string;
   createdAtMs: number;
   id: string;
   meta?: ThreadMessageMeta;
   role: ThreadRole;
-  /** Event seq of the saved Message. Missing until it is saved and loaded. */
   seq?: number;
   text: string;
 }
@@ -122,7 +97,6 @@ export interface ThreadVisionState {
 }
 
 export interface ThreadState {
-  /** Seq where the loaded Message window starts, after older Messages were trimmed. */
   historyFromSeq?: number | undefined;
   messages: ThreadMessage[];
   processing: ThreadProcessingState;
@@ -167,8 +141,6 @@ const visionSummarySchema = z.object({
   analyzedAtMs: z.number().refine((value) => value !== 0),
 });
 
-// Stored thread state is read leniently: each invalid field falls back on its
-// own instead of failing the whole read.
 const storedThreadStateSchema = z.object({
   conversation: z
     .object({
@@ -189,7 +161,6 @@ const storedThreadStateSchema = z.object({
     .catch(() => ({ processing: {}, vision: { byFileId: {} } })),
 });
 
-/** Safely coerce an unknown persisted value into a ThreadConversationState. */
 export function coerceThreadState(value: unknown): ThreadState {
   const parsed = storedThreadStateSchema.safeParse(value);
   if (!parsed.success) {
@@ -207,8 +178,6 @@ export function coerceThreadState(value: unknown): ThreadState {
 
   return {
     schemaVersion: 1,
-    // Conversation history lives in SQL. The operator upgrade reads any old
-    // thread-state history; live code starts empty and hydrates canonical events.
     messages: [],
     processing,
     vision: {
@@ -218,19 +187,13 @@ export function coerceThreadState(value: unknown): ThreadState {
   };
 }
 
-/**
- * Wrap active conversation control into the thread scratch envelope.
- *
- * Visible history lives in SQL. Image summaries use a separate disposable
- * cache, so thread scratch does not retain them.
- */
-export function buildThreadStatePatch(conversation: ThreadState): {
+export function buildThreadStatePatch(thread: ThreadState): {
   conversation: Pick<ThreadState, "schemaVersion" | "processing">;
 } {
   return {
     conversation: {
       schemaVersion: 1,
-      processing: { ...conversation.processing },
+      processing: { ...thread.processing },
     },
   };
 }

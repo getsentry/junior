@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
-import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
+import { slackReactionRenderer } from "@/chat/slack/reactions";
+import { createAddReactionTool } from "@/chat/tools/add-reaction";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import type {
   SlackPostTarget,
@@ -80,6 +82,18 @@ function requireSlackMessageTs(value: string) {
   return timestamp;
 }
 
+function slackReactionTool() {
+  return createAddReactionTool(
+    testApp(),
+    undefined,
+    slackReactionRenderer(testApp(), {
+      channelId: "C123",
+      threadId: "slack:C123:1700000000.321",
+      messageTs: requireSlackMessageTs("1700000000.321"),
+    }),
+  );
+}
+
 function createContext(
   _userText: string,
   overrides: ContextOverrides = {},
@@ -129,6 +143,7 @@ function createSandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
       stderr: "",
     }),
     writeFiles: async () => undefined,
+    writeFileStream: async () => undefined,
   };
 }
 
@@ -504,21 +519,13 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("reactions.add", {
       body: reactionsAddOk(),
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":wave:",
     });
 
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      message_ts: "1700000000.321",
-      emoji: "wave",
-    });
+    expect(result).toMatchObject({ emoji: "wave" });
     const reactionCalls = getCapturedSlackApiCalls("reactions.add");
     expect(reactionCalls).toHaveLength(1);
     expect(reactionCalls[0]?.params).toMatchObject({
@@ -532,21 +539,13 @@ describe("slack channel tools", () => {
     queueSlackApiError("reactions.add", {
       error: "already_reacted",
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":wave:",
     });
 
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      message_ts: "1700000000.321",
-      emoji: "wave",
-    });
+    expect(result).toMatchObject({ emoji: "wave" });
     expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(1);
   });
 
@@ -554,11 +553,7 @@ describe("slack channel tools", () => {
     queueSlackApiResponse("reactions.add", {
       body: reactionsAddOk(),
     });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("yep"),
-      createToolState(),
-    );
+    const tool = slackReactionTool();
 
     const result = await executeTool(tool, {
       emoji: ":thumbsup::skin-tone-6:",
@@ -574,31 +569,11 @@ describe("slack channel tools", () => {
     });
   });
 
-  it("deduplicates repeated reactions to the same message in one turn", async () => {
-    queueSlackApiResponse("reactions.add", {
-      body: reactionsAddOk(),
-    });
-    const tool = createSlackMessageAddReactionTool(
-      testApp(),
-      createContext("ack"),
-      createToolState(),
-    );
-
-    const first = await executeTool(tool, {
-      emoji: "thumbsup",
-    });
-    const second = await executeTool(tool, {
-      emoji: "thumbsup",
-    });
-
-    expect(first).toMatchObject({
-      emoji: "thumbsup",
-    });
-    expect(second).toMatchObject({
-      emoji: "thumbsup",
-      deduplicated: true,
-    });
-    expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(1);
+  it("rejects an emoji that is not an alias name", async () => {
+    await expect(
+      executeTool(slackReactionTool(), { emoji: "✅" }),
+    ).rejects.toThrow(ToolInputError);
+    expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(0);
   });
 
   it("lists history when channel_id is a Slack mention", async () => {
@@ -632,8 +607,8 @@ describe("slack channel tools", () => {
   });
 
   it("lists history when channel_id is a known destination name", async () => {
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C0KNOWN:1700000000.100",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C0KNOWN:1700000000.100",
       channelName: "proj-foo",
       destination: {
         platform: "slack",
@@ -684,7 +659,6 @@ describe("slack channel tools", () => {
       limit: 5,
     });
     await expect(call).rejects.toThrow(/Unknown `channel_id`/i);
-    // Public search is not available in every Turn, such as automation runs.
     await expect(call).rejects.not.toThrow(/search/i);
     expect(getCapturedSlackApiCalls("conversations.list")).toHaveLength(0);
     expect(getCapturedSlackApiCalls("conversations.history")).toHaveLength(0);

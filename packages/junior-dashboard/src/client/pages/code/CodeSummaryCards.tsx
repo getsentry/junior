@@ -5,19 +5,16 @@ import { StatCard } from "../../components/metrics/StatCard";
 import { formatCompactNumber, formatCostSummary } from "../../format";
 import { formatDuration } from "../../time";
 
-/** Format a merge rate, or a dash when no change has finished. */
 export function formatMergeRate(value: number | undefined): string {
   return value === undefined ? "—" : `${Math.round(value * 100)}%`;
 }
 
-/** Format a code cost, or a dash when no cost is recorded. */
 export function formatCodeCost(value: number | undefined): string {
   return (
     formatCostSummary(value === undefined ? undefined : { total: value }) || "—"
   );
 }
 
-/** Show the 30-day code change summary cards. */
 export function CodeSummaryCards(props: {
   summary: CodeOverviewReport["summary"];
 }) {
@@ -43,7 +40,7 @@ export function CodeSummaryCards(props: {
         value={formatDuration(summary.medianMergeTimeMs) || "—"}
       />
       <StatCard
-        detail="Conversation cost for changes opened in the last 30 days"
+        detail="Thread cost for changes opened in the last 30 days"
         icon={Coins}
         label="Cost"
         value={formatCodeCost(summary.costUsd)}

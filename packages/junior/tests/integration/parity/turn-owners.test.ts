@@ -1,5 +1,3 @@
-// Turn owners: inputs from different Actors never share a Turn, so each
-// Turn acts with one Actor's credentials.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -50,7 +48,7 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         events.filter((event) => event.type === "turn_started"),
       ).toHaveLength(3);
@@ -71,8 +69,6 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       ]);
     });
 
-    // Another person's mention stops the running Turn at its next step, and
-    // their own Turn runs next.
     it("stops a running Turn at its next step for another person's mention", async () => {
       const fixture = await createEngineFixture({ engine });
       const first = heldReply({
@@ -87,7 +83,7 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       first.release();
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(turnOutcomes(events)).toEqual(["cancelled", "success"]);
       const prompts = fixture.model
         .agentPrompts()

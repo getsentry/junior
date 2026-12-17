@@ -46,12 +46,10 @@ export const webFetchToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the fetch tool with delivery guidance scoped to active file-send capability. */
 export function createWebFetchTool(
   hooks: ToolHooks,
   options: {
-    canSendFilesToActiveConversation?: boolean;
-    /** Resolves each hostname before the fetch checks and pins it. */
+    canSendFilesToActiveThread?: boolean;
     lookup: HostnameLookup;
   },
 ) {
@@ -74,7 +72,6 @@ export function createWebFetchTool(
       ).toLowerCase();
 
       if (response.ok && contentType.startsWith("image/")) {
-        // A cut image is not usable, so an image over the limit fails.
         const { bytes, truncated } = await readResponseBytes(
           response,
           MAX_FETCH_BYTES,
@@ -107,7 +104,7 @@ export function createWebFetchTool(
           images: fileRefs,
           delivery:
             fileRefs.length > 0
-              ? options.canSendFilesToActiveConversation
+              ? options.canSendFilesToActiveThread
                 ? "Fetched images were written to sandbox paths. To share them, pass the returned image objects unchanged as sendFiles files."
                 : "Fetched image was written to a sandbox path, but this runtime has no file-send tool for the active conversation."
               : "Fetched image bytes are available only in this tool result; this runtime has no file-send tool for the active conversation.",

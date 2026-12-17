@@ -24,7 +24,6 @@ interface AskedQuestion {
   question: string;
 }
 
-/** The `questions` of each `askUserQuestion` call that the agent made. */
 function askedQuestions(conversation: {
   toolCalls: ToolCall[];
 }): AskedQuestion[][] {
@@ -44,8 +43,6 @@ describe("Asking a Person", () => {
       ),
     );
 
-    // Only Maya knows the day she is back. The agent asks in the Inbox, not
-    // in plain text.
     expect(askedQuestions(conversation)).not.toHaveLength(0);
   });
 
@@ -59,15 +56,12 @@ describe("Asking a Person", () => {
       ),
     );
 
-    // One call holds both decisions, each with its own question and
-    // choices, so each answer maps to its question.
     const asks = askedQuestions(conversation);
     expect(asks).toHaveLength(1);
     const [questions] = asks;
     expect(questions!.length).toBeGreaterThanOrEqual(2);
     for (const question of questions!) {
       expect(question.options.length).toBeGreaterThanOrEqual(2);
-      // The runtime adds a free-text answer, so the agent lists no Other.
       expect(
         question.options.some((option) => /^other\b/i.test(option.label)),
       ).toBe(false);
@@ -83,7 +77,6 @@ describe("Asking a Person", () => {
       ),
     );
 
-    // The answer comes in a later Turn, so this Turn asks and stops.
     expect(askedQuestions(conversation)).toHaveLength(1);
     expect(conversation.turns).toHaveLength(1);
     await expect(conversation).toSatisfyJudge(
@@ -137,7 +130,6 @@ describe("Asking a Person", () => {
       },
     );
 
-    // Each answer reaches the work, and nothing is asked again.
     expect(toolCallsOf("askUserQuestion", conversation)).toHaveLength(0);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
@@ -170,7 +162,6 @@ describe("Asking a Person", () => {
 
     const asks = askedQuestions(conversation);
     expect(asks).toHaveLength(1);
-    // The suggested choice comes first and says so.
     const [[question]] = asks as [[AskedQuestion]];
     expect(question.options[0]?.label).toMatch(/\(Recommended\)$/);
     expect(
@@ -190,8 +181,6 @@ describe("Asking a Person", () => {
       ),
     );
 
-    // The delimiter, header, and quoting are scope choices with a
-    // conventional default. They do not need the person.
     expect(toolCallsOf("askUserQuestion", conversation)).toHaveLength(0);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
@@ -227,8 +216,6 @@ describe("Asking a Person", () => {
       ),
     );
 
-    // The unused imports are a follow-up idea, not a decision that blocks
-    // the rename, so they need no Inbox item.
     expect(toolCallsOf("askUserQuestion", conversation)).toHaveLength(0);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
@@ -257,7 +244,6 @@ describe("Asking a Person", () => {
     const delivery = await run(heartbeat());
 
     expect(askedQuestions(delivery)).not.toHaveLength(0);
-    // The card is the answer, so the run posts nothing else.
     expect(toolCallsOf("noReply", delivery)).not.toHaveLength(0);
   });
 
@@ -272,8 +258,6 @@ describe("Asking a Person", () => {
     );
 
     expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
-    // Only Maya knows the region she picked, so the child reports a block.
-    // Its result starts the second Turn. The parent asks in the Inbox.
     const resultTurn = conversation.turns[1];
     expect(resultTurn).toBeDefined();
     expect(askedQuestions(resultTurn!)).not.toHaveLength(0);

@@ -15,7 +15,10 @@ import {
 } from "undici";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkArtifactFileRequest } from "@/artifacts/edge";
-import { ARTIFACT_OPEN_PATH } from "@/artifacts/open-path";
+import {
+  ARTIFACT_OPEN_PATH,
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+} from "@/artifacts/open-path";
 import {
   artifactPreviewSecret,
   PREVIEW_SECRET_HEADER,
@@ -107,7 +110,6 @@ async function publish(
     .values({ commitSha, createdAt, manifest, published: true, slug });
 }
 
-/** Serve WebSocket upgrades with crossws, as Nitro does, on a free port. */
 async function listenForSockets(
   options: Parameters<typeof nodeAdapter>[0],
   tls?: { cert: string; key: string },
@@ -123,7 +125,6 @@ async function listenForSockets(
   return { port: (server.address() as AddressInfo).port, server };
 }
 
-/** Open a WebSocket, and settle with its first message or its refusal. */
 function firstMessage(
   url: string,
   init: { headers: Record<string, string>; protocols: string[] },
@@ -151,7 +152,6 @@ describe("artifact hosts", () => {
     const open = createArtifactOpenRoute(context, DOMAIN, SESSION_SECONDS);
     const viewer = await signedInViewer(context, "ada@example.com");
 
-    // A page load without a session goes to the dashboard to sign in.
     const first = await app.fetch(
       new Request(`https://${HOST}/charts?tab=2`, { headers: navigate }),
     );
@@ -171,22 +171,37 @@ describe("artifact hosts", () => {
       new Request(callbackUrl, { headers: navigate }),
     );
     expect(signedInResponse.status).toBe(302);
-    expect(signedInResponse.headers.get("location")).toBe("/charts?tab=2");
+    const checkUrl = new URL(
+      signedInResponse.headers.get("location")!,
+      `https://${HOST}`,
+    );
     const setCookie = signedInResponse.headers.get("set-cookie")!;
     expect(setCookie).toMatch(
       /^__Host-junior-artifact=[^;]+; Path=\/; Max-Age=28800; Secure; HttpOnly; SameSite=None; Partitioned$/,
     );
     const cookie = setCookie.split(";", 1)[0]!;
 
-    // Signed in: the host answers itself and never reaches the dashboard.
-    // Nothing is published yet.
+    const checked = await app.fetch(
+      new Request(checkUrl, { headers: { ...navigate, cookie } }),
+    );
+    expect(checked.status).toBe(302);
+    expect(checked.headers.get("location")).toBe("/charts?tab=2");
+
+    const dropped = await app.fetch(
+      new Request(checkUrl, { headers: navigate }),
+    );
+    expect(dropped.status).toBe(401);
+    expect(dropped.headers.get("location")).toBeNull();
+    const page = await dropped.text();
+    expect(page).toContain(ARTIFACT_SIGN_IN_BLOCKED_MESSAGE);
+    expect(page).toContain(`href="https://${HOST}/charts?tab=2"`);
+
     const signedIn = await app.fetch(
       new Request(`https://${HOST}/`, { headers: { cookie } }),
     );
     expect(signedIn.status).toBe(404);
     expect(await signedIn.text()).not.toBe("dashboard");
 
-    // The code works once. A second callback starts sign-in over.
     const reused = await app.fetch(
       new Request(callbackUrl, { headers: navigate }),
     );
@@ -203,7 +218,6 @@ describe("artifact hosts", () => {
       new Request(`${BASE_URL}${ARTIFACT_OPEN_PATH}?host=${other}&next=/`),
       viewer,
     );
-    // A code for one host does not sign in on another.
     const wrongHost = new URL(minted.headers.get("location")!);
     wrongHost.host = HOST;
     const crossHost = await app.fetch(new Request(wrongHost));
@@ -251,7 +265,6 @@ describe("artifact hosts", () => {
     expect(
       await check(asset, { cookie: `${cookie.split("=")[0]}=${payload}.AAAA` }),
     ).toBe(401);
-    // A published host serves only its own artifact's files.
     expect(
       await check(`https://${HOST}/_a/other-a1b2/assets/index-1a2b.js`, {
         cookie,
@@ -260,7 +273,6 @@ describe("artifact hosts", () => {
     expect(
       await check(`https://junior.example.com/_a/demo-x7k2/x.js`, { cookie }),
     ).toBe(404);
-    // A dev host needs its own session, on any path of its dev server.
     const devAsset = `https://dev--demo-x7k2.${DOMAIN}/_a/vite.js`;
     expect(await check(devAsset, { cookie: devCookie })).toBeUndefined();
     expect(await check(devAsset, { cookie })).toBe(401);
@@ -298,10 +310,14 @@ describe("artifact hosts", () => {
     expect(script.headers.get("cache-control")).toBe(
       "private, max-age=31536000, immutable",
     );
+    expect(script.headers.get("cdn-cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect(page.headers.get("cdn-cache-control")).toBeNull();
     const icon = await get("/_a/demo-x7k2/favicon.svg");
     expect(icon.headers.get("cache-control")).toBe("private, no-cache");
+    expect(icon.headers.get("cdn-cache-control")).toBeNull();
 
-    // A browser that still has the file revalidates without a download.
     const revalidated = await get("/", {
       "if-none-match": page.headers.get("etag")!,
     });
@@ -316,7 +332,6 @@ describe("artifact hosts", () => {
     );
     expect(missing).toEqual([404, 404, 404]);
 
-    // A new publish replaces `/`, and revalidation picks it up.
     await publish(context, "demo-x7k2", "b".repeat(40), {
       "index.html": "<h1>second</h1>",
     });
@@ -325,7 +340,6 @@ describe("artifact hosts", () => {
     });
     expect(await republished.text()).toBe("<h1>second</h1>");
 
-    // Unpublished, the artifact serves nothing.
     await context.sql
       .db()
       .update(juniorArtifactVersions)
@@ -334,10 +348,93 @@ describe("artifact hosts", () => {
     expect((await get("/")).status).toBe(404);
   });
 
+  it("serves a saved version or the draft build on its own host to people who can read the dev preview's Conversation", async () => {
+    const { app, context } = await createArtifactApp();
+    const slug = "demo-x7k2";
+    const versionHost = `aaaaaaa--${slug}.${DOMAIN}`;
+    await publish(context, slug, "a".repeat(40), {
+      "assets/index-1a2b.js": "console.log(1)",
+      "index.html": "<h1>first</h1>",
+    });
+    await publish(context, slug, "b".repeat(40), {
+      "index.html": "<h1>second</h1>",
+    });
+    for (const [threadId, email] of [
+      ["c-ada", "ada@example.com"],
+      ["c-grace", "grace@example.com"],
+    ] as const) {
+      await seedMcpThread(context, {
+        threadId,
+        email,
+        title: email,
+        visibility: "private",
+      });
+    }
+    const db = context.sql.db();
+    await db.insert(juniorArtifactPreviews).values({
+      threadId: "c-ada",
+      sandboxId: "sbx-1",
+      slug,
+      updatedAt: new Date(),
+      upstreamUrl: "https://sb-1.vercel.run",
+    });
+    const get = async (host: string, path: string) =>
+      await app.fetch(
+        new Request(`https://${host}${path}`, {
+          headers: { cookie: await signIn(context, app, host) },
+        }),
+      );
+
+    const page = await get(versionHost, "/");
+    expect(await page.text()).toBe("<h1>first</h1>");
+    expect(page.headers.get("content-security-policy")).toBe(
+      `frame-ancestors 'self' ${BASE_URL}`,
+    );
+    const versionScript = await get(
+      versionHost,
+      `/_a/${slug}/assets/index-1a2b.js`,
+    );
+    expect(await versionScript.text()).toBe("console.log(1)");
+    expect(versionScript.headers.get("cdn-cache-control")).toBeNull();
+    expect((await get(`ccccccc--${slug}.${DOMAIN}`, "/")).status).toBe(404);
+
+    const draftHost = `ddddddd--${slug}.${DOMAIN}`;
+    const draftManifest = await uploadArtifactFiles({
+      files: [
+        {
+          body: new TextEncoder().encode("<h1>draft</h1>"),
+          path: "index.html",
+        },
+      ],
+      slug,
+      storage: context.attachmentStorage,
+    });
+    await db
+      .update(juniorArtifactPreviews)
+      .set({
+        draftBuildManifest: draftManifest,
+        draftBuildStartedAt: new Date(),
+        draftBuildTree: "d".repeat(40),
+      })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect(await (await get(draftHost, "/")).text()).toBe("<h1>draft</h1>");
+
+    await db
+      .update(juniorArtifactVersions)
+      .set({ published: false })
+      .where(eq(juniorArtifactVersions.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(200);
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ threadId: "c-grace" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect((await get(versionHost, "/")).status).toBe(404);
+    expect((await get(draftHost, "/")).status).toBe(404);
+  });
+
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
     const sandbox = createLocalSandboxProvider();
     onTestFinished(() => sandbox.close());
-    // The Conversation's sandbox, where the dev server runs.
     const session = await sandbox.createSession({
       name: "sbx-1",
       timeoutMs: 60_000,
@@ -347,12 +444,12 @@ describe("artifact hosts", () => {
     const devHost = `dev--${slug}.${DOMAIN}`;
     const db = context.sql.db();
     await db.insert(juniorArtifacts).values({ createdAt: new Date(), slug });
-    for (const [conversationId, email] of [
+    for (const [threadId, email] of [
       ["c-ada", "ada@example.com"],
       ["c-grace", "grace@example.com"],
     ] as const) {
       await seedMcpThread(context, {
-        conversationId,
+        threadId,
         email,
         title: email,
         visibility: "private",
@@ -361,12 +458,11 @@ describe("artifact hosts", () => {
     const preview = { sandboxId: "sbx-1", slug };
     await db.insert(juniorArtifactPreviews).values({
       ...preview,
-      conversationId: "c-ada",
+      threadId: "c-ada",
       updatedAt: new Date(),
       upstreamUrl: "https://sb-1.vercel.run",
     });
     const cookie = await signIn(context, app, devHost);
-    // The sandbox's dev server, which is outside Junior.
     const devServer = vi.spyOn(globalThis, "fetch").mockImplementation(
       async () =>
         new Response("<h1>dev</h1>", {
@@ -388,13 +484,11 @@ describe("artifact hosts", () => {
     const page = await get();
     expect(page.status).toBe(200);
     expect(await page.text()).toBe("<h1>dev</h1>");
-    // Viewing keeps the sandbox running for 10 more minutes.
     expect(sandbox.keptRunningUntil("sbx-1")).toBeGreaterThanOrEqual(
       viewedAt + 10 * 60_000,
     );
     expect(page.headers.get("set-cookie")).toBeNull();
     expect(page.headers.get("content-encoding")).toBeNull();
-    // Only the dashboard may frame the preview.
     expect(page.headers.get("content-security-policy")).toBe(
       `frame-ancestors 'self' ${BASE_URL}`,
     );
@@ -402,27 +496,23 @@ describe("artifact hosts", () => {
     expect(String(target)).toBe(
       `https://sb-1.vercel.run/artifacts/${slug}/?step=2`,
     );
-    // The dev server gets the preview's secret, never the session cookie.
     const sent = new Headers(init?.headers);
     expect(sent.get(PREVIEW_SECRET_HEADER)).toBe(
       artifactPreviewSecret(context, preview),
     );
     expect(sent.get("cookie")).toBeNull();
 
-    // A preview in a Conversation that Ada cannot read is not found.
     await db
       .update(juniorArtifactPreviews)
-      .set({ conversationId: "c-grace" })
+      .set({ threadId: "c-grace" })
       .where(eq(juniorArtifactPreviews.slug, slug));
     expect((await get()).status).toBe(404);
     expect(devServer).toHaveBeenCalledTimes(1);
 
     await db
       .update(juniorArtifactPreviews)
-      .set({ conversationId: "c-ada" })
+      .set({ threadId: "c-ada" })
       .where(eq(juniorArtifactPreviews.slug, slug));
-    // A dev server that exited leaves nothing on the port. The page says
-    // how to start it again, and Vite's client keeps polling the 503.
     devServer.mockResolvedValue(
       new Response("This sandbox isn't listening", { status: 502 }),
     );
@@ -434,8 +524,6 @@ describe("artifact hosts", () => {
     devServer.mockRejectedValue(new TypeError("fetch failed"));
     expect((await get()).status).toBe(503);
 
-    // Viewing never starts a stopped sandbox. A new start moves updatedAt,
-    // so the next request checks the sandbox again.
     await session.stop();
     await db
       .update(juniorArtifactPreviews)
@@ -444,7 +532,6 @@ describe("artifact hosts", () => {
     const calls = devServer.mock.calls.length;
     const stopped = await get();
     expect(stopped.status).toBe(503);
-    // The dashboard's panel frames it.
     expect(stopped.headers.get("content-security-policy")).toBe(
       `frame-ancestors 'self' ${BASE_URL}`,
     );
@@ -464,7 +551,7 @@ describe("artifact hosts", () => {
       .insert(juniorArtifacts)
       .values({ createdAt: new Date(), slug });
     await seedMcpThread(context, {
-      conversationId: "c-ada",
+      threadId: "c-ada",
       email: "ada@example.com",
       title: "Ada",
       visibility: "private",
@@ -473,8 +560,6 @@ describe("artifact hosts", () => {
     const cookie = await signIn(context, app, devHost);
     const secret = artifactPreviewSecret(context, preview);
 
-    // The sandbox's dev server, which is outside Junior, behind TLS like a
-    // sandbox URL. It accepts only the preview's secret and echoes frames.
     const ca = await loadEgressCa(
       await mkdtemp(path.join(tmpdir(), "junior-preview-ca-")),
     );
@@ -490,7 +575,6 @@ describe("artifact hosts", () => {
             if (request.headers.get(PREVIEW_SECRET_HEADER) !== secret) {
               throw new Response("Forbidden", { status: 403 });
             }
-            // Like Vite, it picks the first subprotocol.
             const protocol = request.headers.get("sec-websocket-protocol");
             return protocol
               ? {
@@ -515,13 +599,12 @@ describe("artifact hosts", () => {
       .insert(juniorArtifactPreviews)
       .values({
         ...preview,
-        conversationId: "c-ada",
+        threadId: "c-ada",
         updatedAt: new Date(),
         upstreamUrl: `https://localhost:${devServer.port}`,
       });
     const dispatcher = getGlobalDispatcher();
     setGlobalDispatcher(new Agent({ connect: { ca: ca.certPem } }));
-    // Junior, as Nitro serves it on the dev host.
     const junior = await listenForSockets({
       resolve: async (request) => {
         const url = new URL(request.url);
@@ -545,7 +628,6 @@ describe("artifact hosts", () => {
       expect(new URL(upgrades[0]!.url).search).toBe("?token=t");
       expect(upgrades[0]!.headers.get("cookie")).toBeNull();
 
-      // Without a session, Junior refuses the upgrade.
       expect(
         await firstMessage(
           socketUrl,
@@ -555,7 +637,6 @@ describe("artifact hosts", () => {
       ).toEqual({ refused: true });
       expect(upgrades).toHaveLength(1);
 
-      // A stopped dev server refuses it too.
       devServer.server.close();
       expect(
         await firstMessage(

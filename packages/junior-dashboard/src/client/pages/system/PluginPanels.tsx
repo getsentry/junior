@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { Card } from "../../components/layout/Card";
 import { systemPluginPath, type SystemPlugin } from "./SystemPlugins";
 
-/** Render the loaded plugin inventory as launch panels. */
 export function PluginPanels(props: { plugins: SystemPlugin[] }) {
   return (
     <section aria-label="Plugins" className="grid gap-3">

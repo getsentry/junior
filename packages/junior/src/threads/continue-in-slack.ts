@@ -46,27 +46,26 @@ async function readSlackChannelLocation(
   };
 }
 
-/** Move a participant's public dashboard Conversation to a new Slack thread. */
 export async function continueThreadInSlackForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ContinueThreadInSlackBody,
 ): Promise<ContinueThreadInSlackResponse> {
   const db = app.sql.db();
-  const conversation = await app.stores.conversations.get({ conversationId });
-  const access = conversation
-    ? (await readThreadAccessFromSql(db, [conversationId], viewer)).get(
-        conversationId,
-      )
+  const thread = await app.stores.threads.get({
+    threadId,
+  });
+  const access = thread
+    ? (await readThreadAccessFromSql(db, [threadId], viewer)).get(threadId)
     : undefined;
-  if (!conversation || !access?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+  if (!thread || !access?.canViewPrivateContent) {
+    throwApiError(404, "Thread not found.");
   }
   if (!access.isParticipant) {
     throwApiError(403, "Only conversation participants can move it to Slack.");
   }
-  if (!canContinueInSlack(conversation, access)) {
+  if (!canContinueInSlack(thread, access)) {
     throwApiError(
       409,
       "Only a public dashboard conversation can move to Slack, once.",
@@ -82,13 +81,13 @@ export async function continueThreadInSlackForViewer(
       continueThreadInSlack(app, {
         actorName: viewer.displayName ?? viewer.email,
         channel,
-        conversation,
+        conversation: thread,
       }),
   });
   if (result.status === "busy") throwApiError(409, BUSY);
   if (result.status === "refused") throwApiError(409, result.message);
   return {
-    conversationId,
+    threadId,
     ...(result.channelName ? { channelName: result.channelName } : undefined),
     ...(result.locationUrl ? { locationUrl: result.locationUrl } : undefined),
   };

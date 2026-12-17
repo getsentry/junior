@@ -13,10 +13,6 @@ export type ThreadSection = {
   label: string;
 };
 
-/**
- * Put each conversation, newest Message first, in the section that
- * `sectionOf` names, and order the sections by their `order`.
- */
 function groupSections(
   conversations: Thread[],
   sectionOf: (
@@ -38,11 +34,6 @@ function groupSections(
     .map(({ order: _order, ...section }) => section);
 }
 
-/**
- * Sort pinned conversations to the front: pins in the viewer's order, then
- * the newest Message first. Paginated lists call this before paging, so
- * page 1 holds every pin.
- */
 export function pinnedFirst(conversations: Thread[]): Thread[] {
   return newestFirst(conversations).sort((left, right) => {
     const leftRank = left.pinnedAt ? 0 : 1;
@@ -53,15 +44,12 @@ export function pinnedFirst(conversations: Thread[]): Thread[] {
   });
 }
 
-/** What a row needs, in the order that attention lists show it. */
 const ATTENTION_GROUPS = ["needs_you", "working", "waiting", "done"] as const;
 
 export type AttentionGroup = (typeof ATTENTION_GROUPS)[number];
 
-/** The attention group of one row, and when it last moved. */
 type Attention = { group: AttentionGroup; time: number };
 
-/** Sort rows in `ATTENTION_GROUPS` order, each group newest first. */
 function attentionSort<T>(
   rows: readonly T[],
   attention: (row: T) => Attention,
@@ -74,11 +62,6 @@ function attentionSort<T>(
   return read.map((item) => item.row);
 }
 
-/**
- * Read a feed row's attention from its status indicator and last Message. A
- * tree that watches for an Event or a Timer waits. A pin does not change the
- * group.
- */
 function threadAttention(conversation: Thread): Attention {
   const state = statusIndicatorState(conversation);
   return {
@@ -93,24 +76,16 @@ function threadAttention(conversation: Thread): Attention {
   };
 }
 
-/** Sort feed rows in attention order, as In flight shows them. */
 export function attentionOrder(conversations: Thread[]): Thread[] {
   return attentionSort(conversations, threadAttention);
 }
 
-/** Sort conversations by their last Message, newest first. */
 export function newestFirst(conversations: Thread[]): Thread[] {
   return [...conversations].sort(
     (left, right) => activityTime(right) - activityTime(left),
   );
 }
 
-/**
- * Group conversations by last Message: Today, Yesterday, Previous 7 days,
- * Previous 30 days, then one section per month. A pin or a wait on the
- * viewer stays in its time section, and its row carries the marker.
- * Sections and their rows run newest first.
- */
 export function buildTimeSections(
   conversations: Thread[],
   options: { nowMs: number; timeZone: string },
@@ -126,11 +101,6 @@ export function buildTimeSections(
   );
 }
 
-/**
- * Order pins by the viewer's places. Pins without a place, from before the
- * first reorder or pinned since, go first, newest pin first. Activity never
- * moves a pin.
- */
 function comparePinOrder(left: Thread, right: Thread): number {
   return (
     (left.pinPosition ?? Number.NEGATIVE_INFINITY) -
@@ -144,11 +114,6 @@ function pinTime(conversation: Thread): number {
   return conversation.pinnedAt ? Date.parse(conversation.pinnedAt) || 0 : 0;
 }
 
-/**
- * The time that sorts and groups a row: its last Message from a person or
- * shown Junior reply. Tool, status, and quiet events do not move a row. A
- * row with no Message yet uses its last activity.
- */
 function activityTime(conversation: Thread): number {
   const time = Date.parse(
     conversation.lastMessageAt ?? conversation.lastSeenAt,
@@ -156,10 +121,6 @@ function activityTime(conversation: Thread): number {
   return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
 }
 
-/**
- * Pick the section for an activity time. `order` sorts sections newest
- * first.
- */
 function threadSection(
   time: number,
   nowDay: number,
@@ -191,7 +152,6 @@ function threadSection(
       timeZone,
       ...(month.year === nowMonth.year ? undefined : { year: "numeric" }),
     }),
-    // Month sections follow the rolling windows, newest month first.
     order:
       4 + (nowMonth.year - month.year) * 12 + (nowMonth.month - month.month),
   };

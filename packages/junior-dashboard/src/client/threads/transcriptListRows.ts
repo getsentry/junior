@@ -1,6 +1,6 @@
 import { isCollapsibleActivityEntry } from "./TranscriptActivityGroup";
 import { inboxItemIdFromToolCall } from "../inbox/inboxItemFormat";
-import { isMemoryCaptureEvent } from "./threadMemory";
+import { isMemoryCaptureEvent } from "./memoryEvents";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
 import { entryMatchesSearch } from "./transcriptSearch";
 import type { TranscriptUnreadRange } from "./transcriptReadPosition";
@@ -8,7 +8,6 @@ import { calendarDay, calendarDaysAgo, formatTime } from "../time";
 
 type SubagentEntry = Extract<RenderedTranscriptEntry, { kind: "subagent" }>;
 
-/** One row of the rich transcript list, in seq order. */
 export type TranscriptListRow =
   | { kind: "unread_marker"; key: string }
   | {
@@ -16,46 +15,27 @@ export type TranscriptListRow =
       entry: RenderedTranscriptEntry;
       key: string;
       seq?: number | undefined;
-      /** The Tasks of the Turn that this reply ends. */
       tasks?: SubagentEntry[];
     }
   | {
       kind: "activity";
       entries: RenderedTranscriptEntry[];
       key: string;
-      /** Last event sequence in the group. */
       seq?: number | undefined;
     }
   | {
       kind: "tasks";
       entries: SubagentEntry[];
       key: string;
-      /** Last event sequence in the group. */
       seq?: number | undefined;
     };
 
-/** The key of the "New" marker row. */
 export const UNREAD_MARKER_KEY = "unread-marker";
 
-/**
- * Turn transcript entries into list rows. Runs of collapsible activity,
- * with Event messages and quiet replies, become one group row, a Thread
- * keeps its own row, search drops rows that do not match, and the
- * "New" marker becomes its own row before the first unread row. The Tasks of a Turn move to its end, so they do not split its
- * activity: under its reply, or in a Tasks row when it has no reply yet. A
- * question that Junior asked moves after them, and shows once: at its last
- * change, since a later Turn changes the same item by its id.
- * Memory capture events do not show: the turn context and the details panel
- * hold a Turn's memories.
- *
- * `knownActivityKeys` maps entry keys to group keys across calls, so a
- * group keeps its key while events extend either edge.
- */
 export function transcriptListRows(input: {
   entries: readonly RenderedTranscriptEntry[];
   keyPrefix: string;
   knownActivityKeys: Map<string, string>;
-  /** The normalized search query, when search is active. */
   search?: string | undefined;
   unread?: TranscriptUnreadRange | undefined;
 }): TranscriptListRow[] {
@@ -66,12 +46,9 @@ export function transcriptListRows(input: {
     search === undefined || entryMatchesSearch(entry, search);
   const claimedActivityKeys = new Set<string>();
   const rows: TranscriptListRow[] = [];
-  // Search results are not a reading order, so they get no marker.
   const markerSeq =
     search === undefined ? unreadMarkerSeq(entries, input.unread) : undefined;
   let markerPending = markerSeq !== undefined;
-  // Entries are in seq order, so the first row that reaches the marker seq
-  // gets the marker.
   const pushRow = (
     row: Exclude<TranscriptListRow, { kind: "unread_marker" }>,
   ) => {
@@ -81,9 +58,6 @@ export function transcriptListRows(input: {
     }
     rows.push(row);
   };
-  // The reader sees why Junior asks before the question. A moved row keeps
-  // the seq of the row before it, so the rows stay in seq order. An unread
-  // ask still gets the marker before it.
   let asks: RenderedTranscriptEntry[] = [];
   const pushAsks = () => {
     for (const ask of asks) {
@@ -107,22 +81,18 @@ export function transcriptListRows(input: {
     if (visible.length > 0) {
       const rowSeq = lastRowSeq(rows);
       const taskSeq = lastEntrySeq(tasks);
-      // The row moves after later rows, so it takes the larger seq.
       const seq =
         rowSeq === undefined || taskSeq === undefined
           ? (rowSeq ?? taskSeq)
           : Math.max(rowSeq, taskSeq);
       const last = rows.at(-1);
       if (last?.kind === "entry" && isReplyEntry(last.entry)) {
-        // The Tasks sit under the reply text, before its actions. The reply
-        // goes back through pushRow, so unread Tasks still get the marker.
         rows.pop();
         pushRow({ ...last, seq, tasks: visible });
       } else {
         pushRow({
           kind: "tasks",
           entries: visible,
-          // New Tasks join at the end, so the first one keeps the key.
           key: `${input.keyPrefix}:tasks:${tasks[0]!.key}`,
           seq,
         });
@@ -132,8 +102,6 @@ export function transcriptListRows(input: {
     pushAsks();
   };
   const lastAskKeys = lastAskEntryKeys(entries);
-  // Asks and Tasks move out of their place in the Turn. Memory captures
-  // and earlier asks of the same item drop out.
   const moveOut = (entry: RenderedTranscriptEntry): boolean => {
     if (isAskEntry(entry)) {
       if (lastAskKeys.has(entry.key)) asks.push(entry);
@@ -150,19 +118,13 @@ export function transcriptListRows(input: {
       index += 1;
       continue;
     }
-    // A message from a person starts the next Turn. So does an Event,
-    // which folds into activity.
     if (startsTurn(entry)) pushTurnEnd();
     if (isCollapsibleActivityEntry(entry)) {
       const group: RenderedTranscriptEntry[] = [];
-      // An entry that moves out leaves the activity on both sides of it as
-      // one row.
       while (index < entries.length) {
         const next = entries[index]!;
         if (!moveOut(next)) {
           if (!isCollapsibleActivityEntry(next)) break;
-          // The Tasks and asks of the Turn before an Event go after that
-          // Turn's reply, so the Event starts a new group.
           if (
             group.length > 0 &&
             startsTurn(next) &&
@@ -176,7 +138,6 @@ export function transcriptListRows(input: {
       }
       const visible = group.filter(matches);
       if (visible.length > 0) {
-        // The marker goes before the group when any of it is unread.
         pushRow({
           kind: "activity",
           entries: visible,
@@ -205,10 +166,6 @@ export function transcriptListRows(input: {
   return rows;
 }
 
-/**
- * Find the activity row of the running Turn: its last activity row after the
- * last message. Tasks, Thread cards, asks, and the "New" marker can follow it.
- */
 export function liveActivityIndex(
   rows: readonly TranscriptListRow[],
 ): number | undefined {
@@ -230,7 +187,6 @@ function isAskEntry(entry: RenderedTranscriptEntry): boolean {
   return askedItemId(entry) !== undefined;
 }
 
-/** Return the key of the last ask entry of each Inbox item. */
 function lastAskEntryKeys(
   entries: readonly RenderedTranscriptEntry[],
 ): Set<string> {
@@ -242,7 +198,6 @@ function lastAskEntryKeys(
   return new Set(keys.values());
 }
 
-/** Find the row that records the question Junior asked with an Inbox item. */
 export function askRowIndex(
   rows: readonly TranscriptListRow[],
   itemId: string,
@@ -278,11 +233,6 @@ function isCaptureEntry(entry: RenderedTranscriptEntry): boolean {
   return entry.kind === "structured_event" && isMemoryCaptureEvent(entry.part);
 }
 
-/**
- * Find the first row whose last seq is at or after `seq`. The New marker
- * sorts with the row before it, and other rows without a seq come last, so a
- * binary search works. Returns `rows.length` when no row reaches it.
- */
 export function rowIndexForSeq(
   rows: readonly TranscriptListRow[],
   seq: number,
@@ -302,11 +252,6 @@ export function rowIndexForSeq(
   return low;
 }
 
-/**
- * Find the row that shows the Turn of an event without a row, such as a
- * memory event: the last row before `seq`. A question moved after its reply
- * keeps the reply seq, so this returns the first row with that seq.
- */
 export function rowIndexBeforeSeq(
   rows: readonly TranscriptListRow[],
   seq: number,
@@ -333,10 +278,6 @@ function rowSeqBefore(
     : row.seq;
 }
 
-/**
- * Group rows whose heights are alike, so a row can borrow the measured
- * height of others before it renders.
- */
 export function transcriptRowSizeClass(row: TranscriptListRow): string {
   if (row.kind !== "entry") return row.kind;
   const { entry } = row;
@@ -345,13 +286,8 @@ export function transcriptRowSizeClass(row: TranscriptListRow): string {
     : entry.kind;
 }
 
-/** Comfortable rows pad 10px above and below, not 6px, like `TranscriptRow`. */
 const COMFORTABLE_ROW_EXTRA_PX = 8;
 
-/**
- * Guess the height of a row of a size class before any of them measure.
- * Comfortable density pads each row more, so the guess grows with it.
- */
 export function defaultTranscriptRowSize(
   sizeClass: string,
   comfortable = false,
@@ -372,12 +308,6 @@ function baseTranscriptRowSize(sizeClass: string): number {
   return 44;
 }
 
-/**
- * Find the seq of the first unread row. Entries are in seq order, and pending
- * sends without a seq come last, so a binary search finds the first seq after
- * the read position. Rows after the range arrived after open, so they get no
- * marker.
- */
 function unreadMarkerSeq(
   entries: readonly RenderedTranscriptEntry[],
   unread: TranscriptUnreadRange | undefined,
@@ -405,7 +335,6 @@ function lastEntrySeq(
   return undefined;
 }
 
-/** Keep one activity group mounted while new or historical events extend either edge. */
 function stableActivityGroupKey(args: {
   claimedKeys: Set<string>;
   entries: RenderedTranscriptEntry[];
@@ -441,10 +370,6 @@ function rowTimestamp(row: TranscriptListRow): number | undefined {
   return entryTimestamp(row.entries[0]);
 }
 
-/**
- * Label the first row of each calendar day: `Today`, `Yesterday`, then the
- * weekday and date. Returns labels by row index.
- */
 export function transcriptDayLabels(
   rows: readonly TranscriptListRow[],
   nowMs: number,

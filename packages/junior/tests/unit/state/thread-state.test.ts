@@ -7,18 +7,18 @@ import {
 
 describe("conversation state", () => {
   it("defaults vision cache when missing from persisted state", () => {
-    const conversation = coerceThreadState({
+    const thread = coerceThreadState({
       conversation: {
         schemaVersion: 1,
         messages: [],
       },
     });
 
-    expect(conversation.vision.byFileId).toEqual({});
+    expect(thread.vision.byFileId).toEqual({});
   });
 
   it("ignores any legacy transcript left in the persisted payload", () => {
-    const conversation = coerceThreadState({
+    const thread = coerceThreadState({
       conversation: {
         messages: [
           {
@@ -44,10 +44,8 @@ describe("conversation state", () => {
       },
     });
 
-    // The visible transcript lives in SQL events now; a legacy transcript
-    // mirror in a persisted payload is dropped on read.
-    expect(conversation.messages).toEqual([]);
-    expect(conversation.vision.byFileId).toEqual({
+    expect(thread.messages).toEqual([]);
+    expect(thread.vision.byFileId).toEqual({
       F123: {
         summary: "Candidate name appears as Jane Doe.",
         analyzedAtMs: 1700000000500,
@@ -56,7 +54,7 @@ describe("conversation state", () => {
   });
 
   it("ignores legacy MCP pending auth without an attempt id", () => {
-    const conversation = coerceThreadState({
+    const thread = coerceThreadState({
       conversation: {
         processing: {
           pendingAuth: {
@@ -70,7 +68,7 @@ describe("conversation state", () => {
       },
     });
 
-    expect(conversation.processing.pendingAuth).toBeUndefined();
+    expect(thread.processing.pendingAuth).toBeUndefined();
   });
 
   it.each([
@@ -92,7 +90,7 @@ describe("conversation state", () => {
   });
 
   it("coerces message image file ids and vision summaries", () => {
-    const conversation = coerceThreadState({
+    const thread = coerceThreadState({
       conversation: {
         messages: [
           {
@@ -118,10 +116,8 @@ describe("conversation state", () => {
       },
     });
 
-    // The visible transcript lives in SQL events now; a legacy transcript
-    // mirror in a persisted payload is dropped on read.
-    expect(conversation.messages).toEqual([]);
-    expect(conversation.vision.byFileId).toEqual({
+    expect(thread.messages).toEqual([]);
+    expect(thread.vision.byFileId).toEqual({
       F123: {
         summary: "Candidate name appears as Jane Doe.",
         analyzedAtMs: 1700000000500,
@@ -171,22 +167,20 @@ describe("conversation state", () => {
   });
 
   it("omits rebuildable transcript and stats mirrors from the persisted patch", () => {
-    const conversation = coerceThreadState({
+    const thread = coerceThreadState({
       conversation: { messages: [] },
     });
-    conversation.messages.push({
+    thread.messages.push({
       id: "m1",
       role: "user",
       text: "hello",
       createdAtMs: 1,
     });
-    conversation.historyFromSeq = 1;
-    const patch = buildThreadStatePatch(conversation);
+    thread.historyFromSeq = 1;
+    const patch = buildThreadStatePatch(thread);
     expect(patch.conversation).not.toHaveProperty("messages");
     expect(patch.conversation).not.toHaveProperty("historyFromSeq");
-    // Model history lives in the SQL ConversationEventStore; thread-state carries no mirror.
     expect(patch.conversation).not.toHaveProperty("piMessages");
-    // Rebuildable working data does not belong in Redis scratch.
     expect(patch.conversation).not.toHaveProperty("stats");
     expect(patch.conversation).not.toHaveProperty("backfill");
   });

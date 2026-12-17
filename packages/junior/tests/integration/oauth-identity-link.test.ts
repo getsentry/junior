@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createThreadId,
@@ -64,6 +65,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -113,6 +115,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -132,16 +135,16 @@ describe("oauth identity link", () => {
       .where(eq(juniorIdentities.provider, "eval-oauth"));
     expect(linked?.userId).toBe(viewer?.user?.id);
 
-    const conversationId = createThreadId({
+    const threadId = createThreadId({
       actorEmail: actor.email!,
       idempotencyKey: "web-identity-link",
     });
     await recordWebThreadActivity(configured, {
       actor,
-      conversationId,
+      threadId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
-    await configured.stores.events.append(conversationId, [
+    await configured.stores.events.append(threadId, [
       {
         createdAtMs: Date.parse("2026-08-21T12:00:01.000Z"),
         data: {
@@ -164,12 +167,12 @@ describe("oauth identity link", () => {
       .db()
       .select({ actorIdentityId: juniorThreads.actorIdentityId })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     const [event] = await configured.sql
       .db()
       .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, conversationId));
+      .where(eq(juniorThreadEvents.threadId, threadId));
     expect(conversation?.actorIdentityId).toBe(viewer?.identity.id);
     expect(event?.actorIdentityId).toBe(viewer?.identity.id);
   });
@@ -199,6 +202,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 

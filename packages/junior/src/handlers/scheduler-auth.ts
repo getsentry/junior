@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { AppContext } from "@/app/context-types";
 
-/** Check the bearer secret that internal cron requests must send. */
 export function verifySchedulerRequest(
   app: Pick<AppContext, "config">,
   request: Request,

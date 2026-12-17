@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { anchorTitleId } from "../../components/layout/AnchorHeading";
 import { SectionIntro } from "../../components/layout/SectionIntro";
 
-/** One Settings section. Links reach it with `#anchor`. */
 export function SettingsSection(props: {
   anchor: string;
   children: ReactNode;

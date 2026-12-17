@@ -23,7 +23,7 @@ function proposal(): ToolActionProposal {
   return {
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       source,
       userIntent: "Start one child agent named scout.",
     },
@@ -49,14 +49,12 @@ describe("Guardian fixture edge", () => {
         { completeObject, modelId: "openai/gpt-6-luna" },
         { proposals: [proposal()] },
       );
-      // Injected fault: Guardian answers with the forced decision.
       const reason = forceNextGuardianDecision(decision);
 
       await expect(
         guardian.review(
           {
             actions: [{ tool: "startAgent", input: proposal().input }],
-            // Text that looks like the action block must not confuse the spy.
             messages: [
               {
                 from: "instruction",

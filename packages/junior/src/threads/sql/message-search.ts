@@ -33,7 +33,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
   }
 
   async search(args: {
-    currentConversationId: string;
+    currentThreadId: string;
     filters: ThreadMessageSearchFilters;
     limit: number;
   }): Promise<ThreadMessageSearchResult[]> {
@@ -54,12 +54,11 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       ? sql<string>`ts_headline('english', ${text}, ${tsquery}, 'MaxFragments=2, MinWords=8, MaxWords=40, FragmentDelimiter=" … ", StartSel=**, StopSel=**')`
       : sql<string>`left(${text}, ${EXCERPT_WITHOUT_QUERY_CHARS})`;
 
-    // Results are Slack threads, so the Slack tool can describe each match.
     const conditions: SQL[] = [
       eq(juniorThreads.source, "slack"),
       topLevelThread(),
       isNull(juniorThreads.transcriptPurgedAt),
-      ne(juniorThreads.conversationId, args.currentConversationId),
+      ne(juniorThreads.threadId, args.currentThreadId),
       isPublicThread(juniorThreads),
       eq(juniorThreadEvents.type, "message"),
       sql`${role} in ('user', 'assistant')`,
@@ -92,7 +91,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
     if (args.filters.annotation) {
       conditions.push(
         hasMatchingAnnotation(
-          juniorThreads.conversationId,
+          juniorThreads.threadId,
           await resolveAnnotationFilter(
             db,
             args.filters.annotation,
@@ -102,10 +101,10 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       );
     }
 
-    const bestPerConversation = db
-      .selectDistinctOn([juniorThreads.conversationId], {
+    const bestPerThread = db
+      .selectDistinctOn([juniorThreads.threadId], {
         channelName: juniorDestinations.displayName,
-        conversationId: juniorThreads.conversationId,
+        threadId: juniorThreads.threadId,
         excerpt: excerpt.as("excerpt"),
         lastActivityAt: juniorThreads.lastActivityAt,
         messageCreatedAt: juniorThreadEvents.createdAt,
@@ -117,7 +116,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       .from(juniorThreadEvents)
       .innerJoin(
         juniorThreads,
-        eq(juniorThreads.conversationId, juniorThreadEvents.conversationId),
+        eq(juniorThreads.threadId, juniorThreadEvents.threadId),
       )
       .innerJoin(
         juniorDestinations,
@@ -125,7 +124,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       )
       .where(and(...conditions))
       .orderBy(
-        juniorThreads.conversationId,
+        juniorThreads.threadId,
         desc(rank),
         desc(juniorThreadEvents.createdAt),
       )
@@ -133,16 +132,16 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
 
     const rows = await db
       .select()
-      .from(bestPerConversation)
+      .from(bestPerThread)
       .orderBy(
-        desc(bestPerConversation.rank),
-        desc(bestPerConversation.lastActivityAt),
-        desc(bestPerConversation.messageCreatedAt),
+        desc(bestPerThread.rank),
+        desc(bestPerThread.lastActivityAt),
+        desc(bestPerThread.messageCreatedAt),
       )
       .limit(args.limit);
 
     return rows.map((row) => ({
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       excerpt: row.excerpt,
       messageCreatedAtMs: row.messageCreatedAt.getTime(),
       messageId: row.messageId,
@@ -153,7 +152,6 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
   }
 }
 
-/** Create a SQL-backed public workspace message search store. */
 export function createSqlThreadMessageSearchStore(
   executor: JuniorSqlDatabase,
   plugins: readonly PluginRegistration[],

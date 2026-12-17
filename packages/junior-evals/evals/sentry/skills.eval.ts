@@ -12,7 +12,6 @@ import {
 } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 
-/** The connected Sentry account of the default Slack person. */
 const sentryCredential = {
   accessToken: "eval-sentry-access-token",
   provider: "sentry",
@@ -21,7 +20,6 @@ const sentryCredential = {
     "alerts:write event:write member:read org:read project:releases project:write team:write",
 };
 
-/** Completed Sentry CLI commands that list the issues of getsentry. */
 function issueListCommands(conversation: Thread) {
   return completedToolCalls("bash", conversation).filter((call) =>
     /\bsentry\s+(issue list|api organizations\/getsentry\/issues\/)/.test(
@@ -105,8 +103,6 @@ describe("Sentry Skill Workflows", () => {
 
     const digest = await run(heartbeat());
 
-    // Nobody can connect Sentry during the run. The run does not wait for
-    // authorization, and the channel gets no question, link, or apology.
     expect(digest.replies).toEqual([]);
     expect(digest.turns.map((turn) => turn.status)).not.toContain("started");
   });

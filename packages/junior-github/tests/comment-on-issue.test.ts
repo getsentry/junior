@@ -10,7 +10,6 @@ import { createGitHubUpdateIssueCommentTool } from "../src/tools/update-issue-co
 
 const log = { error() {}, info() {}, warn() {} };
 
-// The person that Junior works for, with a linked GitHub account.
 const requester: PluginWorkOwner = {
   kind: "person",
   user: {
@@ -153,7 +152,6 @@ describe("updateIssueComment", () => {
     expect(update?.request.url).toBe(
       "https://api.github.com/repos/getsentry/junior/issues/comments/99",
     );
-    // The edit keeps the requester that the comment named, and adds this one.
     await expect(update?.request.clone().json()).resolves.toEqual({
       body: "- [x] Reproduced\n\n<!-- junior-request-attribution:start -->\nvia @First, @Requester.\n<!-- junior-request-attribution:end -->",
     });
@@ -200,16 +198,23 @@ function pluginCommentOnIssue(input: {
     async unpublishImage() {},
   };
   const images = input.publicImages ?? publicImages;
-  const tool = bindPluginTool(createGitHubTools()["commentOnIssue"], {
-    egress: { fetch },
-    log,
-    resolveWorkOwner: async () => requester,
-    sandbox: {
-      readFile: async (path: string) => input.files?.[path] ?? null,
-    },
-    users: { replaceSlackMentions: async <T>(value: T) => value },
-    ...(images ? { publicImages: images } : undefined),
-  } as any);
+  const tool = bindPluginTool(
+    createGitHubTools({
+      appIdEnv: "GITHUB_APP_ID",
+      installationIdEnv: "GITHUB_INSTALLATION_ID",
+      privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
+    })["commentOnIssue"],
+    {
+      egress: { fetch },
+      log,
+      resolveWorkOwner: async () => requester,
+      sandbox: {
+        readFile: async (path: string) => input.files?.[path] ?? null,
+      },
+      users: { replaceSlackMentions: async <T>(value: T) => value },
+      ...(images ? { publicImages: images } : undefined),
+    } as any,
+  );
   const post = (body: string) =>
     tool.execute(
       { repo: "getsentry/junior", issue: 2888, body },

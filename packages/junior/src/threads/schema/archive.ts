@@ -1,37 +1,27 @@
 import * as z from "zod";
 
-/** One Conversation to archive or restore. */
 const archiveThreadTargetSchema = z
   .object({
-    conversationId: z
+    threadId: z
       .string()
       .min(1)
-      .describe(
-        "Conversation id from searchConversations or createConversation.",
-      ),
+      .describe("Thread id from searchThreads or createThread."),
     lastSeenAt: z
       .string()
       .datetime()
       .describe(
-        "`lastSeenAt` from searchConversations or getConversation. The archive fails when the conversation has newer activity.",
+        "`lastSeenAt` from searchThreads or getThread. The archive fails when the thread has newer activity.",
       ),
   })
   .strict();
 
-/**
- * Archive or restore the listed Conversations, or archive every done
- * Conversation of the viewer. `applyToChildren` applies to a child only:
- * archive refuses while a descendant is unarchived unless it is true, and
- * restore also restores the descendants archived with the child when it is
- * true.
- */
 export const archiveThreadsBodySchema = z
   .object({
     archived: z
       .boolean()
       .default(true)
       .describe(
-        "False restores the listed conversations. A restore takes `conversations`, not `filter`.",
+        "False restores the listed conversations. A restore takes `threads`, not `filter`.",
       ),
     applyToChildren: z
       .boolean()
@@ -39,7 +29,7 @@ export const archiveThreadsBodySchema = z
       .describe(
         "On archive, true also archives every child of each listed conversation at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with it.",
       ),
-    conversations: z
+    threads: z
       .array(archiveThreadTargetSchema)
       .min(1)
       .max(50)
@@ -56,34 +46,32 @@ export const archiveThreadsBodySchema = z
   })
   .strict()
   .refine(
-    (body) =>
-      (body.conversations === undefined) !== (body.filter === undefined),
-    { message: "Pass `conversations` or `filter`, not both." },
+    (body) => (body.threads === undefined) !== (body.filter === undefined),
+    { message: "Pass `threads` or `filter`, not both." },
   )
   .refine((body) => body.archived || body.filter === undefined, {
-    message: "A restore takes `conversations`, not `filter`.",
+    message: "A restore takes `threads`, not `filter`.",
   });
+
+const archivedThreadSchema = z
+  .object({
+    threadId: z.string(),
+    archivedAt: z
+      .string()
+      .datetime()
+      .nullable()
+      .describe("Null when the conversation is not archived."),
+  })
+  .strict();
 
 export const archiveThreadsResponseSchema = z
   .object({
-    conversations: z
-      .array(
-        z
-          .object({
-            conversationId: z.string(),
-            archivedAt: z
-              .string()
-              .datetime()
-              .nullable()
-              .describe("Null when the conversation is not archived."),
-          })
-          .strict(),
-      )
+    threads: z
+      .array(archivedThreadSchema)
       .describe("Each conversation that this request changed."),
   })
   .strict();
 
-/** Viewer's auto-archive choice for one conversation. */
 export const threadAutoArchiveSchema = z
   .object({
     autoArchive: z

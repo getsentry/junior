@@ -88,17 +88,14 @@ describe("Automation edit API", () => {
       expect(await read()).toEqual(initial);
       vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
       const appContext = createTestAppContext({ plugins: [githubPlugin()] });
-      // The API reads plugins from the app context that it is built with.
       const catalog = await automationEditApiApp(
         appContext,
         "creator@example.com",
       ).request("/api/automations/event-catalog");
       expect(catalog.status).toBe(200);
-      // The dashboard parses the JSON body with this same schema.
       const choices = automationEventCatalogSchema.parse(
         await catalog.json(),
       ).namespaces;
-      // One entry for each namespace, with the reach of each event once.
       const github = choices.find((choice) => choice.namespace === "github");
       expect(github?.events["issue.closed"]).toEqual({
         reach: { anyOf: ["repo"] },
@@ -119,7 +116,6 @@ describe("Automation edit API", () => {
   });
 
   test("switches an Automation to an installed skill and back", async () => {
-    // The API reads the skills of the app that it gets, so install them first.
     const { app: appContext, remove: removeSkills } = await installTestSkills(
       testApp(),
       [
@@ -151,7 +147,6 @@ describe("Automation edit API", () => {
         },
       });
 
-      // A skill needs no context. A manual-only skill can be chosen too.
       const skillTask = { kind: "skill", skill: "release-check" } as const;
       const edited = await patch({
         kind: "scheduled",
@@ -168,7 +163,6 @@ describe("Automation edit API", () => {
       ).versions;
       expect(versions[0]?.definition.task).toEqual(skillTask);
 
-      // The API rejects blank context and an empty instruction.
       for (const task of [
         { kind: "skill", skill: "release-check", context: " " },
         { kind: "instruction", instruction: "" },
@@ -230,7 +224,6 @@ describe("Automation edit API", () => {
         });
         expect(saved.revision).not.toBe(initial.revision);
 
-        // Slack and web use the same edit rules; neither regenerates a saved title.
         const slackToolContext = () =>
           automationToolContext({
             ...eventContext(
@@ -241,7 +234,7 @@ describe("Automation edit API", () => {
               undefined,
               "T123",
             ),
-            conversationId: "slack:T123:U123:edit",
+            threadId: "slack:T123:U123:edit",
             resolveActorIdentity: async () => ({
               user,
               identity: user.identities[0]!,
@@ -286,7 +279,6 @@ describe("Automation edit API", () => {
           outcomes: initial.outcomes,
         });
 
-        // One save wins; the other must fail even when both read the same revision.
         const responses = await Promise.all(
           ["First", "Second"].map(async (title) =>
             patch({ kind, revision: fromSlack.revision, title }),
@@ -330,7 +322,6 @@ describe("Automation edit API", () => {
         expect(await runs.json()).toEqual({
           runs: [expect.objectContaining({ executionId: "retained-run" })],
         });
-        // Each saved definition change is a version. Rejected saves add none.
         const versionsResponse = await app.request(`${url}/versions`, {
           headers: { "test-viewer": "reader@example.com" },
         });
@@ -362,7 +353,6 @@ describe("Automation edit API", () => {
         ]);
         expect(versions[0]!.definition.outcomes).toEqual(outcomes.outcomes);
 
-        // Making an old version active saves it again as the newest version.
         const activate = (version: number, revision: string, viewer?: string) =>
           app.request(`${url}/versions/${version}/activate`, {
             method: "POST",
@@ -390,14 +380,12 @@ describe("Automation edit API", () => {
         expect(afterRestore.versions[0]!.definition).toEqual(
           versions.at(-1)!.definition,
         );
-        // The creator DM removed by that restore can come back.
         const dmRestore = await activate(6, (await read()).revision);
         expect(dmRestore.status).toBe(200);
         expect(
           automationEditSchema.parse(await dmRestore.json()).outcomes,
         ).toEqual(outcomes.outcomes);
 
-        // A public reader can edit, but cannot use the creator's accounts.
         const readerView = automationEditSchema.parse(
           await (
             await app.request(`${url}/edit`, {
@@ -488,7 +476,6 @@ describe("Automation edit API", () => {
           ).status,
         ).toBe(404);
         expect((await patch(input, "foreign@example.com")).status).toBe(404);
-        // Public readers can edit anything except turning on creator credentials.
         const readerCredentials = await patch(
           { kind, revision: initial.revision, credentialMode: "creator" },
           "reader@example.com",
@@ -515,7 +502,6 @@ describe("Automation edit API", () => {
           error:
             "Invalid request body. task.instruction: Write at least one word.",
         });
-        // Dashboard edits get the same task text rules as the tools.
         const unrunnable = await patch({
           ...input,
           task: {
@@ -606,7 +592,6 @@ describe("Automation edit API", () => {
           },
         },
       });
-      // A restored Schedule compiles again and keeps the block.
       const restored = await app.request(`${url}/versions/1/activate`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -734,7 +719,6 @@ describe("Automation edit API", () => {
         events: ["pull_request.merged"],
         match: { headBranch: "main" },
       };
-      // authorUsername is a GitHub filter that was renamed to openerUsername.
       const removed = await patch({
         kind: "event",
         revision: current.revision,
@@ -750,7 +734,6 @@ describe("Automation edit API", () => {
           ],
         },
       });
-      // GitHub sends no head branch with pull request comments.
       const neverRuns = await patch({
         kind: "event",
         revision: current.revision,
@@ -778,7 +761,6 @@ describe("Automation edit API", () => {
       expect(await response.json()).toMatchObject({
         trigger: { ...trigger, identifier: "getsentry/junior#42" },
       });
-      // Version history shows each saved trigger in the shared words.
       const { versions } = automationVersionListSchema.parse(
         await (await app.request(`${url}/versions`)).json(),
       );
@@ -811,8 +793,6 @@ describe("Automation edit API", () => {
           )
           .automations.map((automation) => automation.id);
       expect(await unavailableIds()).toEqual([]);
-      // A saved filter that the plugin renamed never matches, so the
-      // Automation reports an unavailable trigger and says why.
       const stored = await getEventAutomation(appContext.sql.db(), id);
       if (!stored) throw new Error("Missing event Automation");
       await saveEventAutomation(appContext, appContext.sql.db(), {
@@ -831,7 +811,6 @@ describe("Automation edit API", () => {
       });
       expect(await unavailableIds()).toEqual([id]);
 
-      // With no identifier, pull request events need a repo filter.
       const anyResource = {
         namespace: "github",
         label: "New pull requests",

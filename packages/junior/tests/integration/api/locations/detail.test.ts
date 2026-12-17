@@ -22,7 +22,7 @@ describe("location detail API", () => {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         channelName: "proj-alpha",
-        conversationId: "slack:C1:detail",
+        threadId: "slack:C1:detail",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -48,11 +48,11 @@ describe("location detail API", () => {
         destination?.id ?? "",
       );
       expect(detail).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "#proj-alpha",
-        recentConversations: [
+        recentThreads: [
           expect.objectContaining({
-            conversationId: "slack:C1:detail",
+            threadId: "slack:C1:detail",
             status: "idle",
           }),
         ],
@@ -60,7 +60,7 @@ describe("location detail API", () => {
       expect(detail?.activityDays).toHaveLength(90);
       expect(
         detail?.activityDays.find((day) => day.date === "2026-06-15"),
-      ).toMatchObject({ conversations: 1 });
+      ).toMatchObject({ threads: 1 });
 
       const response = await (
         await signedInJuniorApi(testApp(), "reader@example.com")
@@ -69,8 +69,8 @@ describe("location detail API", () => {
       locationDetailReportSchema.parse(await response.json());
 
       await store.recordActivity({
-        conversationId: "local:web:detail",
-        destination: { platform: "local", conversationId: "local:web:detail" },
+        threadId: "local:web:detail",
+        destination: { platform: "local", threadId: "local:web:detail" },
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
         source: "web",
         visibility: "public",
@@ -82,10 +82,10 @@ describe("location detail API", () => {
           "dashboard",
         ),
       ).toMatchObject({
-        conversations: 1,
+        threads: 1,
         label: "Dashboard",
-        recentConversations: [
-          expect.objectContaining({ conversationId: "local:web:detail" }),
+        recentThreads: [
+          expect.objectContaining({ threadId: "local:web:detail" }),
         ],
       });
       const [localDestination] = await fixture.sql

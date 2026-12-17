@@ -33,29 +33,18 @@ import {
 } from "../../time";
 import { agentNamePossessive } from "../../agentName";
 
-/** Search param that owns the selected run, so a run link can be shared. */
 export const AUTOMATION_RUN_PARAM = "run";
 
-/**
- * Read the run that the URL selects, and change it, so any page that lists
- * runs opens details in place. Closing returns focus to the run: the first
- * button or link inside its `data-run-id` element, else a button or link
- * tagged with it, else the list. Up and Down move the selection while
- * details are open.
- */
 export function useAutomationRunSelection(runIds: readonly string[]) {
   const [searchParams, setSearchParams] = useSearchParams();
   const listRef = useRef<HTMLDivElement>(null);
   const runId = searchParams.get(AUTOMATION_RUN_PARAM) ?? undefined;
   const select = (id: string | undefined) => {
-    // The drawer closes after its exit animation, so a filter can change
-    // first. Start from the live URL, not this render's params.
     const next = new URLSearchParams(window.location.search);
     if (id) next.set(AUTOMATION_RUN_PARAM, id);
     else next.delete(AUTOMATION_RUN_PARAM);
     setSearchParams(next, { replace: true });
   };
-  // A list row holds its controls; a strip bar is the control itself.
   const rowControl = (id: string) => {
     const run = `[data-run-id="${CSS.escape(id)}"]`;
     return (
@@ -69,9 +58,6 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
     (trigger ?? listRef.current)?.focus({ preventScroll: true });
   };
   const toggle = (id: string) => select(id === runId ? undefined : id);
-  // Run details are a modal panel over the page, so read Up and Down from
-  // the whole page while a run is open. The panel stops key events from
-  // bubbling, so listen in the capture phase.
   const steppedRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     steppedRef.current = undefined;
@@ -87,7 +73,6 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
       ) {
         return;
       }
-      // Key repeats can land before the URL updates, so step from the last key.
       const index = runIds.indexOf(steppedRef.current ?? runId);
       const next = runIds[index + (event.key === "ArrowDown" ? 1 : -1)];
       if (index === -1 || !next) return;
@@ -101,41 +86,33 @@ export function useAutomationRunSelection(runIds: readonly string[]) {
   return { close, listRef, runId, toggle };
 }
 
-/** Open a run's Conversation from its row without opening run details. */
-export function RunThreadLink(props: { conversationId?: string | undefined }) {
-  if (!props.conversationId) return <span aria-hidden="true" />;
+export function RunThreadLink(props: { threadId?: string | undefined }) {
+  if (!props.threadId) return <span aria-hidden="true" />;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Link
-            aria-label="Open conversation"
+            aria-label="Open thread"
             className={cn(
               buttonVariants({ size: "icon", variant: "ghost" }),
               "size-8",
             )}
-            to={threadPath(props.conversationId)}
+            to={threadPath(props.threadId)}
           >
             <MessageSquareText aria-hidden="true" size={15} />
           </Link>
         }
       />
-      <TooltipContent size="compact">Open conversation</TooltipContent>
+      <TooltipContent size="compact">Open thread</TooltipContent>
     </Tooltip>
   );
 }
 
-/**
- * Show one run. A run with a Conversation opens in the conversation drawer,
- * with its result, cost, and setup in the header. Other runs get the same
- * header over an empty state.
- */
 export function AutomationRunDetails(props: {
   loading: boolean;
   onClose(): void;
-  /** Undefined while runs load, or when the selected run is not loaded. */
   run: AutomationRun | undefined;
-  /** Name the Automation when the page around the panel does not. */
   showAutomation: boolean;
 }) {
   const { run } = props;
@@ -149,16 +126,15 @@ export function AutomationRunDetails(props: {
       strokeWidth={2}
     />
   );
-  if (run?.conversationId) {
+  if (run?.threadId) {
     return (
       <ThreadDrawer
         details={<RunDetails run={run} showAutomation={props.showAutomation} />}
         icon={icon}
         onClose={props.onClose}
-        // Up and Down swap the run inside the open drawer.
         openKey={RUN_DRAWER_KEY}
         target={{
-          conversationId: run.conversationId,
+          threadId: run.threadId,
           label: automationRunTitle(run, run.automationTitle),
           startedAt: runStartedAt(run),
           status: run.status,
@@ -166,7 +142,6 @@ export function AutomationRunDetails(props: {
       />
     );
   }
-  // Same header as the conversation drawer, so every run reads alike.
   return (
     <Drawer
       closeLabel="Close run details"
@@ -196,9 +171,7 @@ export function AutomationRunDetails(props: {
       width="wide"
     >
       {run ? (
-        <EmptyTelemetry>
-          No Conversation was recorded for this run.
-        </EmptyTelemetry>
+        <EmptyTelemetry>No Thread was recorded for this run.</EmptyTelemetry>
       ) : props.loading ? (
         <PageContentSkeleton label="Loading run details" variant="panel" />
       ) : (
@@ -212,17 +185,13 @@ export function AutomationRunDetails(props: {
 
 const RUN_DRAWER_KEY = "automation-run";
 
-// Older runs record only when they finished, which is within the run's
-// duration of its start.
 function runStartedAt(run: AutomationRun) {
   return run.startedAt ?? run.executedAt;
 }
 
-/** When it ran, what it cost, the setup that ran, and why it failed. */
 function RunDetails(props: {
   run: AutomationRun;
   showAutomation: boolean;
-  /** Lead with the result when no conversation header shows it. */
   showStatus?: boolean;
 }) {
   const { run } = props;

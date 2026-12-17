@@ -27,7 +27,6 @@ function spendWindow(nowMs: number) {
   return { currentDay, end, sevenDayStart, thirtyDayStart };
 }
 
-/** Match the viewer's own Turn cost rows in the spend window. */
 function viewerWindowWhere(email: string, nowMs: number) {
   const normalizedEmail = normalizeEmail(email);
   const { end, thirtyDayStart } = spendWindow(nowMs);
@@ -41,7 +40,6 @@ function viewerWindowWhere(email: string, nowMs: number) {
     : sql`false`;
 }
 
-/** Return a query for one viewer's model spend for each UTC day in the window. */
 function personalSpendDaysQuery(
   db: JuniorDatabase,
   email: string,
@@ -63,21 +61,12 @@ function personalSpendDaysQuery(
     .groupBy(date);
 }
 
-/**
- * Return a query for a change marker of one viewer's spend window.
- *
- * It reads the same Turn cost rows as the spend read and holds the two
- * totals that the read shows. A checkpoint rewrites every metric row of its
- * Turn, so a Turn that runs longer or uses more tokens without more cost
- * does not move it. The window start moves it at UTC midnight.
- */
 export function personalSpendVersionQuery(
   db: JuniorDatabase,
   email: string,
   nowMs: number,
 ) {
   const { sevenDayStart, thirtyDayStart } = spendWindow(nowMs);
-  // Micro-USD sums are exact, so row order does not change the marker.
   return db
     .select({
       version: sql<string>`concat_ws(':',
@@ -97,7 +86,6 @@ export function personalSpendVersionQuery(
     .where(viewerWindowWhere(email, nowMs));
 }
 
-/** Read one viewer's rolling model spend with one bounded aggregate query. */
 export async function readPersonalSpendFromSql(
   db: JuniorDatabase,
   email: string,
@@ -122,8 +110,6 @@ export async function readPersonalSpendFromSql(
     sevenDaysUsd: microUsdToUsd(sevenDaysMicroUsd),
     source: "conversation_index",
     thirtyDaysUsd: microUsdToUsd(thirtyDaysMicroUsd),
-    // The window's last UTC day, as other day windows report it. The read
-    // time would change the body, and its revalidation token, on each read.
     windowEnd: currentDay.toISOString(),
     windowStart: thirtyDayStart.toISOString(),
   };

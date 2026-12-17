@@ -1,5 +1,5 @@
 {
-  "conversationId": "internal:question-qa",
+  "threadId": "internal:question-qa",
   "messageId": "api-msg:fdd6fbd2dd6e0783755cef4d",
   "status": "accepted",
   "pendingMessages": [],

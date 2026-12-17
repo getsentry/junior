@@ -1,5 +1,3 @@
-// The automated-Turn limit cases of core Turns that main has no match for:
-// main retries a whole run whose reply fails, and has no placement pass.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { threadNoteEvent } from "@/threads/structured-events";
@@ -22,7 +20,6 @@ const noteTexts = (events: ThreadEvent[]) =>
       String(threadNoteEvent.parse(event.payload["content"])["text"]),
     );
 
-/** A Conversation with a person's Turn, so no automated Turn counts yet. */
 async function startRootThread() {
   const fixture = await createEngineFixture({
     engine: "core",
@@ -38,12 +35,10 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
   it("posts the notice after a reply that waited on a delivery retry", async () => {
     const fixture = await startRootThread();
     fixture.model.reply("Finished.");
-    // Three rate limits use up the sender's own tries, so the reply waits
-    // for a later delivery.
     for (let i = 0; i < 3; i++) queueSlackRateLimit("chat.postMessage");
 
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -59,23 +54,20 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     const reply = heldReply("Still running.");
     fixture.model.reply(reply);
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     const running = fixture.drain();
     await reply.requested;
 
-    // An Event arrives while the Turn runs, and its wait ends before the
-    // Turn does, so the pass after the Turn's end could place it.
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check it again.",
     });
-    // The heartbeat writes the Event's input after it returns.
     await vi.waitFor(async () => {
       expect(
-        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+        await fixture.turnInputs(fixture.threadId(THREAD_TS)),
       ).toHaveLength(3);
     });
     await testApp()
@@ -84,9 +76,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000 + 1}::integer * interval '1 second'`,
       })
-      .where(
-        eq(juniorTurnInbox.conversationId, fixture.conversationId(THREAD_TS)),
-      );
+      .where(eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)));
     reply.release();
     await running;
 
@@ -98,16 +88,13 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
         .from(juniorTurnInbox)
         .where(
           and(
-            eq(
-              juniorTurnInbox.conversationId,
-              fixture.conversationId(THREAD_TS),
-            ),
+            eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)),
             isNotNull(juniorTurnInbox.droppedAt),
           ),
         ),
     ).resolves.toHaveLength(1);
     expect(
-      noteTexts(await fixture.events(fixture.conversationId(THREAD_TS))),
+      noteTexts(await fixture.events(fixture.threadId(THREAD_TS))),
     ).toEqual([
       expect.stringMatching(/^Automatic updates were paused.*Check it again\./),
     ]);

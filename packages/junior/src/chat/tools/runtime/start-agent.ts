@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
   AgentDepthLimitError,
@@ -14,8 +15,10 @@ import {
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/plugins/annotations";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
+  fallbackShortTitle,
   resolveTaskTitle,
   SHORT_TITLE_MAX_LENGTH,
 } from "@/chat/services/short-title";
@@ -23,19 +26,22 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { saveObjectAnnotations } from "@/threads/annotation-results";
+import { postsStartCard } from "@/threads/kind-behavior";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z
+  thread_id: z
     .string()
     .min(1)
     .describe(
-      "Conversation ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
+      "Thread ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
     ),
   url: z
     .string()
     .url()
     .optional()
     .describe("Link to the conversation. People can message it there."),
+  objectCards: z.array(ownedObjectAnnotationSchema).optional(),
 });
 
 const childInputSchema = z
@@ -93,14 +99,11 @@ const childInputSchema = z
   })
   .strict();
 
-/** Static definition of `startAgent`. */
 export const startAgentToolDefinition = zodToolDefinition({
   description:
     "Start an asynchronous child agent with its own sandbox and tool budget. Its result arrives in a later turn. A Thread is a work item that people own and message. A Task is background work that only you message. Delegate reading: a Task for each independent track that needs real investigation (start every track in the same message), a long read-only investigation, or a review. Keep writes, such as code changes and pull requests, in this conversation, unless people want to steer that work as its own Thread.",
   exposure: "modelOnly",
-  // Action review judges the actions that the task names.
   approvalMode: "auto",
-  // A child agent is part of this organization's work.
   guardian: (input) => ({
     target: {
       ref: input.name ? `new child agent ${input.name}` : "new child agent",
@@ -117,12 +120,12 @@ export const startAgentToolDefinition = zodToolDefinition({
   outputSchema: startAgentOutputSchema,
 });
 
-/** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   app: Pick<
     AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
+    "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
   >,
+  threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
 ) {
@@ -189,10 +192,24 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardThreadLink(app, result.childConversationId);
+      const url = getDashboardThreadLink(app, result.childThreadId);
+      const objectCards =
+        postsStartCard(input.kind ?? undefined) && url
+          ? await saveObjectAnnotations(app, threadId, CORE_ANNOTATION_PLUGIN, [
+              {
+                action: "created",
+                kind: "object",
+                objectType: "conversation",
+                key: result.childThreadId,
+                title: title ?? fallbackShortTitle(input.task, "Thread"),
+                url,
+              },
+            ])
+          : undefined;
       return {
-        conversation_id: result.childConversationId,
+        thread_id: result.childThreadId,
         ...(url ? { url } : undefined),
+        ...(objectCards ? { objectCards } : undefined),
       };
     },
   });

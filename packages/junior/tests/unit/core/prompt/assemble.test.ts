@@ -22,7 +22,7 @@ const CTX: PromptBuildContext = {
   turn: {
     turnId: "turn-1",
     leaseEpoch: 1,
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     stepSeq: 1,
     attempts: 1,
     resumedFrom: [],
@@ -33,16 +33,13 @@ const CTX: PromptBuildContext = {
   inputs: [],
 };
 
-// The clock at assembly, and the send time of the test input.
 const STEP_TIME = 1_750_000_000_000;
 const INPUT_TIME = 1_000;
 
-/** A message as a fragment gives it, without a timestamp. */
 function note(content: string): Omit<UserMessage, "timestamp"> {
   return { role: "user", content };
 }
 
-/** A message as the prompt has it, with the timestamp that core set. */
 function userText(content: string, timestamp = STEP_TIME): UserMessage {
   return { role: "user", content, timestamp };
 }
@@ -65,26 +62,22 @@ function formatInput(input: UnreadInput): InputPrompt {
   };
 }
 
-/** `messages` with the inputs fragment after them, which a layout needs. */
 function withInputs(
   messages: Fragment<FragmentMessage | FragmentMessage[]>[],
 ): Fragment<FragmentMessage | FragmentMessage[]>[] {
   return [...messages, inputs({ format: formatInput })];
 }
 
-/** The diagnostics entry of the inputs fragment. */
 const INPUTS_INCLUDED = {
   name: "inputs",
   field: "messages",
   status: "included",
 } as const;
 
-/** Builds a prompt for a step whose signal does not abort. */
 function assemble(layout: PromptLayout, ctx: PromptBuildContext) {
   return assemblePrompt(layout, ctx, { signal: new AbortController().signal });
 }
 
-/** A load that ends only when core aborts its signal. */
 function waitForAbort(_ctx: PromptBuildContext, signal: AbortSignal) {
   return new Promise<string>((_resolve, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason));
@@ -93,7 +86,6 @@ function waitForAbort(_ctx: PromptBuildContext, signal: AbortSignal) {
 
 describe("assemblePrompt", () => {
   beforeEach(() => {
-    // Only the clock: the loader timeouts still run on real timers.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(STEP_TIME);
   });
@@ -108,8 +100,6 @@ describe("assemblePrompt", () => {
     const bothStarted = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // Each load waits until both have started. If they ran one after the
-    // other, the first would wait for its whole timeout and fail the step.
     const waitForBoth = (label: string) =>
       loader(
         label,
@@ -297,7 +287,6 @@ describe("assemblePrompt", () => {
       resolveLate = resolve;
     });
     let loads = 0;
-    // The first load ignores its signal and ends after the timeout.
     const slow = loader(
       "slow",
       () => {
@@ -328,7 +317,6 @@ describe("assemblePrompt", () => {
     expect(first.diagnostics.loaders).toEqual([
       expect.objectContaining({ label: "slow", status: "timed_out" }),
     ]);
-    // The late value reaches no fragment, in its request or the next one.
     expect(values).toEqual([undefined, "Fresh value"]);
   });
 
@@ -454,7 +442,6 @@ describe("assemblePrompt", () => {
       messages: [
         fragment("first", {
           format: () => {
-            // A later clock must not reach the next fragment's message.
             vi.setSystemTime(STEP_TIME + 60_000);
             return note("First");
           },
@@ -596,13 +583,11 @@ describe("assemblePrompt", () => {
       inputs: [INPUT],
     });
 
-    // The later sections message replaces the earlier one by name.
     expect(before).toMatchObject({
       baseSystemPrompt: "You are Junior.",
       systemPrompt: "You are Junior.\n\n<skills>b</skills>",
       messages: [userText("How many Turns?", INPUT_TIME)],
     });
-    // After a reply, a new sections message stays in place.
     expect(after).toMatchObject({
       systemPrompt: "You are Junior.\n\n<skills>a</skills>",
       messages: [
@@ -612,7 +597,6 @@ describe("assemblePrompt", () => {
         userText("How many Turns?", INPUT_TIME),
       ],
     });
-    // The history keeps every system message.
     expect(before.newMessages.map(({ message }) => message.role)).toEqual([
       "system",
       "user",
@@ -655,7 +639,6 @@ describe("assemblePrompt", () => {
   it("starts no queued load after the step's signal aborts", async () => {
     const step = new AbortController();
     const stopped = new Error("The Turn was cancelled or taken over");
-    // Each running load holds a fan-out slot until the step aborts.
     let running = 0;
     const blocking = Array.from({ length: FAN_OUT_CONCURRENCY }, (_, index) =>
       loader(
@@ -696,24 +679,20 @@ describe("assemblePrompt", () => {
   });
 
   it("builds the layout of the `definePromptLayout` example", async () => {
-    // The example's code, with a fake memory store and SOUL.md text.
     const soul = "Be direct.";
     const memoryStore = {
-      recall: (conversationId: string, _signal: AbortSignal) =>
+      recall: (threadId: string, _signal: AbortSignal) =>
         Promise.resolve(
-          conversationId === "conversation-1"
-            ? ["Thomas likes short replies."]
-            : [],
+          threadId === "conversation-1" ? ["Thomas likes short replies."] : [],
         ),
     };
     const memories = loader(
       "memories",
-      (ctx, signal) => memoryStore.recall(ctx.turn.conversationId, signal),
+      (ctx, signal) => memoryStore.recall(ctx.turn.threadId, signal),
       { timeoutMs: 2_000, optional: true },
     );
     const recalled = fragment("recalled-memories", {
       loader: memories,
-      // Recall only for a step that has new inputs.
       enabled: (ctx) => ctx.inputs.length > 0,
       format: (notes): FragmentMessage | Skip =>
         notes && notes.length > 0
@@ -741,7 +720,7 @@ describe("assemblePrompt", () => {
     const noInputs = await assemble(layout, CTX);
     const noMemories = await assemble(layout, {
       ...withInput,
-      turn: { ...CTX.turn, conversationId: "conversation-2" },
+      turn: { ...CTX.turn, threadId: "conversation-2" },
     });
 
     expect(recall).toEqual({

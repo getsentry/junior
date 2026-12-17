@@ -30,7 +30,6 @@ import { createTestApp } from "../fixtures/test-app";
 const API = "https://api.github.com";
 const SECRET = "heartbeat-secret";
 const person = slackSpawnInput.actor;
-// The objects that one slice reads, as the GitHub plugin sets it.
 const BATCH = 50;
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
@@ -50,7 +49,6 @@ async function createGitHubApp() {
   await migrateGitHubPlugin(appContext.sql);
 }
 
-/** Run one heartbeat, then deliver the tasks that it started once. */
 async function heartbeat(): Promise<number> {
   const response = await app.fetch(
     new Request("https://example.test/api/internal/heartbeat", {
@@ -62,10 +60,9 @@ async function heartbeat(): Promise<number> {
   return await tasks.deliver();
 }
 
-/** Add a public Conversation. */
 async function thread(app: AppContext, id: string): Promise<string> {
-  await app.stores.conversations.recordActivity({
-    conversationId: id,
+  await app.stores.threads.recordActivity({
+    threadId: id,
     destination: slackDestination,
     nowMs: 1_000,
     source: "slack",
@@ -74,18 +71,13 @@ async function thread(app: AppContext, id: string): Promise<string> {
   return id;
 }
 
-/**
- * Save an Annotation as an older release did: by its key and link, without
- * GitHub's id of the object.
- */
 async function saveLegacyAnnotation(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   row: {
     key: string;
     kind: "object" | "resource_link";
     objectType: "code_change" | "task";
-    /** GitHub's id, which a later release saved. */
     subject?: { id: string; kind: "github:issue" | "github:pull_request" };
     url: string;
   },
@@ -95,7 +87,7 @@ async function saveLegacyAnnotation(
     .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
-      conversationId,
+      threadId,
       createdAt: new Date(1_000),
       key: row.key,
       kind: row.kind,
@@ -109,7 +101,7 @@ async function saveLegacyAnnotation(
     });
 }
 
-async function annotationsOf(app: AppContext, conversationId: string) {
+async function annotationsOf(app: AppContext, threadId: string) {
   return await app.sql
     .db()
     .select({
@@ -120,17 +112,16 @@ async function annotationsOf(app: AppContext, conversationId: string) {
       url: juniorThreadAnnotations.url,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, conversationId))
+    .where(eq(juniorThreadAnnotations.threadId, threadId))
     .orderBy(asc(juniorThreadAnnotations.key));
 }
 
 async function threadsFound(app: AppContext, q: string): Promise<string[]> {
-  return (await readThreadFeedFromSql(app, { q })).conversations.map(
-    (row) => row.conversationId,
+  return (await readThreadFeedFromSql(app, { q })).threads.map(
+    (row) => row.threadId,
   );
 }
 
-/** Answer issue reads of one repository, and count them by number. */
 function stubIssues(repo: string, idOf = (number: number) => number * 1000) {
   const reads = new Map<number, number>();
   mswServer.use(
@@ -147,7 +138,6 @@ function stubIssues(repo: string, idOf = (number: number) => number * 1000) {
   return reads;
 }
 
-/** Run a GitHub tool in the person's Turn, with GitHub's answer. */
 async function runTool(
   context: AppContext,
   name: "github_createIssue" | "github_updateIssue",
@@ -157,7 +147,7 @@ async function runTool(
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async () =>
@@ -214,7 +204,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
       objectType: "task",
       url: "https://github.com/getsentry/junior/issues/404",
     });
-    // A handler added later answers first.
     stubIssues("getsentry/junior");
     let missingReads = 0;
     mswServer.use(
@@ -260,7 +249,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
         url: "https://github.com/getsentry/junior/issues/404",
       },
     ]);
-    // The job is done, so GitHub is not asked again.
     expect(await heartbeat()).toBe(0);
     expect(missingReads).toBe(1);
   });
@@ -273,7 +261,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
       objectType: "task",
       url: "https://github.com/getsentry/roach/issues/5",
     });
-    // GitHub answers the old name with a redirect to the repository's id.
     const moved = (location: string) =>
       new HttpResponse(null, { headers: { location }, status: 301 });
     mswServer.use(
@@ -311,8 +298,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
   });
 
   it("follow a chain of renames, so each issue stays on its own repository", async () => {
-    // `getsentry/ant` is now `getsentry/bee`, and the repository that was
-    // `getsentry/bee` is now `getsentry/cat`.
     const ant = await thread(appContext, "slack:C123:ant-issue");
     const bee = await thread(appContext, "slack:C123:bee-issue");
     for (const [id, repo] of [
@@ -326,8 +311,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
         url: `https://github.com/${repo}/issues/5`,
       });
     }
-    // The later rename is found last, so the moves run in the wrong order
-    // unless they are ordered.
     for (const [from, to, id, wait] of [
       ["getsentry/ant", "getsentry/bee", 5_000, 0],
       ["getsentry/bee", "getsentry/cat", 6_000, 50],
@@ -448,8 +431,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
         },
       );
     }
-    // `getsentry/zz` is now `getsentry/aa`, whose keys sort before the
-    // cursor that the first slice leaves.
     const failing = await thread(appContext, "slack:C123:moved-failing");
     for (const [id, number] of [
       [await thread(appContext, "slack:C123:moved"), 1],
@@ -509,7 +490,6 @@ describe("GitHub Annotations without GitHub's id of their object", () => {
     );
 
     await heartbeat();
-    // The queue delivers the failed slice again, up to its last delivery.
     while ((await tasks.deliver()) > 0);
 
     expect(reads).toBe(5);
@@ -539,9 +519,7 @@ describe("a GitHub issue of a renamed repository", () => {
     vi.unstubAllEnvs();
   });
 
-  /** Create issue #4254 of `getsentry/junior` from the person's Turn. */
   async function createIssue(app: AppContext): Promise<AppContext> {
-    // The footer that links the issue to its Conversation needs a link.
     const configured = patchConfig(app, {
       dashboard: { baseURL: "https://junior.example.com" },
     });
@@ -589,7 +567,7 @@ describe("a GitHub issue of a renamed repository", () => {
       .db()
       .select({ annotation: juniorThreadAnnotations.annotation })
       .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.conversationId, slackParentThreadId));
+      .where(eq(juniorThreadAnnotations.threadId, slackParentThreadId));
     expect(saved?.annotation).toMatchObject({
       key: "getsentry/junior-next#4254",
     });
@@ -602,7 +580,6 @@ describe("a GitHub issue of a renamed repository", () => {
       ]);
     }
 
-    // GitHub sends the side that the repository did not belong to as null.
     await sendGitHubWebhook(app, "repository", {
       action: "transferred",
       changes: {
@@ -652,7 +629,6 @@ describe("a GitHub issue of a renamed repository", () => {
 
   it("keeps another issue's Annotation when it already has the new name", async () => {
     const configured = await createIssue(appContext);
-    // A stale Annotation of another issue still has the new key.
     await saveLegacyAnnotation(configured, slackParentThreadId, {
       key: "getsentry/junior-next#4254",
       kind: "object",
@@ -687,8 +663,6 @@ describe("a GitHub issue of a renamed repository", () => {
       }),
     ]);
 
-    // With no row of its own here, the issue takes its key's stale row as
-    // a new Annotation: the other issue's time and created action go.
     await configured.sql
       .db()
       .update(juniorThreadAnnotations)
@@ -699,7 +673,7 @@ describe("a GitHub issue of a renamed repository", () => {
       .delete(juniorThreadAnnotations)
       .where(
         and(
-          eq(juniorThreadAnnotations.conversationId, slackParentThreadId),
+          eq(juniorThreadAnnotations.threadId, slackParentThreadId),
           eq(juniorThreadAnnotations.key, "getsentry/junior#4254"),
         ),
       );
@@ -742,7 +716,6 @@ describe("a GitHub issue of a renamed repository", () => {
       },
     });
 
-    // GitHub still answers the old name, from the new place.
     await runTool(
       configured,
       "github_updateIssue",

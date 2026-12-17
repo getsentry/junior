@@ -5,7 +5,6 @@ export type DirectorySortOption = {
   value: string;
 };
 
-/** Keep directory sorting consistent with the dashboard's shared select. */
 export function DirectorySortSelect(props: {
   ariaLabel: string;
   onChange(value: string): void;

@@ -4,7 +4,6 @@ import { automationEditSchema, automationLifecycleSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Pause or resume one Automation. */
 export const setAutomationLifecycleOperation = defineOperation({
   name: "setAutomationLifecycle",
   description:

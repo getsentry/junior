@@ -16,7 +16,6 @@ describeEval(
           await new Promise<void>((resolve) =>
             signal!.addEventListener("abort", () => resolve(), { once: true }),
           );
-          // Exceed the old worker watchdog and Vitest's default hook timeout.
           await delay(10_100);
           cleaned = true;
           throw signal!.reason;

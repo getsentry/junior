@@ -1,4 +1,3 @@
-/** Validate the ACP wire messages that Junior supports. */
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
 

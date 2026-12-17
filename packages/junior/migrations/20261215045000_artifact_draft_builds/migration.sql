@@ -1,0 +1,4 @@
+ALTER TABLE "junior_artifact_previews" ADD COLUMN "draft_build_tree" text;--> statement-breakpoint
+ALTER TABLE "junior_artifact_previews" ADD COLUMN "draft_build_manifest" jsonb;--> statement-breakpoint
+ALTER TABLE "junior_artifact_previews" ADD COLUMN "draft_build_started_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "junior_artifact_previews" ADD CONSTRAINT "junior_artifact_previews_draft_build_check" CHECK (("draft_build_tree" is null) = ("draft_build_manifest" is null) and ("draft_build_tree" is null) = ("draft_build_started_at" is null) and ("draft_build_tree" is null or "draft_build_tree" ~ '^[0-9a-f]{40}$')) NOT VALID;

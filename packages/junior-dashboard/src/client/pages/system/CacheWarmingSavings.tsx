@@ -52,10 +52,6 @@ const legend = [
 const usd = (value: number) => formatCostBreakdown({ total: value });
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
-/**
- * Show what cache warming saved in the range: net savings, effectiveness
- * against an ideal warmer, and net savings per UTC day.
- */
 export function CacheWarmingSavings(props: { range: TimeRangeDays }) {
   const query = useCacheWarmingSavings(props.range);
   const loading = !query.data && !query.error;
@@ -65,10 +61,10 @@ export function CacheWarmingSavings(props: { range: TimeRangeDays }) {
         <div className="border-b border-dashboard-border-subtle px-4 py-4 sm:px-5">
           <SectionTitle>Cache warming</SectionTitle>
           <p className="mt-1 mb-0 font-sans text-xs leading-relaxed text-dashboard-text-muted">
-            Cache writes that warmups saved when a Conversation or a tool came
-            back after the cache would have expired, less the cost of the
-            warmups. Effectiveness is net savings as a share of what an ideal
-            warmer would save.
+            Cache writes that warmups saved when a Thread or a tool came back
+            after the cache would have expired, less the cost of the warmups.
+            Effectiveness is net savings as a share of what an ideal warmer
+            would save.
           </p>
           {query.data ? (
             <Totals totals={query.data.totals} />
@@ -145,7 +141,6 @@ function TotalsLoading() {
   );
 }
 
-// The notes under the totals depend on the data, so they get no space here.
 function SavingsChartLoading() {
   return (
     <div className="px-2 py-3 sm:px-4 sm:py-4" role="status">
@@ -180,7 +175,6 @@ function SavingsChart(props: { days: Day[] }) {
   const values = data.map((day) => day.netSavingsUsd);
   const maximum = Math.max(0.01, ...values);
   const minimum = Math.min(0, ...values);
-  // Warmup cost lands when a warmup runs, before a call ends its idle period.
   const empty = props.days.every(
     (day) => day.idlePeriods === 0 && day.warmupCostUsd === 0,
   );
@@ -283,7 +277,6 @@ function SavingsChart(props: { days: Day[] }) {
   );
 }
 
-/** Net savings as a share of the oracle, or null without oracle savings. */
 function dayEffectiveness(day: Day): number | null {
   if (day.oracleSavingsUsd <= 0) return null;
   return day.netSavingsUsd / day.oracleSavingsUsd;

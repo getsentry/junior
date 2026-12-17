@@ -7,7 +7,6 @@ import {
 } from "../drive/files";
 import { googleApiRequest, type GoogleToolContext } from "../google-api";
 
-/** Output fields of `readGoogleFile` for a Doc. */
 export const docOutputFields = {
   content: z
     .string()
@@ -23,21 +22,10 @@ export const docOutputFields = {
 
 const revisionSchema = z.object({ revisionId: z.string() });
 
-/**
- * Read one Google Doc as Markdown.
- *
- * Drive exports the text. The Docs API gives the revision that the edit tools
- * check. Comments are not in the export; `listGoogleFileComments` reads them.
- */
 export async function readDocContent(
   ctx: GoogleToolContext,
   ref: FileReference,
 ) {
-  // Read the revision before the text. If the Doc changes in between, the
-  // text is newer than the revision, and an edit is refused, not misplaced.
-  // Reading needs only Drive. When the Docs API fails, for example before
-  // an admin enables it, the text is still returned without a revision,
-  // and the edit tools cannot run.
   const revision = await googleApiRequest(ctx, {
     headers: resourceKeyHeaders(ref),
     operation: "google.docs.document.get",

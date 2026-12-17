@@ -4,8 +4,6 @@ import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { slackMessageAttributes } from "@/chat/ingress/slack-message-telemetry";
 import { slackEventEnvelopeSchema } from "@/chat/ingress/slack-payload";
 import {
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   slackWebhookRequest,
 } from "../../fixtures/thread-work";
@@ -23,13 +21,10 @@ describe("Slack inbound telemetry", () => {
     await state.connect();
     try {
       const envelope = slackEventsApiEnvelope({ user: "U123" });
-      // External mention fields: Bolt tests/slack_bolt/request/test_internals.py#L717-L744
-      // https://github.com/slackapi/bolt-python/blob/eddc4766559e5dc623700015c70ea360d076dced/tests/slack_bolt/request/test_internals.py#L717-L744
       const response = await handleSlackWebhook({
         request: slackWebhookRequest({
           ...envelope,
           event_id: "Ev123",
-          // A shared channel is dropped before the author check runs.
           is_ext_shared_channel: false,
           event: {
             ...envelope.event,
@@ -42,8 +37,6 @@ describe("Slack inbound telemetry", () => {
           app: testApp(),
           getSlackAdapter: createSlackAdapterFixture,
           state,
-          queue: createThreadWorkQueueTestAdapter(),
-          runtime: createNoopSlackWebhookRuntime(),
         },
         waitUntil: () => {},
       });

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type {
-  PluginConversationMatch,
-  PluginConversationToolContext,
+  PluginThreadMatch,
+  PluginThreadToolContext,
   PluginEmbedder,
   PluginReranker,
 } from "@sentry/junior-plugin-api";
@@ -18,12 +18,11 @@ import { pluginSubjectKind } from "@/inbox/subjects";
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
 
-function toMatch(match: ThreadSearchResult): PluginConversationMatch {
+function toMatch(match: ThreadSearchResult): PluginThreadMatch {
   return {
-    conversationId: match.conversationId,
-    // Only a child agent has a different root.
-    ...(match.rootConversationId !== match.conversationId
-      ? { rootConversationId: match.rootConversationId }
+    threadId: match.threadId,
+    ...(match.rootThreadId !== match.threadId
+      ? { rootThreadId: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.summary ? { summary: match.summary } : undefined),
@@ -32,22 +31,16 @@ function toMatch(match: ThreadSearchResult): PluginConversationMatch {
   };
 }
 
-/**
- * Let a plugin tool find other Conversations by the subject of an object of
- * the plugin, or by the meaning of a text. The current Conversation is the
- * requester, so the access rules of `searchThreads` apply and its own
- * tree is never a result.
- */
 export function createPluginThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   related: {
     embedder: PluginEmbedder;
     requesterUserId: () => Promise<string | undefined>;
     reranker: PluginReranker;
   },
-): PluginConversationToolContext {
+): PluginThreadToolContext {
   return {
     async findRelated(input) {
       try {
@@ -55,12 +48,10 @@ export function createPluginThreads(
           ...related,
           query: input.query,
           ...(input.repository ? { repository: input.repository } : undefined),
-          requesterConversationId: conversationId,
+          requesterThreadId: threadId,
         });
         return conversations;
       } catch (error) {
-        // A provider message can echo the query or other summaries, so log
-        // only its kind.
         if (!(error instanceof ProviderError)) throw error;
         logWarn("plugin.conversations.find_related.provider_failed", {
           "app.plugin.name": plugin,
@@ -71,12 +62,8 @@ export function createPluginThreads(
     },
     async search(input) {
       const limit = Math.min(input.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-      // A root is not listed for the Annotation of its child agent, so its
-      // status does not stand for the child's work.
       const search: ThreadSearch = {
         annotation: {
-          // A card from a pasted link can lack the provider id, so it has
-          // only its link.
           references: input.url ? [input.url.toLowerCase()] : [],
           subjects: [
             {
@@ -92,19 +79,17 @@ export function createPluginThreads(
       };
       const find = async (filters: Partial<ThreadSearch>) =>
         await searchThreads(app, app.sql.db(), {
-          requesterConversationId: conversationId,
+          requesterThreadId: threadId,
           search: { ...search, ...filters },
         });
-      // Working Conversations first, so newer idle ones cannot push them
-      // past the limit.
       const [working, newest] = await Promise.all([
         find({ statuses: ["working"] }),
         find({}),
       ]);
-      const seen = new Set(working.map((match) => match.conversationId));
+      const seen = new Set(working.map((match) => match.threadId));
       const matches = [
         ...working,
-        ...newest.filter((match) => !seen.has(match.conversationId)),
+        ...newest.filter((match) => !seen.has(match.threadId)),
       ].slice(0, limit);
       return matches.map(toMatch);
     },

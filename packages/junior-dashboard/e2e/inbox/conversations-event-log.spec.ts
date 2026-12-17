@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { CONVERSATION_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { waitForHighlightedCode } from "../highlighted-code";
 import { expectQuestionsPillHidden, openAsk } from "../askSheet";
@@ -17,24 +17,20 @@ import { threadQuestions } from "./inbox-fixture";
 test.describe("new UI", () => {
   test.use({ locale: "en-US", timezoneId: "America/New_York" });
 
-  const conversationId = "slack:CQA123:1770003600.000200";
+  const threadId = "slack:CQA123:1770003600.000200";
 
-  /** Read the mock Conversation report, then open its transcript. */
-  async function openConversation(page: Page, baseURL: string) {
+  async function openThread(page: Page, baseURL: string) {
     const response = await page.request.get(
-      `${baseURL}/api/conversations/${encodeURIComponent(conversationId)}`,
+      `${baseURL}/api/threads/${encodeURIComponent(threadId)}`,
     );
     const report = await response.json();
-    await page.goto(
-      `${baseURL}/conversations/${encodeURIComponent(conversationId)}`,
-    );
+    await page.goto(`${baseURL}/conversations/${encodeURIComponent(threadId)}`);
     return report;
   }
 
-  /** Open the Event log and the details of the first assistant message. */
   async function openEventDetails(page: Page) {
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entry = log.getByRole("button", {
       name: "Event 3: assistant_message",
       exact: true,
@@ -54,8 +50,8 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await openConversation(page, dashboard.baseURL);
-    const transcript = page.getByLabel("Conversation transcript", {
+    await openThread(page, dashboard.baseURL);
+    const transcript = page.getByLabel("Thread transcript", {
       exact: true,
     });
     const toolRow = transcript.getByRole("button", { name: /^webSearch/ });
@@ -68,8 +64,6 @@ test.describe("new UI", () => {
         }),
       })
       .first();
-    // Opening the tool rows is reading them, so the page saves the read
-    // position.
     const readSaved = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
@@ -89,7 +83,6 @@ test.describe("new UI", () => {
     await expect(toolResult).toBeHidden();
     await expect(toolRow).toHaveAttribute("aria-expanded", "false");
 
-    // Search must still reveal a result that the reader has closed.
     await page
       .getByRole("button", { name: "Search transcript", exact: true })
       .click();
@@ -106,15 +99,12 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
-    // Highlighted code renders after the transcript opens, and the transcript
-    // pins to its bottom again. A switch before that keeps the log pinned to
-    // its bottom, a row below the first event.
+    const report = await openThread(page, dashboard.baseURL);
     await waitForHighlightedCode(
-      page.getByLabel("Conversation transcript", { exact: true }),
+      page.getByLabel("Thread transcript", { exact: true }),
     );
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entries = log.getByRole("button", { name: /^Event \d+:/ });
     await expect(entries).toHaveCount(report.events.length);
     expect(
@@ -137,35 +127,32 @@ test.describe("new UI", () => {
       exact: true,
     });
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
-    const conversationDetails = page.getByRole("complementary", {
-      name: "Conversation details",
+    const threadDetails = page.getByRole("complementary", {
+      name: "Thread details",
       exact: true,
     });
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await entry.focus();
     await page.keyboard.press("Enter");
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await expect(entry).toBeFocused();
     const panel = page.getByRole("complementary", {
       name: "Event details",
       exact: true,
     });
     await expect(panel.getByText("Call usage", { exact: true })).toBeVisible();
-    // The open entry is in the URL, so a reader can share a link to it.
     await expect(page).toHaveURL(/[?&]event=3(&|$)/);
     await expect(
       panel.getByText("openai/gpt-5.6-sol", { exact: true }),
     ).toBeVisible();
     await expect(panel.locator("pre")).toBeHidden();
     const close = panel.getByRole("button", { name: "Close event details" });
-    // The log stays interactive while the selected event is open.
     const otherEntry = log.getByRole("button", {
       name: "Event 1: turn_lifecycle",
       exact: true,
     });
-    // Keyboard selection moves through the rows and keeps details open.
     await otherEntry.focus();
     await otherEntry.press("ArrowDown");
     const laterEntry = log.getByRole("button", {
@@ -176,7 +163,6 @@ test.describe("new UI", () => {
     await expect(laterEntry).toHaveAttribute("aria-expanded", "true");
     await expect(otherEntry).toHaveAttribute("aria-expanded", "false");
     await expect(page).toHaveURL(/[?&]event=2(&|$)/);
-    // The step buttons follow the same rows.
     await panel.getByRole("button", { name: "Previous event" }).click();
     await expect(page).toHaveURL(/[?&]event=1(&|$)/);
     await laterEntry.press("ArrowUp");
@@ -189,18 +175,15 @@ test.describe("new UI", () => {
     await expect(
       panel.getByRole("heading", { name: "assistant_message", exact: true }),
     ).toBeVisible();
-    // Conversation details were open before the event, so they come back.
     await close.click();
-    await expect(conversationDetails).toBeVisible();
+    await expect(threadDetails).toBeVisible();
     await expect(entry).toBeFocused();
     await entry.click();
-    await expect(conversationDetails).toBeHidden();
+    await expect(threadDetails).toBeHidden();
     await screenshot(page, "conversation-event-details");
 
-    // A transcript search does not filter the log, so the step buttons visit
-    // every row that it shows.
     await close.click();
-    await chooseTranscriptView(page, "Conversation");
+    await chooseTranscriptView(page, "Thread");
     await page
       .getByRole("button", { name: "Search transcript", exact: true })
       .click();
@@ -229,7 +212,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
+    const report = await openThread(page, dashboard.baseURL);
     const { entry, log, panel } = await openEventDetails(page);
     const close = panel.getByRole("button", { name: "Close event details" });
     const otherEntry = log.getByRole("button", {
@@ -269,8 +252,6 @@ test.describe("new UI", () => {
     await expect(
       entry.getByText("11:54:09.000", { exact: true }),
     ).toBeVisible();
-    // UTC mode reads like local mode. The header leaves out milliseconds, so
-    // it fits beside the actions. The tooltip and ISO value keep them.
     await expect(panel.locator("header time")).toHaveText(
       "Aug 7, 2026, 11:54:09 UTC",
     );
@@ -302,7 +283,6 @@ test.describe("new UI", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       rawJson,
     );
-    // A denied write must not keep the previous success state or block retry.
     await page.evaluate(() => {
       Object.defineProperty(navigator.clipboard, "writeText", {
         configurable: true,
@@ -333,7 +313,6 @@ test.describe("new UI", () => {
     await expect(panel).toBeHidden();
     await expect(entry).toBeFocused();
 
-    // Escape also closes details while focus stays in the interactive log.
     await entry.click();
     await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
@@ -345,11 +324,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
+    const report = await openThread(page, dashboard.baseURL);
     const { entry, log } = await openEventDetails(page);
-    // A resize keeps the selected event in a dismissable mobile sheet.
     await page.setViewportSize({ width: 390, height: 844 });
-    // The sheet title names the event, so find the sheet by its label.
     const sheet = page.locator('[role="dialog"][aria-label="Event details"]');
     await expect(
       sheet.getByRole("heading", { name: "assistant_message", exact: true }),
@@ -358,7 +335,6 @@ test.describe("new UI", () => {
       sheet.getByRole("button", { name: "Close", exact: true }),
     ).toBeVisible();
     await screenshot(page, "conversation-event-details-mobile");
-    // The sheet covers the log, so it steps through the rows itself.
     const nextSeq =
       report.events[
         report.events.findIndex((event: { seq: number }) => event.seq === 3) + 1
@@ -376,9 +352,8 @@ test.describe("new UI", () => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await expect(page).not.toHaveURL(/[?&]event=/);
 
-    // While the log shows, ⌘K finds events by their full data, first.
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("memory-checkout-runbook");
     const events = palette.getByRole("group").first();
     await expect(events).toHaveAccessibleName("Events");
@@ -393,8 +368,7 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Close event details" })
       .click();
     await expect(page).not.toHaveURL(/[?&]event=/);
-    // The title in the Event log breadcrumb leads back to the Conversation.
-    await page.getByTitle("Back to conversation", { exact: true }).click();
+    await page.getByTitle("Back to thread", { exact: true }).click();
     await expect(log).toBeHidden();
     await expect(
       page.getByText(
@@ -408,9 +382,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const conversationId = "slack:CQA456:1770021600.000600";
+    const threadId = "slack:CQA456:1770021600.000600";
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
 
     await expect(
@@ -418,9 +392,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(page.getByText("Released the package.")).toBeVisible();
 
-    // The rich transcript loads earlier events as the reader nears its top.
-    // Its link cards are taller than the viewport, so scroll up to load them
-    // and back down to the latest reply.
     await page.getByText("Released the package.").hover();
     await page.mouse.wheel(0, -20_000);
     await expect(
@@ -428,7 +399,7 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
     await page.mouse.wheel(0, 20_000);
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     await expect(
       log.getByRole("button", { name: "Event 2: tool_calls", exact: true }),
     ).toContainText("bash · running");
@@ -437,10 +408,9 @@ test.describe("new UI", () => {
     ).toContainText("bash · completed");
     await expect(log.getByText(/Released the package/)).toBeVisible();
 
-    // A link to an event before the first page loads earlier history to open it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}?event=2`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}?event=2`,
     );
     const linked = page.getByRole("complementary", {
       name: "Event details",
@@ -448,22 +418,20 @@ test.describe("new UI", () => {
     });
     await expect(linked).toBeVisible();
     const linkedEntry = page
-      .getByRole("region", { name: "Conversation event log" })
+      .getByRole("region", { name: "Thread event log" })
       .getByRole("button", { name: "Event 2: tool_calls", exact: true });
     await expect(linkedEntry).toBeAttached();
-    // Closing a linked event must not open the default Conversation panel.
     await linked.getByRole("button", { name: "Close event details" }).click();
     await expect(linked).toBeHidden();
     await expect(
       page.getByRole("complementary", {
-        name: "Conversation details",
+        name: "Thread details",
         exact: true,
       }),
     ).toBeHidden();
     await expect(linkedEntry).toBeFocused();
     await linkedEntry.click();
     await expect(linked).toBeVisible();
-    // Leaving the page closes it.
     await page.getByRole("link", { name: /^Back to/ }).click();
     await expect(linked).toBeHidden();
     await expect(page).not.toHaveURL(/[?&]event=/);
@@ -473,11 +441,10 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // The rich transcript renders all 2,000 events before the event log opens.
     test.setTimeout(60_000);
     await page.setViewportSize(desktop);
-    const conversationId = "slack:CQA456:1770021600.000600";
-    const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const threadId = "slack:CQA456:1770021600.000600";
+    const api = `/api/threads/${encodeURIComponent(threadId)}`;
     const response = await page.request.get(`${dashboard.baseURL}${api}`);
     const report = await response.json();
     const startedAt = Date.parse(report.startedAt);
@@ -495,7 +462,6 @@ test.describe("new UI", () => {
     await page.route(`**${api}*`, (route) =>
       route.fulfill({ json: withRequestedMailbox(route, report) }),
     );
-    // A link reads the page around its event. Here that page holds them all.
     await page.route(`**${api}/events?*`, (route) =>
       route.fulfill({
         json: {
@@ -505,9 +471,9 @@ test.describe("new UI", () => {
         },
       }),
     );
-    await openThreadInApp(page, dashboard.baseURL, conversationId);
+    await openThreadInApp(page, dashboard.baseURL, threadId);
     await chooseTranscriptView(page, "Event log");
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     const entry = (seq: number) =>
       log.getByRole("button", { name: `Event ${seq}: message`, exact: true });
     const mounted = log.locator("[data-event-seq]");
@@ -522,11 +488,6 @@ test.describe("new UI", () => {
     await expect(entry(2000)).not.toBeAttached();
     expect(await mounted.count()).toBeLessThan(80);
 
-    // Arrow keys move past the end of the mounted range and mount the rows
-    // they reach. The row that holds the reader's place can stay mounted
-    // further down, so the target is the first gap from the top. When that
-    // row is already near the top, the mounted rows have no gap, and the
-    // target is the row after the last one.
     const seqs = await mounted.evaluateAll((rows) =>
       rows.map((row) => Number(row.getAttribute("data-event-seq"))),
     );
@@ -542,13 +503,7 @@ test.describe("new UI", () => {
     await expect(entry(target)).toBeInViewport();
     await expect(entry(target)).toHaveAttribute("aria-expanded", "true");
 
-    // A link to a far event mounts and reveals its row.
-    await openThreadInApp(
-      page,
-      dashboard.baseURL,
-      conversationId,
-      "?event=1000",
-    );
+    await openThreadInApp(page, dashboard.baseURL, threadId, "?event=1000");
     const details = page.getByRole("complementary", {
       name: "Event details",
       exact: true,
@@ -561,10 +516,9 @@ test.describe("new UI", () => {
     await expect(details).toBeHidden();
     await screenshot(page, "conversation-event-log-virtual");
 
-    // ⌘K reads every loaded event, not only the mounted rows.
     await expect(entry(1234)).not.toBeAttached();
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("row 1234.");
     await pickOption(
       palette.getByRole("group", { name: "Events" }).getByRole("option"),
@@ -579,8 +533,8 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       report.events = Array.from({ length: 40 }, (_, seq) => ({
@@ -598,17 +552,16 @@ test.describe("new UI", () => {
         createdAt: report.lastSeenAt,
         data: { type: "message_handled", messageId: "message-39" },
       });
-      // The tree token moves with each event, as `detail_version` does.
-      const conversationVersion = () => String(report.events.length);
+      const threadVersion = () => String(report.events.length);
       await page.route(`**${api}*`, (route) =>
         route.fulfill({
-          headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
+          headers: { [THREAD_VERSION_HEADER]: threadVersion() },
           json: withRequestedMailbox(route, report),
         }),
       );
-      await routeThreadVersion(page, conversationVersion);
+      await routeThreadVersion(page, threadVersion);
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
       await expect(
         page.getByText("Message 39", { exact: true }),
@@ -620,7 +573,7 @@ test.describe("new UI", () => {
         page.getByText("Message 0", { exact: true }),
       ).toBeInViewport();
 
-      for (const view of ["Event log", "Conversation"] as const) {
+      for (const view of ["Event log", "Thread"] as const) {
         await chooseTranscriptView(page, view);
         const first =
           view === "Event log"
@@ -637,9 +590,6 @@ test.describe("new UI", () => {
           }),
         ).toBeHidden();
       }
-      // A later poll can wake an idle conversation while the reader is above the tail.
-      // Rows far below the reader do not mount, so the taller transcript shows
-      // that a poll brought the event.
       const scrollHeight = () =>
         scroll.evaluate((element) => element.scrollHeight);
       const heightBeforeIdle = await scrollHeight();
@@ -680,8 +630,6 @@ test.describe("new UI", () => {
         exact: true,
       });
       await expect(jump).toBeVisible({ timeout: 15_000 });
-      // New activity must not move a reader who scrolled into history, on either
-      // mobile or desktop. Following resumes only when the reader requests it.
       await expect(
         page.getByText("Message 0", { exact: true }),
       ).toBeInViewport();
@@ -712,16 +660,16 @@ test.describe("new UI", () => {
       dashboard,
     }) => {
       await page.setViewportSize(view);
-      const conversationId = "slack:CQA123:1770003600.000200";
-      const api = `/api/conversations/${encodeURIComponent(conversationId)}`;
+      const threadId = "slack:CQA123:1770003600.000200";
+      const api = `/api/threads/${encodeURIComponent(threadId)}`;
       const response = await page.request.get(`${dashboard.baseURL}${api}`);
       const report = await response.json();
       const mailbox = await (
         await page.request.get(`${dashboard.baseURL}${api}/queued-messages`)
       ).json();
       const item = {
-        owner: { id: conversationId, kind: "conversation" },
-        rootConversationId: conversationId,
+        owner: { id: threadId, kind: "conversation" },
+        rootThreadId: threadId,
         assignedToEveryone: false,
         assignees: [
           {
@@ -734,7 +682,8 @@ test.describe("new UI", () => {
         canAct: true,
         canAnswer: true,
         canTake: false,
-        conversationIds: [conversationId],
+        needsViewer: false,
+        threadIds: [threadId],
         createdAt: report.startedAt,
         id: "item-tall",
         subject: { id: "item-tall", kind: "question" },
@@ -768,12 +717,9 @@ test.describe("new UI", () => {
         dismissed = true;
         return route.fulfill({ json: current() });
       });
-      // The Inbox and the Conversation's Details list the open item.
       await page.route(`**/api/inbox-items?*`, (route) =>
         route.fulfill({ json: { items: dismissed ? [] : [item] } }),
       );
-      // The transcript reads the question, which waits until the dismiss
-      // closes it.
       await page.route(`**${api}/questions?*`, (route) =>
         route.fulfill({ json: threadQuestions(route, [current()]) }),
       );
@@ -816,27 +762,23 @@ test.describe("new UI", () => {
           },
         },
       ];
-      // Junior asked and ended its Turn, so it waits for the answer.
       report.status = "needs_input";
       await page.route(`**${api}*`, (route) =>
         route.fulfill({ json: withRequestedMailbox(route, report, mailbox) }),
       );
       await page.goto(
-        `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+        `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
 
-      // The question shows in its card in the transcript. Nothing docks, so
-      // the message box and the queued messages stay below the transcript.
       const record = page.getByRole("region", { name: `Asked ${item.title}` });
       await expect(record).toContainText("Waiting");
       await expect(
         page.getByRole("region", { name: `Question: ${item.title}` }),
       ).toHaveCount(0);
-      const composer = page.getByLabel("Continue this conversation");
+      const composer = page.getByLabel("Continue this thread");
       const queue = page.getByRole("button", { name: /queued messages/ });
       await expect(composer).toBeInViewport();
       await expect(queue).toBeVisible();
-      // A phone opens the question in a sheet over the transcript.
       const ask = await openAsk(record, view === mobile);
       const question = ask.getByRole("region", { name: "Question" });
       await expect(question).toContainText(item.request.question);
@@ -848,7 +790,6 @@ test.describe("new UI", () => {
         view: view.name,
       });
 
-      // Dismiss closes the question, and its record says so.
       await ask.getByRole("button", { name: "Dismiss", exact: true }).click();
       await expect(question).toHaveCount(0);
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -862,11 +803,10 @@ test.describe("new UI", () => {
   test("opens the event log from the row menu", async ({ page, dashboard }) => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const row = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("link", { name: /Closed issue summary/ });
-    const log = page.getByRole("region", { name: "Conversation event log" });
+    const log = page.getByRole("region", { name: "Thread event log" });
     await row.click({ button: "right" });
-    // The viewer is not a participant, so the menu disables changes.
     await expect(
       page.getByRole("menuitem", { name: "Archive" }),
     ).toBeDisabled();
@@ -876,7 +816,6 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "Closed issue summary" }),
     ).toBeVisible();
 
-    // Browser Back returns to the list it came from.
     await page.goBack();
     await expect(log).toBeHidden();
     await expect(row).toBeVisible();

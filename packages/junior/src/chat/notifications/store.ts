@@ -8,21 +8,15 @@ import {
   type NotificationSchedule,
 } from "./schedule";
 
-/** Browser Web Push subscription fields that Junior stores. */
 export interface PushSubscriptionInput {
   endpoint: string;
   keys: { auth: string; p256dh: string };
 }
 
-/** One stored push subscription. */
 export interface StoredPushSubscription extends PushSubscriptionInput {
   id: string;
 }
 
-/**
- * Save a browser subscription for a user. The endpoint identifies one browser,
- * so a later sign-in on the same browser moves the row to the new user.
- */
 export async function savePushSubscription(
   db: JuniorDatabase,
   userId: string,
@@ -52,7 +46,6 @@ export async function savePushSubscription(
     });
 }
 
-/** Delete one of the user's subscriptions. Return whether a row was deleted. */
 export async function deletePushSubscription(
   db: JuniorDatabase,
   userId: string,
@@ -70,7 +63,6 @@ export async function deletePushSubscription(
   return rows.length > 0;
 }
 
-/** Delete subscriptions that the push service reports as gone. */
 export async function deletePushSubscriptionsById(
   db: JuniorDatabase,
   ids: readonly string[],
@@ -81,7 +73,6 @@ export async function deletePushSubscriptionsById(
     .where(inArray(juniorPushSubscriptions.id, [...ids]));
 }
 
-/** List every subscription for one user. */
 export async function listPushSubscriptions(
   db: JuniorDatabase,
   userId: string,
@@ -97,7 +88,6 @@ export async function listPushSubscriptions(
   }));
 }
 
-/** Read a user's notification hours, or the default when none are saved. */
 export async function readNotificationSchedule(
   db: JuniorDatabase,
   userId: string,
@@ -111,7 +101,6 @@ export async function readNotificationSchedule(
   return parsed.success ? parsed.data : DEFAULT_NOTIFICATION_SCHEDULE;
 }
 
-/** Save a user's notification hours. Return false when the user is missing. */
 export async function saveNotificationSchedule(
   db: JuniorDatabase,
   userId: string,

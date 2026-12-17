@@ -37,10 +37,8 @@ const SUMMARY_MAX_LENGTH = 1_000;
 const THREAD_IDS_MAX = 25;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
-// Runs of one Automation that an Automation run lists as its siblings.
 const AUTOMATION_RUN_SIBLINGS_LIMIT = 10;
 
-/** How a listed agent relates to the conversation that lists it. */
 const AGENT_RELATIONS = [
   "self",
   "parent",
@@ -50,11 +48,10 @@ const AGENT_RELATIONS = [
 ] as const;
 type AgentRelation = (typeof AGENT_RELATIONS)[number];
 
-// The model learns how much was cut and where the rest is.
 function truncate(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   const cut = text.length - maxLength;
-  return `${text.slice(0, maxLength)}… [${cut} more characters cut. Read the conversation with searchConversationEvents.]`;
+  return `${text.slice(0, maxLength)}… [${cut} more characters cut. Read the conversation with searchThreadEvents.]`;
 }
 
 const listedAgentFields = z
@@ -64,11 +61,11 @@ const listedAgentFields = z
       .describe(
         "self: this conversation. parent: the agent that started it. child: a child agent that it started. sibling: another child of its parent, or another run of the same automation. other: a search match outside your team.",
       ),
-    conversation_id: z
+    thread_id: z
       .string()
       .min(1)
       .describe(
-        "Agent conversation ID. Pass it to searchConversationEvents to read the agent's history.",
+        "Agent conversation ID. Pass it to searchThreadEvents to read the agent's history.",
       ),
     name: agentNameSchema
       .optional()
@@ -81,7 +78,7 @@ const listedAgentFields = z
       .describe(
         "thread: people can message it. task: only its parent messages it. automation or lead: a top-level conversation.",
       ),
-    root_conversation_id: z
+    root_thread_id: z
       .string()
       .min(1)
       .optional()
@@ -151,17 +148,15 @@ const listedAgentFields = z
 
 type ListedAgent = z.output<typeof listedAgentFields>;
 
-// Results of a child agent arrive as new tasks, so only a sibling or a
-// match outside the team offers a Watch.
 function listedChildAgent(
   app: Pick<AppContext, "config">,
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
-  const url = getDashboardThreadLink(app, agent.childConversationId);
+  const url = getDashboardThreadLink(app, agent.childThreadId);
   return {
     relation,
-    conversation_id: agent.childConversationId,
+    thread_id: agent.childThreadId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
     status: agent.status,
@@ -176,27 +171,25 @@ function listedChildAgent(
     ...(relation === "sibling"
       ? {
           subscribable: agentWatch({
-            conversationId: agent.childConversationId,
-            title: agent.title ?? agent.agentName ?? agent.childConversationId,
+            threadId: agent.childThreadId,
+            title: agent.title ?? agent.agentName ?? agent.childThreadId,
           }),
         }
       : undefined),
   };
 }
 
-// A match outside the team.
 function listedMatch(
   app: Pick<AppContext, "config">,
   match: ThreadSearchResult,
 ): ListedAgent {
-  const url = getDashboardThreadLink(app, match.conversationId);
+  const url = getDashboardThreadLink(app, match.threadId);
   return {
     relation: "other",
-    conversation_id: match.conversationId,
+    thread_id: match.threadId,
     ...(match.kind ? { kind: match.kind } : undefined),
-    // Only a child agent has a different root.
-    ...(match.rootConversationId !== match.conversationId
-      ? { root_conversation_id: match.rootConversationId }
+    ...(match.rootThreadId !== match.threadId
+      ? { root_thread_id: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
@@ -204,13 +197,12 @@ function listedMatch(
     ...(match.archived ? { archived: true as const } : undefined),
     updated_at: new Date(match.updatedAtMs).toISOString(),
     subscribable: agentWatch({
-      conversationId: match.conversationId,
-      title: match.title ?? match.conversationId,
+      threadId: match.threadId,
+      title: match.title ?? match.threadId,
     }),
   };
 }
 
-// The search fields of a match: its summary, the matching text, and links.
 function matchDetails(match: ThreadSearchResult) {
   return {
     ...(match.summary
@@ -247,7 +239,7 @@ function listAgentsInputSchema(
         .describe(
           "Linked resource, by its reference such as owner/repo#123 or by its link. owner/repo matches each resource of the repository. Matches when the conversation or one of its child agents links it.",
         ),
-      conversation_ids: z
+      thread_ids: z
         .array(z.string().trim().min(1))
         .min(1)
         .max(THREAD_IDS_MAX)
@@ -309,11 +301,6 @@ function listAgentsInputSchema(
     .strict();
 }
 
-/**
- * Definition of `listAgents`, with the provider channel filter when there
- * is one. Plugins add fields to the parent's entry, each named after its
- * plugin.
- */
 export function listAgentsToolDefinition(
   app: Pick<
     AppContext,
@@ -322,8 +309,6 @@ export function listAgentsToolDefinition(
   channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
-  // `ListedAgent` types only the fields of core, so plugin fields have no
-  // static keys here.
   const parentFields: Record<never, z.ZodType> = Object.fromEntries(
     fields.map(([name, { field }]) => [name, field.schema.optional()]),
   );
@@ -355,12 +340,6 @@ export function listAgentsToolDefinition(
 
 type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
 
-/**
- * Create the read-only tool that lists the team of one conversation: its
- * child agents and, for a child agent, itself, its parent, and its
- * siblings. A query or a filter searches every conversation that it may
- * find, its team first.
- */
 export function createListAgentsTool(
   app: Pick<
     AppContext,
@@ -368,12 +347,7 @@ export function createListAgentsTool(
   >,
   context: TeamContext & {
     channels?: ThreadSearchChannelPort;
-    /** Embeds a query to also match summaries by meaning. */
     embedder?: PluginEmbedder;
-    /**
-     * Reads the User id of the person, whose Conversations rank next and
-     * whom `participating` filters by.
-     */
     resolvePersonUserId?: () => Promise<string | undefined>;
   },
 ) {
@@ -382,12 +356,10 @@ export function createListAgentsTool(
     ...listAgentsToolDefinition(app, channels),
     execute: async (input: ListAgentsInput) => {
       const db = app.sql.db();
-      // A field that changes what matches asks for a search. A default
-      // value or a limit alone still lists the team.
       const searches =
         Boolean(input.query) ||
         Boolean(input.annotation) ||
-        Boolean(input.conversation_ids) ||
+        Boolean(input.thread_ids) ||
         Boolean(input.after) ||
         Boolean(input.before) ||
         ("channel_id" in input && Boolean(input.channel_id)) ||
@@ -397,7 +369,6 @@ export function createListAgentsTool(
       if (!searches) {
         return { agents: (await listTeamWithRuns(app, context, db)).members };
       }
-      // The schema accepts only ISO-8601 timestamps.
       const afterMs = input.after ? Date.parse(input.after) : undefined;
       const beforeMs = input.before ? Date.parse(input.before) : undefined;
       if (
@@ -429,15 +400,13 @@ export function createListAgentsTool(
         : undefined;
       const matches = await searchThreads(app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
-        requesterConversationId: context.conversationId,
+        requesterThreadId: context.threadId,
         search: {
           ...(afterMs !== undefined ? { afterMs } : undefined),
           ...(annotation ? { annotation } : undefined),
           ...(beforeMs !== undefined ? { beforeMs } : undefined),
           ...(channelId ? { channelId } : undefined),
-          ...(input.conversation_ids
-            ? { conversationIds: input.conversation_ids }
-            : undefined),
+          ...(input.thread_ids ? { threadIds: input.thread_ids } : undefined),
           includeArchived: input.include_archived ?? false,
           limit: input.limit ?? DEFAULT_LIMIT,
           ...(input.participating && personUserId
@@ -448,14 +417,9 @@ export function createListAgentsTool(
           team: { automationId, personUserId },
         },
       });
-      // A team member keeps the state and relation of the team listing.
-      const members = new Map(
-        team.map((agent) => [agent.conversation_id, agent]),
-      );
+      const members = new Map(team.map((agent) => [agent.thread_id, agent]));
       const agents = await mapBounded(matches, async (match) => {
-        const listed =
-          members.get(match.conversationId) ?? listedMatch(app, match);
-        // Link the dashboard. The provider thread is only a fallback.
+        const listed = members.get(match.threadId) ?? listedMatch(app, match);
         const channelFields = channels
           ? await channels.describeMatch(match, { includeUrl: !listed.url })
           : undefined;
@@ -467,16 +431,10 @@ export function createListAgentsTool(
 }
 
 type TeamContext = {
-  conversationId: string;
-  parentConversationId?: string | undefined;
+  threadId: string;
+  parentThreadId?: string | undefined;
 };
 
-/**
- * List the team of one conversation. An Automation run has no parent, so
- * its siblings are the other runs of its Automation that it may read,
- * newest first. Returns that Automation's id, which search ranks with the
- * team.
- */
 async function listTeamWithRuns(
   app: Pick<
     AppContext,
@@ -490,12 +448,11 @@ async function listTeamWithRuns(
 }> {
   const [members, run] = await Promise.all([
     listTeam(app, context),
-    // Only the root of a run is a run.
-    readThreadAutomationRun(app, context.conversationId),
+    readThreadAutomationRun(app, context.threadId),
   ]);
   if (!run) return { members };
   const runs = await searchThreads(app, db, {
-    requesterConversationId: context.conversationId,
+    requesterThreadId: context.threadId,
     search: {
       automationId: run.automationId,
       includeArchived: true,
@@ -516,10 +473,6 @@ async function listTeamWithRuns(
   };
 }
 
-/**
- * List the team of one conversation: itself and its parent for a child
- * agent, its child agents, then its siblings.
- */
 async function listTeam(
   app: Pick<
     AppContext,
@@ -531,23 +484,20 @@ async function listTeam(
     app,
     context,
   );
-  // listAgentRelatives reads the parent only from the runtime context,
-  // so a child reads only its own parent's details.
   const details = parent
     ? await loadParentAgentFields(app, {
-        conversationId: context.conversationId,
-        parentConversationId: parent.conversationId,
+        threadId: context.threadId,
+        parentThreadId: parent.threadId,
       })
     : {};
-  const parentUrl =
-    parent && getDashboardThreadLink(app, parent.conversationId);
+  const parentUrl = parent && getDashboardThreadLink(app, parent.threadId);
   return [
     ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
       ? [
           {
             relation: "parent" as const,
-            conversation_id: parent.conversationId,
+            thread_id: parent.threadId,
             status: parent.status,
             ...(parentUrl ? { url: parentUrl } : undefined),
             updated_at: new Date(parent.updatedAtMs).toISOString(),

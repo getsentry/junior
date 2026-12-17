@@ -13,8 +13,6 @@ import {
   upsertPluginAnnotation,
 } from "@/chat/plugins/annotations";
 
-// A plugin names its objects with the subject kinds that it registers for
-// the Inbox, so an Annotation and an Inbox item about one object match.
 function assertSubjectKind(
   plugin: string,
   annotation: AnnotatedObject,
@@ -39,13 +37,9 @@ function assertSubjectKind(
   }
 }
 
-/**
- * Save object annotations, and return each object with the label that its
- * plugin makes, for the tool result and its Message cards.
- */
 export async function saveObjectAnnotations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   value: unknown,
 ): Promise<OwnedObjectAnnotation[]> {
@@ -55,16 +49,19 @@ export async function saveObjectAnnotations(
     assertSubjectKind(plugin, annotation, plugins);
   }
   await app.sql.db().transaction(async (db) => {
-    const store = createPluginAnnotations({ conversationId, plugin, db });
+    const store = createPluginAnnotations({
+      threadId,
+      plugin,
+      db,
+    });
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
     for (const { action, ...annotation } of annotations) {
       await upsertPluginAnnotation(db, {
         action,
         annotation,
-        conversationId,
+        threadId,
         plugin,
       });
-      // Replace a legacy link for the same object without changing other annotations.
       await store.remove("resource_link", annotation.key);
     }
     /* oxlint-enable no-await-in-loop */
@@ -77,11 +74,6 @@ export async function saveObjectAnnotations(
   }));
 }
 
-/**
- * Refuse the Annotations of a read-only tool. An Annotation marks an object
- * that the Conversation created, changed, or deleted. Looking up an object
- * does not link it.
- */
 export function assertToolChangesObjects(
   plugin: string,
   readOnly: boolean,
@@ -93,10 +85,9 @@ export function assertToolChangesObjects(
   }
 }
 
-/** Save the annotations of a plugin tool result and attach their cards. */
 export async function annotateToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   plugin: string,
   result: unknown,
   options: { readOnly: boolean },
@@ -119,7 +110,7 @@ export async function annotateToolResult(
   assertToolChangesObjects(plugin, options.readOnly);
   const cards = await saveObjectAnnotations(
     app,
-    conversationId,
+    threadId,
     plugin,
     details.objectAnnotations,
   );

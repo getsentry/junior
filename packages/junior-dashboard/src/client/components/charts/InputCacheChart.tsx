@@ -40,7 +40,6 @@ const chartConfig = {
   missing: { color: "var(--color-slate-400)", label: "Missing data" },
 };
 
-/** Show cache reuse and write volume without treating missing counters as zero. */
 export function InputCacheChart(props: {
   bucketUnit: TimeRangeBucketUnit;
   days: ThreadMetricDay[];
@@ -62,7 +61,6 @@ export function InputCacheChart(props: {
       ...plotted,
       date: day.date,
       day,
-      // A zero-height bar that `minPointSize` draws as a gray mark.
       missing: total === undefined && hasCacheActivity(day) ? 0 : undefined,
     };
   });
@@ -143,7 +141,6 @@ export function InputCacheChart(props: {
               maximum={maximum}
             />
             <ActivityChartXAxis keys={data.map((day) => day.date)} />
-            {/* A hidden second axis lets the missing mark overlay the stack. */}
             <XAxis dataKey="date" hide xAxisId="missing" />
             <ChartTooltip
               content={

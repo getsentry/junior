@@ -60,9 +60,9 @@ function thread(
 ): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -90,12 +90,12 @@ function renderTranscript(detail: ThreadTranscript): string {
 }
 
 type SystemFixture = SystemPluginsData & {
-  conversationStats: ThreadStatsReport;
+  threadStats: ThreadStatsReport;
 };
 
 function systemData(): SystemFixture {
   return {
-    conversationStats: {
+    threadStats: {
       generatedAt: "2026-01-01T00:00:00.000Z",
       guardian: {
         allow: 3,
@@ -117,7 +117,7 @@ function systemData(): SystemFixture {
       metricDays: [
         {
           cachedInputTokens: 9_000,
-          conversations: 2,
+          threads: 2,
           costUsd: 4.56,
           date: "2026-01-01",
           durationMs: 12_000,
@@ -152,12 +152,11 @@ function systemData(): SystemFixture {
   };
 }
 
-// Seed the queries that the System page reads, so it renders without a fetch.
 function renderSystemPage(path: string, data: SystemFixture): string {
   const systemClient = new QueryClient();
   systemClient.setQueryData(
     ["dashboard", "conversation-stats"],
-    data.conversationStats,
+    data.threadStats,
   );
   systemClient.setQueryData(["dashboard", "plugins"], data.plugins);
   systemClient.setQueryData(["dashboard", "skills"], data.skills);
@@ -217,7 +216,6 @@ describe("dashboard canonical-event components", () => {
 
     expect(html.match(/<br\/>/g)).toHaveLength(1);
     expect(html).toContain('href="https://docs.sentry.io"');
-    // A link to another site opens in a new tab.
     expect(html).toContain('target="_blank"');
     expect(html).toContain("<mark");
   });
@@ -346,7 +344,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="search">
           <TranscriptToolView
-            conversation={thread([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               input: { query: "regression" },
@@ -370,7 +368,7 @@ describe("dashboard canonical-event components", () => {
       <QueryClientProvider client={client}>
         <TranscriptSearchProvider query="">
           <TranscriptToolView
-            conversation={thread([], { conversationId: "slack:C1:123" })}
+            conversation={thread([], { threadId: "slack:C1:123" })}
             part={{
               id: "tool-1",
               name: "webSearch",
@@ -406,7 +404,7 @@ describe("dashboard canonical-event components", () => {
                 join: () => {},
               },
               conversation: undefined,
-              conversationId: "conversation-1",
+              threadId: "conversation-1",
               detail: undefined,
               eventLogOpen: true,
               pending: {
@@ -434,12 +432,11 @@ describe("dashboard canonical-event components", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(html).toContain('title="Back to conversation"');
+    expect(html).toContain('title="Back to thread"');
     expect(html).toMatch(/aria-current="page"[^>]*>Event log</);
     expect(html).not.toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation details"');
-    expect(html).toContain('aria-label="Conversation menu"');
-    // Archive and the view switch wait in the closed menu.
+    expect(html).toContain('aria-label="Thread details"');
+    expect(html).toContain('aria-label="Thread menu"');
     expect(html).not.toContain('aria-label="Archive"');
   });
 
@@ -469,8 +466,6 @@ describe("dashboard canonical-event components", () => {
     expect(quietHtml).not.toContain("Assistant is thinking…");
     expect(completedHtml).not.toContain("Assistant is thinking…");
 
-    // Once the Turn has activity, its latest step replaces the thinking row.
-    // The person message links to itself, so these renders need a router.
     const working = thread(
       [
         event(0, {
@@ -506,7 +501,6 @@ describe("dashboard canonical-event components", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
-    // The reasoning shows above the announced step line.
     const step = workingHtml.match(
       /Compare the serializer spans\.[^]*?aria-live="polite"[^]*?sentry-cli spans query/,
     )?.[0];
@@ -514,7 +508,6 @@ describe("dashboard canonical-event components", () => {
     expect(workingHtml).toContain("Working for");
     expect(workingHtml).not.toContain("Assistant is thinking…");
 
-    // A running Task line shows that Junior waits on it.
     const waiting = thread(
       [
         ...working.events,
@@ -522,7 +515,7 @@ describe("dashboard canonical-event components", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "internal:span-review",
+          childThreadId: "internal:span-review",
           childKind: "task",
           subagentKind: "advisor",
           title: "Review the spans",
@@ -587,12 +580,10 @@ describe("dashboard canonical-event components", () => {
     );
     const completeTranscriptHtml = renderTranscript(thread(events));
 
-    // Conversation header no longer shows turn or tool totals.
     expect(partialHtml).not.toContain("1 turn");
     expect(completeHtml).not.toContain("1 turn");
     expect(partialHtml).not.toContain("1 tool call");
     expect(completeHtml).not.toContain("1 tool call");
-    // Transcript collapses activity to a uniform event count.
     expect(partialTranscriptHtml).not.toContain("1 turn");
     expect(completeTranscriptHtml).not.toContain("1 turn");
     expect(partialTranscriptHtml).toContain("1 event");
@@ -666,8 +657,6 @@ describe("dashboard canonical-event components", () => {
       ]),
     );
 
-    // The Event heading is a disclosure button, which cannot hold a link,
-    // so its mentions are a photo mark and plain names.
     expect(html).toContain("@Riley Park</span></span> merged PR #42 for");
     expect(html).toContain("@Taylor Chen</span></span>.");
     expect(html.match(/href="\/people\/taylor%40example.com"/g)).toHaveLength(
@@ -776,14 +765,10 @@ describe("dashboard canonical-event components", () => {
 
     expect(slackHtml).toContain('aria-label="Slack"');
     expect(slackHtml).not.toContain(">Slack<");
-    // Known Slack user + assistant only. Null/web stay unmarked.
     expect(slackHtml.match(/aria-label="Slack"/g)).toHaveLength(2);
-    // The GitHub Event and the reply posted on GitHub. Plugins without a
-    // mark stay unmarked.
     expect(slackHtml.match(/aria-label="GitHub"/g)).toHaveLength(2);
     expect(slackHtml).toContain("Replied somewhere without a mark.");
     expect(dashboardRootHtml).not.toContain("Dashboard");
-    // A dashboard Conversation continued in Slack marks its Slack messages.
     expect(dashboardRootHtml.match(/aria-label="Slack"/g)).toHaveLength(1);
   });
 
@@ -829,7 +814,6 @@ describe("dashboard canonical-event components", () => {
             state: "started",
           }),
         ],
-        // An open action item outranks the running Turn in `status`.
         { status: "needs_input", turnActive: true },
       ),
     );
@@ -998,7 +982,6 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain('data-transcript-failure-reason="network"');
     expect(html).toContain(`data-transcript-failure-event-id="${eventId}"`);
     expect(html).toContain(`event_id=${eventId}`);
-    // React serializes & as &amp; in HTML attributes.
     expect(html).toContain(`href="${sentryEventUrl.replaceAll("&", "&amp;")}"`);
   });
 
@@ -1061,17 +1044,10 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain('alt="chart.png"');
     expect(html).toContain("notes.txt");
     expect(html).toContain("text/plain · 42 B");
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-1",
-    );
-    // A text file opens a preview. Other files download.
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-1");
     expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).not.toContain(
-      "/api/conversations/conversation-1/attachments/att-2",
-    );
-    expect(html).toContain(
-      "/api/conversations/conversation-1/attachments/att-3",
-    );
+    expect(html).not.toContain("/api/threads/conversation-1/attachments/att-2");
+    expect(html).toContain("/api/threads/conversation-1/attachments/att-3");
   });
 
   it("keeps recalled memory context collapsed on its user message", () => {
@@ -1250,7 +1226,7 @@ describe("dashboard canonical-event components", () => {
         type: "subagent",
         startedSeq: 0,
         startedAt: "2026-01-01T00:00:00.000Z",
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         childKind: "task",
         subagentKind: "advisor",
         status: "running",
@@ -1262,7 +1238,7 @@ describe("dashboard canonical-event components", () => {
           type: "subagent",
           startedSeq: 0,
           startedAt: "2026-01-01T00:00:00.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: outcome,
@@ -1293,7 +1269,7 @@ describe("dashboard canonical-event components", () => {
                 type: "subagent",
                 startedSeq: 0,
                 startedAt: "2026-01-01T00:00:00.000Z",
-                childConversationId: "child-1",
+                childThreadId: "child-1",
                 childKind: "task",
                 subagentKind: "advisor",
                 status: "running",
@@ -1315,14 +1291,14 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           active: 0,
-          conversations: 0,
+          threads: 0,
           date: "2026-01-01",
           durationMs: 0,
           failed: 0,
         },
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           costUsd: 0.42,
           date: "2026-01-02",
           durationMs: 1_200,
@@ -1334,23 +1310,23 @@ describe("dashboard canonical-event components", () => {
       locations: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
           label: "#proj-alpha",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "#proj-beta",
         },
       ],
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:123",
+          threadId: "slack:C1:123",
           cumulativeDurationMs: 1_200,
           displayTitle: "Incident triage",
           isParticipant: false,
@@ -1375,14 +1351,14 @@ describe("dashboard canonical-event components", () => {
       surfaces: [
         {
           active: 0,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_200,
           failed: 0,
-          label: "Conversation",
+          label: "Thread",
         },
         {
           active: 0,
-          conversations: 1,
+          threads: 1,
           durationMs: 400,
           failed: 0,
           label: "API",
@@ -1391,7 +1367,7 @@ describe("dashboard canonical-event components", () => {
       totals: {
         active: 0,
         activeDays: 1,
-        conversations: 2,
+        threads: 2,
         durationMs: 1_200,
         failed: 0,
       },
@@ -1414,20 +1390,20 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("$0.42");
     expect(html).toContain("30d");
     expect(html).not.toContain("Incident triage");
-    expect(html).toContain("Daily Assistant conversation activity");
+    expect(html).toContain("Daily Assistant thread activity");
     expect(html).toContain("52 weeks");
     expect(html).toContain(">Jan<");
     expect(html).toContain(">Less<");
     expect(html).toContain(">More<");
     const activityStart = html.indexOf(
-      'aria-label="Daily Assistant conversation activity"',
+      'aria-label="Daily Assistant thread activity"',
     );
     expect(
       html
         .slice(
           activityStart,
           html.indexOf(
-            'aria-label="2026-01-01: 0 conversations, 0ms, $0.00 spend, 0 tokens"',
+            'aria-label="2026-01-01: 0 threads, 0ms, $0.00 spend, 0 tokens"',
           ),
         )
         .match(
@@ -1453,15 +1429,15 @@ describe("dashboard canonical-event components", () => {
       activityDays: [
         {
           date: "2026-01-05",
-          privateConversations: 3,
-          publicConversations: 6,
+          privateThreads: 3,
+          publicThreads: 6,
         },
       ],
       generatedAt: "2026-01-05T00:00:00.000Z",
       locations: [
         {
           active: 1,
-          conversations: 4,
+          threads: 4,
           durationMs: 12_000,
           failed: 1,
           firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1476,7 +1452,7 @@ describe("dashboard canonical-event components", () => {
       ],
       privateActivity: {
         active: 0,
-        conversations: 3,
+        threads: 3,
         durationMs: 2_000,
         failed: 0,
         label: "Private activity",
@@ -1493,7 +1469,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("#proj-alpha");
     expect(html).toContain("Private activity");
-    expect(html).toContain("Conversations: ");
+    expect(html).toContain("Threads: ");
   });
 
   it("renders Location detail actors without recent conversations through stale data", () => {
@@ -1504,13 +1480,13 @@ describe("dashboard canonical-event components", () => {
         {
           active: 0,
           actor: { email: "avery@example.com", fullName: "Avery" },
-          conversations: 1,
+          threads: 1,
           durationMs: 1_000,
           failed: 0,
           label: "avery@example.com",
         },
       ],
-      conversations: 1,
+      threads: 1,
       durationMs: 1_000,
       failed: 0,
       firstSeenAt: "2026-01-01T00:00:00.000Z",
@@ -1521,10 +1497,10 @@ describe("dashboard canonical-event components", () => {
       lastSeenAt: "2026-01-05T00:00:00.000Z",
       provider: "slack",
       providerDestinationId: "C1",
-      recentConversations: [
+      recentThreads: [
         {
           kind: "thread",
-          conversationId: "slack:C1:100",
+          threadId: "slack:C1:100",
           cumulativeDurationMs: 1_000,
           displayTitle: "Investigate checkout",
           isParticipant: false,
@@ -1552,7 +1528,7 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("Location telemetry refresh failed");
     expect(html).toContain("avery@example.com");
     expect(html).not.toContain("Investigate checkout");
-    expect(html).not.toContain("Recent conversations");
+    expect(html).not.toContain("Recent threads");
   });
 
   it("keeps plugin loading, failure, and stale data states distinct", () => {
@@ -1618,7 +1594,7 @@ describe("dashboard canonical-event components", () => {
 
     const systemHtml = renderSystemPage("/system", data);
     expect(systemHtml).not.toContain("Usage over time");
-    expect(systemHtml).toContain("Conversation activity");
+    expect(systemHtml).toContain("Thread activity");
     expect(systemHtml).toContain("Missing data in 1 of 1");
     expect(systemHtml).toContain("Input cache");
     expect(systemHtml).toContain("Model spend");
@@ -1900,7 +1876,7 @@ describe("dashboard canonical-event components", () => {
       <ContributionGrid
         days={[
           {
-            conversations: 1,
+            threads: 1,
             costUsd: 0.42,
             date: "2026-01-01",
             durationMs: 0,
@@ -1911,7 +1887,7 @@ describe("dashboard canonical-event components", () => {
     );
 
     expect(html).toContain(
-      'aria-label="2026-01-01: 1 conversations, unknown, $0.42 spend, 1.2k tokens"',
+      'aria-label="2026-01-01: 1 threads, unknown, $0.42 spend, 1.2k tokens"',
     );
     expect(html).toContain("spend");
     expect(html).toContain("$0.42");
@@ -1921,7 +1897,7 @@ describe("dashboard canonical-event components", () => {
   it("renders cached canonical conversation detail through decoded routing", () => {
     const summary: ThreadSummaryReport = {
       kind: "thread",
-      conversationId: "slack:C1:123",
+      threadId: "slack:C1:123",
       cumulativeDurationMs: 1_000,
       displayTitle: "Cached conversation",
       isParticipant: false,
@@ -1942,23 +1918,23 @@ describe("dashboard canonical-event components", () => {
         }),
       ],
       {
-        conversationId: summary.conversationId,
+        threadId: summary.threadId,
         displayTitle: summary.displayTitle,
       },
     );
-    client.setQueryData(threadDetailQueryKey(summary.conversationId), detail);
+    client.setQueryData(threadDetailQueryKey(summary.threadId), detail);
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={["/conversations/slack%3AC1%3A123"]}>
           <Routes>
             <Route
-              path="/conversations/:conversationId"
+              path="/conversations/:threadId"
               element={
                 <ThreadPageWithData
-                  conversationId={summary.conversationId}
+                  threadId={summary.threadId}
                   data={{
                     conversations: {
-                      conversations: [summary],
+                      threads: [summary],
                       generatedAt: "2026-01-01T00:00:01.000Z",
                       source: "conversation_index",
                     },
@@ -1983,14 +1959,10 @@ function threadQueryClient(): QueryClient {
   });
 }
 
-/**
- * Read the detail like the shell does, then render the page inside the
- * toast provider that the shell mounts.
- */
 function ThreadPageWithData(
   props: Omit<Parameters<typeof ThreadPage>[0], "detail">,
 ) {
-  const detail = useThreadData(props.conversationId);
+  const detail = useThreadData(props.threadId);
   return (
     <Toast.Provider>
       <ThreadPage {...props} detail={detail} />
@@ -2002,7 +1974,7 @@ function renderThreadPageWithClient(queryClient: QueryClient): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/conversations/conversation-1"]}>
-        <ThreadPageWithData conversationId="conversation-1" />
+        <ThreadPageWithData threadId="conversation-1" />
       </MemoryRouter>
     </QueryClientProvider>,
   );

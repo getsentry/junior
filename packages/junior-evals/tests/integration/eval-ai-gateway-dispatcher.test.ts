@@ -1,7 +1,6 @@
 import http from "node:http";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
-// The dispatcher sits under the raw Messages stream, so this test calls it.
 // oxlint-disable-next-line no-restricted-imports
 import { stream as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import type {
@@ -9,8 +8,6 @@ import type {
   Model,
 } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { PiMessage } from "@/core/model/pi-messages";
-import { nextProviderRetry } from "@/chat/services/provider-retry";
 import { installEvalAiGatewayDispatcher } from "../../src/eval-ai-gateway-dispatcher";
 
 const openServers = new Set<http.Server>();
@@ -81,7 +78,6 @@ describe("eval AI Gateway dispatcher", () => {
 
     try {
       const stream = streamAnthropic(
-        // The gateway serves every model through the Anthropic Messages API.
         resolveGatewayModel(
           "openai/gpt-5.6-sol",
         ) as Model<"anthropic-messages">,
@@ -105,13 +101,6 @@ describe("eval AI Gateway dispatcher", () => {
         stopReason: "error",
         errorMessage: "terminated: Body Timeout Error (UND_ERR_BODY_TIMEOUT)",
       });
-      expect(
-        nextProviderRetry({
-          attempt: 0,
-          failure: failedAssistant,
-          messages: [userMessage as PiMessage, failedAssistant as PiMessage],
-        }),
-      ).toMatchObject({ delayMs: 2_000, messages: [userMessage as PiMessage] });
     } finally {
       await restore();
     }

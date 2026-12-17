@@ -1,4 +1,3 @@
-/** Build Workspace snapshots in a background job. */
 import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
@@ -13,8 +12,6 @@ import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { getWorkspace } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
@@ -29,7 +26,6 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
   name: "workspace-snapshot",
 } as const;
 
-/** Leave time to send the next job before this request ends. */
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
@@ -45,12 +41,9 @@ async function publishFinishedEvent(
     | "stores"
   >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
-  queue: ThreadWorkQueue | undefined,
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  await ingestEvent(app, event, {
-    queue: queue ?? createVercelThreadWorkQueue(app),
-  });
+  await ingestEvent(app, event, {});
 }
 
 function createSnapshotBuildHelpers(
@@ -97,7 +90,6 @@ function shouldStopJob(): boolean {
   );
 }
 
-/** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
@@ -115,13 +107,11 @@ export async function processWorkspaceSnapshotJob(
   message: WorkspaceSnapshotJobMessage,
   options: {
     signal?: AbortSignal;
-    /** Main's queue, which the finished Event wakes. */
-    queue?: ThreadWorkQueue | undefined;
   } = {},
 ): Promise<void> {
   const publish = (
     input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
-  ) => publishFinishedEvent(app, input, options.queue);
+  ) => publishFinishedEvent(app, input);
   const workspace = await getWorkspace(app, app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {
@@ -217,7 +207,6 @@ export async function processWorkspaceSnapshotJob(
   await sendNextWorkspaceSnapshotJob(app, message);
 }
 
-/** Start a snapshot build when no ready snapshot exists. */
 export async function ensureWorkspaceSnapshotBuild(
   app: Pick<
     AppContext,

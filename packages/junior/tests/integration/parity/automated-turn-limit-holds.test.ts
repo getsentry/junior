@@ -1,6 +1,3 @@
-// Who the automated-Turn limit holds, and who gets its Slack notice: a
-// child agent is held with no stop until its parent sends new work, and a
-// root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { pauseThreadDelivery } from "@/threads/delivery-pause";
@@ -28,7 +25,7 @@ const limitNotices = (events: ThreadEvent[]) =>
 const sawText = (prompt: AgentPrompt, text: string) =>
   messageTexts(prompt).some((each) => each.includes(text));
 
-async function readHolds(conversationId: string) {
+async function readHolds(threadId: string) {
   const [row] = await testApp()
     .sql.db()
     .select({
@@ -36,22 +33,20 @@ async function readHolds(conversationId: string) {
       automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
-/** A timer of `conversationId` fires, and its Turn runs. */
 async function tick(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
-  conversationId: string,
+  threadId: string,
   intent: string,
 ) {
-  await fixture.timerFires({ conversationId, intent });
+  await fixture.timerFires({ threadId, intent });
   await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }
 
-/** A root that started one child, which has run its task. */
 async function startChild(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -75,11 +70,9 @@ async function startChild(engine: Engine) {
   await fixture.drain();
   const [child] = await testApp()
     .sql.db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
-    .where(
-      eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
-    );
+    .where(eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)));
   return { fixture, childId: child!.id };
 }
 
@@ -161,7 +154,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Watching the deploy.", ...SPARE);
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const rootId = fixture.conversationId(THREAD_TS);
+        const rootId = fixture.threadId(THREAD_TS);
         await pauseThreadDelivery(testApp(), rootId);
 
         for (const intent of ["Check it.", "Again.", "Once more."]) {

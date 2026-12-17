@@ -12,7 +12,6 @@ import {
 import { OutboundLink } from "../components/OutboundLink";
 import { TranscriptTimestamp } from "./TranscriptTimestamp";
 
-/** Render a terminal transcript failure as a distinct alert surface. */
 export function TranscriptFailureView(props: {
   eventId?: string | undefined;
   failureCode: ThreadTurnFailureCode;
@@ -21,7 +20,6 @@ export function TranscriptFailureView(props: {
   timestamp?: number | undefined;
 }) {
   const eventLabel = props.eventId ? `event_id=${props.eventId}` : undefined;
-  // A narrow screen truncates the id, so the outbound icon stays on its line.
   const eventReference = eventLabel ? (
     props.sentryEventUrl ? (
       <OutboundLink

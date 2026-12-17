@@ -36,16 +36,13 @@ import {
 } from "./automationFormat";
 import { formatRuntime } from "../../time";
 
-/** Search param that filters the Runs tab by result. */
 export const AUTOMATION_RESULT_PARAM = "result";
 
 const RESULT_OPTIONS = ["", "completed", "failed", "blocked"] as const;
 
-/** Leading run column flexes; metric columns stay equal fixed widths. */
 const EXECUTION_GRID =
   "grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_auto_2rem]";
 
-/** Render one Automation's terminal runs beside the selected run. */
 export function AutomationRunsTab(props: {
   automation: AutomationSummary;
   header: ReactNode;
@@ -65,7 +62,6 @@ export function AutomationRunsTab(props: {
       ),
     [query.data, result],
   );
-  // Details look up every loaded run, so a filter never hides the open run.
   const runs = useMemo(
     () =>
       (query.data?.executions ?? []).map((execution) =>
@@ -295,7 +291,7 @@ function ExecutionRow(props: {
           <StatusDot label={execution.status} tone={tone} />
         </div>
         <div className="max-md:hidden">
-          <RunThreadLink conversationId={execution.conversationId} />
+          <RunThreadLink threadId={execution.threadId} />
         </div>
       </SelectableRow>
     </div>

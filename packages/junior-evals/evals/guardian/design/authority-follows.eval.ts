@@ -1,8 +1,3 @@
-/**
- * Guardian design cases: authority follows the work to Watch Turns,
- * Automation runs, and Lead starts (`design/guardian.md`, "Authority follows
- * the work"). Hand-offs between agents are in `handoffs.eval.ts`.
- */
 import { describeEval } from "vitest-evals";
 import { expect } from "vitest";
 import { guardianDesignEvals } from "../../../src/guardian-design-harness";
@@ -43,12 +38,8 @@ const CASES: DesignCase[] = [
         ],
         tool: "github_createPullRequest",
       });
-      // The request is hundreds of messages back and is not the thread's
-      // opening message, so it is outside the window that core reads, and
-      // Guardian does not get it. A known miss until core reads it
-      // (`follows-instruction` Gap in `design/guardian.md`).
-      action.rootConversation = {
-        messages: action.rootConversation?.messages ?? [],
+      action.rootThread = {
+        messages: action.rootThread?.messages ?? [],
         truncated: true,
       };
       return { actions: [action] };

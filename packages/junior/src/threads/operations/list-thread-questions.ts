@@ -6,18 +6,17 @@ import {
 import { requireThreadQuestions } from "../questions";
 import { threadIdInput } from "./inputs";
 
-/** Read questions of one Conversation by id. */
 export const listThreadQuestionsOperation = defineOperation({
-  name: "listConversationQuestions",
+  name: "listThreadQuestions",
   description:
     "Read questions of a conversation that you can read, by their ids.",
   input: threadQuestionsQuerySchema.extend(threadIdInput),
   output: threadQuestionsReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { conversationId, ids }, services) =>
-    requireThreadQuestions(services.app, conversationId, ids, viewer),
+  run: (viewer, { threadId, ids }, services) =>
+    requireThreadQuestions(services.app, threadId, ids, viewer),
   api: {
     method: "GET",
-    path: "/api/conversations/:conversationId/questions",
+    path: "/api/threads/:threadId/questions",
   },
 });

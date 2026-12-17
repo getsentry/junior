@@ -32,7 +32,6 @@ const LAST_RUN_LABELS = {
 } as const;
 
 function lastRunLine(automation: AutomationListItem): string | undefined {
-  // A run with no recorded result still says when it ran.
   if (!automation.lastRunStatus)
     return automation.lastRunAt
       ? `Ran ${formatRelativeTime(automation.lastRunAt)}`
@@ -43,10 +42,6 @@ function lastRunLine(automation: AutomationListItem): string | undefined {
   return `Last run ${LAST_RUN_LABELS[automation.lastRunStatus]}${when}`;
 }
 
-/**
- * Why the Automation is here, as its status: the attention reason, or the
- * last run's own result when that is the reason.
- */
 function attentionStatus(automation: AutomationListItem): string {
   const reason = automationAttentionGroup(automation);
   return reason === "Last run failed or blocked"
@@ -54,23 +49,11 @@ function attentionStatus(automation: AutomationListItem): string {
     : reason;
 }
 
-/**
- * An Automation that needs attention, as a row of its own on the
- * Automations page, on the same columns as a Conversation row: its icon in
- * the dot's place, then its title, its status where the summary goes, and
- * "Automation" with the ages. A click expands it in place with its
- * attention details (`AutomationAttentionDetails`), or opens them in a sheet
- * on a phone. It leaves when the
- * Automation is fixed or resumed. In the Inbox, the Automation's alert is a
- * Inbox item instead, with the same details.
- */
 export function InboxAutomationRow(props: {
   automation: AutomationListItem;
   expanded: boolean;
-  /** Names the row for keys and focus. */
   rowKey: string;
   onToggle(): void;
-  /** Actions on the Automation's alert, such as Snooze and Dismiss. */
   children?: ReactNode;
 }) {
   const { automation } = props;
@@ -79,14 +62,12 @@ export function InboxAutomationRow(props: {
   const status = attentionStatus(automation);
   const detail = attentionDetail(automation);
   const regionId = `inbox-automation-${automation.id}`;
-  // A phone opens the row in a sheet, and the row itself stays closed.
   const mobile = useMobileLayout();
   const expanded = props.expanded && !mobile;
   const attention = (
     <div
       aria-label={`${automation.title}: attention`}
       className={cn(
-        // The sheet's header already rules it off.
         mobile ? "grid min-w-0 p-4" : INBOX_ROW_DETAIL_CLASS,
         "gap-3 font-sans text-sm",
       )}
@@ -109,8 +90,6 @@ export function InboxAutomationRow(props: {
         className={cn(
           inboxHeadGridClass(),
           "w-full cursor-pointer border-0 bg-transparent pb-3 text-left font-sans text-inherit transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
-          // Open, the header ends flat on the detail's rule, inside the
-          // card. A closed card lights as a whole instead.
           expanded && "rounded-b-none hover:bg-dashboard-fill-hover",
         )}
         data-inbox-row={props.rowKey}
@@ -166,10 +145,6 @@ export function InboxAutomationRow(props: {
   );
 }
 
-/**
- * The Automation of an alert, read when the alert's card opens, with its
- * attention details. Until it loads, the alert's own text says why.
- */
 export function AutomationAlertDetails(props: { automationId: string }) {
   const automation = useAutomationData(true, props.automationId).data;
   return automation ? (
@@ -177,11 +152,6 @@ export function AutomationAlertDetails(props: { automationId: string }) {
   ) : null;
 }
 
-/**
- * Why an Automation needs attention: its last run, the run's error when the
- * status gives no reason, its trigger problems, and the actions that the
- * Automation API supports. Only the labelled links leave the page.
- */
 function AutomationAttentionDetails(props: {
   automation: AutomationListItem;
   children?: ReactNode;
@@ -190,8 +160,6 @@ function AutomationAttentionDetails(props: {
   const problems =
     automation.kind === "event" ? automation.trigger.problems : [];
   const lastRun = lastRunLine(automation);
-  // The header says why the card is here. With no reason of its own, a
-  // failed or blocked run's error says it.
   const why = useLastRunError(automation, !attentionDetail(automation));
   const resume = useAutomationLifecycle(automation, "resume");
   return (
@@ -217,8 +185,6 @@ function AutomationAttentionDetails(props: {
         </div>
       </dl>
       <div className="flex flex-wrap items-center gap-2">
-        {/* The lifecycle API resumes a blocked Automation. Other attention
-            reasons need an edit. */}
         {automation.status === "blocked" ? (
           <Button
             disabled={resume.isPending}
@@ -230,10 +196,10 @@ function AutomationAttentionDetails(props: {
             </StableLabel>
           </Button>
         ) : null}
-        {automation.lastConversationId ? (
+        {automation.lastThreadId ? (
           <Link
             className="inline-flex items-center gap-1.5 text-sm font-medium text-dashboard-text no-underline hover:underline"
-            to={threadPath(automation.lastConversationId)}
+            to={threadPath(automation.lastThreadId)}
           >
             Open last run
             <ArrowUpRight aria-hidden="true" size={14} />
@@ -259,7 +225,6 @@ function AutomationAttentionDetails(props: {
   );
 }
 
-/** The reason that the status line adds: the status reason or a trigger problem. */
 function attentionDetail(automation: AutomationListItem): string | undefined {
   return (
     automation.statusReason ??
@@ -267,7 +232,6 @@ function attentionDetail(automation: AutomationListItem): string | undefined {
   );
 }
 
-/** The error of the newest run when it failed or was blocked. */
 function useLastRunError(
   automation: AutomationListItem,
   enabled: boolean,

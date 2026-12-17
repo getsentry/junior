@@ -6,6 +6,9 @@ import SwiftUI
 /// stack keeps the swipe back.
 struct DrawerEdgeSwipe: UIViewControllerRepresentable {
   var edge: HorizontalEdge
+  /// Whether a swipe can start. The swipe that opens the drawer does nothing
+  /// while the drawer is open.
+  var enabled = true
   /// The drawer's width, when it covers less than the screen.
   var width: CGFloat?
   /// How far across the drawer's width the finger is, from 0 to 1.
@@ -18,6 +21,7 @@ struct DrawerEdgeSwipe: UIViewControllerRepresentable {
   }
 
   func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.enabled = enabled
     controller.width = width
     controller.changed = changed
     controller.ended = ended
@@ -25,6 +29,8 @@ struct DrawerEdgeSwipe: UIViewControllerRepresentable {
 
   final class Controller: UIViewController, UIGestureRecognizerDelegate {
     let edge: HorizontalEdge
+    // Checked only as a swipe starts: a drag that opens the drawer goes on.
+    var enabled = true
     var width: CGFloat?
     var changed: (CGFloat) -> Void
     var ended: (Bool) -> Void
@@ -60,7 +66,7 @@ struct DrawerEdgeSwipe: UIViewControllerRepresentable {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-      navigationController.map { $0.viewControllers.count == 1 } ?? true
+      enabled && navigationController.map { $0.viewControllers.count == 1 } ?? true
     }
 
     // A list's scroll or a row's tap starts only after a touch at the edge

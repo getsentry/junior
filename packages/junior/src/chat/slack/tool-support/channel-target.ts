@@ -13,11 +13,8 @@ export interface ResolvedSlackChannelTarget {
   channelName?: string;
 }
 
-// Slack channel names max out at 80 chars. Mentions add `<#id|…>` markup around
-// that name, so the model-facing param must clear bare-name length.
 const SLACK_CHANNEL_REF_MAX_LENGTH = 160;
 
-/** Model-facing Slack channel id or known channel name parameter. */
 export const slackChannelRefParam = z
   .string()
   .trim()
@@ -27,12 +24,6 @@ export const slackChannelRefParam = z
     "Slack channel id (`C123`), mention (`<#C123>` / `<#C123|name>`), Slack reference (`slack:C123`), or a channel name you already know in this workspace.",
   );
 
-/**
- * Resolve a channel reference from a tool param value.
- *
- * Prefer id-bearing forms. Plain names may match one known destination already
- * stored for this workspace. Do not scan Slack's public channel list.
- */
 export async function resolveSlackChannelRef(
   app: Pick<AppContext, "stores">,
   input: {
@@ -53,7 +44,7 @@ export async function resolveSlackChannelRef(
     return { channelId };
   }
 
-  const known = await app.stores.conversations.findSlackDestinationByName({
+  const known = await app.stores.threads.findSlackDestinationByName({
     teamId: input.teamId,
     channelName: trimmed,
   });
@@ -72,9 +63,6 @@ export async function resolveSlackChannelRef(
   );
 }
 
-/**
- * Resolve an optional channel reference, falling back to the active channel.
- */
 export async function resolveOptionalSlackChannelRef(
   app: Pick<AppContext, "stores">,
   input: {

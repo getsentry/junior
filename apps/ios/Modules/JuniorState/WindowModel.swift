@@ -1,3 +1,4 @@
+import JuniorKit
 import Observation
 import SwiftUI
 import UIKit
@@ -8,20 +9,22 @@ import UIKit
 @MainActor
 @Observable
 public final class WindowModel {
-  public var place: Place = .conversations
+  public var place: Place = .threads
   public var path: [Route] = []
   public var drawerOpen = false
   /// A demo link to a dashboard page was opened.
   public var demoWebNotice = false
-  /// Focus the home search field ("Go to conversation").
+  /// Focus the home search field ("Go to thread").
   public var focusSearch = false
-  /// Open the Conversation's details on arrival (`?details=1`).
+  /// Open the Thread's details on arrival (`?details=1`).
   public var openDetails = false
   /// Open the rename prompt on arrival (`?rename=1`).
   public var openRename = false
   /// The changelog sheet, which the drawer opens.
   public var changelogOpen = false
-  /// The sheet that starts a Conversation by voice.
+  /// The Settings sheet, which the drawer opens.
+  public var settingsOpen = false
+  /// The sheet that starts a Thread by voice.
   public var dictating = false
   /// The first-launch sheet that asks for the dictation permissions.
   public var voiceOnboarding = false
@@ -42,35 +45,47 @@ public final class WindowModel {
     drawerOpen = false
     switch parts.first {
     case "conversations" where parts.count > 1:
-      place = .conversations
-      path = [.conversation(parts[1])]
+      place = .threads
+      path = [.thread(ThreadID(rawValue: parts[1]))]
     case "inbox":
       place = .inbox
-      path = item.map { [.inboxItem($0)] } ?? []
+      path = item.map { [.inboxItem(InboxItemID(rawValue: $0))] } ?? []
     case "automations" where parts.count > 1 && parts[1] != "runs":
       place = .automations
-      path = [.automation(parts[1])]
+      path = [.automation(AutomationID(rawValue: parts[1]))]
     case "automations":
       place = .automations
       path = []
     case "settings":
-      path = [.settings]
+      settingsOpen = true
     default:
-      place = .conversations
+      place = .threads
       path = []
     }
     // `?drawer=1` opens the navigation drawer over the page (screenshots).
     drawerOpen = components.queryItems?.contains { $0.name == "drawer" } == true
     openDetails = components.queryItems?.contains { $0.name == "details" } == true
     openRename = components.queryItems?.contains { $0.name == "rename" } == true
-    // `/settings?changelog=1` opens the full changelog (screenshots).
+    // `?changelog=1` opens the full changelog (screenshots).
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
   }
 
-  public func go(_ place: Place) {
-    self.place = place
-    path = []
+  public func openThread(_ id: ThreadID) {
+    place = .threads
+    path = [.thread(id)]
     drawerOpen = false
+  }
+
+  /// Show the place's root at once, under the drawer, then slide the drawer
+  /// away over it.
+  public func go(_ place: Place) {
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      self.place = place
+      path = []
+    }
+    withAnimation(.snappy(duration: 0.25)) { drawerOpen = false }
   }
 
   /// Open a dashboard page in the default browser, for what the public API
@@ -102,6 +117,7 @@ public final class WindowModel {
     drawerOpen = false
     demoWebNotice = false
     changelogOpen = false
+    settingsOpen = false
     dictating = false
     voiceOnboarding = false
   }

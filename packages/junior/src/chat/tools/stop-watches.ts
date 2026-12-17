@@ -45,12 +45,6 @@ export const stopWatchingResourcesToolDefinition = zodToolDefinition({
   outputSchema,
 });
 
-/**
- * Create the tool that stops watches this conversation owns. The conversation
- * owns its own watches and those of every child agent below it, so a stop of
- * every watch also stops the watches of those child agents. A child agent
- * cannot stop a watch of its parent or of a sibling.
- */
 export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
   return zodTool({
     ...stopWatchingResourcesToolDefinition,
@@ -58,12 +52,12 @@ export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
       let stoppedIds: string[];
       if (id) {
         const owned = await findOwnedWatch(context.app, {
-          conversationId: context.conversationId,
+          threadId: context.threadId,
           id,
         });
         const stopped = owned
           ? await stopOwnedWatch(context.app, {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               watch: owned,
             })
           : undefined;
@@ -82,11 +76,11 @@ export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
         stoppedIds = [];
         for (const { watch } of await listOwnedWatches(
           context.app,
-          context.conversationId,
+          context.threadId,
         )) {
           // oxlint-disable-next-line no-await-in-loop -- Each stop takes the shared timer index lock, so stop one watch at a time.
           const stopped = await stopOwnedWatch(context.app, {
-            conversationId: context.conversationId,
+            threadId: context.threadId,
             watch,
           });
           if (stopped?.status === "cancelled") {

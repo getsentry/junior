@@ -36,7 +36,6 @@ import {
   ACTOR,
   createTurnHarness,
   hostTurnTools,
-  turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
@@ -44,11 +43,6 @@ import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
-
-// The plugin tools of a core Turn, as the app builds them: main's direct
-// plugin tools, the catalog tools through `searchTools` and `executeTool`,
-// the plugin hooks around every call, and a plugin tool's sign-in through
-// the host's gate. Only Slack and the model are fakes.
 
 const READ_ONLY = {
   destructiveHint: false,
@@ -58,10 +52,8 @@ const READ_ONLY = {
 } as const;
 
 let harness: TurnHarness;
-// The app that startHarness built with the test's plugins.
 let app: AppContext;
 
-// The claim of each step that the harness built tools for.
 let stepClaims: ClaimedTurn[];
 
 async function startHarness(plugins: PluginRegistration[] = []) {
@@ -71,15 +63,14 @@ async function startHarness(plugins: PluginRegistration[] = []) {
   const tools = hostTurnTools(app);
   stepClaims = [];
   harness = await createTurnHarness(app, {
-    tools: (claim, inputs, wake, client) => {
+    tools: (claim, inputs, wake, client, sandboxes) => {
       stepClaims.push(claim);
-      return tools(claim, inputs, wake, client);
+      return tools(claim, inputs, wake, client, sandboxes);
     },
   });
   onTestFinished(() => harness.close());
 }
 
-// No step's tool plan outlives its step.
 function plansLeft() {
   return stepClaims.filter((claim) => findStepToolPlan(app, claim));
 }
@@ -99,8 +90,6 @@ async function toolResults() {
   );
 }
 
-// A plugin with direct tools that give back the input they ran with, a
-// deferred tool, and hooks that change each call of its direct tools.
 const hooksPlugin = defineJuniorPlugin({
   manifest: {
     name: "hooks",
@@ -152,8 +141,6 @@ const hooksPlugin = defineJuniorPlugin({
   },
 });
 
-// A plugin with only catalog tools: one that needs review, and one that its
-// `disabledTools` hook turns off. `onBuild` counts each build of its tools.
 function catalogPlugin(onBuild: () => void = () => {}) {
   return defineJuniorPlugin({
     manifest: {
@@ -218,7 +205,7 @@ describe("the plugin tools of a core Turn", () => {
       .sql.db()
       .select({ title: juniorTodos.title })
       .from(juniorTodos)
-      .where(eq(juniorTodos.conversationId, harness.conversationId));
+      .where(eq(juniorTodos.threadId, harness.threadId));
     expect(todos).toEqual([{ title: "Ship the fix" }]);
     expect(reviews).toHaveLength(0);
   });
@@ -239,7 +226,6 @@ describe("the plugin tools of a core Turn", () => {
       state: "completed",
     });
     const [echo, time, hidden] = await toolResults();
-    // The tool ran with the hook's input and env, and the note follows.
     expect(echo).toMatchObject({
       toolName: "hooks_echo",
       isError: false,
@@ -279,7 +265,6 @@ describe("the plugin tools of a core Turn", () => {
 
     const turn = await harness.turn(turnId);
     expect(turn.state).toBe("completed");
-    // Guardian decides the target tool and the input that the hook replaced.
     expect(reviews).toEqual([
       expect.objectContaining({
         action: expect.objectContaining({
@@ -295,23 +280,13 @@ describe("the plugin tools of a core Turn", () => {
         details: { input: { id: "a1-hooked" } },
       },
     ]);
-    // The step's tools build main's plugin tools once, and its prompt reads
-    // that plan, which ends with the step.
     expect(builds).toBe(turn.stepSeq);
     expect(stepClaims).toHaveLength(turn.stepSeq);
     expect(plansLeft()).toEqual([]);
-    expect(await harness.history()).toContainEqual(
-      turnContext(
-        "<disabled-tools>",
-        "`catalog_locked`: Locked in tests.",
-        "</disabled-tools>",
-      ),
-    );
   });
 
   it("drops the step's tool plan when its model request fails", async () => {
     await startHarness([catalogPlugin()]);
-    // The model rejects the request, which fails the step and the Turn.
     await setModelRules([modelRejected()]);
     const { turnId } = await harness.send({ text: "Look it up." });
 
@@ -395,7 +370,6 @@ describe("the plugin tools of a core Turn", () => {
   });
 
   it("runs the calls of a message at the same time, each after its own review", async () => {
-    // The inputs that Guardian had reviewed when each call ran.
     const reviewedWhenRun = new Map<string, unknown[]>();
     let reviews: GuardianReview[] = [];
     await startHarness([

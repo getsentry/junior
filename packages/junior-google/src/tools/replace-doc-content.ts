@@ -32,7 +32,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   ...docOutputFields,
 });
 
-/** Replace the whole body of a Google Doc with Markdown content. */
 export const replaceGoogleDocContentTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -54,7 +53,6 @@ export const replaceGoogleDocContentTool = definePluginTool({
     const doc = await requireEditableDoc(ctx, input.document);
     const body = await readDocBody(ctx, doc.ref);
     requireRevision(doc, body.revisionId, input.revision_id);
-    // The body starts at index 1, and its final newline cannot be deleted.
     const deleteEnd = body.endIndex - 1;
     const reply = await batchUpdateDoc(
       ctx,

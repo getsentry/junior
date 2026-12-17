@@ -32,40 +32,27 @@ import { bufferBody, type AttachmentStorage } from "./storage";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ATTACHMENT_GC_BATCH_LIMIT = 200;
 
-/** Time that Junior keeps attachment bytes after the file is stored. */
 export const ATTACHMENT_RETENTION_MS = 30 * DAY_MS;
 
 export interface StoredAttachment {
   id: string;
 }
 
-/** Live conversation-owned attachment metadata. */
 export interface AttachmentRecord {
   bytes: number;
   contentType: string;
-  conversationId: string;
+  threadId: string;
   filename: string;
   id: string;
-  /** Where the file came from, when a provider supplied it. */
   source: AttachmentSource | null;
-  /**
-   * Null for a large Slack file that no read has needed yet. The first read
-   * that needs its bytes stores it with `storeDeferredAttachment`.
-   */
   storageKey: string | null;
   storageProvider: string;
 }
 
-/** A row whose bytes are in storage. */
 export type StoredAttachmentRecord = AttachmentRecord & { storageKey: string };
 
-/** Only `file` rows: a `url` row has no storage or file fields. */
 export const isFileAttachment = eq(juniorAttachments.kind, "file");
 
-/**
- * The storage and file fields of a `file` row. Every `file` row has them, so
- * a missing one is a broken row.
- */
 export function fileFields(row: {
   bytes: number | null;
   contentType: string | null;
@@ -92,35 +79,23 @@ export interface AttachmentGarbageCollectionResult {
   deleted: number;
 }
 
-/**
- * One file to store.
- *
- * A file with a source can stream. Its id comes from the source, so a retry
- * finds the stored copy before `open` downloads anything. A deferred file is
- * recorded without its bytes. The first read that needs them stores it. A
- * file without a source must be in memory, because its id comes from its
- * digest.
- */
 export type AttachmentFile = {
   filename: string;
   mimeType: string;
 } & (
   | { data: Buffer; source?: AttachmentSource }
   | {
-      /** Size that the source declares. The stored body must match it. */
       bytes: number;
       open: () => Promise<ReadableStream<Uint8Array>>;
       source: AttachmentSource;
     }
   | {
-      /** Size that the source declares. */
       bytes: number;
       deferred: true;
       source: AttachmentSource;
     }
 );
 
-/** A file whose bytes are written now. */
 type WritableAttachmentFile = Exclude<AttachmentFile, { deferred: true }>;
 
 type AttachmentIdentity = AttachmentSource | { sha256: string };
@@ -136,27 +111,24 @@ function attachmentIdentity(file: AttachmentFile): AttachmentIdentity {
   return file.source;
 }
 
-/** Stable conversation-owned id for one file and its presentation metadata. */
 function attachmentId(args: {
-  conversationId: string;
+  threadId: string;
   contentType: string;
   filename: string;
   identity: AttachmentIdentity;
   storageProvider: string;
 }): string {
-  // A digest identity keeps the field order of ids stored before sources
-  // existed, so those rows still match.
   const identity =
     "sha256" in args.identity
       ? [
-          args.conversationId,
+          args.threadId,
           args.storageProvider,
           args.identity.sha256,
           args.filename,
           args.contentType,
         ]
       : [
-          args.conversationId,
+          args.threadId,
           args.storageProvider,
           args.filename,
           args.contentType,
@@ -166,23 +138,15 @@ function attachmentId(args: {
   return createHash("sha256").update(identity.join("\0")).digest("hex");
 }
 
-/**
- * Object key for one write attempt.
- *
- * Attachment ids are content-stable. Object keys are not: each put gets a fresh
- * key so a failed-write cleanup or GC delete cannot remove another writer's
- * durable blob.
- */
 function attachmentKey(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   filename: string;
   writeId: string;
 }): string {
-  return `conversations/${args.conversationId}/attachments/${args.attachmentId}/${args.writeId}/${args.filename}`;
+  return `conversations/${args.threadId}/attachments/${args.attachmentId}/${args.writeId}/${args.filename}`;
 }
 
-/** A source whose bytes do not match its declared size. A retry cannot fix it. */
 class AttachmentSizeError extends Error {
   constructor(bytes: number, expected: number, options?: ErrorOptions) {
     super(
@@ -193,7 +157,6 @@ class AttachmentSizeError extends Error {
   }
 }
 
-/** Tries for one object write, each with a freshly opened body. */
 const WRITE_ATTEMPTS = 3;
 
 async function bestEffortDelete(
@@ -203,25 +166,14 @@ async function bestEffortDelete(
   if (key === null) return;
   try {
     await storage.delete([key]);
-  } catch {
-    // Leave the blob. Unique keys make a later store write a different object.
-  }
+  } catch {}
 }
 
-/**
- * Stream one file to a fresh key, and return its size and digest.
- *
- * The digest is taken while the bytes stream, so the body is never held
- * whole. A body that does not match its declared size is not kept.
- */
 async function writeAttachmentObject(args: {
   file: WritableAttachmentFile;
   key: string;
   storage: AttachmentStorage;
 }): Promise<{ bytes: number; sha256: string }> {
-  // A stream is read once, so the storage client cannot replay it. Retry
-  // here with a fresh body instead. Write failures are mostly transient
-  // (5xx, throttling, a dropped connection); a lasting one fails every try.
   for (let attempt = 1; ; attempt += 1) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- Retry with a fresh body only after the try before fails.
@@ -232,8 +184,6 @@ async function writeAttachmentObject(args: {
         error instanceof AttachmentSourceUnavailableError ||
         attempt >= WRITE_ATTEMPTS
       ) {
-        // A write that committed before it failed leaves an object no row
-        // points to.
         // oxlint-disable-next-line no-await-in-loop -- This runs once, when the retry loop stops.
         await bestEffortDelete(args.storage, args.key);
         throw error;
@@ -285,7 +235,7 @@ async function writeAttachmentObjectOnce(args: {
 
 async function isThreadPurged(
   db: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
   const [row] = await db
     .db()
@@ -293,28 +243,27 @@ async function isThreadPurged(
       transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row?.transcriptPurgedAt != null;
 }
 
-function purgedThreadError(conversationId: string): Error {
+function purgedThreadError(threadId: string): Error {
   return new Error(
-    `Cannot store attachment for purged conversation ${conversationId}`,
+    `Cannot store attachment for purged conversation ${threadId}`,
   );
 }
 
 async function assertThreadNotPurged(
   db: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  if (await isThreadPurged(db, conversationId)) {
-    throw purgedThreadError(conversationId);
+  if (await isThreadPurged(db, threadId)) {
+    throw purgedThreadError(threadId);
   }
 }
 
-/** Mark a just-written row for deletion and drop its unused object. */
 async function rejectPurgedAttachmentWrite(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   id: string;
   now: Date;
@@ -323,48 +272,28 @@ async function rejectPurgedAttachmentWrite(args: {
 }): Promise<never> {
   const db = args.db.db();
   await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(juniorAttachments)
     .set({ deleteRequestedAt: args.now })
     .where(eq(juniorAttachments.id, args.id));
   await bestEffortDelete(args.storage, args.storageKey);
-  throw purgedThreadError(args.conversationId);
+  throw purgedThreadError(args.threadId);
 }
 
-/**
- * Return another writer's live row only when the conversation is still active.
- *
- * The caller already wrote a unique object for this attempt. Delete that unused
- * object either way. If the conversation is purged, do not report success for a
- * row that purge/GC is about to remove.
- */
 async function reuseLiveAttachment(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   id: string;
   storage: AttachmentStorage;
   storageKey: string | null;
 }): Promise<StoredAttachment> {
   await bestEffortDelete(args.storage, args.storageKey);
-  await assertThreadNotPurged(args.db, args.conversationId);
+  await assertThreadNotPurged(args.db, args.threadId);
   return { id: args.id };
 }
 
-/**
- * Persist one conversation-owned file.
- *
- * Identity is stable under the conversation: it comes from the file's source
- * when it has one, and from its digest otherwise. Object storage is written
- * first under a unique key; the SQL row is created only after that write
- * succeeds. A row means the attachment is durable. Retries reuse an existing
- * live row. A purge-marked row is revived by writing a new object and pointing
- * the row at it, unless the conversation is still purged. If the SQL write
- * fails after object storage accepts the bytes, this path deletes that unique
- * object. A process crash between those steps can leave an unreferenced unique
- * object with no SQL row.
- */
 export async function storeAttachment(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   file: AttachmentFile;
   nowMs?: number;
@@ -374,7 +303,7 @@ export async function storeAttachment(args: {
   const identity = attachmentIdentity(args.file);
   const source = args.file.source;
   const id = attachmentId({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     contentType: args.file.mimeType,
     filename: args.file.filename,
     identity,
@@ -384,7 +313,7 @@ export async function storeAttachment(args: {
     .db()
     .select({
       contentType: juniorAttachments.contentType,
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       deleteRequestedAt: juniorAttachments.deleteRequestedAt,
       filename: juniorAttachments.title,
       id: juniorAttachments.id,
@@ -399,7 +328,7 @@ export async function storeAttachment(args: {
   if (existing) {
     if (
       existing.contentType !== args.file.mimeType ||
-      existing.conversationId !== args.conversationId ||
+      existing.threadId !== args.threadId ||
       existing.filename !== args.file.filename ||
       existing.provider !== (source?.provider ?? null) ||
       existing.providerId !== (source?.id ?? null) ||
@@ -409,15 +338,13 @@ export async function storeAttachment(args: {
       throw new Error(`Attachment write conflicts with ${existing.id}`);
     }
     if (existing.deleteRequestedAt === null) {
-      await assertThreadNotPurged(args.db, args.conversationId);
+      await assertThreadNotPurged(args.db, args.threadId);
       return { id: existing.id };
     }
   }
 
-  await assertThreadNotPurged(args.db, args.conversationId);
+  await assertThreadNotPurged(args.db, args.threadId);
 
-  // A deferred file gets a row with no object. The first read that needs
-  // its bytes stores it.
   const { file } = args;
   let storageKey: string | null = null;
   let written: { bytes: number; sha256: string | null };
@@ -426,7 +353,7 @@ export async function storeAttachment(args: {
   } else {
     storageKey = attachmentKey({
       attachmentId: id,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       filename: file.filename,
       writeId: randomUUID(),
     });
@@ -438,14 +365,14 @@ export async function storeAttachment(args: {
   }
 
   if (existing?.deleteRequestedAt != null) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await bestEffortDelete(args.storage, storageKey);
-      throw purgedThreadError(args.conversationId);
+      throw purgedThreadError(args.threadId);
     }
     const oldStorageKey = existing.storageKey;
     const revived = await args.db
       .db()
-      .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+      .with(threadDetailTouch(args.db.db(), [args.threadId]))
       .update(juniorAttachments)
       .set({
         ...written,
@@ -460,9 +387,9 @@ export async function storeAttachment(args: {
       )
       .returning({ id: juniorAttachments.id });
     if (revived.length > 0) {
-      if (await isThreadPurged(args.db, args.conversationId)) {
+      if (await isThreadPurged(args.db, args.threadId)) {
         await rejectPurgedAttachmentWrite({
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           db: args.db,
           id,
           now,
@@ -486,7 +413,7 @@ export async function storeAttachment(args: {
       .where(eq(juniorAttachments.id, id));
     if (afterRace?.deleteRequestedAt === null) {
       return reuseLiveAttachment({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id: afterRace.id,
         storage: args.storage,
@@ -499,11 +426,11 @@ export async function storeAttachment(args: {
   try {
     inserted = await args.db
       .db()
-      .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+      .with(threadDetailTouch(args.db.db(), [args.threadId]))
       .insert(juniorAttachments)
       .values({
         id,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         storageProvider: args.storage.provider,
         storageKey,
         provider: source?.provider,
@@ -516,15 +443,13 @@ export async function storeAttachment(args: {
       .onConflictDoNothing({ target: juniorAttachments.id })
       .returning({ id: juniorAttachments.id });
   } catch (error) {
-    // Only clean up when the insert itself failed. Post-insert purge handling
-    // must not delete a blob for a row that already committed.
     await bestEffortDelete(args.storage, storageKey);
     throw error;
   }
   if (inserted.length > 0) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await rejectPurgedAttachmentWrite({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id,
         now,
@@ -549,9 +474,8 @@ export async function storeAttachment(args: {
     throw new Error(`Attachment row missing after write for ${id}`);
   }
   if (row.deleteRequestedAt === null) {
-    // Another writer owns the live row. Our unique object is unused.
     return reuseLiveAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       id: row.id,
       storage: args.storage,
@@ -559,14 +483,14 @@ export async function storeAttachment(args: {
     });
   }
 
-  if (await isThreadPurged(args.db, args.conversationId)) {
+  if (await isThreadPurged(args.db, args.threadId)) {
     await bestEffortDelete(args.storage, storageKey);
-    throw purgedThreadError(args.conversationId);
+    throw purgedThreadError(args.threadId);
   }
 
   const revived = await args.db
     .db()
-    .with(threadDetailTouch(args.db.db(), [args.conversationId]))
+    .with(threadDetailTouch(args.db.db(), [args.threadId]))
     .update(juniorAttachments)
     .set({
       ...written,
@@ -581,9 +505,9 @@ export async function storeAttachment(args: {
     )
     .returning({ id: juniorAttachments.id });
   if (revived.length > 0) {
-    if (await isThreadPurged(args.db, args.conversationId)) {
+    if (await isThreadPurged(args.db, args.threadId)) {
       await rejectPurgedAttachmentWrite({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         id,
         now,
@@ -607,7 +531,7 @@ export async function storeAttachment(args: {
     .where(eq(juniorAttachments.id, id));
   if (afterRace?.deleteRequestedAt === null) {
     return reuseLiveAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       id: afterRace.id,
       storage: args.storage,
@@ -619,12 +543,6 @@ export async function storeAttachment(args: {
   throw new Error(`Attachment ${id} disappeared while reviving`);
 }
 
-/**
- * Record an object that a browser already wrote, under the upload's id.
- *
- * The row takes over the object key. A retry with the same id keeps the
- * first row. The caller checked the object's size, type, and digest.
- */
 export async function recordUploadedAttachment(args: {
   attachment: Omit<
     AttachmentRecord,
@@ -639,15 +557,15 @@ export async function recordUploadedAttachment(args: {
 }): Promise<void> {
   const { attachment } = args;
   const now = new Date(args.nowMs);
-  await assertThreadNotPurged(args.db, attachment.conversationId);
+  await assertThreadNotPurged(args.db, attachment.threadId);
   const inserted = await args.db
     .db()
-    .with(threadDetailTouch(args.db.db(), [attachment.conversationId]))
+    .with(threadDetailTouch(args.db.db(), [attachment.threadId]))
     .insert(juniorAttachments)
     .values({
       bytes: attachment.bytes,
       contentType: attachment.contentType,
-      conversationId: attachment.conversationId,
+      threadId: attachment.threadId,
       createdAt: now,
       id: attachment.id,
       sha256: attachment.sha256,
@@ -659,10 +577,10 @@ export async function recordUploadedAttachment(args: {
     .returning({ id: juniorAttachments.id });
   if (
     inserted.length > 0 &&
-    (await isThreadPurged(args.db, attachment.conversationId))
+    (await isThreadPurged(args.db, attachment.threadId))
   ) {
     await rejectPurgedAttachmentWrite({
-      conversationId: attachment.conversationId,
+      threadId: attachment.threadId,
       db: args.db,
       id: attachment.id,
       now,
@@ -672,16 +590,6 @@ export async function recordUploadedAttachment(args: {
   }
 }
 
-/**
- * Store a file that Junior recorded without its bytes, on its first read.
- *
- * The bytes stream from the source to a fresh key. The row then takes that
- * key only while it is still unstored, live, and in a conversation that is
- * not purged. Purge marks rows in the transaction that purges the
- * conversation, so this update cannot revive a purged row. When the update
- * misses, the new object is deleted: return the row that another writer
- * stored, or null when the row is no longer live.
- */
 export async function storeDeferredAttachment(args: {
   attachment: AttachmentRecord & { source: AttachmentSource };
   db: JuniorSqlDatabase;
@@ -691,7 +599,7 @@ export async function storeDeferredAttachment(args: {
   const { attachment, storage } = args;
   const storageKey = attachmentKey({
     attachmentId: attachment.id,
-    conversationId: attachment.conversationId,
+    threadId: attachment.threadId,
     filename: attachment.filename,
     writeId: randomUUID(),
   });
@@ -708,23 +616,23 @@ export async function storeDeferredAttachment(args: {
   });
   const db = args.db.db();
   const updated = await db
-    .with(threadDetailTouch(db, [attachment.conversationId]))
+    .with(threadDetailTouch(db, [attachment.threadId]))
     .update(juniorAttachments)
     .set({ ...written, storageKey })
     .where(
       and(
         eq(juniorAttachments.id, attachment.id),
-        eq(juniorAttachments.conversationId, attachment.conversationId),
+        eq(juniorAttachments.threadId, attachment.threadId),
         eq(juniorAttachments.storageProvider, storage.provider),
         isNull(juniorAttachments.storageKey),
         isNull(juniorAttachments.deleteRequestedAt),
         notExists(
           db
-            .select({ id: juniorThreads.conversationId })
+            .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
               and(
-                eq(juniorThreads.conversationId, attachment.conversationId),
+                eq(juniorThreads.threadId, attachment.threadId),
                 isNotNull(juniorThreads.transcriptPurgedAt),
               ),
             ),
@@ -738,7 +646,7 @@ export async function storeDeferredAttachment(args: {
   await bestEffortDelete(storage, storageKey);
   const current = await readLiveAttachment({
     attachmentId: attachment.id,
-    conversationId: attachment.conversationId,
+    threadId: attachment.threadId,
     db: args.db,
   });
   return current?.storageKey
@@ -746,10 +654,9 @@ export async function storeDeferredAttachment(args: {
     : null;
 }
 
-/** Load one live attachment owned by a conversation. */
 export async function readLiveAttachment(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }): Promise<AttachmentRecord | null> {
   const [row] = await args.db
@@ -757,7 +664,7 @@ export async function readLiveAttachment(args: {
     .select({
       bytes: juniorAttachments.bytes,
       contentType: juniorAttachments.contentType,
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       deleteRequestedAt: juniorAttachments.deleteRequestedAt,
       id: juniorAttachments.id,
       provider: juniorAttachments.provider,
@@ -771,17 +678,17 @@ export async function readLiveAttachment(args: {
       and(
         eq(juniorAttachments.id, args.attachmentId),
         isFileAttachment,
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
   if (!row) return null;
-  if (await isThreadPurged(args.db, args.conversationId)) {
+  if (await isThreadPurged(args.db, args.threadId)) {
     return null;
   }
   return {
     ...fileFields(row),
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     id: row.id,
     source:
       row.provider && row.providerId
@@ -791,9 +698,8 @@ export async function readLiveAttachment(args: {
   };
 }
 
-/** Persist many conversation-owned files. */
 export async function storeAttachments(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   files: SandboxFileUpload[];
   nowMs?: number;
@@ -801,7 +707,7 @@ export async function storeAttachments(args: {
 }): Promise<StoredAttachment[]> {
   return await mapBounded(args.files, (file) =>
     storeAttachment({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       db: args.db,
       file: {
         data: file.data,
@@ -814,35 +720,25 @@ export async function storeAttachments(args: {
   );
 }
 
-/** Mark attachments unavailable when their conversation content is purged. */
 export async function requestAttachmentDeletion(
   db: JuniorSqlDatabase,
-  conversationIds: string[],
+  threadIds: string[],
   nowMs: number,
 ): Promise<void> {
-  if (conversationIds.length === 0) return;
+  if (threadIds.length === 0) return;
   await db
     .db()
-    .with(threadDetailTouch(db.db(), conversationIds))
+    .with(threadDetailTouch(db.db(), threadIds))
     .update(juniorAttachments)
     .set({ deleteRequestedAt: new Date(nowMs) })
     .where(
       and(
-        inArray(juniorAttachments.conversationId, conversationIds),
+        inArray(juniorAttachments.threadId, threadIds),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
 }
 
-/**
- * Delete purged attachments in one bounded batch.
- *
- * Eligible files are 30 days old, explicitly purge-marked, or owned by a
- * conversation whose transcript is already purged. A `url` row has no bytes,
- * so it lives as long as its message: it is eligible only when purge-marked
- * or purged. Delete object keys first, then remove rows that are still
- * eligible so a failed blob delete remains retryable.
- */
 export async function collectAttachmentGarbage(args: {
   db: JuniorSqlDatabase;
   nowMs: number;
@@ -865,7 +761,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.conversationId),
+      eq(juniorAttachments.threadId, juniorThreads.threadId),
     )
     .where(
       or(
@@ -880,7 +776,6 @@ export async function collectAttachmentGarbage(args: {
     .limit(args.limit ?? ATTACHMENT_GC_BATCH_LIMIT);
   if (rows.length === 0) return { deleted: 0 };
 
-  // A row recorded without its bytes has no object to delete.
   const keys = rows.flatMap((row) => (row.storageKey ? [row.storageKey] : []));
   if (keys.length > 0) await args.storage.delete(keys);
   const stillEligible = await args.db
@@ -889,7 +784,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.conversationId),
+      eq(juniorAttachments.threadId, juniorThreads.threadId),
     )
     .where(
       and(
@@ -911,12 +806,10 @@ export async function collectAttachmentGarbage(args: {
       ),
     )
     .returning({
-      conversationId: juniorAttachments.conversationId,
+      threadId: juniorAttachments.threadId,
       id: juniorAttachments.id,
       kind: juniorAttachments.kind,
     });
-  // Purge deletes where messages use links. A purge by a worker from before
-  // `url` rows existed did not.
   const urls = removed.filter((row) => row.kind === "url");
   if (urls.length > 0) {
     await args.db
@@ -925,8 +818,8 @@ export async function collectAttachmentGarbage(args: {
       .where(
         and(
           inArray(
-            juniorMessageAttachments.conversationId,
-            urls.map((row) => row.conversationId),
+            juniorMessageAttachments.threadId,
+            urls.map((row) => row.threadId),
           ),
           inArray(
             juniorMessageAttachments.attachmentId,
@@ -937,7 +830,7 @@ export async function collectAttachmentGarbage(args: {
   }
   await touchThreadDetail(
     args.db.db(),
-    removed.map((row) => row.conversationId),
+    removed.map((row) => row.threadId),
   );
   return { deleted: removed.length };
 }

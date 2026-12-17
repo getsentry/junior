@@ -18,7 +18,6 @@ import { useSentryCapture } from "../../../fixtures/sentry";
 const records = useLogRecords();
 const sentry = useSentryCapture();
 
-/** Run the handler inside a tool span and return that span's attributes. */
 async function toolSpanAttributes(
   error: Error,
   toolName: string,
@@ -33,7 +32,6 @@ async function toolSpanAttributes(
   )?.attributes;
 }
 
-/** Run the handler inside a tool span and return that span's error type. */
 async function errorTypeInSpan(
   error: Error,
   toolName: string,
@@ -129,7 +127,6 @@ describe("handleToolExecutionError", () => {
   });
 });
 
-/** A `PluginToolInputError` from another copy of the plugin API package. */
 function pluginInputErrorFromAnotherCopy(): Error {
   const error = new Error("The query is empty.");
   error.name = "PluginToolInputError";

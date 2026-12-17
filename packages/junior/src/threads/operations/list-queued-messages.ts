@@ -3,7 +3,6 @@ import { threadPendingMessagesReportSchema } from "../schema/pending-messages";
 import { requireThreadPendingMessages } from "../pending-messages";
 import { threadIdOnly } from "./inputs";
 
-/** List the Messages that wait for the running Turn of one Conversation. */
 export const listQueuedMessagesOperation = defineOperation({
   name: "listQueuedMessages",
   description:
@@ -11,12 +10,12 @@ export const listQueuedMessagesOperation = defineOperation({
   input: threadIdOnly,
   output: threadPendingMessagesReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { conversationId }, services) =>
-    requireThreadPendingMessages(services.app, conversationId, {
+  run: (viewer, { threadId }, services) =>
+    requireThreadPendingMessages(services.app, threadId, {
       viewer,
     }),
   api: {
     method: "GET",
-    path: "/api/conversations/:conversationId/queued-messages",
+    path: "/api/threads/:threadId/queued-messages",
   },
 });

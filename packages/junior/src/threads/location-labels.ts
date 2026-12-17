@@ -1,6 +1,5 @@
 import type { ThreadSummaryReport, ThreadSurface } from "./schema/thread";
 
-/** Format a Slack destination without exposing private channel names. */
 export function slackStatsLocationLabel(
   input: Pick<
     ThreadSummaryReport,
@@ -24,10 +23,9 @@ export function slackStatsLocationLabel(
   return name || channelId;
 }
 
-/** Return the generic display label for a conversation surface. */
 export function surfaceFallbackLabel(surface: ThreadSurface): string {
   if (surface === "scheduler") return "Scheduler";
   if (surface === "api") return "API";
   if (surface === "internal") return "Internal";
-  return "Conversation";
+  return "Thread";
 }

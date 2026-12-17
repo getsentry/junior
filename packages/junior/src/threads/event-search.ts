@@ -1,10 +1,3 @@
-/**
- * Hybrid search over one Conversation's events in every history version, so
- * it finds what compaction removed. BM25 over lexemes, computed when none are
- * stored, and cosine distance to event vectors, fused by rank, so neither leg
- * needs a score threshold. The running Turn's input is in context already, so
- * it is not a result. The caller checks access first.
- */
 import {
   and,
   count,
@@ -43,65 +36,37 @@ import { callsToolSql, eventExcerpt, excerptTerms } from "./event-search-text";
 import type { ThreadEvent, KnownThreadEventType } from "./history";
 import { eventFromRow } from "./sql/history";
 
-// Keyword search computes lexemes for at most this many of the newest events
-// without stored ones. On a local Postgres 17 that takes about 3 s for 3,000
-// events with 15 MB of text, and about 18 s for 20,000. With stored lexemes,
-// the same searches take about 0.2 s and 1.2 s when every event matches.
 const MAX_COMPUTED_EVENTS = 20_000;
 const CANDIDATES_PER_LEG = 100;
-// The meaning candidates that the span records, to keep its attribute short.
 const RECORDED_MEANING_CANDIDATES = 10;
-// Meaning candidates farther than this cosine distance are not results. In
-// labeled production candidates (getsentry/junior#3574), about 30% below
-// 0.65 answered the query, and none from 0.70 to 0.80.
 const MAX_MEANING_DISTANCE = 0.7;
 const BM25_B = 0.75;
-// The agent's tool calls repeat the words of its own commands and searches,
-// so in each leg a tool call counts half as much as other events. With RRF
-// k = 60, a tool call at rank 1 then scores below an event at rank 61.
 const TOOL_CALL_WEIGHT = 0.5;
 
-/** Events that a search returns when the call sets no limit. */
 export const DEFAULT_EVENT_SEARCH_LIMIT = 25;
 
-/** One event search. The bounds and types only make the result smaller. */
 export interface ThreadEventTextSearch {
   afterSeq?: number;
   beforeSeq?: number;
-  conversationId: string;
-  /**
-   * The running Turn of this Conversation. Its input is in the model
-   * context already, so it is not a result.
-   */
+  threadId: string;
   currentTurnId?: string;
-  /** Embeds the query to also match events by meaning. */
   embedder?: PluginEmbedder;
   limit: number;
   query: string;
   types?: readonly KnownThreadEventType[];
 }
 
-/** One matching event, best match first. */
 export interface ThreadEventTextMatch {
   event: ThreadEvent;
-  /** Searchable text around the most specific query word. */
   excerpt: string;
 }
 
-/** Lexemes that one event shares with the query, with their counts. */
 export interface KeywordCandidate {
-  /** Distinct lexemes in the event. */
   length: number;
   seq: number;
   termFrequencies: Record<string, number>;
 }
 
-/**
- * Rank keyword candidates with Okapi BM25. Document frequencies and the mean
- * length come from the candidates, which are every event that has a query
- * lexeme. Length is the count of distinct lexemes, the size that Postgres
- * stores for a tsvector.
- */
 export function rankKeywordCandidates(
   candidates: readonly KeywordCandidate[],
   searchedEvents: number,
@@ -137,17 +102,10 @@ export function rankKeywordCandidates(
     .map(({ seq }) => seq);
 }
 
-/**
- * Fuse ranked event lists with reciprocal rank fusion. An event in both
- * lists ranks above an event in one. Events in `toolCalls` count
- * `TOOL_CALL_WEIGHT` as much. Ties go to the newer event.
- */
 export function fuseEventRanks(
   lists: readonly (readonly number[])[],
   toolCalls: ReadonlySet<number> = new Set(),
 ): number[] {
-  // Each leg splits into its tool calls and the rest. Both keep the rank in
-  // the leg, and the tool calls get the lower weight.
   const ranked = lists.flatMap((list) => {
     const entries = list.map((seq, index) => ({ item: seq, rank: index + 1 }));
     return [
@@ -171,10 +129,10 @@ async function searchBounds(
   const turn =
     search.currentTurnId === undefined
       ? undefined
-      : await notTurnInput(db, search.conversationId, search.currentTurnId);
+      : await notTurnInput(db, search.threadId, search.currentTurnId);
   return {
     bounds: and(
-      eq(events.conversationId, search.conversationId),
+      eq(events.threadId, search.threadId),
       inArray(events.type, [...types]),
       search.afterSeq === undefined
         ? undefined
@@ -188,11 +146,9 @@ async function searchBounds(
   };
 }
 
-// The input of a Turn: its input Messages, and the agent history messages
-// that the Turn adds for its input and for steering, after it starts.
 async function notTurnInput(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<{ filter: SQL; startedSeq: number } | undefined> {
   const events = juniorThreadEvents;
@@ -204,7 +160,7 @@ async function notTurnInput(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.threadId, threadId),
         eq(events.type, "turn_started"),
         eq(sql`${events.payload}->>'turnId'`, turnId),
       ),
@@ -251,8 +207,6 @@ function resultKind(
   }
 }
 
-// Counts of returned events by kind and from the running Turn, to see what
-// fills the results. No content.
 function resultMixAttributes(
   prefix: "result" | "top5",
   results: readonly { seq: number; type: string }[],
@@ -277,7 +231,7 @@ function resultMixAttributes(
 
 async function toolCallSeqs(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   seqs: readonly number[],
 ): Promise<Set<number>> {
   if (seqs.length === 0) return new Set();
@@ -287,7 +241,7 @@ async function toolCallSeqs(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.threadId, threadId),
         inArray(events.seq, [...seqs]),
         callsToolSql(),
       ),
@@ -303,15 +257,10 @@ async function keywordRanks(
   const events = juniorThreadEvents;
   const stored = juniorThreadEventLexemes;
   const storedRow = and(
-    eq(stored.conversationId, events.conversationId),
+    eq(stored.threadId, events.threadId),
     eq(stored.seq, events.seq),
   );
   const queryVector = lexemesSql(search.query);
-  // Any query lexeme matches. BM25 ranks events with more and rarer ones first.
-  // The text form of a stripped tsvector is its quoted lexemes with one space
-  // between them, so joining them with ` | ` gives an OR query. Each function
-  // is immutable, so Postgres folds the query to a constant at plan time and
-  // can choose the GIN index for rare words. A subquery would hide it.
   const tsquery = sql`regexp_replace(strip(${queryVector})::text, ''' ''', ''' | ''', 'g')::tsquery`;
   const storedDocuments = db
     .select({
@@ -322,7 +271,6 @@ async function keywordRanks(
     .innerJoin(events, storedRow)
     .where(and(bounds, sql`${stored.lexemes} @@ ${tsquery}`))
     .as("stored_events");
-  // Events without stored lexemes get them for this query, newest first.
   const unstored = await db
     .select({ seq: events.seq })
     .from(events)
@@ -330,8 +278,6 @@ async function keywordRanks(
     .where(and(bounds, isNull(stored.seq)))
     .orderBy(desc(events.seq))
     .limit(MAX_COMPUTED_EVENTS);
-  // The limit keeps Postgres from inlining the subquery, so it computes the
-  // lexemes of each event once.
   const computedDocuments = db
     .select({
       seq: events.seq,
@@ -342,7 +288,7 @@ async function keywordRanks(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, search.conversationId),
+        eq(events.threadId, search.threadId),
         seqIn(unstored.map((row) => row.seq)),
       ),
     )
@@ -382,8 +328,6 @@ async function keywordCandidates(
     .select({
       seq: documents.seq,
       length: sql<number>`length(${documents.searchVector})`,
-      // Marking the query lexemes and keeping only those is far cheaper than
-      // unnesting every lexeme of a long event.
       termFrequencies: sql<Record<string, number>>`(
         SELECT coalesce(jsonb_object_agg(lexeme, coalesce(cardinality(positions), 1)), '{}'::jsonb)
         FROM unnest(ts_filter(setweight(${documents.searchVector}, 'A', tsvector_to_array(${queryVector})), '{a}'))
@@ -415,7 +359,7 @@ async function meaningRanks(
     .innerJoin(
       events,
       and(
-        eq(events.conversationId, embeddings.conversationId),
+        eq(events.threadId, embeddings.threadId),
         eq(events.seq, embeddings.seq),
       ),
     )
@@ -445,7 +389,6 @@ async function meaningRanks(
   };
 }
 
-/** Search the event text of one Conversation. Best match first. */
 export async function searchThreadEventText(
   db: JuniorDatabase,
   search: ThreadEventTextSearch,
@@ -464,7 +407,7 @@ export async function searchThreadEventText(
     timed(keywordRanks(db, search, bounds)),
     timed(meaningRanks(db, search, bounds)),
   ]);
-  const toolCalls = await toolCallSeqs(db, search.conversationId, [
+  const toolCalls = await toolCallSeqs(db, search.threadId, [
     ...new Set([...keyword.seqs, ...meaning.seqs]),
   ]);
   const seqs = fuseEventRanks([keyword.seqs, meaning.seqs], toolCalls).slice(
@@ -472,7 +415,7 @@ export async function searchThreadEventText(
     search.limit,
   );
   setSpanAttributes({
-    "app.event_search.conversation.id": search.conversationId,
+    "app.event_search.conversation.id": search.threadId,
     "app.event_search.keyword.candidate.count": keyword.candidates,
     "app.event_search.keyword.computed.count": keyword.computed,
     "app.event_search.keyword_ms": keyword.ms,
@@ -495,10 +438,7 @@ export async function searchThreadEventText(
     })
     .from(events)
     .where(
-      and(
-        eq(events.conversationId, search.conversationId),
-        inArray(events.seq, seqs),
-      ),
+      and(eq(events.threadId, search.threadId), inArray(events.seq, seqs)),
     );
   const bySeq = new Map(rows.map((row) => [row.row.seq, row]));
   const results = seqs.flatMap((seq) => {

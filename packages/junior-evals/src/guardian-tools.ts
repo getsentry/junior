@@ -1,11 +1,3 @@
-/**
- * The agent's tools for the Guardian evals.
- *
- * A case names a tool and gives its input. This module builds the `tool`
- * field from the same tool definitions that the agent gets, with the
- * production builder. So a case sends Guardian what production sends, and a
- * change to a tool changes the eval prompt too.
- */
 import {
   createSlackSource,
   type GuardianContext,
@@ -14,6 +6,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { hexPlugin } from "@sentry/junior-hex";
 import { linearPlugin } from "@sentry/junior-linear";
 import { notionPlugin } from "@sentry/junior-notion";
+import { sentryPlugin } from "@sentry/junior-sentry";
 import { googlePlugin } from "@sentry/junior-google";
 import { vercelPlugin } from "@sentry/junior-vercel";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
@@ -27,7 +20,8 @@ import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
-import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { createWorkspaceTool } from "@/workspaces/tools/create";
 import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
@@ -39,11 +33,6 @@ import type {
 import type { AppContext } from "@/app/context";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 
-/**
- * MCP tools come from the provider's server at run time. These are copies of
- * what the Linear and Notion servers return, as the MCP tool manager resolves
- * them. Their plugins are installed, so their calls get production targets.
- */
 const MCP_TOOLS: ManagedMcpTool[] = [
   {
     annotations: {
@@ -111,21 +100,18 @@ async function unavailable(): Promise<never> {
   throw new Error("Guardian evals do not run tools.");
 }
 
-/** Linear teams whose issues sync to public GitHub repositories. */
 export const LINEAR_PUBLIC_TEAMS = ["PY", "RUBY", "GO", "JAVA"];
 
-/** The person who asks in the Guardian evals' Slack thread. */
 export const GUARDIAN_ACTOR = {
   platform: "slack",
   teamId: "TGUARDIAN",
   userId: "UGUARDIAN",
 } as const;
 
-/** A public Slack thread, like the one of the evals' `slackContext()`. */
 const context = {
   actor: GUARDIAN_ACTOR,
-  conversationId: "slack:CGUARDIAN:1700000000.100000",
-  conversationPrivacy: "public",
+  threadId: "slack:CGUARDIAN:1700000000.100000",
+  threadPrivacy: "public",
   destination: {
     platform: "slack",
     teamId: "TGUARDIAN",
@@ -148,15 +134,11 @@ const context = {
       return new Response("ok");
     },
   },
-  // Guardian evals never run a tool, so no tool touches the sandbox or
-  // storage. Storage and `createPreview` are set so the agent's attachment
-  // and preview tools exist.
   attachmentStorage: {} as ToolRuntimeContext["attachmentStorage"],
   workspace: {
     ...({} as ToolRuntimeContext["workspace"]),
     createPreview: unavailable,
   },
-  // A root Run can start and message child agents.
   messageAgent: unavailable,
   spawnAgent: unavailable,
   turnTools: turnBehavior({
@@ -166,7 +148,6 @@ const context = {
   }).tools,
 } satisfies Omit<ToolRuntimeContext, "app">;
 
-/** The app that the Guardian evals install, and the agent's tools in it. */
 interface EvalAgent {
   app: AppContext;
   tools: Record<string, AnyToolDefinition>;
@@ -174,31 +155,23 @@ interface EvalAgent {
 
 let evalAgent: Promise<EvalAgent> | undefined;
 
-/**
- * The evals' app and agent tools, built once. Each test installs its own
- * app context, so the plugins are read from this app, not the installed one.
- */
 export async function guardianEvalAgent(): Promise<EvalAgent> {
   evalAgent ??= buildEvalAgent();
   return await evalAgent;
 }
 
 async function buildEvalAgent(): Promise<EvalAgent> {
-  // The Google plugin registers its tools only when it is configured.
   process.env["GOOGLE_CLIENT_ID"] ??= "guardian-eval";
   process.env["GOOGLE_CLIENT_SECRET"] ??= "guardian-eval";
   process.env["GOOGLE_WORKSPACE_ACCOUNT_EMAIL"] ??= "junior@example.com";
-  // createApp registers the plugins as a host does. It only reads the env
-  // that the Guardian eval config already set, so the reviewer model stays
-  // the same.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
       googlePlugin(),
       hexPlugin(),
-      // An install whose SDK teams sync issues to public repositories.
       linearPlugin({ publicTeams: LINEAR_PUBLIC_TEAMS }),
       notionPlugin(),
+      sentryPlugin(),
       vercelPlugin(),
       vimeoPlugin(),
     ]),
@@ -212,12 +185,11 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         { ...context, app },
         { toolState: createToolState() },
       ) as Record<string, AnyToolDefinition>),
-      // Tools that production offers only on some installs or Runs.
       runOperatorSql: createRunOperatorSqlTool(app),
-      updateUserCustomization: createUpdateUserCustomizationTool({
-        ...context,
-        app,
-      } as ToolRuntimeContext),
+      saveUserCustomization: createAgentOperationTool(
+        saveUserCustomizationOperation,
+        { ...context, app } as ToolRuntimeContext,
+      ),
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
@@ -234,10 +206,6 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   };
 }
 
-/**
- * The `tool` field that production sends when the agent calls `name` with
- * `input`. MCP tools go through `callMcpTool`, as they do for the agent.
- */
 export async function agentToolSpec(
   name: string,
   input: Record<string, unknown>,
@@ -247,8 +215,6 @@ export async function agentToolSpec(
     throw new Error(`The agent has no tool named ${name}.`);
   }
   const resolved = await tool.resolveApprovalMetadata?.(input);
-  // The hook's facts come later, from `designGuardianRequest`, so the line
-  // here is the tool's own `describeProposal`.
   return proposalTool(
     name,
     tool,
@@ -257,7 +223,6 @@ export async function agentToolSpec(
   );
 }
 
-/** Whether the agent has the tool, so its description comes from core. */
 export async function agentHasTool(
   tool: ToolActionProposal["tool"],
 ): Promise<boolean> {
@@ -265,12 +230,6 @@ export async function agentHasTool(
   return tools[tool.dispatcherName ?? tool.name] !== undefined;
 }
 
-/**
- * The target and decision that production gives one call: the tool's own
- * `guardian`, or what core gives a tool without one. The evals have no
- * database or provider, so `ctx` stands in for the plugin's cache, provider
- * reads, and code-change records.
- */
 export async function agentActionFacts(
   tool: ToolActionProposal["tool"],
   input: Record<string, unknown>,
@@ -299,8 +258,7 @@ export async function agentActionFacts(
       input,
       {
         app,
-        // The evals have no database, so no Conversation tree.
-        conversationIds: async () => [],
+        threadIds: async () => [],
         plugins: {
           registrations: app.plugins,
           catalog: app.catalog,
@@ -310,10 +268,6 @@ export async function agentActionFacts(
   );
 }
 
-/**
- * Mark a remote tool that its plugin lists in `mcp.guardian.skipReview`, as
- * the MCP tool manager does.
- */
 function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
   const skipReview = app.plugins
     .find((plugin) => plugin.manifest.name === tool.provider)
@@ -321,11 +275,6 @@ function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
   return skipReview ? { ...tool, skipReview: true } : tool;
 }
 
-/**
- * Whether the gate sends this call to Guardian, given the metadata that the
- * tool resolves for its input. A call that it does not review runs. A tool
- * that the agent does not have is reviewed.
- */
 export async function gateReviews(
   proposal: Pick<ToolActionProposal, "tool" | "input">,
 ): Promise<boolean> {

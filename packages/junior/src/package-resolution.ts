@@ -79,7 +79,6 @@ function isValidPackageSegment(segment: string): boolean {
   );
 }
 
-/** Return whether a string is shaped like an npm package name. */
 export function isValidPackageName(packageName: string): boolean {
   if (
     !packageName ||
@@ -163,15 +162,12 @@ function resolvePackageWithNode(
         dir,
         ...(nodeModulesDir ? { nodeModulesDir } : undefined),
       };
-    } catch {
-      // Try the next Node resolution form.
-    }
+    } catch {}
   }
 
   return undefined;
 }
 
-/** Resolve a package root from an app cwd without requiring the package to expose a JS entry point. */
 export function resolvePackageLocation(
   cwd: string,
   packageName: string,
@@ -196,7 +192,6 @@ export function resolvePackageLocation(
   return resolvePackageWithNode(cwd, packageName);
 }
 
-/** Resolve a package root directory from an app cwd. */
 export function resolvePackageDir(
   cwd: string,
   packageName: string,
