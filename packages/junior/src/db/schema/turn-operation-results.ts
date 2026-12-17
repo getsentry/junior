@@ -1,5 +1,4 @@
-import { pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
+import { jsonb, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import { timestamptz } from "./timestamps";
 import { juniorTurns } from "./turns";
 

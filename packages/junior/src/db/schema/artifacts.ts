@@ -4,12 +4,12 @@ import {
   check,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import {
   ARTIFACT_PUBLISH_STATUSES,
   type ArtifactManifest,

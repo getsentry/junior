@@ -3,12 +3,12 @@ import {
   check,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import type { MailboxDelivery } from "@/core/turn/place";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";

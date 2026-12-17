@@ -3,11 +3,11 @@ import {
   bigint,
   check,
   index,
+  jsonb,
   pgTable,
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import { juniorAutomationRuns } from "./automation-runs";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
