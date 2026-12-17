@@ -1,6 +1,12 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
+import {
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import type { EventMatch } from "@sentry/junior-plugin-api";
 import { juniorInboxItems } from "./inbox-items";
 import { timestamptz } from "./timestamps";
@@ -21,8 +27,7 @@ export const juniorInboxSnoozes = pgTable(
       .notNull()
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     state: text("state").$type<"snoozed" | "woken" | "cancelled">().notNull(),
-    wakeReason:
-      legacyThreadKeysJsonb("wake_reason").$type<InboxSnoozeWakeReason>(),
+    wakeReason: jsonb("wake_reason").$type<InboxSnoozeWakeReason>(),
     createdAt: timestamptz("created_at").notNull(),
   },
   (table) => [
@@ -50,7 +55,7 @@ export const juniorInboxSnoozeTriggers = pgTable(
     namespace: text("namespace").notNull(),
     identifier: text("identifier").notNull(),
     eventType: text("event_type").notNull(),
-    match: legacyThreadKeysJsonb("match").$type<EventMatch>(),
+    match: jsonb("match").$type<EventMatch>(),
   },
   (table) => [
     check(

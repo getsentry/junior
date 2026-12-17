@@ -88,6 +88,25 @@ test("exempts baseline files only while they still break a rule", async () => {
   );
 });
 
+test("skips backfill-too-large in migrations that already shipped", async () => {
+  const backfill = [
+    "-- junior:bounded-backfill: append-only rows",
+    'UPDATE "junior_thread_events" SET "payload" = \'{}\';',
+  ].join("\n");
+  assert.deepEqual(
+    (
+      await checkMigrationLocks(
+        [
+          ["m/20261217020302_thread_event_thread_keys/migration.sql", backfill],
+          ["m/20261218000000_new/migration.sql", backfill],
+        ],
+        [],
+      )
+    ).map((error) => error.split(": ").slice(0, 2).join(": ")),
+    ["m/20261218000000_new/migration.sql: backfill-too-large"],
+  );
+});
+
 test("requires a drop to name a release that is out, except in baseline files", () => {
   const drop = 'ALTER TABLE "items" DROP COLUMN "kind";';
   const ignore = (reason) =>

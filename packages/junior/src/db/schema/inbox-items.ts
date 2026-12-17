@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   pgView,
   primaryKey,
@@ -10,7 +11,6 @@ import {
   type AnyPgColumn,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import type { UserInputAnswer } from "@/inbox/user-input-request";
 import { juniorThreads } from "./threads";
@@ -30,10 +30,10 @@ export const juniorInboxItems = pgTable(
     kind: text("kind").$type<"notice" | "action">().notNull(),
     status: text("status").$type<"open" | "done" | "dismissed">().notNull(),
     body: text("body"),
-    request: legacyThreadKeysJsonb("request").$type<
+    request: jsonb("request").$type<
       InboxItemRequest | InboxItemNoticeRequest
     >(),
-    answer: legacyThreadKeysJsonb("answer").$type<UserInputAnswer>(),
+    answer: jsonb("answer").$type<UserInputAnswer>(),
     assignedToEveryone: boolean("assigned_to_everyone")
       .notNull()
       .default(false),

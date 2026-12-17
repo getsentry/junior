@@ -5,12 +5,12 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import type { UsageTokens } from "@/usage-schema";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
@@ -51,8 +51,7 @@ export const juniorTurns = pgTable(
     })
       .default(0)
       .notNull(),
-    discardedTokens:
-      legacyThreadKeysJsonb("discarded_tokens").$type<UsageTokens>(),
+    discardedTokens: jsonb("discarded_tokens").$type<UsageTokens>(),
     staleReplyInputTokens: integer("stale_reply_input_tokens"),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
     updatedAt: timestamptz("updated_at").defaultNow().notNull(),
@@ -64,15 +63,11 @@ export const juniorTurns = pgTable(
     endHandleAttempts: integer("end_handle_attempts").default(0).notNull(),
     endHandledAt: timestamptz("end_handled_at"),
     notBefore: timestamptz("not_before"),
-    waitReasons: legacyThreadKeysJsonb("wait_reasons").$type<string[]>(),
+    waitReasons: jsonb("wait_reasons").$type<string[]>(),
     waitUntil: timestamptz("wait_until"),
     waitKind: text("wait_kind").$type<TurnWaitKind>(),
-    clearedWaitReasons: legacyThreadKeysJsonb("cleared_wait_reasons").$type<
-      string[]
-    >(),
-    resumedWaitReasons: legacyThreadKeysJsonb("resumed_wait_reasons").$type<
-      string[]
-    >(),
+    clearedWaitReasons: jsonb("cleared_wait_reasons").$type<string[]>(),
+    resumedWaitReasons: jsonb("resumed_wait_reasons").$type<string[]>(),
   },
   (table) => [
     foreignKey({

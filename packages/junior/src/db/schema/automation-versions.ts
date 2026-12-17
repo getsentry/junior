@@ -2,11 +2,11 @@ import {
   bigint,
   foreignKey,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
-import { legacyThreadKeysJsonb } from "./legacy-thread-keys-jsonb";
 import { juniorAutomations } from "./automations";
 
 export const juniorAutomationVersions = pgTable(
@@ -15,8 +15,8 @@ export const juniorAutomationVersions = pgTable(
     automationId: text("automation_id").notNull(),
     version: integer("version").notNull(),
     createdAtMs: bigint("created_at_ms", { mode: "number" }).notNull(),
-    editedBy: legacyThreadKeysJsonb("edited_by"),
-    definition: legacyThreadKeysJsonb("definition").notNull(),
+    editedBy: jsonb("edited_by"),
+    definition: jsonb("definition").notNull(),
   },
   (table) => [
     primaryKey({
