@@ -27,7 +27,7 @@ describe("a stop of an attempt that took an Event", () => {
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { actor } = await createThreadFixture(testApp());
-    const threadStore = testApp().stores.conversations;
+    const threadStore = testApp().stores.threads;
     const agentRuns: AgentRun[] = [];
     const { process, queue, run, state } = await createThreadWorkHarness(
       testApp(),
@@ -56,7 +56,7 @@ describe("a stop of an attempt that took an Event", () => {
     await recordWebThreadActivity(testApp(), {
       actor,
       threadId,
-      conversationStore: threadStore,
+      threadStore,
       nowMs: clock(),
     });
     await enqueueAutomatedInput(testApp(), {
@@ -79,7 +79,7 @@ describe("a stop of an attempt that took an Event", () => {
 
     let stops = 0;
     await processThreadWork(testApp(), queue.takeMessage(), {
-      conversationStore: threadStore,
+      threadStore,
       queue,
       state,
       run: async (context) => {

@@ -40,7 +40,7 @@ async function thread(
   threadId: string,
   visibility: "public" | "private",
 ) {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: {
       channelId: threadId.split(":")[1]!,

@@ -156,7 +156,7 @@ describe("plugin background tasks", () => {
         }),
       ],
     });
-    await builtApp.stores.conversations.recordActivity({
+    await builtApp.stores.threads.recordActivity({
       threadId: runThreadId,
       destination: runDestination,
       source: "internal",
@@ -407,7 +407,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    await builtApp.stores.conversations.recordActivity({
+    await builtApp.stores.threads.recordActivity({
       threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
@@ -529,7 +529,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    await builtApp.stores.conversations.recordActivity({
+    await builtApp.stores.threads.recordActivity({
       threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "slack",
@@ -719,7 +719,7 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    await builtApp.stores.conversations.recordActivity({
+    await builtApp.stores.threads.recordActivity({
       threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",

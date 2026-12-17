@@ -14,7 +14,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 const testApp = useAppContext();
 
 async function recordThread(threadId: string): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     destination: { platform: "local" as const, threadId },
     threadId,
     nowMs: 1,
@@ -474,7 +474,7 @@ describe("conversation event list API", () => {
   it("keeps a history page self-contained when a subagent start is older", async () => {
     const threadId = "local:test:paged-subagent";
     await recordThread(threadId);
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "child-before-page",
       kind: "thread",
       nowMs: 2,
@@ -688,7 +688,7 @@ describe("conversation event list API", () => {
 
   it("preserves transcript redaction across history and update pages", async () => {
     const threadId = "slack:C-private:paged-events";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",

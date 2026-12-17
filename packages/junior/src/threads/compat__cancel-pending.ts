@@ -30,7 +30,7 @@ export async function compat__cancelPendingMessages(
   const main = await cancelHumanFacingPendingMessages(app, {
     ...args,
     state: app.state,
-    conversationStore: app.stores.conversations,
+    threadStore: app.stores.threads,
   });
   const core = await cancelCoreInputs(app, args);
   return {

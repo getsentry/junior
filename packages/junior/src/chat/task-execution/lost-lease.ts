@@ -29,7 +29,7 @@ export async function requestLostLeaseRecovery(
     beforeWorkStops: args.options.beforeWorkStops,
     threadId: args.threadId,
     leaseToken: args.leaseToken,
-    conversationStore: args.options.conversationStore,
+    threadStore: args.options.threadStore,
     nowMs: args.nowMs,
     state: args.options.state,
   });
@@ -53,7 +53,7 @@ export async function requestLostLeaseRecovery(
     threadId: args.threadId,
     destination: args.destination,
     leaseToken: args.leaseToken,
-    conversationStore: args.options.conversationStore,
+    threadStore: args.options.threadStore,
     nowMs: args.nowMs,
     state: args.options.state,
   });
@@ -63,7 +63,7 @@ export async function requestLostLeaseRecovery(
   const released = await releaseThreadWork(app, {
     threadId: args.threadId,
     leaseToken: args.leaseToken,
-    conversationStore: args.options.conversationStore,
+    threadStore: args.options.threadStore,
     nowMs: args.nowMs,
     state: args.options.state,
   });
@@ -72,7 +72,7 @@ export async function requestLostLeaseRecovery(
   }
   await ensureThreadWake(app, {
     threadId: args.threadId,
-    conversationStore: args.options.conversationStore,
+    threadStore: args.options.threadStore,
     idempotencyKey: nudgeIdempotencyKey(
       "lost_lease",
       args.threadId,

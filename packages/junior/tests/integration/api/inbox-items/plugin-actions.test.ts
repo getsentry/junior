@@ -74,7 +74,7 @@ function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: app,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -142,7 +142,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     ]),
   });
   const fixture = await createThreadFixture(created.context);
-  await created.context.stores.conversations.recordActivity({
+  await created.context.stores.threads.recordActivity({
     threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

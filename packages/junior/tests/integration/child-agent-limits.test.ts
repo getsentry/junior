@@ -34,7 +34,7 @@ async function spawn(
       parentTurnId: idempotencyKey,
     },
     {
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       queue: harness.queue,
       state: harness.state,
     },

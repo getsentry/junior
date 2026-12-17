@@ -26,7 +26,7 @@ import {
 import { PARENT_AGENT_TARGET } from "./types";
 
 type MessageOptions = {
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   queue: ThreadWorkQueue | (() => ThreadWorkQueue);
   state?: StateAdapter;
   turnInbox?: ChildTurnInbox;

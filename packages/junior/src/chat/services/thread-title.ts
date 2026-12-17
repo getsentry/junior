@@ -33,7 +33,7 @@ async function ensureThreadTitle(
   args: {
     conversation: ThreadState;
     threadId: string;
-    conversationStore?: Pick<ThreadStore, "get" | "recordActivity">;
+    threadStore?: Pick<ThreadStore, "get" | "recordActivity">;
     nowMs?: number;
   },
 ): Promise<string | undefined> {
@@ -133,7 +133,7 @@ async function ensureThreadTitleOnce(
   args: {
     conversation: ThreadState;
     threadId: string;
-    conversationStore?: Pick<ThreadStore, "get" | "recordActivity">;
+    threadStore?: Pick<ThreadStore, "get" | "recordActivity">;
     modelId: string;
     nowMs?: number;
   },
@@ -146,7 +146,7 @@ async function ensureThreadTitleOnce(
     return undefined;
   }
 
-  const store = args.conversationStore ?? app.stores.conversations;
+  const store = args.threadStore ?? app.stores.threads;
   try {
     const stored = await store.get({ threadId: args.threadId });
     if (stored?.title?.trim()) {
@@ -267,7 +267,7 @@ export async function resolveThreadTitle(
   app: Pick<AppContext, "conversationTitles" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: Pick<ThreadStore, "get">;
+    threadStore?: Pick<ThreadStore, "get">;
   },
 ): Promise<string | undefined> {
   const pending = app.conversationTitles.get(args.threadId);
@@ -278,7 +278,7 @@ export async function resolveThreadTitle(
     }
   }
 
-  const store = args.conversationStore ?? app.stores.conversations;
+  const store = args.threadStore ?? app.stores.threads;
   const stored = await store.get({ threadId: args.threadId });
   return stored?.title?.trim() || undefined;
 }

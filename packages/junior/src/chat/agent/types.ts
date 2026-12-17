@@ -192,7 +192,7 @@ export type AgentEnvironment = {
   attachmentStorage?: AttachmentStorage | undefined;
   backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
   configuration?: Record<string, unknown> | undefined;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
+  threadWorkQueue?: ThreadWorkQueue | undefined;
   bindSpawnAgent?: (run: AgentRun) => SpawnAgent | undefined;
   bindMessageAgent?: (
     run: AgentRun,

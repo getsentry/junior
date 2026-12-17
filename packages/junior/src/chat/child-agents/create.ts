@@ -91,7 +91,7 @@ async function createChildAgentThread(
     await listOpenChildAgents(app, input.parentThreadId),
     childThreadId,
   );
-  await app.stores.conversations.createChild({
+  await app.stores.threads.createChild({
     childThreadId,
     kind: input.kind,
     parentThreadId: input.parentThreadId,
@@ -118,7 +118,7 @@ export type ChildAgentDelivery =
   | { queue?: undefined; turnInbox: ChildTurnInbox };
 
 type ChildAgentWorkOptions = ChildAgentDelivery & {
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   state?: StateAdapter | undefined;
 };
 
@@ -168,7 +168,7 @@ async function giveChildAgentWork<T>(
   }
   await ensureThreadWake(app, {
     threadId: work.childThreadId,
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     ...(prepared.delivery === "new_child"
       ? {
           idempotencyKey: `${message.inboundMessageId}:${randomUUID()}`,
@@ -267,7 +267,7 @@ export async function spawnChildAgent(
     },
     options,
     async () => {
-      const child = await app.stores.conversations.get({
+      const child = await app.stores.threads.get({
         threadId: childThreadId,
       });
       if (child) {

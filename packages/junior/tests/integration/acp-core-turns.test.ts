@@ -44,11 +44,11 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
       queue,
@@ -129,11 +129,11 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
       queue,
@@ -173,12 +173,12 @@ describe("ACP prompts on the core Turn engine", () => {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(configured);
     const engineCtx = createEngineContext(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
-      conversationStore,
+      threadStore,
       coreTurns: engineCtx,
       eventStore: configured.stores.events,
       queue,

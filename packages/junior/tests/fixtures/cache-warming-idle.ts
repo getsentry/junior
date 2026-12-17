@@ -114,7 +114,7 @@ export async function startChildAgent(app: AppContext) {
     platform: "local",
     threadId: parentThreadId,
   } as const;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: parentThreadId,
     destination: parentDestination,
     source: "internal",

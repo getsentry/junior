@@ -45,8 +45,7 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 async function prepareSlackParent() {
-  const { conversationStore, fixture } =
-    await prepareSlackParentThread(testApp());
+  const { threadStore, fixture } = await prepareSlackParentThread(testApp());
   const queue = createThreadWorkQueueTestAdapter();
   const state = testApp().state;
   await state.connect();
@@ -61,10 +60,10 @@ async function prepareSlackParent() {
           parentToolCallId: idempotencyKey,
           parentTurnId: idempotencyKey,
         },
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
       )
     ).childThreadId;
-  return { conversationStore, fixture, queue, spawn, state };
+  return { threadStore, fixture, queue, spawn, state };
 }
 
 function taskTurnId(idempotencyKey: string): string {
@@ -106,7 +105,7 @@ describe("child agent spawn and result delivery", () => {
           },
           {
             maxAgentDepth: testApp().config.bot.maxAgentDepth,
-            conversationStore: harness.conversationStore,
+            threadStore: harness.threadStore,
             queue: harness.queue,
             state: harness.state,
           },
@@ -131,7 +130,7 @@ describe("child agent spawn and result delivery", () => {
       await expect(spawn("unnamed-1")).resolves.toBe(unnamed);
       await expect(spawn("unnamed-2")).resolves.not.toBe(unnamed);
 
-      const child = await harness.conversationStore.get({
+      const child = await harness.threadStore.get({
         threadId: named,
       });
       expect(child).toMatchObject({
@@ -145,20 +144,20 @@ describe("child agent spawn and result delivery", () => {
   });
 
   it("refuses a spawn past maxAgentDepth or from a chain with no root", async () => {
-    const { conversationStore, fixture } = await prepareParentThread(testApp());
+    const { threadStore, fixture } = await prepareParentThread(testApp());
     const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     try {
       const child = await spawnChildAgent(testApp(), {
-        conversationStore,
+        threadStore,
         idempotencyKey: "depth-child",
         parentThreadId,
         queue,
         state,
       });
       const grandchild = await spawnChildAgent(testApp(), {
-        conversationStore,
+        threadStore,
         idempotencyKey: "depth-grandchild",
         parentThreadId: child.childThreadId,
         queue,
@@ -175,7 +174,7 @@ describe("child agent spawn and result delivery", () => {
               actor: { type: "user", userId: "local-user" },
             },
           },
-          { conversationStore, maxAgentDepth: 1, queue, state },
+          { threadStore, maxAgentDepth: 1, queue, state },
         );
         const tool = createStartAgentTool(testApp(), threadId, spawnAgent!, {
           cost: { owner: "none" },
@@ -469,24 +468,24 @@ describe("child agent spawn and result delivery", () => {
   });
 
   it("keeps a child's visibility when its root's channel goes private", async () => {
-    const { conversationStore, fixture, spawn } = await prepareSlackParent();
+    const { threadStore, fixture, spawn } = await prepareSlackParent();
     try {
       const childId = await spawn("private-1");
-      const childBefore = await conversationStore.get({
+      const childBefore = await threadStore.get({
         threadId: childId,
       });
       expect(childBefore).toMatchObject({ visibility: "public" });
 
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         threadId: slackParentThreadId,
         destination: slackDestination,
         nowMs: 3_000,
         source: "slack",
         visibility: "private",
       });
-      await expect(
-        conversationStore.get({ threadId: childId }),
-      ).resolves.toEqual(childBefore);
+      await expect(threadStore.get({ threadId: childId })).resolves.toEqual(
+        childBefore,
+      );
     } finally {
       await fixture.close();
     }

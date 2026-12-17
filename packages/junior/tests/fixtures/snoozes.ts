@@ -33,7 +33,7 @@ export async function thread(
   threadId: string,
   visibility: "private" | "public",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,
@@ -229,7 +229,7 @@ export function api(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   const json = async (path: string) =>

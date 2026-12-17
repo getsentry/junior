@@ -58,7 +58,7 @@ function viewerApp(fixture: ThreadFixture) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return app;
@@ -89,7 +89,7 @@ async function readDetail(app: ReturnType<typeof viewerApp>, threadId: string) {
 async function publicChannelLocationId(
   fixture: ThreadFixture,
 ): Promise<string> {
-  await fixture.conversationStore.recordDestinationVisibility({
+  await fixture.threadStore.recordDestinationVisibility({
     channelName: "proj-junior",
     destination: SLACK_DESTINATION,
     visibility: "public",
@@ -165,7 +165,7 @@ describe("continue a dashboard conversation in Slack", () => {
     expect(detail.channelName).toBe("proj-junior");
     expect(detail.visibility).toBe("public");
     expect(
-      (await fixture.conversationStore.get({ threadId }))?.location,
+      (await fixture.threadStore.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: THREAD_TS });
 
     const again = await continueInSlack(app, threadId, locationId);
@@ -230,7 +230,7 @@ describe("continue a dashboard conversation in Slack", () => {
       fixture,
     );
     const childThreadId = `${threadId}:child`;
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "task",
       parentThreadId: threadId,
@@ -283,7 +283,7 @@ describe("continue a dashboard conversation in Slack", () => {
     const app = viewerApp(fixture);
     queueSlackMove();
     let move: Response | undefined;
-    const store = fixture.conversationStore;
+    const store = fixture.threadStore;
     const threadStore: ThreadStore = Object.create(store);
     threadStore.get = async (args) => {
       const snapshot = await store.get(args);
@@ -299,7 +299,7 @@ describe("continue a dashboard conversation in Slack", () => {
         idempotencyKey: "during-move",
         message: "Add a rollback step.",
       },
-      { ...fixture, conversationStore: threadStore },
+      { ...fixture, threadStore },
     );
     expect(move?.status).toBe(200);
     expect(sent.status).toBe("accepted");
@@ -326,7 +326,7 @@ describe("continue a dashboard conversation in Slack", () => {
     );
     const lease = await startThreadWork(testApp(), {
       threadId,
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       state: fixture.state,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
@@ -339,7 +339,7 @@ describe("continue a dashboard conversation in Slack", () => {
     );
     expect(response.status).toBe(409);
     expect(
-      (await fixture.conversationStore.get({ threadId }))?.location,
+      (await fixture.threadStore.get({ threadId }))?.location,
     ).toBeUndefined();
     expect(slackApiOutbox.messages()).toHaveLength(0);
   });

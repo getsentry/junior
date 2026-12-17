@@ -42,7 +42,7 @@ async function thread(
   threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

@@ -134,7 +134,7 @@ export async function createFixtureAgent(
       turnEngine: engine,
       limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
-      conversationWorkQueue: (consume) => queue.connect(consume),
+      threadWorkQueue: (consume) => queue.connect(consume),
       pluginTaskQueue: (consume) => ({
         send: async (message, sendOptions) => {
           if (firstPluginTaskSend(message, sendOptions)) {

@@ -40,7 +40,7 @@ export async function setThreadSpaceForViewer(
   body: { spaceId: string | null },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ threadId }),
+    app.stores.threads.get({ threadId }),
     readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
       byId.get(threadId),
     ),
@@ -108,7 +108,7 @@ export async function makeThreadSpaceForViewer(
   body: { name?: string | undefined; instructions?: string | null | undefined },
 ): Promise<string> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ threadId }),
+    app.stores.threads.get({ threadId }),
     readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
       byId.get(threadId),
     ),

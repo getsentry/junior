@@ -48,7 +48,7 @@ async function spawnChild(
 ) {
   return await startChildAgent(testApp(), {
     actor: slackSpawnInput.actor,
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     idempotencyKey,
     kind,
     parentThreadId,
@@ -113,7 +113,7 @@ async function archiveAgent(
 }
 
 async function archivedAtMs(harness: Harness, threadId: string) {
-  return (await harness.conversationStore.get({ threadId }))?.archivedAtMs;
+  return (await harness.threadStore.get({ threadId }))?.archivedAtMs;
 }
 
 async function expectStopped(harness: Harness, threadIds: string[]) {
@@ -146,7 +146,7 @@ describe("Thread spawn and archive", () => {
         parentRun.threadId,
         bindSpawnAgent(testApp(), parentRun, {
           maxAgentDepth: testApp().config.bot.maxAgentDepth,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         })!,
@@ -173,7 +173,7 @@ describe("Thread spawn and archive", () => {
       );
 
       await expect(
-        harness.conversationStore.get({
+        harness.threadStore.get({
           threadId: thread.thread_id,
         }),
       ).resolves.toMatchObject({
@@ -182,7 +182,7 @@ describe("Thread spawn and archive", () => {
         title: "Rollout plan",
       });
       await expect(
-        harness.conversationStore.get({
+        harness.threadStore.get({
           threadId: task.thread_id,
         }),
       ).resolves.toMatchObject({ kind: "task", title: "Failing test" });
@@ -197,7 +197,7 @@ describe("Thread spawn and archive", () => {
       );
       expect(titleRequests).toBe(1);
       await expect(
-        harness.conversationStore.get({
+        harness.threadStore.get({
           threadId: untitled.thread_id,
         }),
       ).resolves.toMatchObject({

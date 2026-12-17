@@ -145,7 +145,7 @@ describe("Slack webhook: Inbox item cards", () => {
       reviewItemId: item.id,
     });
     await expect(
-      testApp().stores.conversations.getConversationIdByProviderConversation({
+      testApp().stores.threads.getConversationIdByProviderConversation({
         provider: "slack",
         providerThreadId: "1712345.0001",
         providerDestinationId: "C123",
@@ -186,7 +186,7 @@ describe("Slack webhook: Inbox item cards", () => {
   it("records a click in the Automation run that owns the card thread", async () => {
     const { click, state } = inboxItemCardHarness(testApp());
     const run = "scheduled-automation:auto-1:run-1";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: run,
       destination: {
         channelId: "C123",
@@ -198,7 +198,7 @@ describe("Slack webhook: Inbox item cards", () => {
       source: "slack",
       visibility: "public",
     });
-    await testApp().stores.conversations.bindProviderConversation({
+    await testApp().stores.threads.bindProviderConversation({
       threadId: run,
       provider: "slack",
       providerThreadId: "1712345.0001",
@@ -325,7 +325,7 @@ describe("Slack webhook: Inbox item cards", () => {
     const { click, state } = inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
     const child = "agent:card-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: child,
       kind: "thread",
       nowMs: 1,
@@ -365,7 +365,7 @@ describe("Slack webhook: Inbox item cards", () => {
     inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "public");
     const child = "agent:detached-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: child,
       kind: "thread",
       nowMs: 1,

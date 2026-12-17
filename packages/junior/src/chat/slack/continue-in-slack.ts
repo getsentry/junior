@@ -219,7 +219,7 @@ export async function continueThreadInSlack(
     teamId: channel.teamId,
     channelId: channel.channelId,
   };
-  await app.stores.conversations.recordDestinationVisibility({
+  await app.stores.threads.recordDestinationVisibility({
     destination,
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
@@ -276,7 +276,7 @@ export async function continueThreadInSlack(
       timestamp: posted.ts,
     });
     if (moved === "busy" || coreTurnOpen) return { status: "busy" };
-    const current = await app.stores.conversations.get({
+    const current = await app.stores.threads.get({
       threadId,
     });
     return {

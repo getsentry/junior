@@ -15,7 +15,7 @@ import { FakeSlackAdapter } from "./slack-harness";
 export function createTestChatRuntime(
   app: AppContext,
   args: {
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     now?: CreateSlackRuntimeOptions["now"];
     queue?: ThreadWorkQueue | undefined;
     sendPluginTask?: SendPluginTask;
@@ -33,7 +33,7 @@ export function createTestChatRuntime(
       getSlackAdapter: () => slackAdapter,
       now: args.now,
       pausedTurns: createPausedTurns(app, {
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         queue: args.queue,
         state: args.state,
       }),

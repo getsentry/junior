@@ -91,7 +91,7 @@ describe("spawn and messageAgent", () => {
         }),
       ).resolves.toMatchObject({ childThreadId: childId });
       await expect(
-        harness.conversationStore.get({ threadId: childId }),
+        harness.threadStore.get({ threadId: childId }),
       ).resolves.toMatchObject({ kind: "thread", title: "Deploy check" });
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
@@ -181,7 +181,7 @@ describe("spawn and messageAgent", () => {
           },
           {
             maxAgentDepth: testApp().config.bot.maxAgentDepth,
-            conversationStore: harness.conversationStore,
+            threadStore: harness.threadStore,
             queue: harness.queue,
             state: harness.state,
           },
@@ -216,7 +216,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
       ]);
       await expect(
-        harness.conversationStore.get({ threadId: childId! }),
+        harness.threadStore.get({ threadId: childId! }),
       ).resolves.toBeUndefined();
 
       await harness.drain(childId!);
@@ -492,7 +492,7 @@ describe("spawn and messageAgent", () => {
         childRun,
         {
           ...deps,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           maxAgentDepth: 1,
         },
       )!({ task: "Run the old check." }, { toolCallId: "child-call-1" });
@@ -639,7 +639,7 @@ describe("spawn and messageAgent", () => {
         parentRun().threadId,
         bindSpawnAgent(testApp(), parentRun(), {
           maxAgentDepth: testApp().config.bot.maxAgentDepth,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         })!,

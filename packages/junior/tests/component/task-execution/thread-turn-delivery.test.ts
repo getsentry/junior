@@ -21,34 +21,33 @@ describe("Event Turn delivery to a Location", () => {
   });
 
   it("saves a child's Event reply and posts nothing to its root's Location", async () => {
-    const { conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { threadStore, queue, state } = await createThreadFixture(testApp());
     const rootThreadId = "slack:C123";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C123",
     };
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       threadId: rootThreadId,
       destination,
       nowMs: 1,
       source: "slack",
     });
     const threadId = getSpawnedChildThreadId(rootThreadId, "researcher");
-    await conversationStore.createChild({
+    await threadStore.createChild({
       childThreadId: threadId,
       kind: "task",
       nowMs: 1,
       parentThreadId: rootThreadId,
     });
-    await expect(conversationStore.get({ threadId })).resolves.toEqual(
+    await expect(threadStore.get({ threadId })).resolves.toEqual(
       expect.objectContaining({
         location: expect.objectContaining({ channelId: "C123" }),
       }),
     );
     await appendAndEnqueueInboundMessage(testApp(), {
-      conversationStore,
+      threadStore,
       message: {
         ...createEventInboundMessage({
           event: {

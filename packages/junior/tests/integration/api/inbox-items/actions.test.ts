@@ -59,7 +59,7 @@ describe("inbox item actions API", () => {
     });
 
     await slackConversation(testApp(), "slack:CPUB:1.000004");
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "agent:child-of-4",
       kind: "task",
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -120,7 +120,7 @@ describe("inbox item actions API", () => {
   it("names the people that an item mentions, with their photos", async () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "bea@example.com",
         fullName: "Bea Owner",
@@ -541,28 +541,28 @@ describe("inbox item actions API", () => {
     const ana = await user(testApp(), "ana@example.com");
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     await slackConversation(testApp(), "slack:CPUB:1.000005");
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "agent:thread-of-5",
       kind: "thread",
       nowMs,
       parentThreadId: "slack:CPUB:1.000005",
       title: "Check the release notes",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "agent:task-of-thread-of-5",
       kind: "task",
       nowMs,
       parentThreadId: "agent:thread-of-5",
       title: "Read the canary logs",
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:CPRIV:1.000006",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs,
       source: "slack",
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "agent:thread-of-6",
       kind: "thread",
       nowMs,

@@ -315,7 +315,7 @@ describe("paused turn Slack integration", () => {
       }),
     ]);
     await expect(
-      app.stores.conversations.getDestinationVisibility({
+      app.stores.threads.getDestinationVisibility({
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",

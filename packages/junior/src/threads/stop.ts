@@ -39,7 +39,7 @@ export async function stopThread(
   >,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     message?: StopRequest | undefined;
     queue: ThreadWorkQueue;
     sentAtMs?: number | undefined;
@@ -50,7 +50,7 @@ export async function stopThread(
     args.message &&
     (
       await claimInboundMessage(app, {
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         message: args.message,
         state: args.state ?? app.state,
       })
@@ -70,7 +70,7 @@ export async function stopThread(
     });
     const result = await stopThreadAndChildAgents(app, {
       threadId: args.threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       nowMs,
       onStopSaved: () => {
         stopSaved = true;
@@ -83,7 +83,7 @@ export async function stopThread(
     if (result.status === "requested") {
       await ensureThreadWake(app, {
         threadId: args.threadId,
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         idempotencyKey: `conversation-stop:${args.threadId}:${result.runId}`,
         nowMs,
         queue: args.queue,

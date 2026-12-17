@@ -62,7 +62,7 @@ export async function requireWebMessageThread(
   if (!threadId) {
     return createThreadId({ actorEmail: viewer.email, idempotencyKey });
   }
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {
@@ -145,7 +145,7 @@ export async function createThreadForViewer(
         ...(spaceRoot ? { spaceRootThreadId: spaceRoot.threadId } : undefined),
       },
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         attachmentStorage: services.attachmentStorage,
         queue: services.queue,
       },
@@ -199,7 +199,7 @@ export async function appendThreadMessageForViewer(
         uploads,
       },
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         attachmentStorage: services.attachmentStorage,
         queue: services.queue,
       },

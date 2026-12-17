@@ -234,7 +234,7 @@ export async function executeAgentRun(
   if (!run.destination) {
     throw new TypeError("Assistant reply generation requires a destination");
   }
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId: run.threadId,
   });
   if (!thread && run.parentThreadId) {

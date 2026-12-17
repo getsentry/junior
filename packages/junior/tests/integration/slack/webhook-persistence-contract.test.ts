@@ -341,7 +341,7 @@ describe("Slack webhook persistence contract", () => {
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const threadStore = configured.stores.conversations;
+    const threadStore = configured.stores.threads;
     const threadId = "agent-dispatch:bound-passive-history";
     const threadTs = "1712345.000820";
     const slackThreadId = `slack:C123:${threadTs}`;
@@ -448,7 +448,7 @@ describe("Slack webhook persistence contract", () => {
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const threadStore = testApp().stores.conversations;
+    const threadStore = testApp().stores.threads;
     const threadId = "agent-dispatch:bound-provider-conversation";
     const threadTs = "1712345.000900";
     await threadStore.recordActivity({

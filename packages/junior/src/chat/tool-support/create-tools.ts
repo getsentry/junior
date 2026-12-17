@@ -820,8 +820,7 @@ export function createTools(
       createSlackInboxItemToolServices(
         context.app,
         () =>
-          context.conversationWorkQueue ??
-          createVercelThreadWorkQueue(context.app),
+          context.threadWorkQueue ?? createVercelThreadWorkQueue(context.app),
       ),
     ),
     catalogTools: () => planToolExposure(tools).catalogTools,

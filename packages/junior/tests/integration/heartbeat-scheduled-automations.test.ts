@@ -49,16 +49,16 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? threadWorkQueue;
+  const queue = options.threadWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     sendPluginTask:
       options.sendPluginTask ?? createVercelPluginTaskSender(context),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(context, {
-        conversationWorkQueue: () => queue,
+        threadWorkQueue: () => queue,
       }),
     events:
       options.events ??
@@ -221,7 +221,7 @@ describe("scheduled automation heartbeat", () => {
       getDispatchThreadId({ id: running!.dispatchId! }),
     );
     await expect(
-      appContext.stores.conversations.get({
+      appContext.stores.threads.get({
         threadId: running!.threadId!,
       }),
     ).resolves.toMatchObject({ kind: "automation" });
@@ -399,7 +399,7 @@ describe("scheduled automation heartbeat", () => {
     expect(run?.status).not.toBe("running");
     expect(run?.threadId).toEqual(expect.any(String));
     await expect(
-      appContext.stores.conversations.get({
+      appContext.stores.threads.get({
         threadId: run!.threadId!,
       }),
     ).resolves.toMatchObject({ kind: "automation" });

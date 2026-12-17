@@ -27,7 +27,7 @@ export async function slackConversation(
   appContext: AppContext,
   threadId: string,
 ): Promise<void> {
-  await appContext.stores.conversations.recordActivity({
+  await appContext.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -83,7 +83,7 @@ export function inboxItemsApi(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return {

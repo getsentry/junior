@@ -264,7 +264,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: ["example.com", "example.org"],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
@@ -323,7 +323,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: [],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,

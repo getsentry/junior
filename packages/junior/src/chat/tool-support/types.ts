@@ -75,7 +75,7 @@ export interface ToolHooks {
 interface BaseToolRuntimeContext {
   app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
+  threadWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
   threadId: string;

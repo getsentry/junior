@@ -23,7 +23,7 @@ export async function postAutomatedTurnLimitNotice(
   },
 ): Promise<void> {
   try {
-    const thread = await app.stores.conversations.get({
+    const thread = await app.stores.threads.get({
       threadId: args.threadId,
     });
     const location = thread?.parentThreadId ? undefined : thread?.location;

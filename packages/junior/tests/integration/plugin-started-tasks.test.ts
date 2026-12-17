@@ -135,7 +135,7 @@ describe("plugin tasks that a route starts", () => {
   async function startQueuedApp(appContext: AppContext, store: DemoStore) {
     await appContext.state.close();
     const { app } = await createTestApp({
-      conversationWorkQueue: () => createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: () => createThreadWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
       queue: { apiUrl: `http://127.0.0.1:${port}` },
       waitUntil: createWaitUntilCollector().fn,

@@ -145,7 +145,7 @@ describe("local agent runner", () => {
       },
     ]);
     await expect(
-      testApp().stores.conversations.get({
+      testApp().stores.threads.get({
         threadId: threadId!,
       }),
     ).resolves.toMatchObject({ visibility: "private" });

@@ -65,7 +65,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 
 async function recordSlackThread(threadTs: string): Promise<string> {
   const threadId = `slack:C0BEHAVIOR:${threadTs}`;
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,

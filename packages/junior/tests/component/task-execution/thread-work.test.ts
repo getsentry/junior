@@ -203,7 +203,7 @@ describe("conversation work execution", () => {
     await expect(
       appendAndEnqueueInboundMessage(testApp(), {
         state: testApp().state,
-        conversationStore: failingMetadataStore(),
+        threadStore: failingMetadataStore(),
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -235,7 +235,7 @@ describe("conversation work execution", () => {
     await expect(
       appendAndEnqueueInboundMessage(testApp(), {
         state: testApp().state,
-        conversationStore: metadataEventsStore(events),
+        threadStore: metadataEventsStore(events),
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -1934,14 +1934,14 @@ describe("conversation work execution", () => {
     const state = testApp().state;
     await state.connect();
     await appendInboundMessage(testApp(), {
-      conversationStore: threadStore,
+      threadStore,
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
     });
     const lease = await startThreadWork(testApp(), {
       threadId: THREAD_ID,
-      conversationStore: threadStore,
+      threadStore,
       nowMs: 2_000,
       state,
     });
@@ -1950,7 +1950,7 @@ describe("conversation work execution", () => {
       throw new Error("Expected conversation work lease");
     }
     await appendInboundMessage(testApp(), {
-      conversationStore: threadStore,
+      threadStore,
       message: inboundMessage("m2", {
         createdAtMs: 2_100,
         delivery: "defer",
@@ -1968,7 +1968,7 @@ describe("conversation work execution", () => {
     await expect(
       drainThreadMailbox(testApp(), {
         threadId: THREAD_ID,
-        conversationStore: threadStore,
+        threadStore,
         handle: async () => [],
         leaseToken: lease.leaseToken,
         nowMs: 3_000,

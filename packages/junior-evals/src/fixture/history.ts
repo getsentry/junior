@@ -172,7 +172,7 @@ async function recordRoot(
   const visibility = firstInput
     ? slackInputVisibility(conversation, firstInput)
     : undefined;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: conversation.threadId,
     destination,
     nowMs,
@@ -487,7 +487,7 @@ export async function loadHistory(
         ? slackInputVisibility(conversation, turn.input)
         : undefined;
     if (visibility) {
-      await appContext.stores.conversations.recordActivity({
+      await appContext.stores.threads.recordActivity({
         threadId,
         nowMs: message.conversationMessage.createdAtMs,
         visibility,

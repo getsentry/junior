@@ -84,7 +84,7 @@ function callbackPages(botName: string) {
 
 interface McpOAuthCallbackOptions {
   botName: string;
-  conversationWorkQueue?: ThreadWorkQueue;
+  threadWorkQueue?: ThreadWorkQueue;
   engineCtx?: HostEngineContext;
 }
 
@@ -460,15 +460,15 @@ export async function GET(
             turnId: authSession.sessionId,
             expectedVersion: turn.version,
           },
-          options.conversationWorkQueue
-            ? { queue: options.conversationWorkQueue }
+          options.threadWorkQueue
+            ? { queue: options.threadWorkQueue }
             : undefined,
         );
       });
     } else if (authSession.destination?.platform !== "local") {
       await wakeAuthorizedMcpTurn(app, {
         authSession,
-        queue: options.conversationWorkQueue,
+        queue: options.threadWorkQueue,
         provider,
       });
     }

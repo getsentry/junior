@@ -90,12 +90,12 @@ export async function createStatusFixture(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: work.queue,
+      threadWorkQueue: work.queue,
     }),
   );
-  const threadStore = appContext.stores.conversations;
+  const threadStore = appContext.stores.threads;
   const services = {
-    conversationStore: threadStore,
+    threadStore,
     queue: work.queue,
     state: work.state,
   };
@@ -108,7 +108,7 @@ export async function createStatusFixture(
   };
   return {
     ...work,
-    conversationStore: threadStore,
+    threadStore,
     drain: async () => {
       for (let i = 0; i < 12 && work.queue.hasQueuedMessages(); i += 1) {
         await work.process(work.queue.takeMessage());

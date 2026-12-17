@@ -59,7 +59,7 @@ describe("the ask of a Junior pull request", () => {
     const queue = createThreadWorkQueueTestAdapter();
     const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       plugins: defineJuniorPlugins([githubPlugin()]),
       pluginTaskQueue: tasks.pluginTaskQueue,
     }));

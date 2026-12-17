@@ -88,7 +88,7 @@ describe("event automations", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "test:event-annotations",
       destination: {
         platform: "local",
@@ -123,7 +123,7 @@ describe("event automations", () => {
       slackTeamId: teamId,
       slackUserId: "U123",
     });
-    await configured.stores.conversations.recordActivity({
+    await configured.stores.threads.recordActivity({
       actor: { platform: "slack", slackUserId: "U123", teamId },
       threadId,
       destination: { platform: "local", threadId },
@@ -471,7 +471,7 @@ describe("event automations", () => {
       .set({ threadId: null })
       .where(eq(juniorAutomationRuns.id, lostId!));
     await runScheduledAutomationHeartbeat(appContext, {
-      conversationWorkQueue: queue,
+      threadWorkQueue: queue,
       nowMs: Date.now(),
     });
     expect(await readRuns()).toEqual([
@@ -480,7 +480,7 @@ describe("event automations", () => {
       expect.objectContaining({ id: runningId, status: "running" }),
     ]);
     await runScheduledAutomationHeartbeat(appContext, {
-      conversationWorkQueue: queue,
+      threadWorkQueue: queue,
       nowMs: Date.now() + 10 * 60_000,
     });
     expect(await readRuns()).toEqual([
@@ -577,7 +577,7 @@ describe("event automations", () => {
       const { threadId } = queue.sentRecords()[0]!;
       expect(threadId).toBeDefined();
       await expect(
-        appContext.stores.conversations.get({
+        appContext.stores.threads.get({
           threadId,
         }),
       ).resolves.toMatchObject({ kind: "automation" });

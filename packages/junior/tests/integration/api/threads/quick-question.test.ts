@@ -78,7 +78,7 @@ async function storeAnsweredTurn(
     signedInProvider?: string;
   },
 ): Promise<string> {
-  const store = testApp().stores.conversations;
+  const store = testApp().stores.threads;
   if (!(await store.get({ threadId }))) {
     await store.recordActivity({
       threadId,
@@ -424,7 +424,7 @@ describe("Quick questions", () => {
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     const events = testApp().stores.events;
     const source = "local:web:private-source";
     await store.recordActivity({
@@ -562,9 +562,7 @@ describe("Quick questions", () => {
     const { threadId } = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    expect(
-      await testApp().stores.conversations.get({ threadId }),
-    ).toMatchObject({
+    expect(await testApp().stores.threads.get({ threadId })).toMatchObject({
       kind: "quick_question",
       visibility: "private",
     });
