@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
+  jsonb,
   type AnyPgColumn,
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
@@ -112,6 +112,8 @@ export const juniorThreads = pgTable(
     detailVersion: integer("detail_version").notNull().default(0),
     lastSearchableSeq: integer("last_searchable_seq"),
     searchIndexedSeq: integer("search_indexed_seq").notNull().default(-1),
+    lastEventSeq: integer("last_event_seq"),
+    firstEventAt: timestamptz("first_event_at"),
   },
   (table) => [
     check(

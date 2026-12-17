@@ -25,7 +25,7 @@ When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard
 Handled `POST` routes:
 
 - `/api/internal/agent-dispatch`
-- `/api/internal/agent/continue`
+- `/api/internal/turn/wakes`
 - `/api/internal/plugin/tasks`
 - `/api/webhooks/:platform` (Slack path is `/api/webhooks/slack`)
 

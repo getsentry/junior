@@ -3,29 +3,15 @@ import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
-import { STOPPED_THREAD_SKIP_REASON } from "@/threads/held-input";
-import { toStoredThreadMessage } from "@/threads/messages";
-import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ThreadStore } from "@/threads/store";
-import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isLead, isPersonInput } from "@/threads/kind-behavior";
 import { stopRequests } from "@/lead/requests";
 import { syncLeadSignals } from "@/chat/providers/slack/lead-signals";
-import {
-  eventBatchMessageMeta,
-  renderEventBatchInputs,
-} from "@/chat/events/notification";
-import { eventInboxItemInputs } from "@/inbox/prompt-input";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
-import {
-  appendAndEnqueueInboundMessage,
-  stopThreadWork,
-  takePendingEventMessages,
-  type AppendAndEnqueueInboundMessageResult,
-  type InboundMessage,
-} from "@/chat/task-execution/store";
-import type { StopThreadWorkResult } from "@/chat/task-execution/state";
-import { cancelSignInWait } from "@/chat/task-execution/turn-cancel";
+import type {
+  AppendInboundMessageResult,
+  InboundMessage,
+} from "@/turn-steps/inbound-message";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
   stopTurnsInTransaction,
@@ -36,8 +22,6 @@ import {
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
 import { publishAgentUpdate } from "@/threads/watch-events";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { setThreadStatus } from "@/threads/sql/stored-status";
@@ -56,7 +40,10 @@ import {
   saveCoreStopRecord,
 } from "./core-stop-record";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
+
+export type StopThreadWorkResult =
+  | { status: "no_work" }
+  | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
 
 export async function enqueueAutomatedInput(
   app: Pick<
@@ -64,65 +51,15 @@ export async function enqueueAutomatedInput(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
-): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+): Promise<AppendInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
-  const turnEngine = await compat__engineFor(app, args.message.conversationId, {
-    destination: args.message.destination,
-  });
-  if (turnEngine === "core") {
-    const result = await appendAndEnqueueInboundMessage(app, {
-      ...args,
-      turnEngine,
-    });
-    return result.status === "appended" &&
-      (await isHoldingAutomatedInput(app, args.message.conversationId))
-      ? { status: "held" }
-      : result;
-  }
-  let held = false;
-  const result = await appendAndEnqueueInboundMessage(app, {
-    ...args,
-    turnEngine,
-    renderText: async (inboundMessageIds, messageSenders) => {
-      const text = args.renderText
-        ? await args.renderText(inboundMessageIds, messageSenders)
-        : args.message.input.text;
-      if (
-        text === undefined ||
-        !(await isHoldingAutomatedInput(app, args.message.conversationId))
-      ) {
-        return text;
-      }
-      await saveHeldInput(app, args.message.conversationId, [
-        { ...args.message, input: { ...args.message.input, text } },
-      ]);
-      held = true;
-      return undefined;
-    },
-  });
-  return held ? { status: "held" } : result;
-}
-
-export async function holdPendingInput(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
-  threadId: string,
-  options: {
-    conversationStore?: ThreadStore | undefined;
-    nowMs?: number | undefined;
-    state?: StateAdapter | undefined;
-  } = {},
-): Promise<void> {
-  const pending = await takePendingEventMessages(app, {
-    conversationId: threadId,
-    conversationStore: options.conversationStore,
-    nowMs: options.nowMs,
-    state: options.state ?? app.state,
-  });
-  if (pending.length > 0) {
-    await saveHeldInput(app, threadId, pending);
-  }
+  const result = await appendAndEnqueueInboundMessage(app, args);
+  return result.status === "appended" &&
+    (await isHoldingAutomatedInput(app, args.message.threadId))
+    ? { status: "held" }
+    : result;
 }
 
 export async function stopThreadTree(
@@ -131,7 +68,7 @@ export async function stopThreadTree(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -143,10 +80,9 @@ export async function stopThreadTree(
   >,
   threadIds: readonly string[],
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
-    queue?: ThreadWorkQueue | undefined;
     sentAtOrBeforeMs?: number;
     state?: StateAdapter | undefined;
     stoppedAtMs: number;
@@ -168,7 +104,7 @@ export async function stopThreadTree(
     const locked = await tx
       .select({
         kind: juniorThreads.kind,
-        conversationId: juniorThreads.threadId,
+        threadId: juniorThreads.threadId,
         stoppedAt: juniorThreads.stoppedAt,
       })
       .from(juniorThreads)
@@ -190,7 +126,7 @@ export async function stopThreadTree(
     await setThreadStatus(tx, threadIds, { status: "stopped" });
     const stoppedLeads = await stopRequests(
       tx,
-      locked.filter((row) => isLead(row.kind)).map((row) => row.conversationId),
+      locked.filter((row) => isLead(row.kind)).map((row) => row.threadId),
       options.sentAtOrBeforeMs,
     );
     for (const threadId of threadIds) {
@@ -205,11 +141,11 @@ export async function stopThreadTree(
       );
     }
     for (const row of locked) {
-      priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
+      priorStoppedAt.set(row.threadId, row.stoppedAt?.getTime());
     }
     const reported = locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
-        ? [row.conversationId]
+        ? [row.threadId]
         : [],
     );
     return { reported, stoppedLeads };
@@ -217,15 +153,15 @@ export async function stopThreadTree(
   const state = options.state ?? app.state;
   const onStopSaved = once(options.onStopSaved);
   const owed = new Map<string, CoreStopRecord>();
-  for (const [conversationId, stopped] of coreStops) {
+  for (const [threadId, stopped] of coreStops) {
     if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
     onStopSaved();
     const worked = stopped.turnIds.filter(
       (turnId) => !stopped.waitingTurnIds.includes(turnId),
     );
     if (worked.length === 0 && stopped.dropped.length === 0) continue;
-    const priorMs = priorStoppedAt.get(conversationId);
-    owed.set(conversationId, {
+    const priorMs = priorStoppedAt.get(threadId);
+    owed.set(threadId, {
       stoppedAtMs: Math.max(priorMs ?? 0, stoppedAt.getTime()),
       runId: worked[0] ?? randomUUID(),
       inputIds: unclaimedOf(stopped).map((input) => input.inputId),
@@ -247,15 +183,14 @@ export async function stopThreadTree(
   const settled = new Map(
     await mapBounded(
       [...coreStops],
-      async ([conversationId, stopped]) =>
+      async ([threadId, stopped]) =>
         [
-          conversationId,
-          await settleStoppedTurns(engine, conversationId, stopped),
+          threadId,
+          await settleStoppedTurns(engine, threadId, stopped),
         ] as const,
     ),
   );
   await mapBounded(stoppedLeads, (lead) => syncLeadSignals(app, lead));
-  const queue = options.queue ?? createVercelThreadWorkQueue(app);
   await mapBounded(reported, (threadId) =>
     publishAgentUpdate(
       app,
@@ -263,7 +198,6 @@ export async function stopThreadTree(
       { type: "stopped", stoppedAtMs: stoppedAt.getTime() },
       {
         nowMs: stoppedAt.getTime(),
-        queue,
         starter: false,
         state: options.state,
         update: async () => ({
@@ -274,36 +208,16 @@ export async function stopThreadTree(
     ),
   );
   return await mapBounded(threadIds, async (threadId) => {
-    const stopped = settled.get(threadId)!;
-    let mainSaved = false;
-    try {
-      await holdPendingInput(app, threadId, options);
-      await cancelSignInWait(app, threadId, options.state);
-      const main = await stopThreadWork(app, {
-        conversationId: threadId,
-        conversationStore: options.conversationStore,
-        nowMs: options.nowMs,
-        onStopSaved: () => {
-          mainSaved = true;
-        },
-        sentAtOrBeforeMs: options.sentAtOrBeforeMs,
-        state: options.state ?? app.state,
-      });
-      if (mainSaved) onStopSaved();
-      const core = await finishCoreStop(
-        app,
-        threadId,
-        stopped,
-        owed.get(threadId),
-      );
-      if (owed.has(threadId)) {
-        await deleteCoreStopRecord(state, threadId);
-      }
-      return bothStops(main, core);
-    } catch (error) {
-      if (mainSaved) onStopSaved();
-      throw error;
+    const result = await finishCoreStop(
+      app,
+      threadId,
+      settled.get(threadId)!,
+      owed.get(threadId),
+    );
+    if (owed.has(threadId)) {
+      await deleteCoreStopRecord(state, threadId);
     }
+    return result;
   });
 }
 
@@ -321,19 +235,6 @@ function once(callback: (() => void) | undefined): () => void {
     if (called) return;
     called = true;
     callback?.();
-  };
-}
-
-function bothStops(
-  main: StopThreadWorkResult,
-  core: StopThreadWorkResult,
-): StopThreadWorkResult {
-  if (main.status === "no_work") return core;
-  if (core.status === "no_work") return main;
-  return {
-    status: "requested",
-    runId: main.runId,
-    pendingMessages: [...main.pendingMessages, ...core.pendingMessages],
   };
 }
 
@@ -386,55 +287,4 @@ async function finishCoreStop(
     runId: owed.runId,
     pendingMessages: compat__personInputMessages(threadId, unclaimed),
   };
-}
-
-export async function resumeForPersonInput(
-  app: Pick<AppContext, "sql">,
-  threadId: string,
-  messages: readonly InboundMessage[],
-): Promise<void> {
-  const newWork = messages.filter(
-    (message) => isPersonInput(message.source) || readParentMessage(message),
-  );
-  if (newWork.length === 0) {
-    return;
-  }
-  await resumeThreadTree(
-    app,
-    threadId,
-    Math.max(...newWork.map((message) => message.createdAtMs)),
-  );
-}
-
-export async function saveHeldInput(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
-  threadId: string,
-  messages: readonly InboundMessage[],
-): Promise<void> {
-  const first = messages[0]!;
-  const { text } = instructionForInputs(
-    renderEventBatchInputs(messages, await eventInboxItemInputs(app, messages)),
-  );
-  const stored = toStoredThreadMessage({
-    id: first.inboundMessageId,
-    role: "user",
-    text: normalizeThreadText(text),
-    createdAtMs: first.createdAtMs,
-    ...(first.input.authorIdentityId
-      ? { authorIdentityId: first.input.authorIdentityId }
-      : undefined),
-    meta: {
-      replied: false,
-      skippedReason: STOPPED_THREAD_SKIP_REASON,
-      ...eventBatchMessageMeta(messages),
-    },
-  });
-  const { createdAtMs, ...data } = stored;
-  await app.stores.events.append(threadId, [
-    {
-      idempotencyKey: `message:${stored.messageId}`,
-      createdAtMs,
-      data: { type: "message", ...data },
-    },
-  ]);
 }

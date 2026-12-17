@@ -1,26 +1,9 @@
-import { turnBehavior } from "@/threads/kind-behavior";
-import {
-  guardianAppDeps,
-  proposalGuardian,
-  type ProposalReviewer,
-} from "../fixtures/guardian-gate";
-import { describe, expect, it, vi } from "vitest";
-import { createResumeState } from "@/chat/agent/resume";
-import { commitMessages } from "@/threads/projection";
+import { describe, expect, it } from "vitest";
 import { MAX_THREAD_EVENT_SEQ } from "@/threads/history";
-import { renderCurrentInstruction } from "@/chat/current-instruction";
-import type { PiMessage } from "@/core/model/pi-messages";
-import {
-  compactWithPreparedSummary,
-  writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
-import { runCodeModeScript } from "@/chat/codemode/bridge";
-import { createToolActionReview } from "@/chat/guardian/gate";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { planToolExposure } from "@/chat/tool-exposure";
-import { createToolPipeline } from "@/chat/tool-support/pi-tool-adapter";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { turnBehavior } from "@/threads/kind-behavior";
+import { prepareCatalogToolCall } from "@/chat/tool-support/catalog-tool-call";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -32,14 +15,13 @@ const rootTurnTools = turnBehavior({
 }).tools;
 
 const CURRENT_THREAD_ID = "slack:C123:1700000000.100000";
-const CODEMODE_CALL_ID = "call-codemode";
 const SOURCE = { kind: "scheduled_automation" } as const;
 
 function context(): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: CURRENT_THREAD_ID,
+    threadId: CURRENT_THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     location: {
       id: "location:T123:C123",
@@ -58,65 +40,36 @@ function context(): ToolRuntimeContext {
   };
 }
 
-async function runScript(source: string) {
-  const review = vi.fn<ProposalReviewer["review"]>(async () => ({
-    decision: "allow",
-    reason: "Read-only lookup.",
-    rule: "none",
-  }));
-  const actionReview = createToolActionReview({
-    context: {
-      actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: CURRENT_THREAD_ID,
-      ...guardianAppDeps(testApp(), CURRENT_THREAD_ID),
-      source: SOURCE,
-      userIntent: () => "What was the checksum in the earlier deploy log?",
-    },
-    onFatal: () => undefined,
-    onDecision: async () => undefined,
-    guardian: (batch) => proposalGuardian({ review }, batch),
-  });
-  const resume = createResumeState(testApp(), {
-    maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-    historySeqs: [],
-    checkpoint: { resumed: false, sliceId: 1 },
-    conversationId: CURRENT_THREAD_ID,
-    destination: context().destination,
-    durability: {},
-    recordActiveMcpProviders: async () => undefined,
-    runSource: SOURCE,
-    startedAtMs: Date.now(),
-    surface: "internal",
-    turnId: "turn-read-event",
-  });
-  const { scriptTools } = planToolExposure(
-    createTools([], {}, context(), { toolState: createToolState() }),
+type EventPage = {
+  text: string;
+  has_more: boolean;
+  [field: string]: unknown;
+};
+
+async function readEvent(args: Record<string, unknown>): Promise<EventPage> {
+  const tool = createReadThreadEventTool(context());
+  const prepared = prepareCatalogToolCall(
+    { arguments: args, definition: tool, toolName: "readThreadEvent" },
+    "codemode",
   );
-  const result = await runCodeModeScript({
-    maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-    countToolCall: resume.countToolCall,
-    modelOnlyTools: [],
-    pipeline: createToolPipeline(testApp(), {
-      actionReview,
-      catalogTools: {},
-      conversationPrivacy: "public",
-      sandbox: new SkillSandbox([], []),
-      spanContext: {},
-    }),
-    source,
-    toolCallId: CODEMODE_CALL_ID,
-    tools: scriptTools,
-  });
-  return result;
+  return (await tool.execute!(prepared.arguments, {})) as EventPage;
+}
+
+async function readError(args: Record<string, unknown>): Promise<string> {
+  return await readEvent(args).then(
+    () => "",
+    (error: unknown) =>
+      error instanceof Error ? error.message : String(error),
+  );
 }
 
 async function recordSlackThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -132,7 +85,7 @@ describe("readThreadEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const log = Array.from(
@@ -166,39 +119,27 @@ describe("readThreadEvent", () => {
       toolResult!.historyVersion + 1,
     );
 
-    const result = await runScript(`
-      const pages = [];
-      let offset = 0;
-      while (true) {
-        const page = await tools.readThreadEvent({
-          seq: ${toolResult!.seq},
-          offset,
-          limit: 15000,
-        });
-        pages.push(page);
-        if (!page.has_more) break;
-        offset += page.text.length;
-      }
-      const whole = await tools.readThreadEvent({ seq: ${toolResult!.seq} });
-      return {
-        first: { ...pages[0], text: undefined },
-        pageCount: pages.length,
-        text: pages.map((page) => page.text).join(""),
-        whole: { hasMore: whole.has_more, text: whole.text },
-      };
-    `);
+    const pages: EventPage[] = [];
+    let offset = 0;
+    while (true) {
+      const page = await readEvent({
+        seq: toolResult!.seq,
+        offset,
+        limit: 15000,
+      });
+      pages.push(page);
+      if (!page.has_more) break;
+      offset += page.text.length;
+    }
+    const whole = await readEvent({ seq: toolResult!.seq });
 
-    expect(result.ok).toBe(true);
-    const value = result.value as {
-      first: Record<string, unknown>;
-      pageCount: number;
-      text: string;
-      whole: { hasMore: boolean; text: string };
-    };
-    expect(value.text).toBe(log);
-    expect(value.whole).toEqual({ hasMore: false, text: log });
-    expect(value.pageCount).toBe(Math.ceil(log.length / 15_000));
-    expect(value.first).toMatchObject({
+    expect(pages.map((page) => page.text).join("")).toBe(log);
+    expect({ hasMore: whole.has_more, text: whole.text }).toEqual({
+      hasMore: false,
+      text: log,
+    });
+    expect(pages).toHaveLength(Math.ceil(log.length / 15_000));
+    expect({ ...pages[0], text: undefined }).toMatchObject({
       thread_id: CURRENT_THREAD_ID,
       seq: toolResult!.seq,
       history_version: toolResult!.historyVersion,
@@ -210,137 +151,27 @@ describe("readThreadEvent", () => {
       has_more: true,
     });
 
-    const missing = await runScript(`
-      try {
-        await tools.readThreadEvent({ seq: 999 });
-      } catch (error) {
-        return error.message;
-      }
-    `);
-    expect(missing.value).toContain(
+    expect(await readError({ seq: 999 })).toContain(
       `Thread event not found: seq 999 in ${CURRENT_THREAD_ID}`,
     );
-
-    const pastColumn = await runScript(`
-      try {
-        await tools.readThreadEvent({ seq: ${Number.MAX_SAFE_INTEGER} });
-      } catch (error) {
-        return error.message;
-      }
-    `);
-    expect(pastColumn.value).toContain("Invalid tool arguments: seq");
-    const atColumnMax = await runScript(`
-      try {
-        await tools.readThreadEvent({ seq: ${MAX_THREAD_EVENT_SEQ} });
-      } catch (error) {
-        return error.message;
-      }
-    `);
-    expect(atColumnMax.value).toContain(
+    expect(await readError({ seq: Number.MAX_SAFE_INTEGER })).toContain(
+      "Invalid tool arguments: seq",
+    );
+    expect(await readError({ seq: MAX_THREAD_EVENT_SEQ })).toContain(
       `Thread event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
     );
-  });
-
-  it("reads back a tool result that a prepared-summary swap cleared", async () => {
-    await recordSlackThread({
-      channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
-      visibility: "public",
-    });
-    const log = Array.from(
-      { length: 400 },
-      (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
-    ).join("\n");
-    const ask = (text: string, timestamp: number) =>
-      ({
-        role: "user",
-        content: [{ type: "text", text: renderCurrentInstruction(text) }],
-        timestamp,
-      }) as PiMessage;
-    const reply = (timestamp: number) =>
-      ({
-        role: "assistant",
-        content: [
-          { type: "toolCall", id: "call-bash", name: "bash", arguments: {} },
-        ],
-        api: "openai-responses",
-        provider: "openai",
-        model: "test-model",
-        usage: { input: 400_000, output: 20, totalTokens: 400_020 },
-        stopReason: "toolUse",
-        timestamp,
-      }) as PiMessage;
-    const earlier = [ask("Start the deploy.", 1)];
-    const marked = await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
-      messages: earlier,
-    });
-    await testApp().stores.events.append(CURRENT_THREAD_ID, [
-      {
-        createdAtMs: 2,
-        data: {
-          type: "compaction_prepared",
-          markSeq: marked.committedSeq,
-          historyVersion: marked.historyVersion,
-          modelId: "openai/gpt-5.4",
-          outcome: "ready",
-          summary: "The person started a deploy.",
-        },
-      },
-    ]);
-    const messages = [
-      ...earlier,
-      ask("Show the deploy log.", 3),
-      reply(4),
-      {
-        role: "toolResult",
-        toolCallId: "call-bash",
-        toolName: "bash",
-        content: [{ type: "text", text: log }],
-        isError: false,
-        timestamp: 5,
-      } as PiMessage,
-      ask("What was the last checksum?", 6),
-    ];
-    await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
-      messages,
-    });
-
-    const swap = await compactWithPreparedSummary(
-      {
-        app: testApp(),
-        contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: CURRENT_THREAD_ID,
-        mode: "blocking",
-        modelId: "openai/gpt-5.4",
-        piMessages: messages,
-      },
-      async () => ({ summary: "Unused." }),
-      writeCompactionPlan,
-    );
-    expect(swap.compacted).toBe(true);
-    const cleared = JSON.stringify(swap.piMessages);
-    const seq = /readThreadEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
-    expect(cleared).not.toContain(log);
-    expect(seq).toBeDefined();
-
-    const result = await runScript(`
-      return await tools.readThreadEvent({ seq: ${seq} });
-    `);
-    expect(result.value).toMatchObject({ tool_name: "bash", text: log });
   });
 
   it("refuses events of a private conversation outside the current tree", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateThreadId,
+      threadId: privateThreadId,
       visibility: "private",
     });
     const [message] = await testApp().stores.events.append(privateThreadId, [
@@ -355,20 +186,14 @@ describe("readThreadEvent", () => {
       },
     ]);
 
-    const result = await runScript(`
-      try {
-        return await tools.readThreadEvent({
-          thread_id: ${JSON.stringify(privateThreadId)},
-          seq: ${message!.seq},
-        });
-      } catch (error) {
-        return error.message;
-      }
-    `);
+    const error = await readError({
+      thread_id: privateThreadId,
+      seq: message!.seq,
+    });
 
-    expect(result.value).toContain(
+    expect(error).toContain(
       `Thread events are not accessible: ${privateThreadId}`,
     );
-    expect(JSON.stringify(result)).not.toContain("private text");
+    expect(error).not.toContain("private text");
   });
 });

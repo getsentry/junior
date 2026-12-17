@@ -224,7 +224,7 @@ class SqlThreadEventStore implements ThreadEventStore {
           this.app,
           this.executor,
           {
-            conversationId: threadId,
+            threadId,
             data: event.data,
             nowMs: event.createdAtMs,
           },
@@ -282,7 +282,7 @@ class SqlThreadEventStore implements ThreadEventStore {
   ): Promise<void> {
     const rows = await recordTurnInputs(
       this.executor.db(),
-      { conversationId: threadId, turnId },
+      { threadId, turnId },
       inputMessageIds,
     );
     const rootArchived = await rootThreadIsArchived(this.executor, threadId);
@@ -295,7 +295,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       const unarchives = eventUnarchivesThread(data);
       const isParticipant = await recordThreadParticipant(this.executor, {
         actorIdentityId: row.actorIdentityId,
-        conversationId: threadId,
+        threadId,
         atMs: row.createdAt.getTime(),
         message: true,
         rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
@@ -646,7 +646,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       newestFirst && overflow
         ? true
         : await this.hasMatchingEvent({
-            conversationId: threadId,
+            threadId,
             beforeSeq: firstSeq,
             typeFilter,
           });
@@ -654,7 +654,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       !newestFirst && overflow
         ? true
         : await this.hasMatchingEvent({
-            conversationId: threadId,
+            threadId,
             afterSeq: lastSeq,
             typeFilter,
           });
@@ -665,7 +665,7 @@ class SqlThreadEventStore implements ThreadEventStore {
   private async hasMatchingEvent(args: {
     afterSeq?: number;
     beforeSeq?: number;
-    conversationId: string;
+    threadId: string;
     typeFilter: ReturnType<typeof inArray> | undefined;
   }): Promise<boolean> {
     if (
@@ -681,7 +681,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.threadId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.threadId),
           args.afterSeq === undefined
             ? undefined
             : gt(juniorThreadEvents.seq, args.afterSeq),
@@ -705,7 +705,7 @@ export function createSqlThreadEventStore(
 
 export async function recordTurnInputs(
   db: JuniorDatabase,
-  { conversationId, turnId }: { conversationId: string; turnId: string },
+  { threadId, turnId }: { threadId: string; turnId: string },
   inputMessageIds: readonly string[],
 ) {
   if (!inputMessageIds.length) return [];
@@ -726,7 +726,7 @@ export async function recordTurnInputs(
     )
     .where(
       and(
-        eq(juniorThreadEvents.threadId, conversationId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
           ...inputMessageIds,
@@ -741,7 +741,7 @@ export async function recordTurnInputs(
       data.role === "user" &&
       !data.meta?.["eventType"] &&
       !data.meta?.["reviewItemChanges"]
-      ? [{ leadId: conversationId, messageSeq: row.seq, openedByTurn: turnId }]
+      ? [{ leadId: threadId, messageSeq: row.seq, openedByTurn: turnId }]
       : [];
   });
   if (inputs.length) {

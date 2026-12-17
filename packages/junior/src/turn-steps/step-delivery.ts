@@ -1,6 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
@@ -23,7 +22,6 @@ export function deliverAfterStep(
   args: {
     delivery: Delivery;
     botName: string;
-    compat__mainWorkQueue: ThreadWorkQueue;
   },
   withStepContext: WithStepContext,
 ): WithStepContext {
@@ -52,20 +50,19 @@ export function deliverAfterStep(
         await deliverThread(
           app,
           engineCtx,
-          turn.conversationId,
+          turn.threadId,
           args.delivery,
           args.botName,
-          args.compat__mainWorkQueue,
         );
       } catch (error) {
         logException(error, "turn.delivery.failed", {
           "app.turn.id": turn.turnId,
-          "gen_ai.conversation.id": turn.conversationId,
+          "gen_ai.conversation.id": turn.threadId,
         });
         await publishDeliveryRetry(
           engineCtx,
           {
-            conversationId: turn.conversationId,
+            threadId: turn.threadId,
             destinationKey: pending.destinationKey,
           },
           { delayMs: RETRY_DELAY_MS },
@@ -77,7 +74,7 @@ export function deliverAfterStep(
 
 async function writeOpenTurnReplies(
   engineCtx: HostEngineContext,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   botName: string,
 ): Promise<void> {
   try {
@@ -85,14 +82,14 @@ async function writeOpenTurnReplies(
   } catch (error) {
     logException(error, "turn.open_replies.write_failed", {
       "app.turn.id": turn.turnId,
-      "gen_ai.conversation.id": turn.conversationId,
+      "gen_ai.conversation.id": turn.threadId,
     });
   }
 }
 
 async function failAfterRefusedReply(
   engineCtx: HostEngineContext,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<void> {
   const [refused] = await engineCtx.executor
     .db()

@@ -94,7 +94,7 @@ function leadingLines(
 export function createTranscribeAudioTool(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     db: JuniorSqlDatabase;
     modelCost: ThreadModelCost;
     modelId: string;
@@ -121,7 +121,7 @@ export function createTranscribeAudioTool(
     execute: async ({ attachment_id }, { signal }) => {
       const attachment = await readAccessibleAttachment({
         attachmentId: attachment_id,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {

@@ -3,16 +3,15 @@ import { savedUserInputRequestSchema } from "@/inbox/user-input-request";
 
 export const inboxItemRelatedLinkSchema = z
   .object({
-    conversationId: z.string().min(1).max(500).optional(),
+    threadId: z.string().min(1).max(500).optional(),
     label: z.string().min(1).max(120),
     note: z.string().min(1).max(200).optional(),
     url: z.string().min(1).max(2000).optional(),
   })
   .strict()
   .refine(
-    (entry) =>
-      (entry.url === undefined) !== (entry.conversationId === undefined),
-    "A related link has a `url` or a `conversationId`, not both.",
+    (entry) => (entry.url === undefined) !== (entry.threadId === undefined),
+    "A related link has a `url` or a `threadId`, not both.",
   );
 
 export const inboxItemRequestSchema = savedUserInputRequestSchema.safeExtend({

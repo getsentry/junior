@@ -53,15 +53,15 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 export interface ToolActionReviewContext {
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   actor?: Actor | undefined;
-  conversationId: string;
-  conversationIds: () => Promise<string[]>;
+  threadId: string;
+  threadIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
   lead?: boolean;
   source: Source;
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
-  rootConversation?: () => Promise<RootThread>;
+  rootThread?: () => Promise<RootThread>;
   watch?: TurnWatch | undefined;
   workspaceRepos?: () => Promise<Array<{ provider: string; repo: string }>>;
 }
@@ -251,7 +251,7 @@ function buildProposal(
   resolved: ToolApprovalResolution | undefined,
   context: ToolActionReviewContext & {
     actor: Actor;
-    conversationId: string;
+    threadId: string;
     userIntent: () => string;
   },
   rootThread: RootThread | undefined,
@@ -261,7 +261,7 @@ function buildProposal(
   return {
     context: {
       actor: actionActor(context.actor),
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       ...(context.lead ? { lead: true as const } : undefined),
       source: context.source,
       userIntent: context.userIntent(),
@@ -269,7 +269,7 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(rootThread ? { rootConversation: rootThread } : undefined),
+    ...(rootThread ? { rootThread } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
       toolName,
@@ -369,7 +369,7 @@ export async function undescribedAction(
   toolName: string,
   resolved: ToolApprovalResolution | undefined,
   input: Record<string, unknown>,
-  context: Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins">,
+  context: Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins">,
 ): Promise<ActionDescription> {
   const provider =
     toolName === "callMcpTool" ? resolved?.source?.id : undefined;
@@ -380,7 +380,7 @@ export async function undescribedAction(
         provider,
         toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
         input: input["arguments"],
-        conversationIds: context.conversationIds,
+        threadIds: context.threadIds,
       })
     : {};
 }
@@ -415,7 +415,7 @@ async function callContext(
     ctxFor: (plugin) => ({
       ...guardianContext(context.app, {
         plugin,
-        conversationIds: context.conversationIds,
+        threadIds: context.threadIds,
       }),
       workspaceRepos,
     }),
@@ -466,7 +466,7 @@ async function prepareToolActionReview(
     input,
     resolved,
     context,
-    await context.rootConversation?.(),
+    await context.rootThread?.(),
     action.script,
     described,
   );

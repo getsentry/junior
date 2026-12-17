@@ -586,7 +586,7 @@ test.describe("new UI", () => {
   });
 
   test.describe("the repository Conversations tab holds its order", () => {
-    async function mockMovingConversations(page: Page) {
+    async function mockMovingThreads(page: Page) {
       let moved = false;
       const versions = {
         threadDetails: {},
@@ -631,7 +631,7 @@ test.describe("new UI", () => {
     }) => {
       await page.clock.install({ time: NOW_MS });
       await page.setViewportSize(desktop);
-      const setMoved = await mockMovingConversations(page);
+      const setMoved = await mockMovingThreads(page);
       const list = await openRepositoryThreads(page, dashboard.baseURL);
       const rows = list.getByRole("link", { name: /^Open \w+ conversation$/ });
       const older = list.getByRole("link", {

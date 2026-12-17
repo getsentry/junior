@@ -1,7 +1,7 @@
 import * as z from "zod";
 import {
   GITHUB_SESSION_FOOTER_START,
-  githubConversationIds,
+  githubThreadIds,
 } from "../conversation-footer.js";
 import type {
   GitHubPullRequestConversationsInput,
@@ -216,10 +216,10 @@ export function normalizeGitHubPullRequestConversations(args: {
   ) {
     return undefined;
   }
-  const conversationIds = githubConversationIds(parsed.data.pull_request.body);
-  return conversationIds.length > 0
+  const threadIds = githubThreadIds(parsed.data.pull_request.body);
+  return threadIds.length > 0
     ? {
-        conversationIds,
+        threadIds,
         pullRequestId: String(parsed.data.pull_request.id),
       }
     : undefined;

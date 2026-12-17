@@ -43,7 +43,6 @@ import {
 } from "@/db/schema";
 import { patchConfig, useConfig } from "../fixtures/config";
 import { createThreadFixture } from "../fixtures/thread";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useGitHubEvents } from "../fixtures/event-automations";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
 import {
@@ -80,20 +79,13 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 };
 
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
-const queue = createThreadWorkQueueTestAdapter();
-const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, () => queue);
+const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 const heartbeat = (context: AppContext) =>
   runHeartbeat({
     app: context,
     sendPluginTask: createVercelPluginTaskSender(context),
-    conversationWorkQueue: queue,
-    dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => queue,
-    }),
-    events: createEventAppPublisher(context, {
-      conversationWork: () => ({ queue }),
-    }),
+    dispatchForIdentity: createIdentityDispatcher(context),
+    events: createEventAppPublisher(context),
     nowMs: Date.now(),
     showInboxItem: services(context).show,
   });
@@ -155,9 +147,9 @@ async function turnTools(
 ) {
   const threadId =
     where === "slack" ? `slack:C1:${threadTs}` : `local:web:${randomUUID()}`;
-  await ctx.stores.conversations.recordActivity({
+  await ctx.stores.threads.recordActivity({
     actor: { email: "ana@example.com" },
-    conversationId: threadId,
+    threadId,
     destination:
       where === "slack"
         ? {
@@ -166,14 +158,14 @@ async function turnTools(
             teamId: "T123",
             threadTs,
           }
-        : { platform: "local", conversationId: threadId },
+        : { platform: "local", threadId },
     nowMs: Date.now(),
     source: where === "slack" ? "slack" : "web",
     visibility: "public",
   });
   const context = {
     app: ctx,
-    conversationId: threadId,
+    threadId,
     resolveActorIdentity: async () => ({
       identity: { id: `identity:${ana.id}` } as Identity,
       user: ana,
@@ -186,7 +178,7 @@ async function turnTools(
   };
   return {
     add: createAskUserQuestionTool(context, services(ctx)),
-    conversationId: threadId,
+    threadId,
     update: createUpdateInboxItemTool(context, services(ctx)),
   };
 }
@@ -369,9 +361,9 @@ describe("inbox item push", () => {
       patched.sql,
       createSlackActor("T123", "U0ANA", { email: "ana@example.com" }),
     );
-    const { conversationId } = await turnTools(patched, ana);
+    const { threadId } = await turnTools(patched, ana);
     const items = ownedPluginInboxItems(patched, {
-      conversationId,
+      threadId,
       plugin: "reviews",
       show: (itemId) => syncInboxItemPush(patched, itemId),
     });
@@ -427,7 +419,7 @@ describe("inbox item push", () => {
     const ben = await person(patched, "ben@example.com");
     await patched.sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootThreadId: conversationId,
+      rootThreadId: threadId,
       userId: ben.id,
     });
     const benIdentityId = await resolveActorIdentityId(
@@ -460,7 +452,7 @@ describe("inbox item push", () => {
     await thread(appContext, ROOT, "public");
     const tool = createUpdateTodosTool(
       appContext,
-      { conversationId: ROOT },
+      { threadId: ROOT },
       services(appContext).findMentionedUserId,
     );
     const updateTodos = async (input: unknown) => await execute(tool, input);
@@ -582,7 +574,7 @@ describe("inbox item push", () => {
     });
     await actOnInboxItem(appContext, {
       action: "dismiss",
-      delivery: { queue, show: services(appContext).show },
+      delivery: { show: services(appContext).show },
       id: dismissed.item.id,
       user: ana,
     });
@@ -599,9 +591,7 @@ describe("inbox item push", () => {
 
     const detached = await execute(first.add, ASK);
     expect(pushes).toEqual([]);
-    expect(await setDelivery(appContext, ana, first.conversationId, true)).toBe(
-      200,
-    );
+    expect(await setDelivery(appContext, ana, first.threadId, true)).toBe(200);
     expect(pushes).toEqual([
       expect.objectContaining({ tag: detached.item.id }),
     ]);
@@ -609,7 +599,7 @@ describe("inbox item push", () => {
     const attached = await execute(second.add, ASK);
     await execute(second.update, {
       id: attached.item.id,
-      thread_ids: [first.conversationId],
+      thread_ids: [first.threadId],
     });
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([
       expect.objectContaining({
@@ -621,9 +611,7 @@ describe("inbox item push", () => {
       }),
     ]);
     expect(pushes).toHaveLength(1);
-    expect(
-      await setDelivery(appContext, ana, first.conversationId, false),
-    ).toBe(200);
+    expect(await setDelivery(appContext, ana, first.threadId, false)).toBe(200);
     expect(pushes).toEqual([
       expect.objectContaining({ tag: detached.item.id }),
       expect.objectContaining({ tag: attached.item.id }),
@@ -643,22 +631,17 @@ describe("inbox item push", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const fixture = await createThreadFixture(appContext2);
+    await createThreadFixture(appContext2);
     const ana = await user(appContext2, "ana@example.com");
     await addPhone(appContext2, ana);
     await thread(appContext2, ROOT, "public");
-    const asAna = api(appContext2, fixture, ana);
-    const publisher = createEventAppPublisher(appContext2, {
-      conversationWork: () => ({ queue: fixture.queue }),
-    });
+    const asAna = api(appContext2, ana);
+    const publisher = createEventAppPublisher(appContext2);
     const heartbeat = (nowMs: number) =>
       runHeartbeat({
         app: appContext2,
         sendPluginTask: createVercelPluginTaskSender(appContext2),
-        conversationWorkQueue: fixture.queue,
-        dispatchForIdentity: createIdentityDispatcher(appContext2, {
-          conversationWorkQueue: () => fixture.queue,
-        }),
+        dispatchForIdentity: createIdentityDispatcher(appContext2),
         events: publisher,
         nowMs,
       });
@@ -699,7 +682,7 @@ describe("inbox item push", () => {
       [ana],
       "Review acme entry",
     );
-    const row = { conversationId: ROOT, inboxItemId: acme };
+    const row = { threadId: ROOT, inboxItemId: acme };
     const wakeAtMs = Date.now() + 60_000;
     expect((await asAna.snooze(row, wakeAtMs)).status).toBe(201);
     await heartbeat(wakeAtMs);
@@ -726,10 +709,10 @@ describe("inbox item push", () => {
       .db()
       .update(juniorThreads)
       .set({ title: "Deploy api" })
-      .where(eq(juniorThreads.threadId, tools.conversationId));
+      .where(eq(juniorThreads.threadId, tools.threadId));
     const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
-      conversationId: tools.conversationId,
+      threadId: tools.threadId,
       nowMs: Date.now(),
       starterUserId: ana.id,
       turnId: "turn-1",
@@ -737,7 +720,7 @@ describe("inbox item push", () => {
     expect(
       (
         await asAna.snooze(
-          { conversationId: tools.conversationId, inboxItemId: notice },
+          { threadId: tools.threadId, inboxItemId: notice },
           wakeAtMs + 30_000,
         )
       ).status,
@@ -747,7 +730,7 @@ describe("inbox item push", () => {
       body: "The deploy finished.",
       tag: notice,
       title: "Deploy api",
-      url: `https://junior.example.com/conversations/${encodeURIComponent(tools.conversationId)}`,
+      url: `https://junior.example.com/conversations/${encodeURIComponent(tools.threadId)}`,
     });
 
     expect((await asAna.snooze(row, wakeAtMs + 60_000)).status).toBe(201);
@@ -762,7 +745,7 @@ describe("inbox item push", () => {
     );
     expect(
       (
-        await asAna.snoozeOn({ conversationId: ROOT, inboxItemId: globex }, [
+        await asAna.snoozeOn({ threadId: ROOT, inboxItemId: globex }, [
           { eventType: "pull_request.merged", outcome: "resolve" },
         ])
       ).status,
@@ -783,7 +766,7 @@ describe("inbox item push", () => {
     expect(
       (
         await asAna.snooze(
-          { conversationId: ROOT, inboxItemId: everyone },
+          { threadId: ROOT, inboxItemId: everyone },
           wakeAtMs + 120_000,
         )
       ).status,
@@ -813,7 +796,7 @@ describe("inbox item push", () => {
     expect(
       (
         await asAna.snooze(
-          { conversationId: ROOT, inboxItemId: hooli },
+          { threadId: ROOT, inboxItemId: hooli },
           wakeAtMs + 180_000,
         )
       ).status,
@@ -832,7 +815,7 @@ describe("inbox item push", () => {
     expect(pushes[3]).toMatchObject({ close: [acme], tag: next.item.id });
 
     const nextRow = {
-      conversationId: tools.conversationId,
+      threadId: tools.threadId,
       inboxItemId: next.item.id,
     };
     expect((await asAna.snooze(nextRow, wakeAtMs + 240_000)).status).toBe(201);

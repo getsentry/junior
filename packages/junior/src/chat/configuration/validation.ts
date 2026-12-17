@@ -1,8 +1,4 @@
 import * as z from "zod";
-import {
-  compat__TURN_ENGINE_KEY,
-  compat__turnEngineSchema,
-} from "@/chat/configuration/compat__turn-engine";
 
 export const THREAD_KIND_KEY = "thread.kind";
 export const newThreadKindSchema = z.enum(["thread", "lead"]);
@@ -78,12 +74,6 @@ export function validateConfigValue(
   key: string,
   value: unknown,
 ): string | undefined {
-  if (
-    key.trim() === compat__TURN_ENGINE_KEY &&
-    !compat__turnEngineSchema.safeParse(value).success
-  ) {
-    return `Configuration key "${key}" takes one of: ${compat__turnEngineSchema.options.join(", ")}`;
-  }
   if (
     key.trim() === THREAD_KIND_KEY &&
     !newThreadKindSchema.safeParse(value).success

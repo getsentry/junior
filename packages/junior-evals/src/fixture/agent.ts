@@ -41,7 +41,6 @@ import {
   type LoadedThread,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
 import { createPluginTaskDedupe } from "@junior-tests/fixtures/plugin-task-queue";
 import {
   BEFORE_FIRST_EVENT,
@@ -86,7 +85,7 @@ export interface FixtureTestContext {
   };
 }
 
-type AutomationThread = { conversationId: string; surface: "automation" };
+type AutomationThread = { threadId: string; surface: "automation" };
 
 type ThreadRecord = (LoadedThread | AutomationThread) & {
   idempotencyKey: string;
@@ -101,17 +100,15 @@ export interface FixtureAgent {
   redeploy(options: JuniorAppOptions): Promise<void>;
   run: RunAgent;
   createOtherSpace(name: string): Promise<{ id: string }>;
-  readConversationSpace(
-    conversationId: string,
+  readThreadSpace(
+    threadId: string,
   ): Promise<{ id: string; name: string } | null>;
 }
 
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
-  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
 ): Promise<FixtureAgent> {
-  const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -125,15 +122,13 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  const queueApiUrl = await coreQueueApiUrl(engine);
+  const queueApiUrl = await coreQueueApiUrl();
   const firstPluginTaskSend = createPluginTaskDedupe();
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
-      turnEngine: engine,
       limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
-      conversationWorkQueue: (consume) => queue.connect(consume),
       pluginTaskQueue: (consume) => ({
         send: async (message, sendOptions) => {
           if (firstPluginTaskSend(message, sendOptions)) {
@@ -149,28 +144,25 @@ export async function createFixtureAgent(
     return {
       app: deployed.app,
       appContext: deployed.context,
-      api: createViewerApi(deployed.context, queue),
+      api: createViewerApi(deployed.context),
     };
   };
   let { app, api, appContext } = await deploy(options);
   const coreQueue = await startEvalCoreQueue(appContext, {
-    run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });
-  const workConversationIds = () =>
-    coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
+  const workThreadIds = () => coreQueue.wokenThreadIds();
 
   let closed = false;
   const close = async (): Promise<void> => {
-    queue.close();
-    while (queue.pending().length > 0 || background.size > 0) {
+    while (background.size > 0) {
       // oxlint-disable-next-line no-await-in-loop -- Settled work can start more work, so check again until none is left.
-      await Promise.allSettled([...queue.pending(), ...background]);
+      await Promise.allSettled(background);
     }
     if (!closed) {
       closed = true;
-      await coreQueue?.close();
+      await coreQueue.close();
       await blob.close();
       const authors = slack.authors();
       const webUsers = await Promise.all(
@@ -193,7 +185,7 @@ export async function createFixtureAgent(
   };
 
   const replyMessages = new WeakMap<HistoryReply, string>();
-  const knownConversationIds = new Set<string>();
+  const knownThreadIds = new Set<string>();
   const calls: ReportCall[] = [];
   const currentUsage = (): FixtureUsage => ({
     gatewayRequests: gateway.requestCounts(),
@@ -203,38 +195,26 @@ export async function createFixtureAgent(
   const waitForIdle = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
-      const waitingDueAtMs = queue.waitingDueAtMs();
       const deadline =
-        Math.max(
-          startedAtMs,
-          queue.latestStartAtMs(),
-          waitingDueAtMs ?? 0,
-          coreQueue?.dueAtMs() ?? 0,
-        ) + IDLE_TIMEOUT_MS;
-      const running = [...queue.running(), ...background];
+        Math.max(startedAtMs, coreQueue.dueAtMs() ?? 0) + IDLE_TIMEOUT_MS;
+      const running = [...background];
       if (running.length === 0) {
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (queue.running().length > 0 || background.size > 0) continue;
-        if (coreQueue?.hasRetries()) {
+        if (background.size > 0) continue;
+        if (coreQueue.hasRetries()) {
           // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
           await coreQueue.retryNow();
           continue;
         }
-        const coreDueAtMs = (coreQueue?.dueAtMs() ?? 0) + 50;
-        const dueAtMs =
-          coreDueAtMs > Date.now()
-            ? Math.min(queue.waitingDueAtMs() ?? coreDueAtMs, coreDueAtMs)
-            : queue.waitingDueAtMs();
-        if (dueAtMs === undefined) break;
+        const dueAtMs = (coreQueue.dueAtMs() ?? 0) + 50;
+        if (dueAtMs <= Date.now()) break;
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) =>
           setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
         );
-        queue.startDueDeliveries();
         continue;
       }
-      if (background.size === 0 && queue.startDelayedDelivery()) continue;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         throw new Error(
@@ -250,7 +230,7 @@ export async function createFixtureAgent(
         }),
       ]).finally(() => clearTimeout(timer));
     }
-    const errors = [...queue.takeErrors(), ...backgroundErrors.splice(0)];
+    const errors = backgroundErrors.splice(0);
     if (errors.length > 0) {
       throw new AggregateError(errors, "Agent work failed");
     }
@@ -287,7 +267,7 @@ export async function createFixtureAgent(
           ? undefined
           : await readAuthorizationPrompt(
               api,
-              record.conversationId,
+              record.threadId,
               record.viewerEmail,
             );
       if (prompt) {
@@ -342,8 +322,7 @@ export async function createFixtureAgent(
     record.started = true;
     if (input.kind === "web_message") {
       await postWebMessage(api, {
-        conversationId:
-          started || input.lead ? record.conversationId : undefined,
+        threadId: started || input.lead ? record.threadId : undefined,
         idempotencyKey: started
           ? fixtureId("web-message", 32)
           : record.idempotencyKey,
@@ -407,7 +386,7 @@ export async function createFixtureAgent(
     });
   };
 
-  const newConversation = async (
+  const newThread = async (
     first: MessageInput | InboxItemActionInput,
     history: CallOptions["history"],
   ): Promise<ThreadRecord> => {
@@ -419,7 +398,7 @@ export async function createFixtureAgent(
         visibility: first.spaceVisibility,
       });
       return newRecord({
-        conversationId: space.rootThreadId,
+        threadId: space.rootThreadId,
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });
@@ -427,7 +406,7 @@ export async function createFixtureAgent(
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
-        conversationId: createThreadId({
+        threadId: createThreadId({
           actorEmail: WEB_VIEWER_EMAIL,
           idempotencyKey,
         }),
@@ -462,7 +441,7 @@ export async function createFixtureAgent(
       {
         channelId,
         channelType,
-        conversationId: `slack:${channelId}:${threadTs}`,
+        threadId: `slack:${channelId}:${threadTs}`,
         surface: "slack",
         threadTs,
       },
@@ -476,7 +455,7 @@ export async function createFixtureAgent(
     },
     viewerEmail = WEB_VIEWER_EMAIL,
   ): ThreadRecord => {
-    knownConversationIds.add(loaded.conversationId);
+    knownThreadIds.add(loaded.threadId);
     return {
       ...loaded,
       idempotencyKey: loaded.idempotencyKey ?? randomUUID(),
@@ -502,7 +481,7 @@ export async function createFixtureAgent(
             "send() needs a Conversation from slackMention() or webMessage()",
           );
         }
-        await queue.asInput(() => sendInput(target, input));
+        await sendInput(target, input);
         sentInputs += 1;
       },
     };
@@ -526,28 +505,20 @@ export async function createFixtureAgent(
         }
       };
       gateway.setProgressHook(failCallOnError(report));
-      const reportPause = async (conversationId: string) => {
-        if (
-          typeof target === "function" ||
-          conversationId !== target.conversationId
-        ) {
+      const reportPause = async (threadId: string) => {
+        if (typeof target === "function" || threadId !== target.threadId) {
           return;
         }
         const { turns } = readCallEvents({
           afterSeq: BEFORE_FIRST_EVENT,
-          conversationId,
-          detail: await readThreadDetail(
-            api,
-            conversationId,
-            target.viewerEmail,
-          ),
+          threadId,
+          detail: await readThreadDetail(api, threadId, target.viewerEmail),
         });
         if (turns.some((turn) => turn.status === "started")) {
           await report({ type: "paused" });
         }
       };
-      queue.setRequeueHook(reportPause);
-      coreQueue?.setYieldHook(failCallOnError(reportPause));
+      coreQueue.setYieldHook(failCallOnError(reportPause));
       slack.setReplyHook(
         failCallOnError(async (post) => {
           await onProgress({ type: "reply", text: post.text }, progressActions);
@@ -575,19 +546,18 @@ export async function createFixtureAgent(
       throw error;
     } finally {
       gateway.setProgressHook(undefined);
-      queue.setRequeueHook(undefined);
-      coreQueue?.setYieldHook(undefined);
+      coreQueue.setYieldHook(undefined);
       slack.setReplyHook(undefined);
     }
     const record = typeof target === "function" ? target() : target;
     const detail = await readThreadDetail(
       api,
-      record.conversationId,
+      record.threadId,
       record.viewerEmail,
     );
     const events = readCallEvents({
       afterSeq: record.lastSeq,
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       detail,
     });
     const earlier = [...record.visibleMessages];
@@ -606,7 +576,7 @@ export async function createFixtureAgent(
                       post.channel === record.channelId &&
                       post.threadTs === record.threadTs,
                   ),
-            conversationId: record.conversationId,
+            threadId: record.threadId,
           });
     record.visibleMessages.push(...visibleMessages);
     const thread = record.surface === "slack" ? record : undefined;
@@ -616,12 +586,12 @@ export async function createFixtureAgent(
     );
     const authorizationPrompt = await readAuthorizationPrompt(
       api,
-      record.conversationId,
+      record.threadId,
       record.viewerEmail,
     );
     const usage = currentUsage();
     const callRun = toHarnessRun({
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       earlier,
       usage,
       messages: visibleMessages,
@@ -629,7 +599,7 @@ export async function createFixtureAgent(
       toolCalls: events.toolCalls,
     });
     calls.push({
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       events: callRun.session.events,
       turns: events.turns,
     });
@@ -637,7 +607,7 @@ export async function createFixtureAgent(
       name: "junior",
       run: combinedRun(calls, usage, startedAtMs),
     };
-    const result = conversationResult(record, {
+    const result = threadResult(record, {
       ...callRun,
       ...(authorizationPrompt
         ? { authorizationPrompt: authorizationPrompt.label }
@@ -655,11 +625,7 @@ export async function createFixtureAgent(
       status: detail.status,
       toolCalls: events.toolCalls,
       turns: events.turns,
-      watchIds: await readWatchIds(
-        api,
-        record.conversationId,
-        record.viewerEmail,
-      ),
+      watchIds: await readWatchIds(api, record.threadId, record.viewerEmail),
     });
     const [firstPost] = record.surface === "automation" ? callPosts : [];
     if (firstPost) {
@@ -698,15 +664,13 @@ export async function createFixtureAgent(
       record,
       async () => {
         if (inputs.length > 1) {
-          queue.hold();
-          coreQueue?.hold();
+          coreQueue.hold();
         }
         try {
           // oxlint-disable-next-line no-await-in-loop -- Inputs of one call arrive in order.
           for (const next of inputs) await sendInput(record, next);
         } finally {
-          queue.release();
-          coreQueue?.release();
+          coreQueue.release();
         }
       },
       options,
@@ -726,7 +690,7 @@ export async function createFixtureAgent(
       throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
-      `/api/threads/${encodeURIComponent(record.conversationId)}/quick-questions`,
+      `/api/threads/${encodeURIComponent(record.threadId)}/quick-questions`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
@@ -741,26 +705,26 @@ export async function createFixtureAgent(
     const forked = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    return await openWebConversation(forked.threadId, record.viewerEmail);
+    return await openWebThread(forked.threadId, record.viewerEmail);
   };
 
-  const openWebConversation = async (
-    conversationId: string,
+  const openWebThread = async (
+    threadId: string,
     viewerEmail: string,
   ): Promise<Thread> => {
-    const record = newRecord({ conversationId, surface: "web" }, viewerEmail);
+    const record = newRecord({ threadId, surface: "web" }, viewerEmail);
     record.started = true;
-    const detail = await readThreadDetail(api, conversationId, viewerEmail);
+    const detail = await readThreadDetail(api, threadId, viewerEmail);
     const copied = readCallEvents({
       afterSeq: BEFORE_FIRST_EVENT,
-      conversationId,
+      threadId,
       detail,
     });
     record.lastSeq = copied.lastSeq;
     record.visibleMessages = copied.visibleMessages;
-    return conversationResult(record, {
+    return threadResult(record, {
       ...toHarnessRun({
-        conversationId,
+        threadId,
         earlier: record.visibleMessages,
         usage: currentUsage(),
         messages: [],
@@ -780,46 +744,41 @@ export async function createFixtureAgent(
       status: detail.status,
       toolCalls: [],
       turns: [],
-      watchIds: await readWatchIds(api, conversationId, viewerEmail),
+      watchIds: await readWatchIds(api, threadId, viewerEmail),
     });
   };
 
-  const conversationResult = (
+  const threadResult = (
     record: ThreadRecord,
-    result: Omit<
-      Thread,
-      "child" | "continue" | "conversationId" | "quickQuestion"
-    >,
+    result: Omit<Thread, "child" | "continue" | "threadId" | "quickQuestion">,
   ): Thread => ({
-    conversationId: record.conversationId,
+    threadId: record.threadId,
     ...result,
     continue: (input, options = {}) =>
       runEvalWork(() => converse(record, input, options)),
     quickQuestion: (reply, quote) =>
       runEvalWork(() => quickQuestion(record, reply, quote)),
-    child: (conversationId) =>
-      runEvalWork(() =>
-        openWebConversation(conversationId, record.viewerEmail),
-      ),
+    child: (threadId) =>
+      runEvalWork(() => openWebThread(threadId, record.viewerEmail)),
   });
 
   const runAutomation = async (
     input: AutomationInput,
     options: CallOptions,
   ): Promise<Thread> => {
-    const sentIndex = workConversationIds().length;
+    const sentIndex = workThreadIds().length;
     return await call(
       () => {
         const startedIds = [
-          ...new Set(workConversationIds().slice(sentIndex)),
-        ].filter((id) => !knownConversationIds.has(id));
+          ...new Set(workThreadIds().slice(sentIndex)),
+        ].filter((id) => !knownThreadIds.has(id));
         if (startedIds.length !== 1) {
           throw new Error(
             `${input.kind} started ${startedIds.length} Conversations; expected 1`,
           );
         }
         const record = newRecord(
-          { conversationId: startedIds[0]!, surface: "automation" },
+          { threadId: startedIds[0]!, surface: "automation" },
           slackAuthorEmail(DEFAULT_SLACK_AUTHOR),
         );
         record.started = true;
@@ -847,7 +806,7 @@ export async function createFixtureAgent(
       throw new Error("appHomeUnlink() continues a Slack Conversation");
     }
     return await converse(
-      await newConversation(first, options.history),
+      await newThread(first, options.history),
       input,
       options,
     );
@@ -869,7 +828,7 @@ export async function createFixtureAgent(
     close,
     redeploy,
     createOtherSpace,
-    readConversationSpace: (conversationId) =>
-      readThreadSpace(api, WEB_VIEWER_EMAIL, conversationId),
+    readThreadSpace: (threadId) =>
+      readThreadSpace(api, WEB_VIEWER_EMAIL, threadId),
   };
 }

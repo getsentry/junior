@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
 import {
   fragment,
   loader,
@@ -209,7 +209,7 @@ describe("advanceTurn", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -301,7 +301,7 @@ describe("advanceTurn", () => {
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
     await harness.runUntilIdle();
 
@@ -342,7 +342,7 @@ describe("advanceTurn", () => {
       .db()
       .update(juniorThreads)
       .set({ location: null })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -360,7 +360,7 @@ describe("advanceTurn", () => {
     await createSqlThreadEventStore(
       harness.engineCtx.executor,
       testApp().state,
-    ).append(harness.conversationId, [
+    ).append(harness.threadId, [
       {
         data: {
           type: "authorization_completed",
@@ -391,11 +391,7 @@ describe("advanceTurn", () => {
     async (state) => {
       const { turnId } = await harness.send({ text: "How many Turns?" });
       if (state === "cancelled") {
-        await stopTurns(
-          harness.engineCtx,
-          harness.conversationId,
-          MOVE_EVERY_INPUT,
-        );
+        await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
       } else {
         await harness.engineCtx.executor
           .db()

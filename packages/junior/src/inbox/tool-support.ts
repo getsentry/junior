@@ -17,7 +17,6 @@ import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { inboxItemHeadline } from "./subject-heads";
 
 export const INBOX_TOOL_SOURCE = {
@@ -34,7 +33,7 @@ export type InboxItemToolContext = Pick<
   | "lead"
   | "actorIsApp"
   | "app"
-  | "conversationId"
+  | "threadId"
   | "resolveActorIdentity"
   | "source"
   | "turnId"
@@ -42,14 +41,13 @@ export type InboxItemToolContext = Pick<
 
 export interface InboxItemToolServices {
   findMentionedUserId: FindMentionedUserId;
-  queue: () => ThreadWorkQueue;
   show: ShowInboxItem;
 }
 
 export function inboxItemDelivery(
   services: InboxItemToolServices,
 ): InboxItemDelivery {
-  return { queue: services.queue(), show: services.show };
+  return { show: services.show };
 }
 
 export function ownerLinks(item: InboxItem | undefined): string[] {
@@ -84,7 +82,7 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),
       ...item.assignees.map((assignee) => assignee.email),
     ],
-    thread_ids: item.conversationIds,
+    thread_ids: item.threadIds,
     visibility: item.visibility,
     updated_at: item.updatedAt.toISOString(),
     subject: item.subject,
@@ -117,9 +115,9 @@ function requestResult({
       : question),
     ...(related
       ? {
-          related: related.map(({ conversationId, ...entry }) => ({
+          related: related.map(({ threadId, ...entry }) => ({
             ...entry,
-            ...(conversationId ? { thread_id: conversationId } : undefined),
+            ...(threadId ? { thread_id: threadId } : undefined),
           })),
         }
       : undefined),

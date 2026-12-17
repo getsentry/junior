@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-dashboard",
-  "version": "0.351.0",
+  "version": "0.354.1",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -25,7 +25,7 @@
     "build": "pnpm run build:css && pnpm run build:client && pnpm run build:server",
     "build:client": "tsup --config tsup.styles.config.ts && tsdown --config tsdown.client.config.ts --config-loader unrun",
     "build:css": "tailwindcss -i src/tailwind.css -o dist/tailwind.css --minify",
-    "build:server": "tsup --config tsup.config.ts && tsdown --config tsdown.dts.config.ts",
+    "build:server": "tsdown --config tsdown.server.config.ts --config-loader unrun && tsdown --config tsdown.dts.config.ts",
     "prepack": "pnpm run build",
     "test": "vitest run -c vitest.config.ts",
     "typecheck": "tsc --noEmit"

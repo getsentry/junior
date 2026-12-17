@@ -22,7 +22,7 @@ function replyContractLines(outcomes: TaskOutcome[] | undefined): string[] {
       "Your reply goes to this Thread. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
       "When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.",
       "When you reply, follow any reply format in the instructions.",
-      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Thread but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
+      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Thread and notifies nobody, unless the Turn created something, such as a pull request: then the note is posted with its card. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
     ];
   }
   return [

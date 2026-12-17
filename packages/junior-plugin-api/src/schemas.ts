@@ -64,7 +64,7 @@ export const slackDestinationSchema = slackAddressSchema;
 export const localDestinationSchema = z
   .object({
     platform: z.literal("local"),
-    conversationId: localThreadIdSchema,
+    threadId: localThreadIdSchema,
   })
   .strict();
 
@@ -77,7 +77,7 @@ export function exactDestinationKey(
   destination: z.output<typeof destinationSchema>,
 ): string {
   if (destination.platform === "local") {
-    return `local:${destination.conversationId}`;
+    return `local:${destination.threadId}`;
   }
   return `slack:${destination.teamId}:${destination.channelId}:${destination.threadTs ?? ""}`;
 }
@@ -104,7 +104,7 @@ export const localSourceSchema = z
   .object({
     kind: z.literal("local"),
     visibility: z.literal("private"),
-    conversationId: localThreadIdSchema,
+    threadId: localThreadIdSchema,
   })
   .strict();
 
@@ -112,7 +112,7 @@ export const webSourceSchema = z
   .object({
     kind: z.literal("web"),
     visibility: sourceVisibilitySchema,
-    conversationId: exactNonBlankStringSchema,
+    threadId: exactNonBlankStringSchema,
   })
   .strict();
 
@@ -152,7 +152,7 @@ export const pluginDispatchSourceSchema = z
 export const parentMessageSourceSchema = z
   .object({
     kind: z.literal("parent_message"),
-    parentConversationId: exactNonBlankStringSchema.optional(),
+    parentThreadId: exactNonBlankStringSchema.optional(),
   })
   .strict();
 

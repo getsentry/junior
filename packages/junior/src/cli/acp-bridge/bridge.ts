@@ -1,0 +1,810 @@
+import { randomUUID } from "node:crypto";
+import * as acp from "@agentclientprotocol/sdk";
+import * as z from "zod";
+import {
+  connectionExpiry,
+  type AcpConnectionStore,
+  type StoredAcpConnection,
+} from "./connection-store";
+import { sleep } from "../../api/acp/sleep";
+import { signInLogLine, type AcpSignIn } from "./sign-in";
+
+const CONNECTION_HEADER = "Acp-Connection-Id";
+const SESSION_HEADER = "Acp-Session-Id";
+const DEFAULT_AUTH_METHOD_ID = "junior";
+const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
+const REMOTE_EXPIRED = "AcpRemoteExpired";
+const STREAM_IDLE_MS = 45_000;
+
+export type AcpBridgeOptions = {
+  fetch?: typeof globalThis.fetch;
+  log: (line: string) => void;
+  signIn: AcpSignIn;
+  store: AcpConnectionStore;
+  streamRetry?: { delayMs: number; maxWaitMs: number };
+  url: string;
+};
+
+type Remote = {
+  abort: AbortController;
+  connectionId: string;
+  cookie: string;
+  expired: boolean;
+  initializeResult: Record<string, unknown>;
+  lost: boolean;
+  streams: Map<string, Promise<void>>;
+};
+
+export type AcpBridge = {
+  attach(client: acp.Stream): Promise<void>;
+  clientCount(): number;
+  close(): void;
+};
+
+type Client = {
+  handlesUrlElicitation: boolean;
+  send: (message: acp.AnyMessage) => void;
+};
+
+type Origin = { client: Client; id: acp.JsonRpcId };
+
+type Pending = {
+  origin?: Origin;
+  remote: Remote;
+  resolve: (response: acp.AnyResponse) => void;
+  sessionId?: string;
+};
+
+const jsonRpcIdSchema = z.union([z.string(), z.number(), z.null()]);
+const objectSchema = z.record(z.string(), z.unknown());
+const sessionParamsSchema = z.object({ sessionId: z.string() });
+const sessionResultSchema = z.object({
+  result: z.object({ sessionId: z.string() }),
+});
+const authMethodsSchema = z.object({
+  authMethods: z.array(z.object({ id: z.string() })).min(1),
+});
+const urlElicitationCapabilitySchema = z.object({
+  clientCapabilities: z.object({
+    elicitation: z.object({ url: z.object({}) }),
+  }),
+});
+const forwardedElicitationSchema = z.looseObject({
+  elicitationId: z.string(),
+  requestId: jsonRpcIdSchema,
+});
+const elicitationCompleteSchema = z.object({ elicitationId: z.string() });
+const initializeResponseSchema = z.union([
+  z.object({ result: objectSchema }),
+  z.object({
+    error: z.object({
+      code: z.number(),
+      data: z.unknown().optional(),
+      message: z.string(),
+    }),
+  }),
+]);
+
+const urlElicitationSchema = z.object({
+  message: z.string().optional(),
+  mode: z.literal("url"),
+  url: z.string(),
+});
+
+function isAnyMessage(value: unknown): value is acp.AnyMessage {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "jsonrpc" in value &&
+    value.jsonrpc === "2.0" &&
+    ("method" in value || "id" in value)
+  );
+}
+
+function isRequest(message: acp.AnyMessage): message is acp.AnyRequest {
+  return "method" in message && "id" in message;
+}
+
+function sessionIdOf(params: unknown): string | undefined {
+  const parsed = sessionParamsSchema.safeParse(params);
+  return parsed.success ? parsed.data.sessionId : undefined;
+}
+
+function errorResponse(
+  id: acp.JsonRpcId,
+  error: acp.RequestError,
+): acp.AnyResponse {
+  return { jsonrpc: "2.0", id, error: error.toErrorResponse() };
+}
+
+function remoteLostError(target: Remote, reason: string): Error {
+  const error = new Error(`The remote ACP connection closed: ${reason}`);
+  if (target.expired) error.name = REMOTE_EXPIRED;
+  return error;
+}
+
+function isRemoteExpired(error: unknown): boolean {
+  return error instanceof Error && error.name === REMOTE_EXPIRED;
+}
+
+function toRequestError(error: unknown): acp.RequestError {
+  return error instanceof acp.RequestError
+    ? error
+    : acp.RequestError.internalError(
+        undefined,
+        error instanceof Error ? error.message : String(error),
+      );
+}
+
+function isAuthRequired(response: acp.AnyResponse): boolean {
+  return "error" in response && response.error.code === AUTH_REQUIRED_CODE;
+}
+
+function authMethodId(initializeResult: Record<string, unknown>): string {
+  const parsed = authMethodsSchema.safeParse(initializeResult);
+  return parsed.success
+    ? (parsed.data.authMethods[0]?.id ?? DEFAULT_AUTH_METHOD_ID)
+    : DEFAULT_AUTH_METHOD_ID;
+}
+
+function streamHeaders(
+  target: { connectionId: string; cookie: string },
+  sessionId: string | undefined,
+  base: Record<string, string>,
+): Headers {
+  const headers = new Headers(base);
+  headers.set(CONNECTION_HEADER, target.connectionId);
+  headers.set("Cookie", target.cookie);
+  if (sessionId) headers.set(SESSION_HEADER, sessionId);
+  return headers;
+}
+
+function responseCookies(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((value) => value.split(";", 1)[0]?.trim())
+    .filter((value): value is string => Boolean(value))
+    .join("; ");
+}
+
+async function* readSse(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<acp.AnyMessage> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let idle: NodeJS.Timeout | undefined;
+  try {
+    while (true) {
+      idle = setTimeout(
+        () => void reader.cancel().catch(() => undefined),
+        STREAM_IDLE_MS,
+      );
+      // oxlint-disable-next-line no-await-in-loop -- SSE events arrive in order on one stream.
+      const chunk = await reader.read();
+      clearTimeout(idle);
+      if (chunk.done) return;
+      buffer += decoder
+        .decode(chunk.value, { stream: true })
+        .replaceAll("\r\n", "\n");
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const event = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const data = event
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).replace(/^ /, ""))
+          .join("\n");
+        if (data) {
+          const message: unknown = JSON.parse(data);
+          if (isAnyMessage(message)) yield message;
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    clearTimeout(idle);
+    reader.releaseLock();
+  }
+}
+
+export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
+  const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
+  const pending = new Map<acp.JsonRpcId, Pending>();
+  const lastSends = new Map<string, Promise<void>>();
+  const clients = new Set<Client>();
+  const sessionOwners = new Map<string, Client>();
+  const elicitationOwners = new Map<
+    string,
+    {
+      answered: boolean;
+      client: Client;
+      message: acp.AnyRequest;
+      requestId: acp.JsonRpcId;
+      target: Remote;
+    }
+  >();
+  let nextId = 0;
+  let posts = Promise.resolve();
+  let remote: Remote | undefined;
+  let connecting: Promise<Remote> | undefined;
+  let authenticating: Promise<acp.AnyResponse> | undefined;
+  const signInWaiters = new Set<Origin>();
+  let closed = false;
+
+  function resolvePending(
+    match: (entry: Pending) => boolean,
+    message: string,
+  ): void {
+    for (const [key, entry] of pending) {
+      if (!match(entry)) continue;
+      pending.delete(key);
+      entry.resolve(
+        errorResponse(null, acp.RequestError.internalError(undefined, message)),
+      );
+    }
+  }
+
+  function loseRemote(target: Remote, reason: string, expired = false): void {
+    if (target.lost) return;
+    target.lost = true;
+    target.expired = expired;
+    target.abort.abort();
+    if (remote === target) remote = undefined;
+    options.log(`ACP connection lost: ${reason}`);
+    if (expired) {
+      void options.store.remove(target.connectionId).catch((error: unknown) => {
+        options.log(`Could not remove the stored connection: ${String(error)}`);
+      });
+    }
+    resolvePending(
+      (entry) => entry.remote === target,
+      `The remote ACP connection closed: ${reason}`,
+    );
+  }
+
+  async function post(
+    target: Remote,
+    message: acp.AnyMessage,
+    sessionId?: string,
+  ): Promise<void> {
+    const run = posts.then(async () => {
+      if (target.lost) throw remoteLostError(target, "connection closed");
+      const response = await fetchImpl(options.url, {
+        method: "POST",
+        headers: streamHeaders(target, sessionId, {
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify(message),
+        signal: target.abort.signal,
+      });
+      if (response.status === 401 || response.status === 404) {
+        await response.body?.cancel();
+        loseRemote(target, `HTTP ${response.status}`, true);
+        throw remoteLostError(target, `HTTP ${response.status}`);
+      }
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(
+          `ACP POST returned HTTP ${response.status}${text ? `: ${text}` : ""}`,
+        );
+      }
+      await response.body?.cancel();
+    });
+    posts = run.catch(() => undefined);
+    await run;
+  }
+
+  function answerServerRequest(
+    target: Remote,
+    id: acp.JsonRpcId,
+    reply: { result: unknown } | { error: acp.RequestError },
+  ): void {
+    const message: acp.AnyMessage =
+      "result" in reply
+        ? { jsonrpc: "2.0", id, result: reply.result }
+        : errorResponse(id, reply.error);
+    void post(target, message).catch((error: unknown) => {
+      options.log(`Could not answer the remote ACP agent: ${String(error)}`);
+    });
+  }
+
+  function handleElicitation(target: Remote, message: acp.AnyRequest): void {
+    const parsed = forwardedElicitationSchema.safeParse(message.params);
+    const entry = parsed.success
+      ? pending.get(parsed.data.requestId)
+      : undefined;
+    const candidates = entry?.origin
+      ? [entry.origin]
+      : entry
+        ? [...signInWaiters]
+        : [];
+    const owner = candidates.find(
+      (candidate) =>
+        candidate.client.handlesUrlElicitation && clients.has(candidate.client),
+    );
+    if (parsed.success && owner) {
+      elicitationOwners.set(parsed.data.elicitationId, {
+        answered: false,
+        client: owner.client,
+        message,
+        requestId: parsed.data.requestId,
+        target,
+      });
+      owner.client.send({
+        ...message,
+        params: { ...parsed.data, requestId: owner.id },
+      });
+      const request = urlElicitationSchema.safeParse(message.params);
+      if (request.success) options.log(signInLogLine(request.data));
+      return;
+    }
+    void (async () => {
+      try {
+        await options.signIn(urlElicitationSchema.parse(message.params));
+        return { action: "accept" } satisfies acp.CreateElicitationResponse;
+      } catch (error) {
+        options.log(`Sign-in failed: ${String(error)}`);
+        return { action: "decline" } satisfies acp.CreateElicitationResponse;
+      }
+    })().then((result) => answerServerRequest(target, message.id, { result }));
+  }
+
+  function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
+    const sessionId = sessionIdOf(message.params);
+    return sessionId ? sessionOwners.get(sessionId) : undefined;
+  }
+
+  function handleServerMessage(target: Remote, message: acp.AnyMessage): void {
+    if (isRequest(message)) {
+      if (message.method === acp.methods.client.elicitation.create) {
+        handleElicitation(target, message);
+        return;
+      }
+      const owner = ownerOf(message);
+      if (owner) {
+        owner.send(message);
+      } else {
+        answerServerRequest(target, message.id, {
+          error: acp.RequestError.internalError(
+            undefined,
+            "No ACP client is attached to this session",
+          ),
+        });
+      }
+      return;
+    }
+    if ("method" in message) {
+      if (message.method === acp.methods.client.elicitation.complete) {
+        const parsed = elicitationCompleteSchema.safeParse(message.params);
+        if (!parsed.success) return;
+        const owner = elicitationOwners.get(parsed.data.elicitationId);
+        elicitationOwners.delete(parsed.data.elicitationId);
+        owner?.client.send(message);
+        return;
+      }
+      if (sessionIdOf(message.params)) {
+        ownerOf(message)?.send(message);
+        return;
+      }
+      for (const client of clients) client.send(message);
+      return;
+    }
+    const entry = pending.get(message.id);
+    if (!entry) return;
+    pending.delete(message.id);
+    entry.resolve(message);
+  }
+
+  function hasPending(target: Remote, sessionId: string | undefined) {
+    return [...pending.values()].some(
+      (entry) => entry.remote === target && entry.sessionId === sessionId,
+    );
+  }
+
+  async function backOff(target: Remote, attempt: number): Promise<void> {
+    await sleep(
+      retry.delayMs * Math.min(2 ** attempt, 16),
+      target.abort.signal,
+    ).catch(() => undefined);
+  }
+
+  async function openOnce(
+    target: Remote,
+    sessionId?: string,
+  ): Promise<ReadableStream<Uint8Array>> {
+    const startedAt = Date.now();
+    /* oxlint-disable no-await-in-loop -- Retry one stream at a time. */
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await fetchImpl(options.url, {
+        method: "GET",
+        headers: streamHeaders(target, sessionId, {
+          Accept: "text/event-stream",
+        }),
+        signal: target.abort.signal,
+      }).catch(() => undefined);
+      if (!target.lost && !closed && response?.ok && response.body) {
+        return response.body;
+      }
+      await response?.body?.cancel().catch(() => undefined);
+      const status = response?.status;
+      if (target.lost || closed) {
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (status === 401 || status === 404) {
+        loseRemote(target, `HTTP ${status}`, true);
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (
+        status !== undefined &&
+        status < 500 &&
+        status !== 409 &&
+        status !== 429 &&
+        !response?.ok
+      ) {
+        const rejected = `The ACP stream returned HTTP ${status}`;
+        resolvePending(
+          (entry) => entry.remote === target && entry.sessionId === sessionId,
+          rejected,
+        );
+        throw new Error(rejected);
+      }
+      if (Date.now() - startedAt > retry.maxWaitMs) {
+        loseRemote(target, `stream unavailable (HTTP ${status ?? "error"})`);
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (attempt === 0) {
+        options.log(`ACP stream returned HTTP ${status ?? "error"}; retrying`);
+      }
+      await backOff(target, attempt);
+    }
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  async function readStreams(
+    target: Remote,
+    sessionId: string | undefined,
+    first: ReadableStream<Uint8Array>,
+    entry: Promise<void>,
+  ): Promise<void> {
+    const key = sessionId ?? "";
+    let body = first;
+    let quietEnds = 0;
+    try {
+      /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
+      while (true) {
+        let received = false;
+        try {
+          for await (const message of readSse(body)) {
+            received = true;
+            handleServerMessage(target, message);
+          }
+        } catch {}
+        if (target.lost || closed || !hasPending(target, sessionId)) return;
+        quietEnds = received ? 0 : quietEnds + 1;
+        options.log("ACP stream ended; reconnecting");
+        await backOff(target, quietEnds);
+        body = await openOnce(target, sessionId);
+      }
+      /* oxlint-enable no-await-in-loop */
+    } finally {
+      if (target.streams.get(key) === entry) target.streams.delete(key);
+    }
+  }
+
+  async function ensureStream(target: Remote, sessionId?: string) {
+    const key = sessionId ?? "";
+    let ready = target.streams.get(key);
+    if (!ready) {
+      const opened = openOnce(target, sessionId);
+      const entry = opened.then(() => undefined);
+      ready = entry;
+      target.streams.set(key, entry);
+      opened.then(
+        (body) => {
+          readStreams(target, sessionId, body, entry).catch(() => undefined);
+        },
+        () => {
+          if (target.streams.get(key) === entry) target.streams.delete(key);
+        },
+      );
+    }
+    await ready;
+  }
+
+  function createRemote(stored: StoredAcpConnection): Remote {
+    return {
+      abort: new AbortController(),
+      connectionId: stored.connectionId,
+      cookie: stored.cookie,
+      expired: false,
+      initializeResult: stored.initializeResult,
+      lost: false,
+      streams: new Map(),
+    };
+  }
+
+  async function initializeFreshRemote(): Promise<Remote> {
+    const response = await fetchImpl(options.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: `${idPrefix}-initialize`,
+        method: acp.methods.agent.initialize,
+        params: {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        },
+      }),
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(
+        `ACP initialize returned HTTP ${response.status}${text ? `: ${text}` : ""}`,
+      );
+    }
+    const body = initializeResponseSchema.parse(await response.json());
+    if ("error" in body) {
+      throw new acp.RequestError(
+        body.error.code,
+        body.error.message,
+        body.error.data,
+      );
+    }
+    const connectionId = response.headers.get(CONNECTION_HEADER);
+    if (!connectionId) {
+      throw new Error("ACP initialize returned no Acp-Connection-Id");
+    }
+    const stored: StoredAcpConnection = {
+      connectionId,
+      cookie: responseCookies(response),
+      expiresAtMs: connectionExpiry(),
+      initializeResult: body.result,
+    };
+    const target = createRemote(stored);
+    await ensureStream(target);
+    await options.store.save(stored);
+    return target;
+  }
+
+  async function initializeRemote(): Promise<Remote> {
+    const stored = await options.store.load();
+    if (stored) {
+      const target = createRemote(stored);
+      try {
+        await ensureStream(target);
+        return target;
+      } catch (error) {
+        if (!target.expired) throw error;
+      }
+    }
+    return await initializeFreshRemote();
+  }
+
+  async function connect(): Promise<Remote> {
+    if (remote && !remote.lost) return remote;
+    connecting ??= initializeRemote()
+      .then((target) => {
+        remote = target;
+        return target;
+      })
+      .finally(() => {
+        connecting = undefined;
+      });
+    return await connecting;
+  }
+
+  async function call(
+    message: Omit<acp.AnyRequest, "id">,
+    origin?: Origin,
+  ): Promise<acp.AnyResponse> {
+    const target = await connect();
+    nextId += 1;
+    const id = `${idPrefix}-${nextId}`;
+    const sessionId = sessionIdOf(message.params);
+    const response = new Promise<acp.AnyResponse>((resolve) => {
+      const entry: Pending = { remote: target, resolve };
+      if (origin) entry.origin = origin;
+      if (sessionId) entry.sessionId = sessionId;
+      pending.set(id, entry);
+    });
+    const sent = (async () => {
+      await ensureStream(target, sessionId);
+      await post(target, { ...message, id }, sessionId);
+    })();
+    lastSends.set(sessionId ?? "", sent);
+    try {
+      await sent;
+    } catch (error) {
+      pending.delete(id);
+      throw error;
+    }
+    const result = await response;
+    if (
+      message.method === acp.methods.agent.authenticate &&
+      "result" in result
+    ) {
+      await options.store.renew(target.connectionId).catch((error: unknown) => {
+        options.log(`Could not renew the stored connection: ${String(error)}`);
+      });
+    }
+    return result;
+  }
+
+  async function authenticate(origin: Origin): Promise<acp.AnyResponse> {
+    signInWaiters.add(origin);
+    authenticating ??= connect()
+      .then(
+        async (target) =>
+          await call({
+            jsonrpc: "2.0",
+            method: acp.methods.agent.authenticate,
+            params: { methodId: authMethodId(target.initializeResult) },
+          }),
+      )
+      .finally(() => {
+        authenticating = undefined;
+      });
+    try {
+      return await authenticating;
+    } finally {
+      signInWaiters.delete(origin);
+    }
+  }
+
+  async function callWithRecovery(
+    client: Client,
+    message: acp.AnyRequest,
+  ): Promise<acp.AnyResponse> {
+    const origin = { client, id: message.id };
+    if (message.method === acp.methods.agent.authenticate) {
+      return await authenticate(origin);
+    }
+    const send = async () => await call(message, origin);
+    const response = await send().catch(async (error: unknown) => {
+      if (!isRemoteExpired(error)) throw error;
+      return await send();
+    });
+    if (!isAuthRequired(response)) return response;
+    const signedIn = await authenticate(origin);
+    return "error" in signedIn ? signedIn : await send();
+  }
+
+  async function forwardRequest(
+    client: Client,
+    message: acp.AnyRequest,
+  ): Promise<void> {
+    const sessionId = sessionIdOf(message.params);
+    if (sessionId) sessionOwners.set(sessionId, client);
+    let response: acp.AnyResponse;
+    try {
+      response = await callWithRecovery(client, message);
+    } catch (error) {
+      response = errorResponse(message.id, toRequestError(error));
+    }
+    const created = sessionResultSchema.safeParse(response);
+    if (created.success) {
+      sessionOwners.set(created.data.result.sessionId, client);
+    }
+    client.send({ ...response, id: message.id });
+  }
+
+  async function initialize(
+    client: Client,
+    message: acp.AnyRequest,
+  ): Promise<void> {
+    client.handlesUrlElicitation = urlElicitationCapabilitySchema.safeParse(
+      message.params,
+    ).success;
+    try {
+      const cached =
+        remote?.initializeResult ??
+        (await options.store.load())?.initializeResult;
+      const result = cached ?? (await connect()).initializeResult;
+      client.send({ jsonrpc: "2.0", id: message.id, result });
+      if (cached) {
+        void connect().catch((error: unknown) => {
+          options.log(`Could not connect to remote ACP: ${String(error)}`);
+        });
+      }
+    } catch (error) {
+      client.send(errorResponse(message.id, toRequestError(error)));
+    }
+  }
+
+  async function forwardWithoutResponse(
+    message: acp.AnyMessage,
+  ): Promise<void> {
+    const target = await connect();
+    const sessionId =
+      "method" in message ? sessionIdOf(message.params) : undefined;
+    await lastSends.get(sessionId ?? "")?.catch(() => undefined);
+    await post(target, message, sessionId);
+  }
+
+  function handleClientMessage(client: Client, message: acp.AnyMessage): void {
+    if (isRequest(message)) {
+      if (message.method === acp.methods.agent.initialize) {
+        void initialize(client, message);
+        return;
+      }
+      void forwardRequest(client, message);
+      return;
+    }
+    if (!("method" in message)) {
+      for (const owner of elicitationOwners.values()) {
+        if (owner.client === client && owner.message.id === message.id) {
+          owner.answered = true;
+        }
+      }
+    }
+    void forwardWithoutResponse(message).catch((error: unknown) => {
+      options.log(`Could not forward a client message: ${String(error)}`);
+    });
+  }
+
+  function detach(client: Client): void {
+    clients.delete(client);
+    resolvePending(
+      (entry) => entry.origin?.client === client,
+      "The ACP client disconnected",
+    );
+    for (const [key, owner] of sessionOwners) {
+      if (owner === client) sessionOwners.delete(key);
+    }
+    for (const [key, owner] of elicitationOwners) {
+      if (owner.client !== client) continue;
+      elicitationOwners.delete(key);
+      if (!owner.answered && pending.has(owner.requestId)) {
+        handleElicitation(owner.target, owner.message);
+      }
+    }
+  }
+
+  async function attach(stream: acp.Stream): Promise<void> {
+    const writer = stream.writable.getWriter();
+    let writes = Promise.resolve();
+    const client: Client = {
+      handlesUrlElicitation: false,
+      send: (message) => {
+        if (!clients.has(client)) return;
+        writes = writes
+          .then(async () => await writer.write(message))
+          .catch((error: unknown) => {
+            options.log(`Could not write to the ACP client: ${String(error)}`);
+          });
+      },
+    };
+    clients.add(client);
+    const reader = stream.readable.getReader();
+    try {
+      while (true) {
+        // oxlint-disable-next-line no-await-in-loop -- Client messages are handled in arrival order.
+        const next = await reader.read();
+        if (next.done) break;
+        handleClientMessage(client, next.value);
+      }
+    } catch (error) {
+      options.log(`ACP client stream failed: ${String(error)}`);
+    } finally {
+      detach(client);
+      reader.releaseLock();
+      await writes;
+      await writer.close().catch(() => undefined);
+    }
+  }
+
+  return {
+    attach,
+    clientCount: () => clients.size,
+    close: () => {
+      closed = true;
+      remote?.abort.abort();
+      remote = undefined;
+    },
+  };
+}

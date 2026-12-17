@@ -50,6 +50,11 @@ async function runChat(
   return await mod.runChat(argv, undefined, { pluginSet });
 }
 
+async function runAcp(argv: string[]): Promise<number> {
+  const mod = await import("./acp");
+  return await mod.runAcp(argv, process.env);
+}
+
 async function runAdmin(argv: string[]): Promise<number> {
   const mod = await import("./admin");
   return await mod.runAdmin(argv, process.env);
@@ -83,7 +88,7 @@ export async function runMain(
   }
   const command = topLevelCommand(argv);
   const cliPluginsModule =
-    command && command !== "init" && command !== "admin"
+    command && command !== "init" && command !== "admin" && command !== "acp"
       ? await import("./plugins")
       : undefined;
   const pluginSet = cliPluginsModule
@@ -94,6 +99,7 @@ export async function runMain(
       ? await cliPluginsModule.loadCliPluginCommands(pluginSet)
       : undefined;
   const exitCode = await runCli(argv, {
+    runAcp,
     runAdmin,
     runServiceAccount: async (serviceAccountArgv) =>
       await runServiceAccount(serviceAccountArgv, pluginSet),

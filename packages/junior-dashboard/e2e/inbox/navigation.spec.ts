@@ -443,7 +443,7 @@ test.describe("new UI", () => {
     const title = page.getByRole("heading", {
       name: "Checkout latency triage",
     });
-    const backToConversations = page.getByRole("link", {
+    const backToThreads = page.getByRole("link", {
       name: "Back to Threads",
     });
     const backToInbox = page.getByRole("link", { name: "Back to Inbox" });
@@ -452,11 +452,11 @@ test.describe("new UI", () => {
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
     await expect(inbox).not.toHaveAttribute("aria-current");
-    await expect(backToConversations).toHaveAttribute(
+    await expect(backToThreads).toHaveAttribute(
       "href",
       "/inbox?view=conversations",
     );
-    await backToConversations.click();
+    await backToThreads.click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -473,7 +473,7 @@ test.describe("new UI", () => {
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
     await expect(inbox).not.toHaveAttribute("aria-current");
-    await expect(backToConversations).toHaveAttribute(
+    await expect(backToThreads).toHaveAttribute(
       "href",
       "/inbox?view=conversations",
     );

@@ -44,13 +44,14 @@ export async function getsFailureNotice(
     return true;
   }
   const source = await findTurnSource(engineCtx, turn.turnId);
-  return source !== undefined && inputSource(source).kind === "slack";
+  const kind = source === undefined ? undefined : inputSource(source).kind;
+  return kind === "slack" || kind === "local";
 }
 
 export async function recordFailureNotice(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
@@ -71,7 +72,7 @@ export async function recordFailureNotice(
     { executor, state: engineCtx.state },
     {
       botName: bot.name,
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       turnId: turn.turnId,
       text,
       createdAtMs: (turn.endedAt ?? new Date()).getTime(),

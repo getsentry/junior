@@ -16,30 +16,29 @@ import { createSlackDestination } from "@/chat/destination";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/status-send";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   clearSlackPendingReactions,
   slackInboundMessageId,
-} from "@/chat/task-execution/slack-work";
+} from "@/chat/ingress/slack-inbound-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 
 export const SLACK_STOP_ACK = "Stopped.";
 
 export function slackStopButtonRequest(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   eventTs: string;
   installation: SlackInstallationContext;
 }): StopRequest {
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: Math.floor(Number(args.eventTs) * 1_000),
     destination: createSlackDestination({
       channelId: args.channelId,
       teamId: args.installation.teamId,
     }),
     inboundMessageId: slackInboundMessageId({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       installation: args.installation,
       slackId: `agent_session_stopped:${args.eventTs}`,
     }),
@@ -53,7 +52,7 @@ export async function handleSlackStop(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -66,9 +65,8 @@ export async function handleSlackStop(
   args: {
     adapter: SlackAdapter;
     canonicalSlackThreadId: string;
-    conversationId: string;
-    conversationStore?: ThreadStore | undefined;
-    queue: ThreadWorkQueue;
+    threadId: string;
+    threadStore?: ThreadStore | undefined;
     request?: StopRequest | undefined;
     slackThread?: { channelId: string; threadTs: string } | undefined;
     state: StateAdapter;
@@ -77,25 +75,22 @@ export async function handleSlackStop(
 ): Promise<void> {
   if (args.stopMessage) {
     await saveSkippedSlackMessage(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       message: args.stopMessage.message,
       skippedReason: `${SubscribedReplyReason.ThreadOptOut}:${args.stopMessage.stopReason}`,
     });
   }
-  const thread = await (args.conversationStore ?? app.stores.conversations).get(
-    {
-      conversationId: args.conversationId,
-    },
-  );
+  const thread = await (args.threadStore ?? app.stores.threads).get({
+    threadId: args.threadId,
+  });
   const lead = isLead(thread?.kind);
   let duplicate = false;
   let stopped: StopThreadResult;
   try {
     stopped = await stopThread(app, {
-      conversationId: args.conversationId,
-      conversationStore: args.conversationStore,
+      threadId: args.threadId,
+      threadStore: args.threadStore,
       message: args.request,
-      queue: args.queue,
       state: args.state,
     });
     duplicate = stopped.status === "duplicate";

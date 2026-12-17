@@ -65,7 +65,7 @@ export async function compat__writeReplySettled(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
-    conversationId: string;
+    threadId: string;
     turnId: string;
     eventSeq: number;
     text: string;
@@ -83,7 +83,7 @@ export async function compat__writeReplySettled(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, args.conversationId),
+        eq(juniorTurnOutbox.threadId, args.threadId),
         eq(juniorTurnOutbox.eventSeq, args.eventSeq),
       ),
     );
@@ -108,10 +108,10 @@ export async function compat__writeReplySettled(
   }
   const destination = destinationSchema.safeParse(last.destination).data;
   await createSqlThreadEventStore(executor, state).append(
-    args.conversationId,
+    args.threadId,
     await compatReplyEvents(
       { executor, state },
-      args.conversationId,
+      args.threadId,
       args.turnId,
       [
         {
@@ -131,7 +131,7 @@ export async function compat__writeReplySettled(
 
 export async function compat__writeOpenTurnReplies(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  args: { conversationId: string; turnId: string; botName: string },
+  args: { threadId: string; turnId: string; botName: string },
 ): Promise<void> {
   if ((await findTurnDestination({ executor }, args.turnId)) !== null) {
     return;
@@ -141,7 +141,7 @@ export async function compat__writeOpenTurnReplies(
     return;
   }
   const replies = (
-    await findTurnReplies({ executor }, turn.conversationId, turn.turnId)
+    await findTurnReplies({ executor }, turn.threadId, turn.turnId)
   ).flatMap((row) => {
     const text = replyText(row);
     return text
@@ -158,10 +158,10 @@ export async function compat__writeOpenTurnReplies(
     return;
   }
   await createSqlThreadEventStore(executor, state).append(
-    turn.conversationId,
+    turn.threadId,
     await compatReplyEvents(
       { executor, state },
-      turn.conversationId,
+      turn.threadId,
       turn.turnId,
       replies,
       args.botName,
@@ -172,9 +172,9 @@ export async function compat__writeOpenTurnReplies(
 export async function compat__bindReplySlackThread(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     destination: Destination;
-    providerConversationId: string;
+    providerThreadId: string;
   },
 ): Promise<void> {
   const { destination } = args;
@@ -182,7 +182,7 @@ export async function compat__bindReplySlackThread(
     destination.platform !== "slack" ||
     !threadTakesDestination(
       await createSqlStore(executor, state).get({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
       }),
       destination,
     )
@@ -190,11 +190,11 @@ export async function compat__bindReplySlackThread(
     return;
   }
   const binding = {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     provider: "slack",
     providerTenantId: destination.teamId,
     providerDestinationId: destination.channelId,
-    providerConversationId: args.providerConversationId,
+    providerThreadId: args.providerThreadId,
   };
   if (await claimProviderThread(executor, binding)) {
     await startLocationSlackThread(executor, binding);
@@ -215,7 +215,7 @@ const failureNoticePayloadSchema = z.object({
 
 export async function compat__hasFailureNotice(
   { executor }: Pick<EngineContext, "executor">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<boolean> {
   const [row] = await executor
     .db()
@@ -223,7 +223,7 @@ export async function compat__hasFailureNotice(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         eq(
           juniorThreadEvents.idempotencyKey,
           `message:${failureNoticeMessageId(turn.turnId)}`,
@@ -237,7 +237,7 @@ export async function compat__writeFailureNotice(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
-    conversationId: string;
+    threadId: string;
     turnId: string;
     text: string;
     createdAtMs: number;
@@ -253,10 +253,10 @@ export async function compat__writeFailureNotice(
     ...(args.slack ? { meta: { source: "slack" as const } } : undefined),
   });
   const idempotencyKey = `message:${message.messageId}`;
-  await createSqlThreadEventStore(executor, state).append(args.conversationId, [
+  await createSqlThreadEventStore(executor, state).append(args.threadId, [
     ...(await compatReplyEvents(
       { executor, state },
-      args.conversationId,
+      args.threadId,
       args.turnId,
       [],
       args.botName,
@@ -280,7 +280,7 @@ export async function compat__writeFailureNotice(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.threadId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
@@ -331,7 +331,7 @@ export async function compat__writeTurnEnded(
   });
   const replies = behavior.gated
     ? []
-    : await findTurnReplies({ executor }, turn.conversationId, turn.turnId);
+    : await findTurnReplies({ executor }, turn.threadId, turn.turnId);
   const settled = (
     await executor
       .db()
@@ -362,7 +362,7 @@ export async function compat__writeTurnEnded(
     ...(unrouted
       ? replies
       : replies.filter((row) => skipped.includes(row.seq))),
-    ...(await findAnswerEvents({ executor }, turn.conversationId, skipped)),
+    ...(await findAnswerEvents({ executor }, turn.threadId, skipped)),
   ];
   const undelivered = undeliveredRows.flatMap((row) => {
     const text = replyText(row) ?? runAnswerReplyText(row);
@@ -396,8 +396,7 @@ export async function compat__writeTurnEnded(
   const replyFailure = await findReplyFailure({ executor }, turn);
   const liveWatch =
     turn.state === "completed" &&
-    (await listWatches({ state }, { conversationId: turn.conversationId }))
-      .length > 0;
+    (await listWatches({ state }, { threadId: turn.threadId })).length > 0;
   const end = compatEndEvent(
     turn,
     endedAt.getTime(),
@@ -410,11 +409,11 @@ export async function compat__writeTurnEnded(
     (await compat__hasFailureNotice({ executor }, turn));
   await executor.transaction(async () => {
     await createSqlThreadEventStore(executor, state).append(
-      turn.conversationId,
+      turn.threadId,
       [
         ...(await compatReplyEvents(
           { executor, state },
-          turn.conversationId,
+          turn.threadId,
           turn.turnId,
           undelivered,
           botName,
@@ -433,11 +432,11 @@ export async function compat__writeTurnEnded(
     );
     if (behavior.promptMode === "lead") {
       if (turn.state !== "completed" || replyFailure) {
-        await failTurnRequests(executor.db(), turn.conversationId, turn.turnId);
+        await failTurnRequests(executor.db(), turn.threadId, turn.turnId);
       } else if (history) {
         const reactions = await closeRequests(
           executor.db(),
-          turn.conversationId,
+          turn.threadId,
           turn.turnId,
           {
             requests:
@@ -448,14 +447,14 @@ export async function compat__writeTurnEnded(
         );
         if (reactions.length)
           await createSqlThreadEventStore(executor, state).append(
-            turn.conversationId,
+            turn.threadId,
             reactions,
           );
       }
     }
     await compat__recordCoreProgress(
       executor.db(),
-      turn.conversationId,
+      turn.threadId,
       endedAt.getTime(),
     );
   });
@@ -643,7 +642,7 @@ function compatEndEvent(
 
 export async function compat__hasWrittenTurnEnd(
   { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<TurnRecord, "conversationId" | "turnId">,
+  turn: Pick<TurnRecord, "threadId" | "turnId">,
 ): Promise<boolean> {
   const [row] = await executor
     .db()
@@ -651,7 +650,7 @@ export async function compat__hasWrittenTurnEnd(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         eq(juniorThreadEvents.idempotencyKey, turnTerminalKey(turn.turnId)),
       ),
     )

@@ -81,14 +81,14 @@ export async function attachActivityPreviewMentions(
   const mentions = await resolveMentions(
     app,
     executor,
-    entries.map(([conversationId, preview]) => ({
-      tenantId: tenants.get(conversationId),
+    entries.map(([threadId, preview]) => ({
+      tenantId: tenants.get(threadId),
       texts: [preview.text],
     })),
   );
   return new Map(
-    entries.map(([conversationId, preview], index) => [
-      conversationId,
+    entries.map(([threadId, preview], index) => [
+      threadId,
       withMentions(preview, mentions[index]!),
     ]),
   );

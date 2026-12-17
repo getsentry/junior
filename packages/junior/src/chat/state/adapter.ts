@@ -9,6 +9,7 @@ import {
   REDIS_STATE_KEY_PREFIX,
   REDIS_STATE_VALUE_KEY_PREFIX,
 } from "@/chat/state/redis-keys";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
 
@@ -301,6 +302,8 @@ export function createAppState(
   const queued = createQueuedStateAdapter(connecting, { activeLockMaxAgeMs });
   return {
     ...queued,
+    get: async (key) => readLegacyThreadKeys(await queued.get(key)),
+    getList: async (key) => readLegacyThreadKeys(await queued.getList(key)),
     redis: () => redis,
     keyPrefix: config.state.keyPrefix,
     close: async () => {
@@ -352,7 +355,7 @@ export async function getStateValues(
   return values.map((value) => {
     if (value === null) return null;
     try {
-      return JSON.parse(value) as unknown;
+      return readLegacyThreadKeys(JSON.parse(value) as unknown);
     } catch {
       return value;
     }

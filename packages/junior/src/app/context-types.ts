@@ -53,7 +53,7 @@ export interface AppContext {
   slackUsers: SlackUserCache;
   skillDiscovery: SkillDiscoveryCache;
   gatewayProviderCopies: GatewayProviderCopies;
-  conversationTitles: Map<string, Promise<string | undefined>>;
+  threadTitles: Map<string, Promise<string | undefined>>;
   stepToolPlans: WeakMap<
     ClaimedTurn,
     ToolPlan & {

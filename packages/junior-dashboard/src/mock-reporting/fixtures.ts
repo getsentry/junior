@@ -292,18 +292,18 @@ function withMockViewerState<
   T extends { threadId: string; displayTitle: string; status: string },
 >(
   report: T & { archivedAt?: string | null | undefined },
-  pinConversationId = report.threadId,
+  pinThreadId = report.threadId,
 ): T & {
   archivedAt: string | undefined;
   pinnedAt: string | null;
   pinPosition?: number;
 } {
-  const pinPosition = mockPinPositions.get(pinConversationId);
+  const pinPosition = mockPinPositions.get(pinThreadId);
   return {
     ...report,
     displayTitle: mockTitles.get(report.threadId) ?? report.displayTitle,
     archivedAt: mockArchivedAt.get(report.threadId),
-    pinnedAt: mockPinnedThreadIds.has(pinConversationId) ? NOW : null,
+    pinnedAt: mockPinnedThreadIds.has(pinThreadId) ? NOW : null,
     ...(pinPosition === undefined ? undefined : { pinPosition }),
   };
 }
@@ -1383,7 +1383,7 @@ function advisorThread(
   return {
     ...conversation,
     kind: "task",
-    parentThreadId: parentThreadId,
+    parentThreadId,
     archivedAt: mockArchivedAt.get(threadId) ?? null,
   };
 }
@@ -1402,7 +1402,7 @@ function mockChildThread(
     displayTitle,
     kind: "thread",
     isParticipant: true,
-    parentThreadId: parentThreadId,
+    parentThreadId,
     archivedAt: mockArchivedAt.get(threadId) ?? null,
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
     startedAt,
@@ -4720,7 +4720,7 @@ export function readMockAutomationExecutions(
   const tokens = [1_200, 480, 210, 3_400, 90, undefined, 1_800, 320] as const;
   const executions = Array.from({ length: 8 }, (_, index) => {
     const status = statuses[index % statuses.length]!;
-    const hasConversation = index !== 5;
+    const hasThread = index !== 5;
     const costUsd = costs[index % costs.length];
     const durationMs = durations[index % durations.length];
     const totalTokens = tokens[index % tokens.length];
@@ -4737,7 +4737,7 @@ export function readMockAutomationExecutions(
         ? { scheduledFor: new Date(executedAtMs - 60_000).toISOString() }
         : undefined),
       startedAt: new Date(executedAtMs - (durationMs ?? 5_000)).toISOString(),
-      ...(hasConversation
+      ...(hasThread
         ? {
             threadId: index % 2 === 0 ? SCHEDULER_THREAD_ID : ACTIVE_THREAD_ID,
             title: titles[index % titles.length],

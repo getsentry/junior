@@ -1,0 +1,15 @@
+{
+  "originHash" : "9e15d429a21d302d3c063b6f0bf547bc94fa5c20af01ca88e5bbae1c3a5766cb",
+  "pins" : [
+    {
+      "identity" : "swift-tagged",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pointfreeco/swift-tagged",
+      "state" : {
+        "revision" : "3907a9438f5b57d317001dc99f3f11b46882272b",
+        "version" : "0.10.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -8,7 +8,7 @@ export type PluginModelCostSource = keyof typeof pluginModelCostEventNames;
 export function createPluginModelCostRecorder(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     pluginName: string;
     source: PluginModelCostSource;
     toolName?: string;
@@ -19,7 +19,7 @@ export function createPluginModelCostRecorder(
     await runBestEffort(
       async () => {
         await app.stores.events.append(
-          args.conversationId,
+          args.threadId,
           [
             {
               createdAtMs: Date.now(),

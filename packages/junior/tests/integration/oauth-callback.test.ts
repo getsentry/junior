@@ -1,4 +1,5 @@
 import { request as httpRequest } from "node:http";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import path from "node:path";
 import type { AppContext } from "@/app/context-types";
 import { http, HttpResponse } from "msw";
@@ -63,6 +64,7 @@ describe("oauth callback integration", () => {
       {
         botName: app.config.bot.name,
         catalog: app.catalog,
+        engineCtx: createEngineContext(app),
       },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
@@ -101,7 +103,9 @@ describe("oauth callback integration", () => {
       ),
     );
     const threadId = "local:oauth:loopback";
-    const callback = await startLocalOAuthCallbackServer(app);
+    const callback = await startLocalOAuthCallbackServer(app, {
+      engineCtx: createEngineContext(app),
+    });
 
     try {
       const state = await createLocalOAuthState(app, callback.port);
@@ -112,7 +116,7 @@ describe("oauth callback integration", () => {
         provider: "eval-oauth",
         destination: {
           platform: "local",
-          conversationId: threadId,
+          threadId,
         },
         source: createLocalSource(threadId),
         scope: "read",
@@ -160,7 +164,9 @@ describe("oauth callback integration", () => {
           },
         ),
       );
-      callback = await startLocalOAuthCallbackServer(app);
+      callback = await startLocalOAuthCallbackServer(app, {
+        engineCtx: createEngineContext(app),
+      });
     });
 
     afterEach(async () => {
@@ -176,7 +182,7 @@ describe("oauth callback integration", () => {
         userId: "local-cli",
         actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
-        destination: { platform: "local", conversationId: threadId },
+        destination: { platform: "local", threadId },
         source: createLocalSource(threadId),
         scope: "read",
       });

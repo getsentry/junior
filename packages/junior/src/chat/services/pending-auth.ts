@@ -1,7 +1,5 @@
-import type { AppContext } from "@/app/context-types";
 import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
-import type { ThreadPendingAuthState, ThreadState } from "@/chat/state/thread";
-import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
 
 const AUTH_LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
 
@@ -28,75 +26,4 @@ export function canReusePendingAuthLink(args: {
     pendingAuth.linkSentAtMs + AUTH_LINK_REUSE_WINDOW_MS >
       (args.nowMs ?? Date.now())
   );
-}
-
-export function getThreadPendingAuth(args: {
-  conversation: ThreadState;
-  kind: "mcp";
-  provider: string;
-  actorId: string;
-  scope?: string;
-}): Extract<ThreadPendingAuthState, { kind: "mcp" }> | undefined;
-export function getThreadPendingAuth(args: {
-  conversation: ThreadState;
-  kind: "plugin";
-  provider: string;
-  actorId: string;
-  scope?: string;
-}): Extract<ThreadPendingAuthState, { kind: "plugin" }> | undefined;
-export function getThreadPendingAuth(args: {
-  conversation: ThreadState;
-  kind: AuthorizationPauseKind;
-  provider: string;
-  actorId: string;
-  scope?: string;
-}): ThreadPendingAuthState | undefined {
-  const pendingAuth = args.conversation.processing.pendingAuth;
-  if (!pendingAuth) {
-    return undefined;
-  }
-  if (
-    pendingAuth.kind !== args.kind ||
-    pendingAuth.provider !== args.provider ||
-    pendingAuth.actorId !== args.actorId ||
-    pendingAuth.scope !== args.scope
-  ) {
-    return undefined;
-  }
-  return pendingAuth;
-}
-
-export function clearPendingAuth(
-  thread: ThreadState,
-  sessionId?: string,
-): void {
-  if (!thread.processing.pendingAuth) {
-    return;
-  }
-  if (sessionId && thread.processing.pendingAuth.sessionId !== sessionId) {
-    return;
-  }
-  thread.processing.pendingAuth = undefined;
-}
-
-export async function abandonReplacedPendingAuth(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
-  args: {
-    conversationId: string | undefined;
-    previousPendingAuth: ThreadPendingAuthState | undefined;
-    nextPendingAuth: ThreadPendingAuthState;
-  },
-): Promise<void> {
-  if (
-    args.previousPendingAuth &&
-    args.previousPendingAuth.sessionId !== args.nextPendingAuth.sessionId &&
-    args.conversationId
-  ) {
-    await abandonTurnRecord(app, {
-      conversationId: args.conversationId,
-      turnId: args.previousPendingAuth.sessionId,
-      errorMessage:
-        "Abandoned by a newer auth-blocked request in the same conversation.",
-    });
-  }
 }

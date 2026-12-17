@@ -347,13 +347,13 @@ function buildWorldSection(world: string | null): string | null {
 }
 
 function buildRuntimeSection(params: {
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
-    params.conversationId
-      ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
+    params.threadId
+      ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.threadId)}`
       : "",
     params.slackChannel?.type
       ? `- slack.channel.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
@@ -414,7 +414,7 @@ function formatSourceLines(source: Source): string[] {
     case "local":
       return [
         `- source.kind: ${source.kind}`,
-        `- source.thread_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
+        `- source.thread_id: ${escapeTagTextAndQuotes(source.threadId)}`,
       ];
     case "slack":
       return [
@@ -447,7 +447,7 @@ function formatDestinationLines(destination: Destination): string[] {
   if (destination.platform === "local") {
     return [
       "- destination.platform: local",
-      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
+      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.threadId)}`,
     ];
   }
 
@@ -673,7 +673,7 @@ function buildThreadNotesSection(notes: string[] | undefined): string | null {
     ...notes.map((note) => `- ${note}`),
   ];
   return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.conversationNotes,
+    REQUEST_CONTEXT_SECTION_TAG.threadNotes,
     escapeTagTextAndQuotes(lines.join("\n")),
   );
 }
@@ -710,12 +710,12 @@ type TurnContextPromptInput = {
   requests?: string | undefined;
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
-  conversationNotes?: string[];
+  threadNotes?: string[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   userCustomization?: string;
   turnInput?: TurnInputSender;
   runtime?: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     slackChannel?: SlackChannelContext | undefined;
   };
   dispatch?: {
@@ -764,7 +764,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const threadNotes = buildThreadNotesSection(params.conversationNotes);
+  const threadNotes = buildThreadNotesSection(params.threadNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );

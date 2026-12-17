@@ -25,7 +25,7 @@ import { inboxItemOwnedByThread } from "@/inbox/owner";
 import type { NewThreadEvent } from "@/threads/history";
 import { threadDetailTouch } from "@/threads/sql/detail-version";
 
-type Context = Pick<ToolRuntimeContext, "app" | "conversationId" | "turnId">;
+type Context = Pick<ToolRuntimeContext, "app" | "threadId" | "turnId">;
 
 export function awaitingDecision(db: JuniorDatabase) {
   return exists(
@@ -65,10 +65,7 @@ export async function openRequests(context: Context) {
     })
     .from(requests)
     .where(
-      and(
-        eq(requests.leadId, context.conversationId),
-        eq(requests.status, "open"),
-      ),
+      and(eq(requests.leadId, context.threadId), eq(requests.status, "open")),
     )
     .orderBy(asc(requests.messageSeq));
   const current = rows.filter((row) => row.turnId === context.turnId);
@@ -109,9 +106,9 @@ export async function linkRequestWork(
 ) {
   const db = context.app.sql.db();
   await db
-    .with(threadDetailTouch(db, [context.conversationId]))
+    .with(threadDetailTouch(db, [context.threadId]))
     .insert(juniorLeadWork)
-    .values({ leadId: context.conversationId, messageSeq: seq, childId })
+    .values({ leadId: context.threadId, messageSeq: seq, childId })
     .onConflictDoNothing();
 }
 
@@ -244,10 +241,10 @@ export async function stopRequests(
       ),
     )
     .returning({ leadId: requests.leadId, seq: requests.messageSeq });
-  return leadIds.map((conversationId) => ({
-    conversationId,
+  return leadIds.map((threadId) => ({
+    threadId,
     stopped: cancelled.flatMap((row) =>
-      row.leadId === conversationId ? [row.seq] : [],
+      row.leadId === threadId ? [row.seq] : [],
     ),
   }));
 }

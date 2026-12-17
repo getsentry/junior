@@ -1,6 +1,6 @@
 import { createEventSource, type Source } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-steps/mailbox-turn";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { WaitingInput } from "@/core/turn/place";
 import { decidePlacement } from "@/turn-steps/placement-rules";
@@ -10,7 +10,7 @@ const T0 = Date.UTC(2026, 10, 28, 8, 0, 0);
 const PERSON: Source = {
   kind: "web",
   visibility: "private",
-  conversationId: "web:conversation-1",
+  threadId: "web:conversation-1",
 };
 const EVENT = createEventSource({
   eventKey: "event-key",
@@ -21,7 +21,7 @@ const EVENT = createEventSource({
 const PARENT_ID = "agent:parent";
 const PARENT: Source = {
   kind: "parent_message",
-  parentConversationId: PARENT_ID,
+  parentThreadId: PARENT_ID,
 };
 
 function input(

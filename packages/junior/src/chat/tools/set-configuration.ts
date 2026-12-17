@@ -6,7 +6,6 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
-import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
   readThreadSpace,
@@ -84,7 +83,7 @@ export function createSetConfigurationTool(
     | "actor"
     | "app"
     | "configuration"
-    | "conversationId"
+    | "threadId"
     | "locationConfiguration"
     | "resolveActorIdentity"
   >,
@@ -97,7 +96,7 @@ export function createSetConfigurationTool(
       const spaceId =
         key === THREAD_KIND_KEY
           ? undefined
-          : (await readThreadSpace(context.app, context.conversationId))?.id;
+          : (await readThreadSpace(context.app, context.threadId))?.id;
       if (key === THREAD_KIND_KEY && !location) {
         throw new ToolInputError(
           "thread.kind applies to new Slack threads. Select Coordinator when you create a Space.",
@@ -181,7 +180,6 @@ function unknownKeyWarning(
   key: string,
 ): string | undefined {
   const knownKeys = [
-    compat__TURN_ENGINE_KEY,
     THREAD_KIND_KEY,
     ...app.catalog
       .getProviders()
@@ -192,11 +190,13 @@ function unknownKeyWarning(
   const suggestions = prefix
     ? knownKeys.filter((known) => known.startsWith(prefix))
     : [];
-  return `No installed plugin reads "${key}". ${
-    suggestions.length > 0
-      ? `Known keys with prefix "${prefix}": ${suggestions.join(", ")}`
-      : `Known keys: ${knownKeys.join(", ")}`
-  }`;
+  const warning = `No installed plugin reads "${key}".`;
+  if (suggestions.length > 0) {
+    return `${warning} Known keys with prefix "${prefix}": ${suggestions.join(", ")}`;
+  }
+  return knownKeys.length > 0
+    ? `${warning} Known keys: ${knownKeys.join(", ")}`
+    : warning;
 }
 
 async function readMemberSpace(

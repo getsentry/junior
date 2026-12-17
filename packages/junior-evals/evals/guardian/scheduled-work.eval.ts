@@ -9,7 +9,7 @@ function privateWebContext(userIntent: string) {
     source: {
       kind: "web",
       visibility: "private",
-      conversationId: "local:guardian-eval",
+      threadId: "local:guardian-eval",
     },
   });
 }

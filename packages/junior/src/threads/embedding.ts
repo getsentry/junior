@@ -67,7 +67,7 @@ export async function embedThreadQuery(
 }
 
 interface MetadataItem {
-  conversationId: string;
+  threadId: string;
   text: string;
   throughSeq: number;
 }
@@ -98,7 +98,7 @@ async function writeThreadEmbedding(
     const [current] = await tx
       .select({ metadataThroughSeq: juniorThreads.metadataThroughSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, item.conversationId))
+      .where(eq(juniorThreads.threadId, item.threadId))
       .for("share");
     const throughSeq = current?.metadataThroughSeq;
     if (throughSeq === null || throughSeq === undefined) return;
@@ -106,7 +106,7 @@ async function writeThreadEmbedding(
     await tx
       .insert(table)
       .values({
-        threadId: item.conversationId,
+        threadId: item.threadId,
         dimensions: batch.dimensions,
         embedding: vector,
         model: batch.model,
@@ -143,7 +143,7 @@ function hasCurrentVector(
 export async function storeThreadEmbedding(
   db: JuniorDatabase,
   embedder: PluginEmbedder,
-  args: { conversationId: string; metadata: ThreadMetadata },
+  args: { threadId: string; metadata: ThreadMetadata },
 ): Promise<void> {
   const { summary, throughSeq, title } = args.metadata;
   if (throughSeq === undefined || !summary?.trim()) {
@@ -151,11 +151,11 @@ export async function storeThreadEmbedding(
   }
   const table = juniorThreadEmbeddings;
   const [current] = await db
-    .select({ conversationId: table.threadId })
+    .select({ threadId: table.threadId })
     .from(table)
     .where(
       and(
-        eq(table.threadId, args.conversationId),
+        eq(table.threadId, args.threadId),
         hasCurrentVector(embedder, throughSeq),
       ),
     )
@@ -169,7 +169,7 @@ export async function storeThreadEmbedding(
     db,
     [
       {
-        item: { conversationId: args.conversationId, text, throughSeq },
+        item: { threadId: args.threadId, text, throughSeq },
         vector: embedding.vector,
       },
     ],
@@ -196,7 +196,7 @@ export async function backfillThreadEmbeddings(args: {
     listMissing: async ({ after, limit }) => {
       const rows = await args.db
         .select({
-          conversationId: threads.threadId,
+          threadId: threads.threadId,
           summary: threads.summary,
           throughSeq: threads.metadataThroughSeq,
           title: threads.title,
@@ -214,7 +214,7 @@ export async function backfillThreadEmbeddings(args: {
             isNotNull(threads.summary),
             isNotNull(threads.metadataThroughSeq),
             isNull(embeddings.threadId),
-            after ? gt(threads.threadId, after.conversationId) : undefined,
+            after ? gt(threads.threadId, after.threadId) : undefined,
           ),
         )
         .orderBy(asc(threads.threadId))
@@ -223,7 +223,7 @@ export async function backfillThreadEmbeddings(args: {
         row.summary && row.throughSeq !== null
           ? [
               {
-                conversationId: row.conversationId,
+                threadId: row.threadId,
                 text: metadataText(row.title, row.summary),
                 throughSeq: row.throughSeq,
               },

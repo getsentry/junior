@@ -5,11 +5,11 @@ export type LogAttributeValue = string | number | boolean | string[];
 export type LogAttributes = Record<string, LogAttributeValue>;
 
 export interface LogContext {
-  conversationId?: string | undefined;
-  rootConversationId?: string | undefined;
+  threadId?: string | undefined;
+  rootThreadId?: string | undefined;
   platform?: string | undefined;
   requestId?: string | undefined;
-  messageConversationId?: string | undefined;
+  messageThreadId?: string | undefined;
   destinationName?: string | undefined;
   userId?: string | undefined;
   userName?: string | undefined;
@@ -17,7 +17,7 @@ export interface LogContext {
   userFullName?: string | undefined;
   runId?: string | undefined;
   turnId?: string | undefined;
-  turnEngine?: "main" | "core";
+  turnEngine?: "core";
   turnSourceKind?: string | undefined;
   eventType?: string | undefined;
   actorType?: string;
@@ -41,13 +41,13 @@ function definedAttributes(
 
 export function logContextToAttributes(context: LogContext): LogAttributes {
   return definedAttributes({
-    "gen_ai.conversation.id": context.conversationId,
-    "app.conversation.root_id": context.rootConversationId,
+    "gen_ai.conversation.id": context.threadId,
+    "app.conversation.root_id": context.rootThreadId,
     "app.platform": context.platform,
     "app.request.id": context.requestId,
     "messaging.system":
       context.platform === "slack" ? "slack" : context.platform,
-    "messaging.message.conversation_id": context.messageConversationId,
+    "messaging.message.conversation_id": context.messageThreadId,
     "messaging.destination.name": context.destinationName,
     "user.id": context.userId,
     "user.name": context.userName,
@@ -76,10 +76,6 @@ export function runWithLogAttributes<T>(
     scope.setAttributes(attributes);
     return callback();
   });
-}
-
-export function updateLogAttributes(attributes: LogAttributes): void {
-  Sentry.getCurrentScope().setAttributes(attributes);
 }
 
 function isLogAttributeValue(value: unknown): value is LogAttributeValue {

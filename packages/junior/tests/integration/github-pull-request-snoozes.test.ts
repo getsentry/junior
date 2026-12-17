@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createThreadFixture, type ThreadFixture } from "../fixtures/thread";
+import { createThreadFixture } from "../fixtures/thread";
 import {
   createGitHubApp,
   linkGitHubMember,
@@ -28,7 +28,6 @@ const T0 = Date.parse("2026-01-02T03:00:00Z");
 
 let app: Awaited<ReturnType<typeof createGitHubApp>>["app"];
 let appContext: AppContext;
-let fixture: ThreadFixture;
 let tasks: ReturnType<typeof createPluginTaskQueueTestAdapter>;
 
 function pullRequest(overrides: Record<string, unknown> = {}) {
@@ -55,8 +54,8 @@ function pullRequest(overrides: Record<string, unknown> = {}) {
 async function snoozeUntil(app: AppContext, eventType: string) {
   const ana = await user(app, "ana@example.com");
   await addPullRequestItem(app, ROOT, [ana], TITLE);
-  const asAna = api(app, fixture, ana);
-  const snoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
+  const asAna = api(app, ana);
+  const snoozed = await asAna.snoozeOn({ threadId: ROOT }, [
     { eventType, outcome: "wake" },
   ]);
   expect(snoozed.status).toBe(201);
@@ -148,7 +147,7 @@ describe("GitHub pull request snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     await thread(testApp(), ROOT, "public");
     stubGitHubApp();
     mswServer.use(
@@ -321,7 +320,7 @@ describe("GitHub pull request snoozes", () => {
     const asAna = await snoozeUntil(appContext, "pull_request.merge_conflict");
     await comment(true);
 
-    const resnoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
+    const resnoozed = await asAna.snoozeOn({ threadId: ROOT }, [
       { eventType: "pull_request.merge_conflict.resolved", outcome: "wake" },
     ]);
     expect(resnoozed.status).toBe(201);

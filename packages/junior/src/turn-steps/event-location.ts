@@ -22,8 +22,8 @@ export async function refreshEventDestinations(
     return;
   }
   const { destination, answerDestinations } = await eventDestinations(
-    app.stores.conversations,
-    turn.conversationId,
+    app.stores.threads,
+    turn.threadId,
   );
   await setUnreadInputDestination(
     { executor },

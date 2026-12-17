@@ -1,12 +1,6 @@
-import { http } from "msw";
 import { JUNIOR_TURN_ENDED_CALLBACK_ROUTE } from "@/deployment";
-import { mswServer } from "../msw/server";
-import { postedText } from "./slack-post-faults";
 
-export function createLostReplies(args: {
-  core: boolean;
-  loseWorker: () => Promise<never>;
-}) {
+export function createLostReplies() {
   let dropTurnEnded = false;
   return {
     push: async (
@@ -20,22 +14,8 @@ export function createLostReplies(args: {
       }
       return await send();
     },
-    loseNextReplySend: (text: string) => {
-      if (args.core) {
-        dropTurnEnded = true;
-        return;
-      }
-      let lost = false;
-      mswServer.use(
-        http.post(
-          "https://slack.com/api/chat.postMessage",
-          async ({ request }) => {
-            if (lost || (await postedText(request)) !== text) return undefined;
-            lost = true;
-            return await args.loseWorker();
-          },
-        ),
-      );
+    loseNextReplySend: () => {
+      dropTurnEnded = true;
     },
   };
 }

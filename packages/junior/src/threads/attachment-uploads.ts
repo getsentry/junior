@@ -37,7 +37,7 @@ export async function createAttachmentUploadForViewer(
       filename: body.filename,
     },
     scope: {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },

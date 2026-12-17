@@ -9,9 +9,6 @@ import {
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
-import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
@@ -31,9 +28,7 @@ import {
 
 const TODOS_LOCK_PREFIX = "junior:todos";
 
-export type StoredTodoAssignee =
-  | { conversationId: string }
-  | { userId: string };
+export type StoredTodoAssignee = { threadId: string } | { userId: string };
 
 export interface NewTodo {
   title: string;
@@ -64,8 +59,8 @@ function nextVersion() {
 
 function assigneeColumns(assignee: StoredTodoAssignee) {
   return "userId" in assignee
-    ? { assigneeConversationId: null, assigneeUserId: assignee.userId }
-    : { assigneeConversationId: assignee.conversationId, assigneeUserId: null };
+    ? { assigneeThreadId: null, assigneeUserId: assignee.userId }
+    : { assigneeThreadId: assignee.threadId, assigneeUserId: null };
 }
 
 function requireKnownIds(rows: Map<number, TodoRow>, ids: number[]) {
@@ -119,7 +114,7 @@ async function withTodosLock<T>(
     );
     return await callback(tx, async (nowMs) => {
       itemIds = await syncTodoInboxItems(app, tx, {
-        conversationId: threadId,
+        threadId,
         nowMs,
       });
     });
@@ -131,107 +126,98 @@ async function withTodosLock<T>(
 export async function changeTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
-  args: { conversationId: string; change: TodoChange; nowMs: number },
+  args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
-  const { change, conversationId } = args;
+  const { change, threadId } = args;
   const now = new Date(args.nowMs);
-  return await withTodosLock(
-    app,
-    executor,
-    conversationId,
-    async (db, sync) => {
-      const rows = new Map(
-        (
-          await db
-            .select()
-            .from(juniorTodos)
-            .where(eq(juniorTodos.conversationId, conversationId))
-        ).map((row) => [row.id, row]),
-      );
-      validateChange(rows, change);
-      const replacedIds = change.update
-        .filter((update) => {
-          const row = rows.get(update.id)!;
-          return (
-            row.changedByUserId !== null &&
-            update.status !== undefined &&
-            update.status !== row.status
-          );
+  return await withTodosLock(app, executor, threadId, async (db, sync) => {
+    const rows = new Map(
+      (
+        await db
+          .select()
+          .from(juniorTodos)
+          .where(eq(juniorTodos.threadId, threadId))
+      ).map((row) => [row.id, row]),
+    );
+    validateChange(rows, change);
+    const replacedIds = change.update
+      .filter((update) => {
+        const row = rows.get(update.id)!;
+        return (
+          row.changedByUserId !== null &&
+          update.status !== undefined &&
+          update.status !== row.status
+        );
+      })
+      .map((update) => update.id);
+    const before = await readTodos(db, threadId);
+    const replacedPersonChanges = before.filter((todo) =>
+      replacedIds.includes(todo.id),
+    );
+    if (change.remove.length > 0) {
+      await db
+        .delete(juniorTodos)
+        .where(
+          and(
+            eq(juniorTodos.threadId, threadId),
+            inArray(juniorTodos.id, change.remove),
+          ),
+        );
+    }
+    const changedIds: number[] = [];
+    /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
+    for (const update of change.update) {
+      await db
+        .update(juniorTodos)
+        .set({
+          ...(update.title !== undefined ? { title: update.title } : undefined),
+          ...(update.notes !== undefined ? { notes: update.notes } : undefined),
+          ...(update.status ? { status: update.status } : undefined),
+          ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
+          changedByUserId: null,
+          changedByThreadId: null,
+          updatedAt: now,
+          version: nextVersion(),
         })
-        .map((update) => update.id);
-      const before = await readTodos(db, conversationId);
-      const replacedPersonChanges = before.filter((todo) =>
-        replacedIds.includes(todo.id),
-      );
-      if (change.remove.length > 0) {
-        await db
-          .delete(juniorTodos)
-          .where(
-            and(
-              eq(juniorTodos.conversationId, conversationId),
-              inArray(juniorTodos.id, change.remove),
-            ),
-          );
-      }
-      const changedIds: number[] = [];
-      /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
-      for (const update of change.update) {
-        await db
-          .update(juniorTodos)
-          .set({
-            ...(update.title !== undefined
-              ? { title: update.title }
-              : undefined),
-            ...(update.notes !== undefined
-              ? { notes: update.notes }
-              : undefined),
-            ...(update.status ? { status: update.status } : undefined),
-            ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
-            changedByUserId: null,
-            changedByConversationId: null,
-            updatedAt: now,
-            version: nextVersion(),
-          })
-          .where(
-            and(
-              eq(juniorTodos.conversationId, conversationId),
-              eq(juniorTodos.id, update.id),
-            ),
-          );
-        changedIds.push(update.id);
-      }
-      /* oxlint-enable no-await-in-loop */
-      /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
-      for (const todo of change.add) {
-        const [inserted] = await db
-          .insert(juniorTodos)
-          .values({
-            conversationId,
-            id: nextVersion(),
-            title: todo.title,
-            notes: todo.notes ?? null,
-            status: todo.status,
-            ...assigneeColumns(todo.assignee),
-            version: nextVersion(),
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning({ id: juniorTodos.id });
-        changedIds.push(inserted!.id);
-      }
-      /* oxlint-enable no-await-in-loop */
-      const todos = await readTodos(db, conversationId);
-      requireOpenTodosFit(before, todos);
-      await sync(args.nowMs);
-      await touchThreadDetail(db, [conversationId]);
-      return {
-        todos: changedIds.flatMap(
-          (id) => todos.find((todo) => todo.id === id) ?? [],
-        ),
-        replacedPersonChanges,
-      };
-    },
-  );
+        .where(
+          and(
+            eq(juniorTodos.threadId, threadId),
+            eq(juniorTodos.id, update.id),
+          ),
+        );
+      changedIds.push(update.id);
+    }
+    /* oxlint-enable no-await-in-loop */
+    /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
+    for (const todo of change.add) {
+      const [inserted] = await db
+        .insert(juniorTodos)
+        .values({
+          threadId,
+          id: nextVersion(),
+          title: todo.title,
+          notes: todo.notes ?? null,
+          status: todo.status,
+          ...assigneeColumns(todo.assignee),
+          version: nextVersion(),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: juniorTodos.id });
+      changedIds.push(inserted!.id);
+    }
+    /* oxlint-enable no-await-in-loop */
+    const todos = await readTodos(db, threadId);
+    requireOpenTodosFit(before, todos);
+    await sync(args.nowMs);
+    await touchThreadDetail(db, [threadId]);
+    return {
+      todos: changedIds.flatMap(
+        (id) => todos.find((todo) => todo.id === id) ?? [],
+      ),
+      replacedPersonChanges,
+    };
+  });
 }
 
 export async function setTodoStatusByUser(
@@ -239,55 +225,50 @@ export async function setTodoStatusByUser(
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
-    conversationId: string;
+    threadId: string;
     id: number;
     nowMs: number;
     status: TodoStatus;
     userId: string;
   },
 ): Promise<Todo | undefined> {
-  const { conversationId } = args;
-  return await withTodosLock(
-    app,
-    executor,
-    conversationId,
-    async (db, sync) => {
-      const updated = await db
-        .update(juniorTodos)
-        .set({
-          status: args.status,
-          changedByUserId: args.userId,
-          changedByConversationId: null,
-          updatedAt: new Date(args.nowMs),
-          version: nextVersion(),
-        })
-        .where(
-          and(
-            eq(juniorTodos.conversationId, conversationId),
-            eq(juniorTodos.id, args.id),
-            args.assignedOnly
-              ? and(
-                  eq(juniorTodos.assigneeUserId, args.userId),
-                  inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
-                )
-              : undefined,
-          ),
-        )
-        .returning({ id: juniorTodos.id });
-      if (updated.length === 0) return undefined;
-      await sync(args.nowMs);
-      await touchThreadDetail(db, [conversationId]);
-      const todos = await readTodos(db, conversationId);
-      return todos.find((todo) => todo.id === args.id);
-    },
-  );
+  const { threadId } = args;
+  return await withTodosLock(app, executor, threadId, async (db, sync) => {
+    const updated = await db
+      .update(juniorTodos)
+      .set({
+        status: args.status,
+        changedByUserId: args.userId,
+        changedByThreadId: null,
+        updatedAt: new Date(args.nowMs),
+        version: nextVersion(),
+      })
+      .where(
+        and(
+          eq(juniorTodos.threadId, threadId),
+          eq(juniorTodos.id, args.id),
+          args.assignedOnly
+            ? and(
+                eq(juniorTodos.assigneeUserId, args.userId),
+                inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
+              )
+            : undefined,
+        ),
+      )
+      .returning({ id: juniorTodos.id });
+    if (updated.length === 0) return undefined;
+    await sync(args.nowMs);
+    await touchThreadDetail(db, [threadId]);
+    const todos = await readTodos(db, threadId);
+    return todos.find((todo) => todo.id === args.id);
+  });
 }
 
 async function closeChildTodos(
   db: JuniorDatabase,
   args: {
-    childConversationId: string;
-    conversationId: string;
+    childThreadId: string;
+    threadId: string;
     nowMs: number;
     statuses: ReadonlyMap<number, ClosedTodoStatus>;
   },
@@ -301,20 +282,17 @@ async function closeChildTodos(
       .set({
         status,
         changedByUserId: null,
-        changedByConversationId: args.childConversationId,
+        changedByThreadId: args.childThreadId,
         updatedAt: new Date(args.nowMs),
         version: nextVersion(),
       })
       .where(
-        and(
-          eq(juniorTodos.conversationId, args.conversationId),
-          eq(juniorTodos.id, id),
-        ),
+        and(eq(juniorTodos.threadId, args.threadId), eq(juniorTodos.id, id)),
       );
   }
   /* oxlint-enable no-await-in-loop */
-  await touchThreadDetail(db, [args.conversationId]);
-  return (await readTodos(db, args.conversationId)).filter((todo) =>
+  await touchThreadDetail(db, [args.threadId]);
+  return (await readTodos(db, args.threadId)).filter((todo) =>
     ids.includes(todo.id),
   );
 }
@@ -329,8 +307,8 @@ export async function listParentTodoIds(
     .from(juniorTodos)
     .where(
       and(
-        eq(juniorTodos.assigneeConversationId, threadId),
-        ne(juniorTodos.conversationId, threadId),
+        eq(juniorTodos.assigneeThreadId, threadId),
+        ne(juniorTodos.threadId, threadId),
       ),
     );
   return new Set(rows.map((row) => row.id));
@@ -340,7 +318,7 @@ export async function closeTodosForChild(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
-    childConversationId: string;
+    childThreadId: string;
     nowMs: number;
     statuses: ReadonlyMap<number, ClosedTodoStatus>;
   },
@@ -348,37 +326,30 @@ export async function closeTodosForChild(
   const ids = [...args.statuses.keys()];
   const assigned = and(
     inArray(juniorTodos.id, ids),
-    eq(juniorTodos.assigneeConversationId, args.childConversationId),
-    ne(juniorTodos.conversationId, args.childConversationId),
+    eq(juniorTodos.assigneeThreadId, args.childThreadId),
+    ne(juniorTodos.threadId, args.childThreadId),
   );
   const [owner] = await executor
     .db()
-    .selectDistinct({ conversationId: juniorTodos.conversationId })
+    .selectDistinct({ threadId: juniorTodos.threadId })
     .from(juniorTodos)
     .where(assigned);
   if (!owner) return rejectUnassigned(ids);
-  return await withTodosLock(
-    app,
-    executor,
-    owner.conversationId,
-    async (db) => {
-      const rows = await db
-        .select({ id: juniorTodos.id })
-        .from(juniorTodos)
-        .where(
-          and(eq(juniorTodos.conversationId, owner.conversationId), assigned),
-        );
-      const found = new Set(rows.map((row) => row.id));
-      const others = ids.filter((id) => !found.has(id));
-      if (others.length > 0) return rejectUnassigned(others);
-      return await closeChildTodos(db, {
-        childConversationId: args.childConversationId,
-        conversationId: owner.conversationId,
-        nowMs: args.nowMs,
-        statuses: args.statuses,
-      });
-    },
-  );
+  return await withTodosLock(app, executor, owner.threadId, async (db) => {
+    const rows = await db
+      .select({ id: juniorTodos.id })
+      .from(juniorTodos)
+      .where(and(eq(juniorTodos.threadId, owner.threadId), assigned));
+    const found = new Set(rows.map((row) => row.id));
+    const others = ids.filter((id) => !found.has(id));
+    if (others.length > 0) return rejectUnassigned(others);
+    return await closeChildTodos(db, {
+      childThreadId: args.childThreadId,
+      threadId: owner.threadId,
+      nowMs: args.nowMs,
+      statuses: args.statuses,
+    });
+  });
 }
 
 function rejectUnassigned(ids: readonly number[]): never {
@@ -389,7 +360,7 @@ function rejectUnassigned(ids: readonly number[]): never {
 
 type ChildWorkEnd = {
   atMs: number;
-  childConversationId: string;
+  childThreadId: string;
   status: ClosedTodoStatus;
 };
 
@@ -397,37 +368,17 @@ async function readChildStops(
   app: Pick<AppContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<ChildWorkEnd[]> {
-  const core = (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
+  return (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
     update.stopped
       ? [
           {
             atMs: update.sentAtMs,
-            childConversationId: update.senderConversationId,
+            childThreadId: update.senderThreadId,
             status: "dropped" as const,
           },
         ]
       : [],
   );
-  const work = await getThreadWorkState({
-    state: app.state,
-    conversationId: threadId,
-  });
-  const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
-    const sender = readInboundMessageSender(message);
-    const metadata = message.input.metadata;
-    const stopped =
-      isEventMailboxMetadata(metadata) && metadata.event.status === "stopped";
-    return sender && stopped
-      ? [
-          {
-            atMs: message.createdAtMs,
-            childConversationId: sender.conversationId,
-            status: "dropped" as const,
-          },
-        ]
-      : [];
-  });
-  return [...main, ...core];
 }
 
 async function readChildArchives(
@@ -438,7 +389,7 @@ async function readChildArchives(
   const rows = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
-      childConversationId: juniorThreads.threadId,
+      childThreadId: juniorThreads.threadId,
     })
     .from(juniorThreads)
     .where(
@@ -448,9 +399,9 @@ async function readChildArchives(
         isNotNull(juniorThreads.archivedAt),
       ),
     );
-  return rows.flatMap(({ archivedAt, childConversationId }) =>
+  return rows.flatMap(({ archivedAt, childThreadId }) =>
     archivedAt
-      ? [{ atMs: archivedAt.getTime(), childConversationId, status: "done" }]
+      ? [{ atMs: archivedAt.getTime(), childThreadId, status: "done" }]
       : [],
   );
 }
@@ -468,7 +419,7 @@ async function settleChildTodos(
   const childIds = [
     ...new Set(
       assigned.flatMap((todo) =>
-        todo.assignee.kind === "agent" ? [todo.assignee.conversationId] : [],
+        todo.assignee.kind === "agent" ? [todo.assignee.threadId] : [],
       ),
     ),
   ];
@@ -482,12 +433,11 @@ async function settleChildTodos(
   const byChild = new Map<string, Map<number, ClosedTodoStatus>>();
   for (const todo of assigned) {
     if (todo.assignee.kind !== "agent") continue;
-    const childId = todo.assignee.conversationId;
+    const childId = todo.assignee.threadId;
     const latest = results
       .filter(
         (result) =>
-          result.childConversationId === childId &&
-          result.atMs > todo.updatedAtMs,
+          result.childThreadId === childId && result.atMs > todo.updatedAtMs,
       )
       .reduce<ChildWorkEnd | undefined>(
         (newest, result) =>
@@ -507,7 +457,7 @@ async function settleChildTodos(
       (await readTodos(db, threadId)).map((todo) => [todo.id, todo.version]),
     );
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
-    for (const [childConversationId, statuses] of byChild) {
+    for (const [childThreadId, statuses] of byChild) {
       const unchanged = new Map(
         [...statuses].filter(
           ([id]) =>
@@ -515,8 +465,8 @@ async function settleChildTodos(
         ),
       );
       await closeChildTodos(db, {
-        childConversationId,
-        conversationId: threadId,
+        childThreadId,
+        threadId,
         nowMs,
         statuses: unchanged,
       });
@@ -558,11 +508,8 @@ async function readTodos(
     .leftJoin(
       juniorAgentBindings,
       and(
-        eq(juniorAgentBindings.parentConversationId, threadId),
-        eq(
-          juniorAgentBindings.childConversationId,
-          juniorTodos.assigneeConversationId,
-        ),
+        eq(juniorAgentBindings.parentThreadId, threadId),
+        eq(juniorAgentBindings.childThreadId, juniorTodos.assigneeThreadId),
       ),
     )
     .leftJoin(assignedUser, eq(assignedUser.id, juniorTodos.assigneeUserId))
@@ -570,14 +517,11 @@ async function readTodos(
     .leftJoin(
       changedByAgent,
       and(
-        eq(changedByAgent.parentConversationId, threadId),
-        eq(
-          changedByAgent.childConversationId,
-          juniorTodos.changedByConversationId,
-        ),
+        eq(changedByAgent.parentThreadId, threadId),
+        eq(changedByAgent.childThreadId, juniorTodos.changedByThreadId),
       ),
     )
-    .where(eq(juniorTodos.conversationId, threadId))
+    .where(eq(juniorTodos.threadId, threadId))
     .orderBy(asc(juniorTodos.id));
   return rows.map(
     ({
@@ -600,11 +544,11 @@ async function readTodos(
             email: assignedUserEmail ?? "",
             ...(assignedUserName ? { name: assignedUserName } : undefined),
           }
-        : (todo.assigneeConversationId ?? threadId) === threadId
+        : (todo.assigneeThreadId ?? threadId) === threadId
           ? { kind: "self" as const }
           : {
               kind: "agent" as const,
-              conversationId: todo.assigneeConversationId!,
+              threadId: todo.assigneeThreadId!,
               ...(agentName ? { name: agentName } : undefined),
             },
       version: todo.version,
@@ -617,10 +561,10 @@ async function readTodos(
             },
           }
         : undefined),
-      ...(todo.changedByConversationId
+      ...(todo.changedByThreadId
         ? {
             changedByAgent: {
-              conversationId: todo.changedByConversationId,
+              threadId: todo.changedByThreadId,
               ...(changedByAgentName
                 ? { name: changedByAgentName }
                 : undefined),
@@ -645,7 +589,5 @@ export async function deleteTodos(
   threadIds: string[],
 ): Promise<void> {
   if (threadIds.length === 0) return;
-  await db
-    .delete(juniorTodos)
-    .where(inArray(juniorTodos.conversationId, threadIds));
+  await db.delete(juniorTodos).where(inArray(juniorTodos.threadId, threadIds));
 }

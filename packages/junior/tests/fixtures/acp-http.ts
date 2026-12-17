@@ -94,7 +94,7 @@ export function initializeRequest(id: acp.JsonRpcId = 1): Request {
   });
 }
 
-async function authorizeFromElicitation(
+export async function authorizeFromElicitation(
   app: AppContext,
   args: {
     email: string;

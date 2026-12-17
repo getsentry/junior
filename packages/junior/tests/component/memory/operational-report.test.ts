@@ -24,7 +24,7 @@ function emptyExtractionDays() {
 
 function localContext() {
   return {
-    conversationId: "local:junior:memory-report",
+    threadId: "local:junior:memory-report",
     actor: { platform: "local" as const, userId: "report-user" },
     source: createLocalSource("local:junior:memory-report"),
     userId: "user:local:report-user",
@@ -160,7 +160,7 @@ describe("memory operational report", () => {
         idempotencyKey: "report-user",
         kind: "preference",
       });
-      await store.createConversationMemory({
+      await store.createThreadMemory({
         content: "The checkout runbook lives in the service repository.",
         idempotencyKey: "report-conversation",
         kind: "procedure",

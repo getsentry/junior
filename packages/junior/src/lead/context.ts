@@ -110,7 +110,7 @@ export async function leadContext(
     .leftJoinLateral(latest, sql`true`)
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, children.threadId),
+      eq(juniorAgentBindings.childThreadId, children.threadId),
     )
     .where(and(eq(requests.leadId, leadId), eq(requests.status, "open")))
     .orderBy(

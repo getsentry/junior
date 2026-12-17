@@ -73,7 +73,7 @@ async function readInputs(
       idempotencyKey: juniorTurnInbox.idempotencyKey,
     })
     .from(juniorTurnInbox)
-    .where(eq(juniorTurnInbox.conversationId, threadId))
+    .where(eq(juniorTurnInbox.threadId, threadId))
     .orderBy(juniorTurnInbox.createdAt);
 }
 
@@ -86,7 +86,7 @@ async function readOtherTurn(
     .db()
     .select({ id: juniorTurns.id, state: juniorTurns.state })
     .from(juniorTurns)
-    .where(eq(juniorTurns.conversationId, threadId));
+    .where(eq(juniorTurns.threadId, threadId));
   return turns.find((turn) => turn.id !== ofTurnId);
 }
 

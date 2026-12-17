@@ -368,7 +368,7 @@ export function createMockReportingApi(): Hono<{
         actorIdentity: viewerIdentity(viewer),
         idempotencyKey: body.data.idempotencyKey,
         messageId: body.data.messageId,
-        sourceConversationId: params.data.threadId,
+        sourceThreadId: params.data.threadId,
       }),
     });
   });

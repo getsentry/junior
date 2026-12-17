@@ -4,8 +4,10 @@ import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import type { Message } from "chat";
-import { getSlackThreadTs } from "@/chat/runtime/slack-message";
-import { resolveSlackChannelIdFromMessage } from "@/chat/slack/context";
+import {
+  readSlackRawMessageContext,
+  resolveSlackChannelIdFromMessage,
+} from "@/chat/slack/context";
 import { getSlackClient } from "@/chat/slack/client";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -24,13 +26,14 @@ const STATUS_REFRESH_LIMIT = 100;
 
 export async function leadSession(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
   message: Message,
 ) {
-  const threadTs = getSlackThreadTs(message);
+  const raw = readSlackRawMessageContext(message);
+  const threadTs = raw?.threadTs ?? raw?.messageTs;
   const channelId = resolveSlackChannelIdFromMessage(message);
   if (!threadTs || !channelId) return;
-  const thread = await app.stores.conversations.get({ conversationId });
+  const thread = await app.stores.threads.get({ threadId });
   return isLead(thread?.kind) ? { channelId, threadTs } : undefined;
 }
 
@@ -59,10 +62,7 @@ export async function syncLeadSignals(
   app: Pick<AppContext, "config" | "slackAdapter" | "state"> & {
     sql: JuniorSqlDatabase;
   },
-  turn: { conversationId: string } & (
-    | { turnId: string }
-    | { stopped: number[] }
-  ),
+  turn: { threadId: string } & ({ turnId: string } | { stopped: number[] }),
 ): Promise<boolean> {
   const db = app.sql.db();
   const [thread] = await db
@@ -72,7 +72,7 @@ export async function syncLeadSignals(
       status: juniorThreads.status,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, turn.conversationId));
+    .where(eq(juniorThreads.threadId, turn.threadId));
   if (!isLead(thread?.kind)) return false;
   const location = thread?.location;
   if (location?.provider !== "slack" || !location.threadTs) return true;
@@ -93,7 +93,7 @@ export async function syncLeadSignals(
     )
     .where(
       and(
-        eq(requests.leadId, turn.conversationId),
+        eq(requests.leadId, turn.threadId),
         or(
           eq(requests.status, "open"),
           "turnId" in turn
@@ -169,7 +169,7 @@ export async function refreshLeadStatuses(
     const key = `lead:status:${id}`;
     if (!(await app.state.setIfNotExists(key, true, STATUS_REFRESH_MS)))
       continue;
-    await syncLeadSignals(app, { conversationId: id, stopped: [] });
+    await syncLeadSignals(app, { threadId: id, stopped: [] });
   }
   /* oxlint-enable no-await-in-loop */
 }

@@ -11,7 +11,7 @@ import { juniorThreads } from "@/db/schema";
 
 export async function readTurnThread(
   { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   requester: { source: Source | undefined },
 ) {
   const [conversation] = await executor
@@ -20,23 +20,23 @@ export async function readTurnThread(
       kind: juniorThreads.kind,
       location: juniorThreads.location,
       spaceId: juniorThreads.spaceId,
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, turn.conversationId));
+    .where(eq(juniorThreads.threadId, turn.threadId));
   return {
     spaceId: conversation?.spaceId ?? undefined,
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,
-    parentConversationId: conversation?.parentConversationId ?? undefined,
+    parentThreadId: conversation?.parentThreadId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
       kind: conversation
-        ? threadKindOf(conversation.kind, conversation.parentConversationId)
+        ? threadKindOf(conversation.kind, conversation.parentThreadId)
         : "thread",
-      hasParent: Boolean(conversation?.parentConversationId),
+      hasParent: Boolean(conversation?.parentThreadId),
       personInput: requester.source ? isPersonSource(requester.source) : false,
     }),
   };

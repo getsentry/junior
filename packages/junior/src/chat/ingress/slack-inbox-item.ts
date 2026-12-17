@@ -43,7 +43,6 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
@@ -64,7 +63,6 @@ export interface SlackInboxItemServices {
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -156,7 +154,6 @@ async function act(
     threadTs: target.threadTs,
   });
   const delivery: InboxItemDelivery = {
-    queue: services.queue,
     show: createInboxItemShow(app, () => services.adapter),
   };
   let recordOnly = args.action === "dismiss";
@@ -169,7 +166,7 @@ async function act(
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
+      ...(recordOnly ? undefined : { exceptThreadId: threadId }),
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
@@ -194,7 +191,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(threadId)) return;
+  if (recordOnly || !item.threadIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   const text = renderInboxItemMessage(app, item, change);
   if (
@@ -202,10 +199,9 @@ async function act(
     (await sendChildAnswer(app, {
       actor: createSlackActor(actor.teamId, actor.slackUserId, undefined),
       change,
-      conversationId: threadId,
+      threadId,
       item,
       nowMs: Date.now(),
-      queue: services.queue,
       text,
     }))
   )

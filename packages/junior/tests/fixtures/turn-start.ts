@@ -1,18 +1,23 @@
 import { type AppContext } from "@/app/context";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { turnStartedKey } from "@/threads/turn-keys";
 
 export async function recordTurnStart(
   app: AppContext,
   threadId: string,
   turnId: string,
 ): Promise<void> {
-  await createTurnLifecycle(app).start({
-    conversationId: threadId,
-    createdAtMs: 0,
-    inputMessageIds: [`${turnId}:input`],
-    surface: "internal",
-    turnId,
-  });
+  await app.stores.events.append(threadId, [
+    {
+      idempotencyKey: turnStartedKey(turnId),
+      createdAtMs: 0,
+      data: {
+        type: "turn_started",
+        turnId,
+        inputMessageIds: [`${turnId}:input`],
+        surface: "internal",
+      },
+    },
+  ]);
 }
 
 async function recordTurnEnd(

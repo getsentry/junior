@@ -1,5 +1,5 @@
 import { http, HttpResponse, passthrough } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
 import {
   startLocalVercelQueueServer,
@@ -18,13 +18,11 @@ import {
   sendNextWorkspaceSnapshotJob,
   sendWorkspaceSnapshotJob,
 } from "@/chat/sandbox/snapshot/job-queue";
-import { createVercelThreadWorkCallback } from "@/chat/task-execution/vercel-callback";
 import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
 import { useConfig } from "../fixtures/config";
@@ -239,7 +237,7 @@ describe("plugin task Vercel queue integration", () => {
     const message = {
       name: "extractMemories",
       params: {
-        conversationId: "local:test:plugin-send",
+        threadId: "local:test:plugin-send",
         sessionId: "turn-1",
       },
       plugin: "memory",
@@ -263,52 +261,6 @@ describe("plugin task Vercel queue integration", () => {
   });
 });
 
-describe("conversation work Vercel queue integration", () => {
-  it("leases each message for the consumer's visibility timeout", async () => {
-    const requests = recordQueueRequests();
-    const app = testApp();
-    await deliver(
-      "junior_test_conversation_work",
-      "conversation-work",
-      createVercelThreadWorkCallback(app, {
-        run: vi.fn(),
-        visibilityTimeoutSeconds: 45,
-      }),
-    );
-
-    await app.queue.send("junior_test_conversation_work", {});
-
-    await waitFor(() => requests.acks() === 1);
-    expect(requests.leaseSeconds).toEqual(["45"]);
-  });
-
-  it("acks disabled conversation work before sign checks", async () => {
-    const requests = recordQueueRequests();
-    const configured = configure(
-      {},
-      { JUNIOR_CONVERSATION_WORK_ENABLED: "false", JUNIOR_SECRET: undefined },
-    );
-    const run = vi.fn();
-    await deliver(
-      "junior_test_conversation_work",
-      "conversation-work",
-      createVercelThreadWorkCallback(configured, { run }),
-    );
-
-    await configured.queue.send("junior_test_conversation_work", {
-      schemaVersion: 2,
-      conversationId: "slack:C123:1712345.0001",
-      signature: "signature",
-      signatureVersion: "v2",
-      signedAtMs: 1_000,
-    });
-
-    await waitFor(() => requests.acks() === 1);
-    expect(requests.leaseSeconds).toHaveLength(1);
-    expect(run).not.toHaveBeenCalled();
-  });
-});
-
 describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
     const requests = recordQueueRequests();
@@ -320,7 +272,6 @@ describe("Turn wake Vercel queue integration", () => {
         client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,
         delivery: createRecordingDelivery().delivery,
-        compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
         tools: (_turn, _inputs, _wake, client) =>
           Promise.resolve({
             client,

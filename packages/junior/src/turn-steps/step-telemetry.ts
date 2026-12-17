@@ -1,4 +1,5 @@
 import type { Source } from "@sentry/junior-plugin-api";
+import * as Sentry from "@/chat/sentry";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { actorLogContext } from "@/chat/credentials/context";
@@ -19,6 +20,7 @@ import {
   withSpan,
   type LogContext,
 } from "@/chat/logging";
+import { logContextToAttributes } from "@/chat/log-context";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import {
@@ -41,13 +43,13 @@ import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { isTopLevel } from "@/threads/kind-behavior";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
-import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-spans";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
-import { withStepModelCalls } from "./step-agent-span";
+import { wakeAgentRuns } from "./agent-run-span";
 import { logTurnStarted } from "./turn-logs";
 
 const SECTION_SPANS: Record<StepSection, string> = {
@@ -67,27 +69,27 @@ export async function recordWakeOutcome(
   deps: Pick<EngineContext, "executor">,
   outcome: WakeOutcome,
   turnId: string | undefined,
-): Promise<void> {
+): Promise<string> {
   const stopped =
     outcome === "lease_lost" &&
     turnId !== undefined &&
     (await isStopCancelled(deps, turnId).catch(() => false));
-  setSpanAttributes({
-    "app.worker.outcome": stopped ? "stopped" : WORKER_OUTCOMES[outcome],
-  });
+  const workerOutcome = stopped ? "stopped" : WORKER_OUTCOMES[outcome];
+  setSpanAttributes({ "app.worker.outcome": workerOutcome });
+  return workerOutcome;
 }
 
 export function inThreadLogContext<
-  M extends { conversationId: string },
+  M extends { threadId: string },
   A extends unknown[],
 >(
   handler: (message: M, ...args: A) => Promise<void>,
 ): (message: M, ...args: A) => Promise<void> {
   return (message, ...args) =>
-    withLogContext(
-      { conversationId: message.conversationId, turnEngine: "core" },
-      () => handler(message, ...args),
-    );
+    withLogContext({ threadId: message.threadId, turnEngine: "core" }, () => {
+      Sentry.getCurrentScope().setConversationId(message.threadId);
+      return handler(message, ...args);
+    });
 }
 
 export function requesterLogContext(
@@ -113,7 +115,7 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
   return {
     destinationName: source.channelId,
     ...(threadTs
-      ? { messageConversationId: `slack:${source.channelId}:${threadTs}` }
+      ? { messageThreadId: `slack:${source.channelId}:${threadTs}` }
       : undefined),
   };
 }
@@ -125,15 +127,14 @@ export async function findRootThreadId(
   const [row] = await executor
     .db()
     .select({
-      rootConversationId: juniorThreads.rootThreadId,
-      parentConversationId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
   return (
-    row?.rootConversationId ??
-    (!row ||
-    isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
+    row?.rootThreadId ??
+    (!row || isTopLevel({ parentThreadId: row.parentThreadId ?? undefined })
       ? threadId
       : undefined)
   );
@@ -154,6 +155,12 @@ export async function findTurnEventTypes(
   });
 }
 
+const FAILED_RUN_REPORTS = new Set<FailureReport["kind"]>([
+  "attempts_exhausted",
+  "host_failed",
+  "model_failed",
+]);
+
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
@@ -164,15 +171,14 @@ export function stepTelemetry(
     AdvanceTurnOptions,
     "withStepContext" | "traceSection" | "captureFailure" | "reportStep"
   >
-> {
+> & { endAgentRun: ReturnType<typeof wakeAgentRuns>["end"] } {
+  const agentRuns = wakeAgentRuns(bot.name);
   return {
     withStepContext: async (turn, run) => {
       const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        findRootThreadId(deps.executor, turn.conversationId).catch(
-          () => undefined,
-        ),
-        resolveRootVisibility(deps.executor, turn.conversationId).then(
+        findRootThreadId(deps.executor, turn.threadId).catch(() => undefined),
+        resolveRootVisibility(deps.executor, turn.threadId).then(
           (resolved) => resolved.visibility,
           () => "private" as const,
         ),
@@ -182,41 +188,50 @@ export function stepTelemetry(
         visibility:
           visibility ?? found?.requester.payload.slackChannel?.visibility,
       });
+      const context: LogContext = {
+        threadId: turn.threadId,
+        rootThreadId: root,
+        turnId: turn.turnId,
+        turnEngine: "core",
+        ...requesterLogContext(found),
+        ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
+        assistantUserName: bot.name,
+        modelId: bot.modelId,
+      };
       return runWithThreadPrivacy(privacy, () =>
-        withSpan(
-          `invoke_agent ${bot.name}`,
-          "gen_ai.invoke_agent",
-          {
-            conversationId: turn.conversationId,
-            rootConversationId: root,
-            turnId: turn.turnId,
-            turnEngine: "core",
-            ...requesterLogContext(found),
-            ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
-            assistantUserName: bot.name,
-            modelId: bot.modelId,
-          },
-          (set) =>
-            withStepModelCalls(set, () => {
-              logTurnStarted(deps.app, turn, found?.requester);
-              return run();
-            }),
-          {
+        agentRuns.inAgentRun(
+          turn.turnId,
+          () => ({
+            ...logContextToAttributes(context),
             "gen_ai.operation.name": "invoke_agent",
-            "gen_ai.agent.model": bot.modelId,
-            "gen_ai.agent.reasoning.level": bot.reasoningLevel,
-            "gen_ai.output.type": "text",
+            "gen_ai.request.reasoning.level": bot.reasoningLevel,
             "app.conversation.privacy": privacy,
-            "app.ai.session.conversation_id": turn.conversationId,
-            "app.ai.turn.session_id": turn.turnId,
-          },
+            "app.turn.resumed": turn.resumed,
+          }),
+          () =>
+            withSpan(
+              "agent.step",
+              "agent.step",
+              context,
+              () => {
+                logTurnStarted(deps.app, turn, found?.requester);
+                return run();
+              },
+              { "app.conversation.privacy": privacy },
+            ),
         ),
       );
     },
     traceSection: (section, run) =>
       withSpan(SECTION_SPANS[section], SECTION_SPANS[section], {}, () => run()),
-    captureFailure: (report) => reportStepFailure(report, bot),
+    captureFailure: (report) => {
+      if (FAILED_RUN_REPORTS.has(report.kind)) {
+        agentRuns.fail("internal_error");
+      }
+      return reportStepFailure(report, bot);
+    },
     reportStep: (facts) => reportStepFacts(facts, bot),
+    endAgentRun: agentRuns.end,
   };
 }
 
@@ -282,7 +297,7 @@ export function reportStepFailure(
         new Error(message),
         "conversation.turn.agent_run_failed",
         {
-          conversationId: report.conversationId,
+          threadId: report.threadId,
           runId: report.turnId,
           turnId: report.turnId,
         },

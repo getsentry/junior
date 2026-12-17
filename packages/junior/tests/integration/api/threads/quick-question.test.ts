@@ -12,7 +12,8 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openThreadProjection } from "@/threads/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/threads/provenance";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -78,18 +79,17 @@ async function storeAnsweredTurn(
     signedInProvider?: string;
   },
 ): Promise<string> {
-  const store = testApp().stores.conversations;
-  if (!(await store.get({ conversationId: threadId }))) {
+  const store = testApp().stores.threads;
+  if (!(await store.get({ threadId }))) {
     await store.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       actor: { email: OWNER_EMAIL },
       source: "web",
       visibility: args.visibility ?? "private",
     });
   }
   const events = testApp().stores.events;
-  const lifecycle = createTurnLifecycle(testApp());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
   await events.append(threadId, [
@@ -103,13 +103,18 @@ async function storeAnsweredTurn(
       },
     },
   ]);
-  await lifecycle.start({
-    conversationId: threadId,
-    createdAtMs: Date.now(),
-    inputMessageIds: [`${args.turn}-question`],
-    surface: "api",
-    turnId,
-  });
+  await events.append(threadId, [
+    {
+      idempotencyKey: turnStartedKey(turnId),
+      createdAtMs: Date.now(),
+      data: {
+        type: "turn_started",
+        turnId,
+        inputMessageIds: [`${args.turn}-question`],
+        surface: "api",
+      },
+    },
+  ]);
   if (args.recalledMemoryId) {
     await events.append(threadId, [
       {
@@ -168,18 +173,19 @@ async function storeAnsweredTurn(
       },
     },
   ]);
-  await lifecycle.complete({
-    conversationId: threadId,
-    createdAtMs: Date.now(),
-    outcome: "success",
-    turnId,
-  });
+  await events.append(threadId, [
+    {
+      idempotencyKey: turnTerminalKey(turnId),
+      createdAtMs: Date.now(),
+      data: { type: "turn_completed", turnId, outcome: "success" },
+    },
+  ]);
   return replyId;
 }
 
 async function recalledMemoryIds(threadId: string) {
   const history = await loadPluginPromptHistory(testApp(), {
-    conversationId: threadId,
+    threadId,
     pluginName: MEMORY_REGISTRATION_NAME,
   });
   return {
@@ -221,7 +227,7 @@ describe("Quick questions", () => {
     });
     const events = testApp().stores.events;
     const original = await openThreadProjection(testApp(), {
-      conversationId: source,
+      threadId: source,
     });
     await events.replaceHistory(source, {
       createdAtMs: Date.now(),
@@ -272,7 +278,7 @@ describe("Quick questions", () => {
     await runEventSearchHeartbeat(testApp());
     await expect(unindexed()).resolves.toEqual([]);
     const projection = await openThreadProjection(testApp(), {
-      conversationId: forkId,
+      threadId: forkId,
     });
     expect(JSON.stringify(original.messages)).toContain("linear is connected");
     expect(projection.messages.slice(0, original.messages.length)).toEqual(
@@ -294,7 +300,7 @@ describe("Quick questions", () => {
     await expect(
       createReadThreadEventTool({
         app: testApp(),
-        conversationId: forkId,
+        threadId: forkId,
       } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
     ).resolves.toMatchObject({
       thread_id: forkId,
@@ -348,10 +354,10 @@ describe("Quick questions", () => {
     ).toHaveLength(1);
     expect((await readDetail(nested.threadId)).modelUsage).toBeUndefined();
     const forkProjection = await openThreadProjection(testApp(), {
-      conversationId: forkId,
+      threadId: forkId,
     });
     const nestedProjection = await openThreadProjection(testApp(), {
-      conversationId: nested.threadId,
+      threadId: nested.threadId,
     });
     expect(
       nestedProjection.messages.slice(0, forkProjection.messages.length),
@@ -377,10 +383,10 @@ describe("Quick questions", () => {
       await (await app.request(url, askRequest(laterReply, "fork-3"))).json(),
     );
     const current = await openThreadProjection(testApp(), {
-      conversationId: source,
+      threadId: source,
     });
     const laterProjection = await openThreadProjection(testApp(), {
-      conversationId: later.threadId,
+      threadId: later.threadId,
     });
     expect(laterProjection.messages.slice(0, current.messages.length)).toEqual(
       current.messages,
@@ -410,7 +416,7 @@ describe("Quick questions", () => {
 
     await expect(
       purgeThreadTree(testApp(), {
-        rootConversationId: source,
+        rootThreadId: source,
         nowMs: Date.now(),
       }),
     ).resolves.toEqual({ purged: false, conversations: 0 });
@@ -419,17 +425,17 @@ describe("Quick questions", () => {
       .delete(juniorThreadEvents)
       .where(eq(juniorThreadEvents.threadId, source));
     await expect(
-      openThreadProjection(testApp(), { conversationId: forkId }),
+      openThreadProjection(testApp(), { threadId: forkId }),
     ).rejects.toBeInstanceOf(HistoryBaseMissingError);
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     const events = testApp().stores.events;
     const source = "local:web:private-source";
     await store.recordActivity({
-      conversationId: source,
-      destination: { platform: "local", conversationId: source },
+      threadId: source,
+      destination: { platform: "local", threadId: source },
       actor: { email: "owner@example.com" },
       source: "web",
       visibility: "private",
@@ -483,7 +489,7 @@ describe("Quick questions", () => {
     const result = startQuickQuestionResponseSchema.parse(
       await (await owner.request(url, askRequest("reply"))).json(),
     );
-    expect(await store.get({ conversationId: result.threadId })).toMatchObject({
+    expect(await store.get({ threadId: result.threadId })).toMatchObject({
       visibility: "private",
     });
     const hidden = threadDetailReportSchema.parse(
@@ -495,8 +501,8 @@ describe("Quick questions", () => {
     const child = "local:web:private-child";
     await store.createChild({
       kind: "task",
-      childConversationId: child,
-      parentConversationId: source,
+      childThreadId: child,
+      parentThreadId: source,
     });
     const readDetail = async (id: string) =>
       threadDetailReportSchema.parse(
@@ -559,18 +565,16 @@ describe("Quick questions", () => {
       },
     );
     expect(response.status).toBe(200);
-    const { threadId: conversationId } = startQuickQuestionResponseSchema.parse(
+    const { threadId } = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    expect(
-      await testApp().stores.conversations.get({ conversationId }),
-    ).toMatchObject({
+    expect(await testApp().stores.threads.get({ threadId })).toMatchObject({
       kind: "quick_question",
       visibility: "private",
     });
 
     const notes = JSON.stringify(
-      (await testApp().stores.events.loadHistory(conversationId)).find(
+      (await testApp().stores.events.loadHistory(threadId)).find(
         (event) => event.idempotencyKey === "fork:note",
       ),
     );
@@ -589,7 +593,7 @@ describe("Quick questions", () => {
           await reader.request(`/api/threads/${encodeURIComponent(source)}`)
         ).json(),
       ).forks;
-    expect(await listed(reader)).not.toContain(conversationId);
+    expect(await listed(reader)).not.toContain(threadId);
     expect(await feedToken()).toBe(emptyFeedToken);
     expect(await sourceForks()).toEqual([]);
   });

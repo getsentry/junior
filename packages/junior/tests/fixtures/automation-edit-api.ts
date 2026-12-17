@@ -46,8 +46,8 @@ export async function setupAutomationEditApi(
     ["U456", "reader@example.com", "T123"],
     ["U123", "foreign@example.com", "TFOREIGN"],
   ] as const) {
-    await appContext.stores.conversations.recordActivity({
-      conversationId: `slack:${teamId}:${slackUserId}:edit`,
+    await appContext.stores.threads.recordActivity({
+      threadId: `slack:${teamId}:${slackUserId}:edit`,
       actor: { platform: "slack", slackUserId, email, teamId },
       destination: { ...destination, teamId },
       channelName: "automations",

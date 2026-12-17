@@ -18,14 +18,14 @@ export const SESSION_HEADER_METHODS = new Set<string>([
 export const acpConnectionIdSchema = z.string().uuid();
 export const acpSessionIdSchema = z.string().regex(ACP_SESSION_ID_PATTERN);
 
-export const acpCallSchema = z
-  .object({
-    id: jsonRpcIdSchema.optional(),
-    jsonrpc: z.literal("2.0"),
-    method: z.string().min(1),
-    params: z.unknown().optional(),
-  })
-  .strict();
+export const acpCallSchema = z.object({
+  error: z.never().optional(),
+  id: jsonRpcIdSchema.optional(),
+  jsonrpc: z.literal("2.0"),
+  method: z.string().min(1),
+  params: z.unknown().optional(),
+  result: z.never().optional(),
+});
 
 const jsonRpcErrorSchema = z
   .object({
@@ -36,20 +36,20 @@ const jsonRpcErrorSchema = z
   .strict();
 
 export const acpResponseSchema = z.union([
-  z
-    .object({
-      id: jsonRpcIdSchema,
-      jsonrpc: z.literal("2.0"),
-      result: z.unknown(),
-    })
-    .strict(),
-  z
-    .object({
-      error: jsonRpcErrorSchema,
-      id: jsonRpcIdSchema,
-      jsonrpc: z.literal("2.0"),
-    })
-    .strict(),
+  z.object({
+    error: z.never().optional(),
+    id: jsonRpcIdSchema,
+    jsonrpc: z.literal("2.0"),
+    method: z.never().optional(),
+    result: z.unknown(),
+  }),
+  z.object({
+    error: jsonRpcErrorSchema,
+    id: jsonRpcIdSchema,
+    jsonrpc: z.literal("2.0"),
+    method: z.never().optional(),
+    result: z.never().optional(),
+  }),
 ]);
 
 export const acpInboundMessageSchema = z.union([

@@ -169,7 +169,7 @@ export function createSlackThreadMessageSearchTool(
       const filters = await resolveSearchFilters(app, { ...input, teamId });
       const store = app.stores.search;
       const matches = await store.search({
-        currentConversationId: currentThreadId,
+        currentThreadId,
         filters,
         limit: input.limit ?? DEFAULT_LIMIT,
       });
@@ -177,7 +177,7 @@ export function createSlackThreadMessageSearchTool(
         // oxlint-disable-next-line junior/bounded-fan-out -- The search returns at most 50 matches.
         matches.map(async (match) => {
           // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-          const reference = parseSlackThreadId(match.conversationId);
+          const reference = parseSlackThreadId(match.threadId);
           if (
             !reference ||
             reference.channelId !== match.providerDestinationId
@@ -187,13 +187,13 @@ export function createSlackThreadMessageSearchTool(
             );
           }
           const url =
-            getDashboardThreadLink(app, match.conversationId) ??
+            getDashboardThreadLink(app, match.threadId) ??
             (await getSlackMessagePermalink(app, {
               channelId: reference.channelId,
               messageTs: reference.threadTs,
             }));
           return {
-            thread_id: match.conversationId,
+            thread_id: match.threadId,
             thread_ts: reference.threadTs,
             message_id: match.messageId,
             message_role: match.role,

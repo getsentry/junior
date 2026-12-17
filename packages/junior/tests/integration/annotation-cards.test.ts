@@ -1,681 +1,315 @@
-import { readThreadDetail } from "@/threads/detail";
-import { signedInViewer, testViewer } from "../fixtures/user";
-import { getSpaceRoot } from "@/spaces/root";
-import { setThreadSpace } from "@/spaces/threads";
-import { createSpace } from "@/spaces/store";
 import {
   defineJuniorPlugin,
   definePluginTool,
   pluginToolOutputSchema,
-  type ObjectAnnotation,
 } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
-import { expect, it, vi } from "vitest";
-import { patchConfig } from "../fixtures/config";
-import { createTestAppContext } from "../fixtures/app-context";
-import { createTestApp } from "../fixtures/test-app";
-import { defineJuniorPlugins } from "@/app";
+import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import {
-  createPluginAnnotations,
-  listThreadAnnotations,
-} from "@/chat/plugins/annotations";
 import { juniorThreadAnnotations } from "@/db/schema";
-import { loadPendingMessageCards } from "@/threads/pending-cards";
-import { sendSlackReply } from "@/chat/slack/reply";
-import { createThreadWebHarness } from "../fixtures/thread";
-import { mockGuardianAllows } from "../fixtures/guardian-model";
+import type { AgentPrompt } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
+import { createEngineFixture } from "../fixtures/engine";
+import { mockGuardianModel } from "../fixtures/guardian-model";
+import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { usersInfoOk } from "../fixtures/slack/factories/api";
 import {
-  GITHUB_API,
-  GITHUB_REPO,
-  linkGitHubMember,
-  pullRequest,
-  stubGitHubApp,
-} from "../fixtures/github-objects";
-import { createModelStream } from "../fixtures/model-stream";
+  TEST_BOT_USER_ID,
+  TEST_CHANNEL_ID,
+} from "../fixtures/slack/factories/ids";
+import {
+  objectLinks,
+  ticket,
+  ticketRef,
+  WRITES,
+} from "../fixtures/tickets-plugin";
 import { mswServer } from "../msw/server";
-import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 
-const annotation = {
-  kind: "object" as const,
-  objectType: "code_change" as const,
-  key: "repo#1",
-  title: "Fix the parser",
-  url: "https://example.com/pull/1",
-};
+const THREAD_TS = "1712345.000100";
+const OTHER_USER_ID = "U0OTHER";
 
-const card: ObjectAnnotation = {
-  ...annotation,
-  label: "repo#1",
-  description: `Fix **parsing**. ${"More context. ".repeat(50)}`,
-  status: "open",
-  sourceUpdatedAt: "2026-09-25T12:00:00Z",
-  facts: {
-    type: "code_change",
-    author: "alex",
-    reviewers: ["sam"],
-    review: "required",
-    checks: { passed: 1, failed: 0, pending: 2 },
-    mergeable: true,
-    additions: 20,
-    deletions: 5,
-    sourceBranch: "feature/parser",
-    targetBranch: "main",
-    changedFiles: 2,
+const testApp = useAppContext();
+
+const lookedUp = () => ({
+  objectAnnotations: [{ ...ticket, action: "changed" as const }],
+});
+
+const ticketWritesPlugin = defineJuniorPlugin({
+  manifest: {
+    name: "tickets",
+    displayName: "Tickets",
+    description: "Ticket test tools",
   },
-};
-
-const readResult = () => ({
-  objectAnnotations: [
-    {
-      ...annotation,
-      action: "changed" as const,
-      key: "repo#2",
-    },
-  ],
+  objectLinks,
+  hooks: {
+    tools: () => ({
+      file: definePluginTool({
+        exposure: "direct",
+        annotations: WRITES,
+        outputSchema: pluginToolOutputSchema,
+        description: "File a ticket.",
+        inputSchema: z.object({}),
+        execute: () => ({
+          objectAnnotations: [{ ...ticket, action: "created" as const }],
+        }),
+      }),
+      edit: definePluginTool({
+        exposure: "direct",
+        annotations: WRITES,
+        outputSchema: pluginToolOutputSchema,
+        description: "Edit a ticket.",
+        inputSchema: z.object({}),
+        execute: () => ({
+          objectAnnotations: [{ ...ticket, action: "changed" as const }],
+        }),
+      }),
+      read: definePluginTool({
+        exposure: "direct",
+        annotations: { ...WRITES, readOnlyHint: true },
+        outputSchema: pluginToolOutputSchema,
+        description: "Read a ticket.",
+        inputSchema: z.object({}),
+        execute: lookedUp,
+      }),
+    }),
+  },
 });
 
-it("saves plugin object results once per reply, rejects them from reads, leaves background updates silent, and stores only Message card references", async () => {
-  mockGuardianAllows();
-  const saveInputs: unknown[] = [];
-  let liveStatus: string | undefined = "draft";
-  const configured = createTestAppContext({
-    plugins: [
-      defineJuniorPlugin({
-        manifest: {
-          name: "objects",
-          displayName: "Objects",
-          description: "Object test tools",
+const ticketCall = (name: string) => ({
+  text: "",
+  toolCalls: [{ name: `tickets_${name}`, arguments: {} }],
+});
+
+function firstResultText(prompt: AgentPrompt | undefined): string {
+  const last = prompt?.messages.at(-1);
+  if (!last || typeof last.content === "string") return "";
+  const block = last.content.find((part) => part["type"] === "tool_result");
+  return String(block?.["content"]);
+}
+
+const withObjectCards = z.object({
+  meta: z.object({ objectCards: z.unknown() }),
+});
+
+function ticketsPlugin(canView: boolean) {
+  const reads: string[] = [];
+  const plugin = defineJuniorPlugin({
+    manifest: {
+      name: "tickets",
+      displayName: "Tickets",
+      description: "Ticket test tools",
+    },
+    objectLinks: [
+      {
+        objectTypes: ["task"],
+        filters: [{ host: "tickets.example.test", pathPattern: "/*" }],
+        canView: async (ctx) => {
+          reads.push(ctx.viewer.email);
+          return canView;
         },
-        inboxSubjects: [
-          { kind: "change", label: "Change", owner: "annotation" },
-        ],
-        objectLinks: [
-          {
-            objectTypes: ["code_change"],
-            filters: [{ host: "example.com", pathPattern: "/pull/*" }],
-            canView: async () => true,
-            label: (url) => `repo#${url.pathname.split("/").at(-1)}`,
-            resolve: async () => {
-              if (!liveStatus) throw new Error("Provider is down");
-              return { ...card, status: liveStatus };
-            },
-          },
-        ],
-        hooks: {
-          tools: () => ({
-            save: definePluginTool({
-              exposure: "direct",
-              annotations: {
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-                readOnlyHint: false,
-              },
-              description: "Return a verified object for this test.",
-              inputSchema: z.object({
-                fail: z.boolean().optional(),
-                timed_out: z.boolean().optional(),
-                status: z.string().optional(),
-              }),
-              outputSchema: pluginToolOutputSchema,
-              execute: (input) => {
-                saveInputs.push(input);
-                const { fail, timed_out, status } = input;
-                if (fail) throw new Error("Object update failed");
-                return {
-                  timed_out,
-                  objectAnnotations: [
-                    {
-                      ...annotation,
-                      action:
-                        status === "open"
-                          ? ("created" as const)
-                          : ("changed" as const),
-                      subject: { id: "1", kind: "change" },
-                    },
-                  ],
-                };
-              },
-            }),
-            read: definePluginTool({
-              exposure: "direct",
-              annotations: {
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-                readOnlyHint: true,
-              },
-              description: "Read an object for this test.",
-              inputSchema: z.object({}),
-              outputSchema: pluginToolOutputSchema,
-              execute: readResult,
-            }),
+        label: () => "TICKET-1",
+        resolve: async () => ({
+          ...ticket,
+          title: "Rerun filestore (read)",
+          label: "TICKET-1",
+          status: "open",
+        }),
+      },
+    ],
+    hooks: {
+      tools: () => ({
+        file: definePluginTool({
+          exposure: "direct",
+          annotations: WRITES,
+          outputSchema: pluginToolOutputSchema,
+          description: "File a ticket.",
+          inputSchema: z.object({}),
+          execute: () => ({
+            objectAnnotations: [{ ...ticket, action: "created" as const }],
           }),
-        },
+        }),
       }),
-    ],
-  });
-  const patched = patchConfig(configured, {
-    dashboard: {
-      baseURL: "https://junior.example.com",
-      basePath: "/ops",
     },
   });
-  const harness = await createThreadWebHarness(
-    patched,
-    createModelStream([
-      {
-        type: "toolCall",
-        name: "executeTool",
-        arguments: {
-          tool_name: "objects_save",
-          arguments: { status: "open" },
-          intent: "show the object",
-        },
-      },
-      { type: "toolCall", name: "objects_read", arguments: {} },
-      {
-        type: "toolCall",
-        name: "objects_save",
-        arguments: { status: "draft" },
-      },
-      {
-        type: "toolCall",
-        name: "executeTool",
-        arguments: {
-          tool_name: "objects_save",
-          arguments: { status: "closed", timed_out: true },
-        },
-      },
-      {
-        type: "toolCall",
-        name: "executeTool",
-        arguments: { tool_name: "objects_save", arguments: { fail: true } },
-      },
-      { type: "text", text: "The object is ready; the later update failed." },
-    ]),
-  );
-  const { conversationId } = await harness.start({
-    idempotencyKey: "objects-1",
-    message: "Show the object.",
-  });
-  await harness.drain();
-  expect(saveInputs[0]).toEqual({ status: "open" });
-  const history = await patched.stores.events.loadHistory(conversationId);
-  const message = history.find(
-    (event) => event.data.type === "message" && event.data.role === "assistant",
-  );
-  const cards = [{ ...card, plugin: "objects", status: "draft" }];
-  const refs = [{ kind: "object", plugin: "objects", key: annotation.key }];
-  if (!message || message.data.type !== "message")
-    throw new Error("Expected an assistant Message");
-  expect(message.data.meta?.["objectCards"]).toEqual(refs);
-  expect(message.data.meta).not.toHaveProperty("cards");
-  const toolResults = history
-    .map((event) => event.data)
-    .filter((data) => data.type === "tool_result");
-  for (const result of toolResults) {
-    expect(result["details"]).not.toHaveProperty("cards");
-  }
-  const selectedResults = toolResults.filter(
-    (result) =>
-      result["details"] &&
-      typeof result["details"] === "object" &&
-      "objectCards" in result["details"],
-  );
-  expect(selectedResults).toHaveLength(2);
-  expect(JSON.stringify(toolResults)).toContain(
-    "Read-only objects tool returned objectAnnotations",
-  );
-  for (const result of selectedResults) {
-    expect(result["details"]).not.toHaveProperty("objectAnnotations");
-  }
+  return { plugin, reads };
+}
 
-  const stored = await listThreadAnnotations(patched.sql.db(), conversationId);
-  expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
-  expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
-  await expect(
-    patched.sql
-      .db()
-      .select({
-        action: juniorThreadAnnotations.action,
-        subjectId: juniorThreadAnnotations.subjectId,
-        subjectKind: juniorThreadAnnotations.subjectKind,
-      })
-      .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.threadId, conversationId)),
-  ).resolves.toEqual([
-    { action: "created", subjectId: "1", subjectKind: "objects:change" },
-  ]);
-  await expect(
-    loadPendingMessageCards(patched, conversationId),
-  ).resolves.toEqual([]);
-  await sendSlackReply(patched, {
-    channelId: "C123",
-    conversationId,
-    text: "The object is ready.",
-    cards,
-  });
-  expect(
-    getCapturedSlackApiCalls("chat.postMessage").at(-1)?.params["metadata"],
-  ).toEqual({
-    entities: [
-      {
-        entity_type: "slack#/entities/item",
-        external_ref: {
-          id: expect.stringMatching(/^[A-Za-z0-9_-]{1,128}$/),
-          type: "annotation",
-        },
-        url: annotation.url,
-        entity_payload: {
-          attributes: {
-            title: { text: "Fix the parser" },
-            display_id: "repo#1",
-            display_type: "Code change",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/git-pull-request-draft.png",
-              alt_text: "Code change",
-            },
-            product_name: "objects",
-          },
-          display_order: ["description"],
-          custom_fields: [
-            {
-              key: "description",
-              label: "Description",
-              type: "string",
-              value: `${card.description!.slice(0, 499).trimEnd()}…`,
-              long: true,
-              format: "markdown",
-            },
-          ],
-        },
-      },
-    ],
-  });
-
-  const mixedCards = [
-    {
-      ...card,
-      plugin: "objects",
-      status: "closed",
-      facts: undefined,
-      description: "One\nTwo\nThree\nFour\nFive\nSix\nSeven",
-    },
-    {
-      ...card,
-      plugin: "objects",
-      key: "issue-1",
-      description: undefined,
-      objectType: "task" as const,
-      status: "closed",
-      facts: { type: "task" as const, assignees: ["Sam"], priority: "High" },
-    },
-    {
-      ...card,
-      plugin: "objects",
-      key: "deploy-1",
-      description: "  ",
-      objectType: "item" as const,
-      status: "ERROR",
-      warning: "Deployment failed",
-      facts: {
-        type: "deployment" as const,
-        environment: "production",
-        project: "app",
-        revision: "abc123",
-        branch: "main",
-      },
-    },
-    {
-      ...card,
-      plugin: "objects",
-      key: "event-1",
-      label: "Oct 12",
-      description: "Agenda stays in the detail panel.",
-      objectType: "calendar_event" as const,
-      status: "cancelled",
-      facts: {
-        type: "calendar_event" as const,
-        when: "Mon, Oct 12, 10:00 – 10:30 PDT",
-        attendees: ["Sam", "Alex"],
-      },
-    },
-    {
-      ...card,
-      plugin: "junior",
-      key: "daily",
-      objectType: "automation" as const,
-      trigger: "Every day",
-      status: "blocked",
-      warning: "Reconnect provider",
-      facts: undefined,
-    },
-  ];
-  await sendSlackReply(patched, {
-    channelId: "C123",
-    conversationId,
-    text: "Linked work",
-    cards: mixedCards,
-  });
-  const mixedPost = getCapturedSlackApiCalls("chat.postMessage").at(-1)?.params;
-  expect(mixedPost?.["metadata"]).toMatchObject({
-    entities: [
-      {
-        entity_type: "slack#/entities/item",
-        entity_payload: {
-          attributes: {
-            display_type: "Code change",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/git-pull-request-closed.png",
-            },
-          },
-          custom_fields: [
-            {
-              key: "description",
-              value: "One\nTwo\nThree\nFour\nFive\nSix…",
-            },
-          ],
-        },
-      },
-      {
-        entity_type: "slack#/entities/task",
-        entity_payload: {
-          attributes: {
-            display_type: "Ticket",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/issue-closed.png",
-            },
-          },
-          custom_fields: [],
-        },
-      },
-      {
-        entity_type: "slack#/entities/item",
-        entity_payload: {
-          attributes: {
-            display_type: "Deployment",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/rocket.png",
-            },
-          },
-          custom_fields: [
-            { key: "status", value: "ERROR" },
-            { key: "environment", value: "production" },
-            { key: "warning", value: "Deployment failed" },
-          ],
-        },
-      },
-      {
-        entity_type: "slack#/entities/item",
-        entity_payload: {
-          attributes: {
-            display_id: "Oct 12",
-            display_type: "Calendar event",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/calendar.png",
-            },
-          },
-          custom_fields: [
-            { key: "status", value: "cancelled" },
-            { key: "when", value: "Mon, Oct 12, 10:00 – 10:30 PDT" },
-            { key: "attendees", value: "Sam, Alex" },
-          ],
-        },
-      },
-      {
-        entity_type: "slack#/entities/item",
-        entity_payload: {
-          attributes: {
-            display_type: "Automation",
-            product_icon: {
-              url: "https://junior.example.com/_junior/dashboard/object-icons/v1/workflow.png",
-            },
-          },
-          custom_fields: [
-            { key: "trigger", value: "Every day" },
-            { key: "warning", value: "Reconnect provider" },
-          ],
-        },
-      },
-    ],
-  });
-  expect(JSON.stringify(mixedPost)).not.toContain('"fields"');
-  for (const hidden of [
-    "Assignees:",
-    "Priority:",
-    "Revision:",
-    "Branch:",
-    "blocked",
-    "Agenda",
-  ])
-    expect(mixedPost?.["text"]).not.toContain(hidden);
-  for (const type of [
-    "Code change",
-    "Ticket",
-    "Deployment",
-    "Calendar event",
-    "Automation",
-  ])
-    expect(mixedPost?.["text"]).toContain(type);
-  const noDashboard = patchConfig(patched, { dashboard: undefined });
-  await sendSlackReply(noDashboard, {
-    channelId: "C123",
-    conversationId,
-    text: "Linked work",
-    cards: [mixedCards[0]!, { ...mixedCards[1]!, url: null }],
-  });
-  const headless = getCapturedSlackApiCalls("chat.postMessage").at(-1)?.params;
-  expect(headless?.["metadata"]).toMatchObject({
-    entities: [
-      { entity_payload: { attributes: { display_type: "Code change" } } },
-    ],
-  });
-  expect(JSON.stringify(headless?.["metadata"])).not.toContain("product_icon");
-  expect(headless?.["text"]).toContain("Ticket");
-  const withDashboard = patchConfig(noDashboard, {
-    dashboard: {
-      baseURL: "https://junior.example.com",
-      basePath: "/ops",
-    },
-  });
-
-  liveStatus = "merged";
-  await expect(
-    loadPendingMessageCards(withDashboard, conversationId),
-  ).resolves.toEqual([]);
-  const saved = await withDashboard.stores.events.loadHistory(conversationId);
-  expect(saved.find((event) => event.seq === message?.seq)?.data).toMatchObject(
-    { meta: { objectCards: refs } },
-  );
-
-  expect(saved.filter((event) => event.data.type === "tool_result")).toEqual(
-    history.filter((event) => event.data.type === "tool_result"),
-  );
-  liveStatus = undefined;
-  const detail = await readThreadDetail(withDashboard, conversationId, {
-    viewer: testViewer(harness.actor.email),
-  });
-  expect(detail?.annotations).toEqual([
-    {
-      kind: "object",
-      key: annotation.key,
-      label: "repo#1",
-      objectType: "code_change",
-      plugin: "objects",
-      subject: { id: "1", kind: "change" },
-      title: annotation.title,
-      url: annotation.url,
-      createdAt: expect.any(String),
-      updatedAt: expect.any(String),
-    },
-  ]);
-  const reported = detail?.events.find((event) => event.seq === message.seq);
-  if (reported?.data.type !== "message")
-    throw new Error("Expected a reported Message");
-  expect(reported.data.cards).toEqual(refs);
-  liveStatus = "merged";
-
-  harness.setModelStream(
-    createModelStream([{ type: "text", text: "The object has merged." }]),
-  );
-  await harness.continue({
-    conversationId,
-    idempotencyKey: "objects-2",
-    message: "Any news?",
-  });
-  await harness.drain();
-  const later = (await withDashboard.stores.events.loadHistory(conversationId))
-    .filter(
-      (event) =>
-        event.data.type === "message" && event.data.role === "assistant",
-    )
-    .at(-1);
-  expect(later?.data).not.toHaveProperty("meta.objectCards");
-
-  harness.setModelStream(
-    createModelStream([
-      {
-        type: "toolCall",
-        name: "executeTool",
-        arguments: { tool_name: "objects_save", arguments: {} },
-      },
-      { type: "toolCall", name: "noReply", arguments: {} },
-    ]),
-  );
-  await harness.continue({
-    conversationId,
-    idempotencyKey: "objects-3",
-    message: "Keep this turn silent.",
-  });
-  await harness.drain();
-  harness.setModelStream(
-    createModelStream([{ type: "text", text: "Nothing new." }]),
-  );
-  await harness.continue({
-    conversationId,
-    idempotencyKey: "objects-4",
-    message: "Any news?",
-  });
-  await harness.drain();
-  const last = (await withDashboard.stores.events.loadHistory(conversationId))
-    .filter(
-      (event) =>
-        event.data.type === "message" && event.data.role === "assistant",
-    )
-    .at(-1);
-  expect(last?.data).not.toHaveProperty("meta.objectCards");
+const withEntities = z.object({
+  entities: z.array(
+    z.object({
+      entity_payload: z.object({
+        attributes: z.object({
+          title: z.object({ text: z.string() }),
+          display_id: z.string().optional(),
+        }),
+      }),
+    }),
+  ),
 });
 
-it("reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it", async () => {
-  stubGitHubApp();
-  let githubUp = false;
-  mswServer.use(
-    http.get(`${GITHUB_API}/pulls/38`, () =>
-      githubUp
-        ? HttpResponse.json(
-            pullRequest(38, {
-              merged: true,
-              state: "closed",
-              title: "Retry uploads",
-            }),
-          )
-        : HttpResponse.json({ message: "Unavailable" }, { status: 503 }),
-    ),
-  );
-  try {
-    const { context: appContext } = await createTestApp({
-      plugins: defineJuniorPlugins([githubPlugin()]),
-    });
-    await linkGitHubMember(appContext);
-    const threadId = "slack:CALICE:1712345.0038";
-    await appContext.stores.conversations.recordActivity({
-      actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
-      conversationId: threadId,
-      destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
-      nowMs: Date.now(),
-      source: "slack",
-      visibility: "public",
-    });
-    const saved = {
-      kind: "object" as const,
-      objectType: "code_change" as const,
-      key: "getsentry/junior#38",
-      title: "Draft: retry uploads",
-      url: `${GITHUB_REPO}/pull/38`,
-    };
-    await createPluginAnnotations({
-      conversationId: threadId,
-      plugin: "github",
-      db: appContext.sql.db(),
-    }).upsert(saved);
-    await appContext.stores.events.append(threadId, [
-      {
-        createdAtMs: Date.now(),
-        data: {
-          type: "turn_started",
-          turnId: "turn-38",
-          inputMessageIds: ["msg-38"],
-          surface: "slack",
-        },
-      },
-      {
-        createdAtMs: Date.now(),
-        data: {
-          type: "tool_result",
-          toolName: "github_createPullRequest",
-          details: {
-            objectCards: [{ kind: "object", plugin: "github", key: saved.key }],
-          },
-        },
-      },
-    ]);
+function lastPostCards() {
+  return withEntities
+    .parse(slackApiOutbox.messages().at(-1)?.params["metadata"])
+    .entities.map(({ entity_payload }) => ({
+      title: entity_payload.attributes.title.text,
+      label: entity_payload.attributes.display_id,
+    }));
+}
 
-    await expect(
-      loadPendingMessageCards(appContext, threadId),
-    ).resolves.toEqual([
-      { ...saved, label: "getsentry/junior#38", plugin: "github" },
-    ]);
-    githubUp = true;
-    await expect(
-      loadPendingMessageCards(appContext, threadId),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        key: saved.key,
-        label: "getsentry/junior#38",
-        plugin: "github",
-        status: "merged",
-        title: "Retry uploads",
-      }),
-    ]);
-    const bo = await signedInViewer(appContext, "bo@example.com");
-    const space = await createSpace(appContext, {
-      creator: bo,
-      instructions: null,
-      name: "Uploads",
-      visibility: "public",
+describe("Annotation cards", { timeout: 60_000 }, () => {
+  describe("product-features:annotation-saved-from-write-tool", () => {
+    it("saves one pointer per object from writes, refuses a read's, and adds no card to a later reply", async () => {
+      mockGuardianModel(["allow", "allow", "allow"]);
+      const fixture = await createEngineFixture({
+        plugins: [ticketWritesPlugin],
+      });
+      const later = (ts: string) =>
+        fixture.mention({ text: "Any news?", ts, threadTs: THREAD_TS });
+      fixture.model.reply(
+        ticketCall("file"),
+        ticketCall("read"),
+        ticketCall("edit"),
+        "Filed.",
+      );
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+      fixture.model.reply(ticketCall("edit"), {
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: {} }],
+      });
+      await later("1712345.000200");
+      await fixture.drain();
+      fixture.model.reply("Nothing new.");
+      await later("1712345.000300");
+      await fixture.drain();
+
+      const threadId = fixture.threadId(THREAD_TS);
+      expect(firstResultText(fixture.model.agentPrompts()[2])).toContain(
+        "Read-only tickets tool returned objectAnnotations",
+      );
+      const rows = await testApp()
+        .sql.db()
+        .select()
+        .from(juniorThreadAnnotations)
+        .where(eq(juniorThreadAnnotations.threadId, threadId));
+      expect(rows).toMatchObject([
+        {
+          plugin: "tickets",
+          key: ticket.key,
+          action: "created",
+          title: ticket.title,
+          url: ticket.url,
+        },
+      ]);
+      expect(JSON.stringify(rows)).not.toMatch(/"open"|"status"|"label"/);
+      const replies = (await fixture.events(threadId)).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+          : [],
+      );
+      expect(replies).toEqual([[ticketRef], undefined]);
     });
-    const lead = await getSpaceRoot(appContext, space.id);
-    await expect(
-      setThreadSpace(
-        appContext,
-        threadId,
-        { rootConversationId: lead.conversationId, spaceId: space.id },
-        null,
-      ),
-    ).resolves.toBeUndefined();
-    await expect(
-      loadPendingMessageCards(appContext, threadId),
-    ).resolves.toEqual([
-      expect.objectContaining({ status: "merged", title: "Retry uploads" }),
-    ]);
-    await expect(
-      listThreadAnnotations(appContext.sql.db(), threadId),
-    ).resolves.toMatchObject([{ title: saved.title }]);
-  } finally {
-    vi.unstubAllEnvs();
-  }
+  });
+
+  describe("product-features:annotation-quiet-turn-posts-created-cards", () => {
+    it("posts a quiet Turn's note with the cards of objects it created, and keeps other quiet Turns silent", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({
+        plugins: [ticketWritesPlugin],
+      });
+      const quietly = (note: string) => ({
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: { note } }],
+      });
+      fixture.model.reply(ticketCall("file"), quietly("I filed TICKET-1."));
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(slackApiOutbox.messages()).toHaveLength(1);
+      expect(slackApiOutbox.messages()[0]?.params["text"]).toContain(
+        "I filed TICKET-1.",
+      );
+      expect(lastPostCards()).toEqual([
+        { title: ticket.title, label: "TICKET-1" },
+      ]);
+
+      fixture.model.reply(ticketCall("edit"), quietly("I edited TICKET-1."));
+      await fixture.mention({
+        text: "Fix the ticket title.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(slackApiOutbox.messages()).toHaveLength(1);
+      const replies = (
+        await fixture.events(fixture.threadId(THREAD_TS))
+      ).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+          : [],
+      );
+      expect(replies).toEqual([[ticketRef]]);
+    });
+  });
+
+  describe("product-features:annotation-slack-card-reads-with-starter-access", () => {
+    async function otherPersonFilesTicket(canView: boolean) {
+      mockGuardianModel(["allow"]);
+      mswServer.use(
+        http.get("https://slack.com/api/users.info", ({ request }) => {
+          const user = new URL(request.url).searchParams.get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({
+              userId: user,
+              email: `${user.toLowerCase()}@example.com`,
+            }),
+          );
+        }),
+      );
+      const tickets = ticketsPlugin(canView);
+      const fixture = await createEngineFixture({ plugins: [tickets.plugin] });
+      await fixture.linkSlackUser();
+      fixture.model.reply(
+        "Hi.",
+        {
+          text: "",
+          toolCalls: [{ name: "tickets_file", arguments: {} }],
+        },
+        "Filed.",
+      );
+      await fixture.mention({ text: "Hello.", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.slackEvent({
+        type: "app_mention",
+        channel: TEST_CHANNEL_ID,
+        user: OTHER_USER_ID,
+        text: `<@${TEST_BOT_USER_ID}> File the ticket.`,
+        ts: fixture.slackTs("1712345.000200"),
+        event_ts: fixture.slackTs("1712345.000200"),
+        thread_ts: fixture.slackTs(THREAD_TS),
+      });
+      await fixture.drain();
+      return { fixture, reads: tickets.reads };
+    }
+
+    it("reads the card once as the person who started the Conversation", async () => {
+      const { reads } = await otherPersonFilesTicket(true);
+
+      expect(reads).toEqual(["alice@example.com"]);
+      expect(lastPostCards()).toEqual([
+        { title: "Rerun filestore (read)", label: "TICKET-1" },
+      ]);
+    });
+
+    it("posts only the saved title, label, and link when it cannot read the card", async () => {
+      const { reads } = await otherPersonFilesTicket(false);
+
+      expect(reads).toEqual(["alice@example.com"]);
+      expect(lastPostCards()).toEqual([
+        { title: ticket.title, label: "TICKET-1" },
+      ]);
+    });
+  });
 });

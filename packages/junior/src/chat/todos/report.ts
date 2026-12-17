@@ -36,7 +36,7 @@ function reportTodo(
               : assignee.kind === "agent"
                 ? {
                     kind: "agent",
-                    threadId: assignee.conversationId,
+                    threadId: assignee.threadId,
                     ...(assignee.name ? { name: assignee.name } : undefined),
                   }
                 : assignee,
@@ -49,7 +49,7 @@ function reportTodo(
       : {
           assignee:
             assignee.kind === "agent"
-              ? { kind: "agent", threadId: assignee.conversationId }
+              ? { kind: "agent", threadId: assignee.threadId }
               : assignee.kind === "user"
                 ? { kind: "user", ...forViewer }
                 : { kind: assignee.kind },
@@ -66,17 +66,17 @@ export async function requireThreadTodos(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadTodosReport> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
-  const [accessByConversation, todos] = await Promise.all([
+  const [accessByThread, todos] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
     listTodos(app, app.sql, threadId),
   ]);
   const canViewPrivateContent =
-    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
   const closed = todos
     .filter((todo) => !isOpenTodoStatus(todo.status))
     .sort((left, right) => right.updatedAtMs - left.updatedAtMs);

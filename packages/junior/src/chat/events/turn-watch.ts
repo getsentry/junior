@@ -1,13 +1,9 @@
 import { sameActorIdentity } from "@/threads/provenance";
-import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { readEventTaskFacts } from "@/chat/events/notification";
 import {
-  watchCreatorSchema,
   type EventTaskFacts,
   type TurnWatch,
   type WatchCreator,
 } from "@/chat/events/watch-creator";
-import type { InboundMessage } from "@/chat/task-execution/store";
 
 function sameCreator(left: WatchCreator, right: WatchCreator): boolean {
   return (
@@ -33,20 +29,4 @@ export function combineTurnWatch(
     events.push(input.task);
   }
   return creator ? { creator, events } : undefined;
-}
-
-export function readTurnWatch(
-  messages: readonly InboundMessage[],
-): TurnWatch | undefined {
-  return combineTurnWatch(
-    messages.map((message) => {
-      const metadata = message.input.metadata;
-      if (!isEventMailboxMetadata(metadata)) return undefined;
-      const parsed = watchCreatorSchema.safeParse(metadata.watchCreator);
-      const task = readEventTaskFacts(message)?.facts;
-      return parsed.success && task
-        ? { creator: parsed.data, task }
-        : undefined;
-    }),
-  );
 }

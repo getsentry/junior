@@ -35,7 +35,7 @@ const subscriptionIdIndexSchema = z.array(z.string().min(1));
 
 const subscriptionSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     createdAtMs: z.number().finite(),
     creator: watchCreatorSchema.optional(),
     credentialSubject: credentialSubjectSchema.optional(),
@@ -63,7 +63,7 @@ const storedSubscriptionSchema = subscriptionSchema.strip();
 export type Watch = z.output<typeof subscriptionSchema>;
 
 export interface CreateWatchInput {
-  conversationId: string;
+  threadId: string;
   creator?: WatchCreator | undefined;
   events: string[];
   expiresAtMs: number;
@@ -202,7 +202,7 @@ async function readSubscriptionIdIndex(
 }
 
 function buildSubscriptionId(input: {
-  conversationId: string;
+  threadId: string;
   events: string[];
   match?: EventMatch | undefined;
   namespace: string;
@@ -211,8 +211,8 @@ function buildSubscriptionId(input: {
   const eventKey = [...new Set(input.events)].sort().join("\0");
   const matchKey = stableEventMatchKey(input.match);
   const material = matchKey
-    ? `${input.namespace}\0${input.identifier}\0${input.conversationId}\0${eventKey}\0${matchKey}`
-    : `${input.namespace}\0${input.identifier}\0${input.conversationId}\0${eventKey}`;
+    ? `${input.namespace}\0${input.identifier}\0${input.threadId}\0${eventKey}\0${matchKey}`
+    : `${input.namespace}\0${input.identifier}\0${input.threadId}\0${eventKey}`;
   return `resub_${digest(material)}`;
 }
 
@@ -288,12 +288,6 @@ class InvalidWatchRecordError extends Error {
     super("Stored Watch record failed validation", { cause });
     this.name = "InvalidWatchRecordError";
   }
-}
-
-export function isInvalidWatchRecordError(
-  error: unknown,
-): error is InvalidWatchRecordError {
-  return error instanceof InvalidWatchRecordError;
 }
 
 function parseSubscription(value: unknown): Watch | undefined {
@@ -380,7 +374,7 @@ export async function createWatch(
       ? input.match
       : undefined;
   const id = buildSubscriptionId({
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     events,
     match,
     namespace: input.namespace,
@@ -394,7 +388,7 @@ export async function createWatch(
     throw new Error("Watch requires at least one event that starts a Turn");
   }
   const record: Watch = {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     createdAtMs: nowMs,
     ...(input.creator ? { creator: input.creator } : undefined),
     events,
@@ -424,14 +418,14 @@ export async function createWatch(
     id,
     nowMs,
   );
-  await addToIndex(state, threadIndexKey(input.conversationId), id, nowMs);
+  await addToIndex(state, threadIndexKey(input.threadId), id, nowMs);
   return parsed;
 }
 
 export async function createTimerWatch(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     creator?: WatchCreator | undefined;
     creatorUserId?: string;
     toolCallId: string;
@@ -442,9 +436,9 @@ export async function createTimerWatch(
 ): Promise<Watch> {
   const state = app.state;
   await state.connect();
-  const identifier = digest(`${input.conversationId}\0${input.toolCallId}`);
+  const identifier = digest(`${input.threadId}\0${input.toolCallId}`);
   const selector = {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     namespace: "junior",
     identifier,
     events: ["timer.fired"],
@@ -458,7 +452,7 @@ export async function createTimerWatch(
     const expiresAtMs = firesAtMs + 24 * 60 * 60 * 1000;
     const credentialSubject = input.creatorUserId
       ? bindTimerWatchCredentialSubject(app, {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           userId: input.creatorUserId,
           watchId: id,
         })
@@ -478,50 +472,46 @@ export async function createTimerWatch(
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     });
-    await withIndexLock(
-      state,
-      threadIndexKey(input.conversationId),
-      async () => {
-        const key = threadIndexKey(input.conversationId);
-        const ids = [
-          ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
-        ];
-        await state.set(
-          key,
-          ids,
-          Math.max(
-            ttlUntil(expiresAtMs, nowMs),
-            await indexTtlMs(state, ids, nowMs),
-          ),
-        );
-        await state.set(
-          resourceIndexKey("junior", identifier),
-          [id],
+    await withIndexLock(state, threadIndexKey(input.threadId), async () => {
+      const key = threadIndexKey(input.threadId);
+      const ids = [
+        ...new Set([...(await readSubscriptionIdIndex(state, key)), id]),
+      ];
+      await state.set(
+        key,
+        ids,
+        Math.max(
           ttlUntil(expiresAtMs, nowMs),
-        );
-        await updateTimerIndex(state, TIMER_WATCH_INDEX, {
-          kind: "add",
-          id,
-          atMs: firesAtMs,
-        });
-        await state.set(
-          subscriptionKey(id),
-          record,
-          ttlUntil(expiresAtMs, nowMs),
-        );
-      },
-    );
+          await indexTtlMs(state, ids, nowMs),
+        ),
+      );
+      await state.set(
+        resourceIndexKey("junior", identifier),
+        [id],
+        ttlUntil(expiresAtMs, nowMs),
+      );
+      await updateTimerIndex(state, TIMER_WATCH_INDEX, {
+        kind: "add",
+        id,
+        atMs: firesAtMs,
+      });
+      await state.set(
+        subscriptionKey(id),
+        record,
+        ttlUntil(expiresAtMs, nowMs),
+      );
+    });
     return record;
   });
 }
 
 export async function getTimerWatch(
   app: Pick<AppContext, "state">,
-  input: { conversationId: string; identifier: string },
+  input: { threadId: string; identifier: string },
 ): Promise<Watch | undefined> {
   return await getWatch(app, {
     id: buildSubscriptionId({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       namespace: "junior",
       identifier: input.identifier,
       events: ["timer.fired"],
@@ -560,7 +550,7 @@ export async function takeDueTimerWatches(
 export async function listWatches(
   app: { state: StateAdapter },
   input: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
@@ -570,14 +560,14 @@ export async function listWatches(
   const nowMs = input.nowMs ?? Date.now();
   const ids = await readSubscriptionIdIndex(
     state,
-    threadIndexKey(input.conversationId),
+    threadIndexKey(input.threadId),
   );
   const records = await readSubscriptions(state, ids);
   return records
     .filter(
       (record): record is Watch =>
         record !== undefined &&
-        record.conversationId === input.conversationId &&
+        record.threadId === input.threadId &&
         activeAt(record, nowMs),
     )
     .sort((left, right) => left.createdAtMs - right.createdAtMs);
@@ -586,16 +576,16 @@ export async function listWatches(
 export async function listThreadsWithWatches(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationIds: readonly string[];
+    threadIds: readonly string[];
   },
 ): Promise<Set<string>> {
-  if (input.conversationIds.length === 0) return new Set();
+  if (input.threadIds.length === 0) return new Set();
   const state = app.state;
   await state.connect();
   const nowMs = Date.now();
   const indexes = await getStateValues(
     state,
-    input.conversationIds.map(threadIndexKey),
+    input.threadIds.map(threadIndexKey),
   );
   const ids = indexes.flatMap((value) =>
     value === undefined || value === null
@@ -603,11 +593,11 @@ export async function listThreadsWithWatches(
       : subscriptionIdIndexSchema.parse(value),
   );
   const records = await readSubscriptions(state, ids);
-  const wanted = new Set(input.conversationIds);
+  const wanted = new Set(input.threadIds);
   return new Set(
     records.flatMap((record) =>
-      record && wanted.has(record.conversationId) && activeAt(record, nowMs)
-        ? [record.conversationId]
+      record && wanted.has(record.threadId) && activeAt(record, nowMs)
+        ? [record.threadId]
         : [],
     ),
   );
@@ -628,7 +618,7 @@ export async function getWatch(
 export async function cancelWatch(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     id: string;
     nowMs?: number | undefined;
     state?: StateAdapter | undefined;
@@ -640,7 +630,7 @@ export async function cancelWatch(
     const current = parseSubscription(
       await state.get(subscriptionKey(input.id)),
     );
-    if (!current || current.conversationId !== input.conversationId) {
+    if (!current || current.threadId !== input.threadId) {
       return undefined;
     }
     const nowMs = input.nowMs ?? Date.now();
@@ -663,7 +653,7 @@ export async function cancelWatch(
     );
     await removeFromIndex(
       state,
-      threadIndexKey(current.conversationId),
+      threadIndexKey(current.threadId),
       input.id,
       nowMs,
     );
@@ -679,7 +669,7 @@ export async function cancelWatch(
 export async function cancelSubscriptions(
   app: Pick<AppContext, "config" | "state">,
   input: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
@@ -688,7 +678,7 @@ export async function cancelSubscriptions(
   /* oxlint-disable no-await-in-loop -- Each cancel updates the timer index, whose lock does not wait. */
   for (const subscription of subscriptions) {
     await cancelWatch(app, {
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       id: subscription.id,
       nowMs: input.nowMs,
       state: input.state,
@@ -852,7 +842,7 @@ async function completeWatch(
   );
   await removeFromIndex(
     state,
-    threadIndexKey(current.conversationId),
+    threadIndexKey(current.threadId),
     current.id,
     nowMs,
   );

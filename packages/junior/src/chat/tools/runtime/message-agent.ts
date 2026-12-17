@@ -102,7 +102,7 @@ export function createMessageAgentTool(
       if (
         lead &&
         !(await findChildAgentThreadId(lead.app, {
-          parentConversationId: lead.conversationId,
+          parentThreadId: lead.threadId,
           target: input.to,
         }))
       ) {
@@ -141,9 +141,9 @@ export function createMessageAgentTool(
         throw error;
       }
       if (lead && seq !== undefined && result.delivery !== "noted")
-        await linkRequestWork(lead, seq, result.conversationId);
+        await linkRequestWork(lead, seq, result.threadId);
       return {
-        thread_id: result.conversationId,
+        thread_id: result.threadId,
         delivery: result.delivery,
       };
     },

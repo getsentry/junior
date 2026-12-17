@@ -13,7 +13,6 @@ import {
 import { NO_REPLY_TOOL_NAME, type NoReply } from "@/chat/no-reply";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
-  isAssistantMessage,
   isToolResultError,
   isToolResultMessage,
   normalizeToolNameFromResult,
@@ -186,24 +185,4 @@ export function answerReminder(
           content[0].text === reminder;
   });
   return reminded ? undefined : reminder;
-}
-
-export function remindMissingAnswer(
-  messages: readonly PiMessage[],
-  turnMessages: readonly PiMessage[],
-  behavior?: TurnBehavior,
-): PiMessage[] | undefined {
-  const last = messages.at(-1);
-  const reminder = answerReminder(turnMessages, behavior);
-  if (!isAssistantMessage(last) || last.stopReason !== "stop" || !reminder) {
-    return undefined;
-  }
-  return [
-    ...messages,
-    {
-      role: "user",
-      content: [{ type: "text", text: reminder }],
-      timestamp: Date.now(),
-    },
-  ];
 }

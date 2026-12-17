@@ -57,7 +57,7 @@ export function isArtifactPreviewCard(
 
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
-  conversationId: string;
+  threadId: string;
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
@@ -75,7 +75,7 @@ export function ArtifactPreviewPanel(props: {
     if (editing && props.working) refresh();
   }, [editing, props.working, props.lastEventSeq, refresh]);
   const opening = useArtifactPreviewOpening(
-    props.conversationId,
+    props.threadId,
     slug,
     editing && versions.loaded && !draftBuildUrl,
   );

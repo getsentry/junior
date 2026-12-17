@@ -4,7 +4,9 @@ import Testing
 
 let server = JuniorServer(baseURL: URL(string: "https://junior.example.com")!)
 
-func credentials(access: String = "a1", refresh: String? = "r1", expiresIn: TimeInterval = 3600) -> OAuthCredentials {
+func credentials(
+  access: AccessToken = "a1", refresh: RefreshToken? = "r1", expiresIn: TimeInterval = 3600
+) -> OAuthCredentials {
   OAuthCredentials(
     server: server, clientID: "https://example.com/client.json",
     tokenEndpoint: URL(string: "https://junior.example.com/api/oauth/token")!, accessToken: access,
@@ -115,7 +117,8 @@ let serverMetadata =
     let read = try await client.call(.getAutomation, ["id": "a1"], as: Automation.self)
     #expect(read.trigger == "0 9 * * 1 (UTC)")
     let runs = try await client.call(.listAutomationExecutions, ["id": "a1"], as: AutomationRunList.self)
-    #expect(runs.executions == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", threadId: "t1")])
+    let executedAt = ExecutedAt(Timestamp(raw: "2026-01-01T09:00:00.000Z"))
+    #expect(runs.executions == [AutomationRun(executedAt: executedAt, status: .failed, error: "Boom", threadId: "t1")])
     #expect(StubServer.requests.map(\.url.path) == ["/api/automations/a1", "/api/automations/a1/executions"])
   }
 
@@ -300,7 +303,7 @@ let serverMetadata =
     let exchange = try #require(StubServer.requests.last)
     #expect(exchange.url.path == "/api/oauth/token")
     #expect(exchange.form["resource"] == "https://junior.example.com/api")
-    #expect(exchange.form["code_verifier"].map(codeChallenge) == value("code_challenge"))
+    #expect(exchange.form["code_verifier"].map { codeChallenge(CodeVerifier(rawValue: $0)) } == value("code_challenge"))
     #expect(exchange.form["redirect_uri"] == "http://127.0.0.1:5555/callback")
   }
 

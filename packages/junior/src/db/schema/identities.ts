@@ -1,9 +1,9 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
+  jsonb,
   type AnyPgColumn,
   boolean,
   index,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,

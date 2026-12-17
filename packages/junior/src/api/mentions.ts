@@ -6,7 +6,7 @@ import {
   identityAvatarUrl,
   userAvatarUrlsFromJoinedPhotos,
 } from "@/chat/identities/avatar";
-import { slackMentionedUserIds } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions, slackMentionedUserIds } from "@/chat/slack/mrkdwn";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -15,13 +15,14 @@ import type { ActorIdentity } from "../threads/schema/thread";
 export type MentionSource = {
   tenantId?: string | undefined;
   texts: readonly (string | undefined)[];
+  userIds?: readonly string[] | undefined;
 };
 
-function mentionedSlackUserIds(texts: MentionSource["texts"]): string[] {
-  const ids = texts.flatMap((text) =>
+function mentionedSlackUserIds(source: MentionSource): string[] {
+  const ids = source.texts.flatMap((text) =>
     text ? slackMentionedUserIds(text) : [],
   );
-  return [...new Set(ids)];
+  return [...new Set([...(source.userIds ?? []), ...ids])];
 }
 
 export async function resolveMentions(
@@ -29,9 +30,7 @@ export async function resolveMentions(
   executor: JuniorSqlDatabase,
   sources: readonly MentionSource[],
 ): Promise<ActorIdentity[][]> {
-  const idsBySource = sources.map((source) =>
-    mentionedSlackUserIds(source.texts),
-  );
+  const idsBySource = sources.map(mentionedSlackUserIds);
   const idsByTenant = new Map<string | undefined, Set<string>>();
   for (const [index, source] of sources.entries()) {
     if (idsBySource[index]!.length === 0) continue;
@@ -58,6 +57,21 @@ export async function resolveMentions(
       return person ? [person] : [];
     });
   });
+}
+
+export async function labelMentions(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  text: string,
+): Promise<string> {
+  const [people = []] = await resolveMentions(app, app.sql, [
+    { texts: [text] },
+  ]);
+  const names = new Map<string, string>();
+  for (const person of people) {
+    const name = person.fullName ?? person.slackUserName;
+    if (person.slackUserId && name) names.set(person.slackUserId, name);
+  }
+  return labelSlackMentions(text, names);
 }
 
 const userPhotos = alias(juniorIdentities, "mention_user_photos");

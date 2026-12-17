@@ -27,7 +27,7 @@ export async function upsertReplyNotice(
   db: JuniorDatabase,
   input: {
     body: string;
-    conversationId: string;
+    threadId: string;
     nowMs: number;
     starterUserId: string;
     turnId: string;
@@ -37,9 +37,9 @@ export async function upsertReplyNotice(
     assignedToEveryone: false,
     assigneeUserIds: [input.starterUserId],
     body: input.body,
-    conversationIds: [input.conversationId],
+    threadIds: [input.threadId],
     kind: "notice",
-    subject: { id: input.conversationId, kind: INBOX_SUBJECT_KINDS.reply },
+    subject: { id: input.threadId, kind: INBOX_SUBJECT_KINDS.reply },
   };
   const open = await getOpenInboxItemBySubject(db, content.subject);
   if (open) {
@@ -55,10 +55,10 @@ export async function upsertReplyNotice(
     ...content,
     addedByTurnId: input.turnId,
     nowMs: input.nowMs,
-    owner: { id: input.conversationId, kind: "conversation" },
+    owner: { id: input.threadId, kind: "conversation" },
   });
   if (!inserted) {
-    throw new Error(`Reply notice of ${input.conversationId} changed`);
+    throw new Error(`Reply notice of ${input.threadId} changed`);
   }
   return inserted.id;
 }
@@ -112,11 +112,11 @@ export async function hasReadLatestReply(
 
 export async function closeReadReplyNotice(
   db: JuniorDatabase,
-  input: { conversationId: string; nowMs: number; userId: string },
+  input: { threadId: string; nowMs: number; userId: string },
 ): Promise<void> {
   const notice = await openReplyNoticeId(db, input);
   if (!notice) return;
-  if (!(await hasReadLatestReply(db, input.conversationId, input.userId))) {
+  if (!(await hasReadLatestReply(db, input.threadId, input.userId))) {
     return;
   }
   await closeRead(db, notice, input);
@@ -124,7 +124,7 @@ export async function closeReadReplyNotice(
 
 export async function closeWaitingReplyNotice(
   db: JuniorDatabase,
-  input: { conversationId: string; nowMs: number; userId: string },
+  input: { threadId: string; nowMs: number; userId: string },
 ): Promise<void> {
   const notice = await openReplyNoticeId(db, input);
   if (!notice) return;
@@ -139,14 +139,14 @@ export async function closeWaitingReplyNotice(
 export async function closeHandledReplyNotices(
   db: JuniorDatabase,
   input: {
-    item: Pick<InboxItem, "conversationIds" | "owner">;
+    item: Pick<InboxItem, "threadIds" | "owner">;
     nowMs: number;
     userId: string;
   },
 ): Promise<void> {
   const owner = ownerThreadId(input.item);
   const ids = [
-    ...new Set([...input.item.conversationIds, ...(owner ? [owner] : [])]),
+    ...new Set([...input.item.threadIds, ...(owner ? [owner] : [])]),
   ];
   if (ids.length === 0) return;
   const roots = subqueries
@@ -180,7 +180,7 @@ export async function closeHandledReplyNotices(
 
 async function openReplyNoticeId(
   db: JuniorDatabase,
-  input: { conversationId: string; userId: string },
+  input: { threadId: string; userId: string },
 ): Promise<string | undefined> {
   const [notice] = await db
     .select({ id: juniorInboxItems.id })
@@ -188,7 +188,7 @@ async function openReplyNoticeId(
     .where(
       and(
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.reply),
-        eq(juniorInboxItems.subjectId, input.conversationId),
+        eq(juniorInboxItems.subjectId, input.threadId),
         eq(juniorInboxItems.status, "open"),
         inboxItemAssignedTo(input.userId, ["open"]),
       ),

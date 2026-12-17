@@ -73,7 +73,7 @@ describe("conversation list sidebar annotations", () => {
       });
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: publicId,
+        threadId: publicId,
         destination: {
           channelId: "C123",
           platform: "slack",
@@ -85,7 +85,7 @@ describe("conversation list sidebar annotations", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: privateId,
+        threadId: privateId,
         destination: {
           channelId: "D123",
           platform: "slack",
@@ -98,7 +98,7 @@ describe("conversation list sidebar annotations", () => {
       });
       for (const threadId of [publicId, privateId]) {
         const annotations = createPluginAnnotations({
-          conversationId: threadId,
+          threadId,
           db: fixture.sql.db(),
           plugin: "github",
         });
@@ -110,7 +110,7 @@ describe("conversation list sidebar annotations", () => {
       }
 
       await createPluginAnnotations({
-        conversationId: publicId,
+        threadId: publicId,
         plugin: "junior",
         db: fixture.sql.db(),
       }).upsert({
@@ -172,12 +172,12 @@ describe("conversation list sidebar annotations", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      for (const [conversationId, visibility] of [
+      for (const [threadId, visibility] of [
         [publicId, "public"],
         [privateId, "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           destination: {
             channelId: visibility === "public" ? "C123" : "D123",
             platform: "slack",
@@ -190,17 +190,17 @@ describe("conversation list sidebar annotations", () => {
         });
       }
       await store.createChild({
-        childConversationId: childId,
+        childThreadId: childId,
         kind: "task",
-        parentConversationId: publicId,
+        parentThreadId: publicId,
       });
       await store.createChild({
-        childConversationId: grandchildId,
+        childThreadId: grandchildId,
         kind: "task",
-        parentConversationId: childId,
+        parentThreadId: childId,
       });
       await createPluginAnnotations({
-        conversationId: grandchildId,
+        threadId: grandchildId,
         db: fixture.sql.db(),
         plugin: "github",
       }).upsert({
@@ -213,7 +213,7 @@ describe("conversation list sidebar annotations", () => {
       });
       for (const threadId of [childId, privateId]) {
         await createPluginAnnotations({
-          conversationId: threadId,
+          threadId,
           db: fixture.sql.db(),
           plugin: "github",
         }).upsert({
@@ -287,9 +287,9 @@ describe("conversation list sidebar annotations", () => {
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
       const bob = await signedInViewer(appContext, "bob@example.com");
-      const store = appContext.stores.conversations;
+      const store = appContext.stores.threads;
       await store.recordActivity({
-        conversationId: rootId,
+        threadId: rootId,
         destination: { channelId: "C123", platform: "slack", teamId: "T123" },
         nowMs: Date.now(),
         source: "slack",
@@ -307,12 +307,12 @@ describe("conversation list sidebar annotations", () => {
           })),
         );
       await store.createChild({
-        childConversationId: childId,
+        childThreadId: childId,
         kind: "task",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
       await createPluginAnnotations({
-        conversationId: childId,
+        threadId: childId,
         db: appContext.sql.db(),
         plugin: "github",
       }).upsert({

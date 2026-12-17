@@ -13,19 +13,19 @@ export async function requireThreadChildAgents(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadChildAgentsReport> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
   const db = app.sql.db();
-  const [accessByConversation, children] = await Promise.all([
+  const [accessByThread, children] = await Promise.all([
     readThreadAccessFromSql(db, [threadId], options.viewer),
     listChildAgents(app, threadId),
   ]);
   const canExposePayload =
-    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
-  const childIds = children.map((agent) => agent.childConversationId);
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
+  const childIds = children.map((agent) => agent.childThreadId);
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([
       readThreadTreeMetricsFromSql(db, childIds),
@@ -34,12 +34,12 @@ export async function requireThreadChildAgents(
     ]);
 
   const agents = children.map((agent) => {
-    const metrics = metricsByChild.get(agent.childConversationId);
-    const auxiliaryCosts = auxiliaryCostsByChild.get(agent.childConversationId);
+    const metrics = metricsByChild.get(agent.childThreadId);
+    const auxiliaryCosts = auxiliaryCostsByChild.get(agent.childThreadId);
     const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
-    const tree = treeByChild.get(agent.childConversationId);
+    const tree = treeByChild.get(agent.childThreadId);
     return {
-      threadId: agent.childConversationId,
+      threadId: agent.childThreadId,
       cumulativeDurationMs: metrics?.durationMs ?? 0,
       ...(metrics?.usage ? { cumulativeUsage: metrics.usage } : undefined),
       ...(auxiliaryCosts

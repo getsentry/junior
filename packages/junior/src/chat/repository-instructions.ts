@@ -561,18 +561,6 @@ export function renderAgentsInstructions(args: {
   ])}`;
 }
 
-export function buildAgentsInstructionsMessage(args: {
-  directory?: string | undefined;
-  text: string;
-  timestamp?: number;
-}): PiMessage {
-  return {
-    role: "user",
-    content: [{ type: "text", text: renderAgentsInstructions(args) }],
-    timestamp: args.timestamp ?? Date.now(),
-  };
-}
-
 export function findVisibleAgentsInstructions(
   messages: PiMessage[],
 ): VisibleAgentsInstructions | undefined {

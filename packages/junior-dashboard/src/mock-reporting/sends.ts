@@ -18,7 +18,7 @@ type MockSend = {
 
 type MockFork = {
   messageId: string;
-  sourceConversationId: string;
+  sourceThreadId: string;
 };
 
 type MockCreatedThread = {
@@ -110,11 +110,11 @@ export function forkMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
   messageId: string;
-  sourceConversationId: string;
+  sourceThreadId: string;
 }): string {
   const threadId = mockThreadId(
     "fork",
-    args.sourceConversationId,
+    args.sourceThreadId,
     args.idempotencyKey,
   );
   if (!createdThreads.has(threadId)) {
@@ -124,7 +124,7 @@ export function forkMockThread(args: {
       createdAtMs: Date.now(),
       fork: {
         messageId: args.messageId,
-        sourceConversationId: args.sourceConversationId,
+        sourceThreadId: args.sourceThreadId,
       },
     });
   }
@@ -259,8 +259,8 @@ function createdThread(
       events: created.lead?.events ?? [],
     };
   }
-  const { messageId, sourceConversationId } = created.fork;
-  const source = conversations.get(sourceConversationId);
+  const { messageId, sourceThreadId } = created.fork;
+  const source = conversations.get(sourceThreadId);
   const reply = source?.events.find(
     ({ data }) => data.type === "message" && data.messageId === messageId,
   );
@@ -281,7 +281,7 @@ function createdThread(
           copiedTurnIds.has(data.turnId)),
     ),
     forkedFrom: {
-      threadId: sourceConversationId,
+      threadId: sourceThreadId,
       title: source.displayTitle,
     },
   };

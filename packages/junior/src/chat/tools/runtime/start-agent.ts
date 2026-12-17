@@ -146,7 +146,7 @@ export function createStartAgentTool(
     AppContext,
     "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
   lead?: ToolRuntimeContext,
@@ -222,28 +222,23 @@ export function createStartAgentTool(
         throw error;
       }
       if (lead && seq !== undefined)
-        await linkRequestWork(lead, seq, result.childConversationId);
-      const url = getDashboardThreadLink(app, result.childConversationId);
+        await linkRequestWork(lead, seq, result.childThreadId);
+      const url = getDashboardThreadLink(app, result.childThreadId);
       const objectCards =
         postsStartCard(input.kind ?? undefined) && url
-          ? await saveObjectAnnotations(
-              app,
-              conversationId,
-              CORE_ANNOTATION_PLUGIN,
-              [
-                {
-                  action: "created",
-                  kind: "object",
-                  objectType: "conversation",
-                  key: result.childConversationId,
-                  title: title ?? fallbackShortTitle(input.task, "Thread"),
-                  url,
-                },
-              ],
-            )
+          ? await saveObjectAnnotations(app, threadId, CORE_ANNOTATION_PLUGIN, [
+              {
+                action: "created",
+                kind: "object",
+                objectType: "conversation",
+                key: result.childThreadId,
+                title: title ?? fallbackShortTitle(input.task, "Thread"),
+                url,
+              },
+            ])
           : undefined;
       return {
-        thread_id: result.childConversationId,
+        thread_id: result.childThreadId,
         ...(lead
           ? {
               next_step:

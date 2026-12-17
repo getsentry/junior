@@ -6,5 +6,5 @@ export async function receivesQuietEvents(
   threadId: string,
 ): Promise<boolean> {
   const lineage = await readThreadLineage(app, threadId);
-  return !lineage.at(-1)?.parentConversationId;
+  return !lineage.at(-1)?.parentThreadId;
 }

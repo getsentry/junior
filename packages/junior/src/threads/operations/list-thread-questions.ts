@@ -13,8 +13,8 @@ export const listThreadQuestionsOperation = defineOperation({
   input: threadQuestionsQuerySchema.extend(threadIdInput),
   output: threadQuestionsReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { threadId: conversationId, ids }, services) =>
-    requireThreadQuestions(services.app, conversationId, ids, viewer),
+  run: (viewer, { threadId, ids }, services) =>
+    requireThreadQuestions(services.app, threadId, ids, viewer),
   api: {
     method: "GET",
     path: "/api/threads/:threadId/questions",

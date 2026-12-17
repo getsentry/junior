@@ -34,25 +34,6 @@ export class AuthorizationPauseError extends Error {
   }
 }
 
-export class AuthPausePersistenceError extends Error {
-  constructor(threadId: string, turnId: string, cause?: unknown) {
-    super(
-      `Failed to persist auth pause for conversation=${threadId} turn=${turnId}`,
-      cause === undefined ? undefined : { cause },
-    );
-    this.name = "AuthPausePersistenceError";
-  }
-}
-
-export function missingAuthorizationReason(
-  provider: string,
-  { personCredentials }: { personCredentials: boolean },
-): string {
-  return personCredentials
-    ? `This run needs a connected ${provider} account.`
-    : `This run uses system credentials, which have no ${provider} access. Switch it to creator credentials and connect a ${provider} account.`;
-}
-
 export class AuthorizationFlowDisabledError extends Error {
   readonly kind: AuthorizationPauseKind;
   readonly provider: string;

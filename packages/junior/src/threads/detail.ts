@@ -73,7 +73,7 @@ function projectThreadDetail(
   },
 ): ThreadDetailReport {
   const { conversation } = args;
-  const threadId = conversation.conversationId;
+  const threadId = conversation.threadId;
   const transcriptPurgedAtMs = conversation.transcriptPurgedAtMs;
   const canExposePayload = args.access?.canViewPrivateContent ?? false;
   const modelUsage = transcriptPurgedAtMs === undefined ? args.modelUsage : [];
@@ -114,7 +114,7 @@ function projectThreadDetail(
     ...(args.previousSeq !== undefined
       ? {
           previousCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: args.previousSeq,
           }),
         }
@@ -130,7 +130,7 @@ function projectThreadDetail(
     ...(args.unreadAfterSeq !== undefined
       ? {
           unreadCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: args.unreadAfterSeq,
           }),
         }
@@ -181,7 +181,7 @@ async function readThreadDetailFromSql(
   const after =
     options.after && !options.unreadPage && !isPurged
       ? decodeThreadCursor(app, {
-          conversationId: threadId,
+          threadId,
           cursor: options.after,
         })
       : undefined;
@@ -199,7 +199,7 @@ async function readThreadDetailFromSql(
       const newer = await readThreadEventPageAfter(app, {
         afterSeq,
         canExposePayload,
-        conversationId: threadId,
+        threadId,
         limit: options.limit,
       });
       if (newer.nextSeq === undefined) {
@@ -208,7 +208,7 @@ async function readThreadDetailFromSql(
     }
     return readThreadEventPage(app, {
       canExposePayload,
-      conversationId: threadId,
+      threadId,
       latestTurns: options.latestTurns,
       limit: options.limit,
     });
@@ -216,24 +216,24 @@ async function readThreadDetailFromSql(
   const [
     agentTree,
     annotations,
-    automationTitleByConversation,
-    auxiliaryCostsByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    auxiliaryCostsByThread,
+    firstHumanMessageTextByThread,
     modelUsage,
-    metricsByConversation,
+    metricsByThread,
     people,
     sourceTask,
     teamDomainByTeamId,
-    treeStateByConversation,
+    treeStateByThread,
     lead,
     page,
   ] = await Promise.all([
     readThreadAgentTree(
       app,
       {
-        conversationId: threadId,
-        ...(record.conversation.parentConversationId
-          ? { parentConversationId: record.conversation.parentConversationId }
+        threadId,
+        ...(record.conversation.parentThreadId
+          ? { parentThreadId: record.conversation.parentThreadId }
           : undefined),
       },
       readAccess,
@@ -264,7 +264,7 @@ async function readThreadDetailFromSql(
     readThreadTreeMetricsFromSql(db, subtree),
     readThreadAuthors(db, threadId),
     readThreadSourceTask(app, {
-      conversationId: threadId,
+      threadId,
       ...(options.viewer ? { viewer: options.viewer } : undefined),
     }),
     resolveSlackTeamDomains(
@@ -299,13 +299,13 @@ async function readThreadDetailFromSql(
       options.unreadPage && unreadAfterSeq !== undefined
         ? readThreadEventPageAround(app, {
             canExposePayload,
-            conversationId: threadId,
+            threadId,
             limit: options.limit,
             seq: unreadAfterSeq,
           })
             .then((around) =>
               threadEventPageReport(app, executor, {
-                conversationId: threadId,
+                threadId,
                 eventHistory: threadEventHistory({ canExposePayload }),
                 page: around,
               }),
@@ -321,8 +321,8 @@ async function readThreadDetailFromSql(
         : undefined,
     ]);
   const appendedAfterSeq = page.appended ? afterSeq : undefined;
-  const metrics = metricsByConversation.get(threadId);
-  const auxiliaryCosts = auxiliaryCostsByConversation.get(threadId);
+  const metrics = metricsByThread.get(threadId);
+  const auxiliaryCosts = auxiliaryCostsByThread.get(threadId);
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
   const detail: Parameters<typeof projectThreadDetail>[1] = {
     ...record,
@@ -333,14 +333,14 @@ async function readThreadDetailFromSql(
       ? undefined
       : {
           appendCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: page.events.at(-1)?.seq ?? appendedAfterSeq ?? -1,
             transcript: state.transcriptVersion,
           }),
         }),
     ...state.viewerMarks,
     space: state.space,
-    automationTitle: automationTitleByConversation.get(threadId),
+    automationTitle: automationTitleByThread.get(threadId),
     annotations,
     sidebarAnnotations,
     auxiliaryCosts: auxiliaryCosts?.total,
@@ -348,7 +348,7 @@ async function readThreadDetailFromSql(
     ...(summaryMentions.length > 0 ? { summaryMentions } : undefined),
     durationMs: metrics?.durationMs ?? record.durationMs,
     events,
-    firstHumanMessageText: firstHumanMessageTextByConversation.get(threadId),
+    firstHumanMessageText: firstHumanMessageTextByThread.get(threadId),
     modelUsage,
     authors: people.authors,
     participants: people.participants,
@@ -367,11 +367,11 @@ async function readThreadDetailFromSql(
     { name: "Project conversation detail", op: "function" },
     () => projectThreadDetail(app, detail),
   );
-  const isRoot = access?.rootConversationId === threadId;
+  const isRoot = access?.rootThreadId === threadId;
   return {
     ...report,
     ...state.forks,
-    ...treeStateByConversation.get(threadId),
+    ...treeStateByThread.get(threadId),
     ...(agentTree ? { agentTree } : undefined),
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }

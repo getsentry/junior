@@ -16,10 +16,13 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { joinThreadOperation } from "@/threads/operations/join-thread";
 import { leaveThreadOperation } from "@/threads/operations/leave-thread";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 import { useAppContext } from "../../../fixtures/app-context";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -53,7 +56,6 @@ async function person(name: string, teamId = "T1") {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const api = (path: string, init?: RequestInit) =>
@@ -145,8 +147,8 @@ async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const context = {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: THREAD_ID,
-    destination: { platform: "local", conversationId: THREAD_ID },
+    threadId: THREAD_ID,
+    destination: { platform: "local", threadId: THREAD_ID },
     egress: { fetch: async () => new Response("ok") },
     resolveActorIdentity: async () => ({ identity, user: actor.viewer }),
     source: createLocalSource(THREAD_ID),
@@ -195,7 +197,7 @@ async function sharedThread(
   starter?: string,
   visibility: "private" | "public" = "public",
 ) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     ...(starter
       ? {
           actor: {
@@ -205,7 +207,7 @@ async function sharedThread(
           },
         }
       : undefined),
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: { channelId: "C1", platform: "slack", teamId: "T1" },
     nowMs,
     source: "internal",
@@ -411,10 +413,10 @@ async function privateDashboardThread() {
     method: "POST",
   });
   expect(response.status).toBe(200);
-  const { threadId: conversationId } = (await response.json()) as {
+  const { threadId } = (await response.json()) as {
     threadId: string;
   };
-  const path = `/${encodeURIComponent(conversationId)}`;
+  const path = `/${encodeURIComponent(threadId)}`;
   const as = (someone: Person) => ({
     invite: (invitee: Person) =>
       someone.api(`${path}/participants`, {
@@ -435,7 +437,7 @@ async function privateDashboardThread() {
       return detail.eventHistory.status !== "redacted";
     },
   });
-  return { ana, as, conversationId };
+  return { ana, as, threadId };
 }
 
 describe("private conversation membership", () => {
@@ -475,13 +477,13 @@ describe("private conversation membership", () => {
   });
 
   it("the person who started it stays out after they leave", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     await as(ana).invite(ben);
     expect((await as(ana).leave()).status).toBe(200);
 
-    await testApp().stores.conversations.recordActivity({
-      conversationId,
+    await testApp().stores.threads.recordActivity({
+      threadId,
     });
     expect(await as(ana).reads()).toBe(false);
     expect(await as(ben).reads()).toBe(true);
@@ -502,10 +504,10 @@ describe("private conversation membership", () => {
   });
 
   it("a mention in a private Message adds nobody: only Invite shares it", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     const response = await ana.api(
-      `/${encodeURIComponent(conversationId)}/messages`,
+      `/${encodeURIComponent(threadId)}/messages`,
       {
         body: JSON.stringify({
           idempotencyKey: "private-mention",

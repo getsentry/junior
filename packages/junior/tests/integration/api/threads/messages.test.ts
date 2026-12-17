@@ -20,15 +20,16 @@ import {
   juniorTurnInbox,
 } from "@/db/schema";
 import { createThreadFixture } from "../../../fixtures/thread";
-import {
-  SLACK_DESTINATION,
-  createThreadWorkQueueTestAdapter,
-} from "../../../fixtures/thread-work";
+import { SLACK_DESTINATION } from "../../../fixtures/thread-work";
 import { patchConfig } from "../../../fixtures/config";
 import { signedInViewer } from "../../../fixtures/user";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 function apiFor(email: string): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
@@ -40,7 +41,6 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -56,8 +56,7 @@ async function join(email: string, threadId: string) {
 
 describe("conversation messages API", () => {
   it("takes Messages only from Participants: a reader of a public conversation Joins first", async () => {
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { actor, threadStore, state } = await createThreadFixture(testApp());
     const post = async (threadId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
         `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
@@ -71,7 +70,7 @@ describe("conversation messages API", () => {
     const shared = await createAndEnqueueThread(
       testApp(),
       { actor, idempotencyKey: "join-public-root", message: "first" },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
     expect((await post(shared.threadId, "before-join")).status).toBe(403);
     expect((await join("newcomer@example.com", shared.threadId)).status).toBe(
@@ -103,13 +102,13 @@ describe("conversation messages API", () => {
         message: "first",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
     expect((await post(secret.threadId, "join-private")).status).toBe(403);
   });
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
-    const { conversationStore } = await createThreadFixture(testApp());
+    const { threadStore } = await createThreadFixture(testApp());
     const starter = {
       platform: "slack" as const,
       slackUserId: "U0STARTER",
@@ -118,9 +117,9 @@ describe("conversation messages API", () => {
     const posted = "slack:C123:1794290907.000001";
     const other = "slack:C123:1794290907.000002";
     for (const threadId of [posted, other]) {
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         actor: starter,
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         source: "slack",
         visibility: "public",
@@ -156,11 +155,11 @@ describe("conversation messages API", () => {
     const newcomerRoots = await testApp()
       .sql.db()
       .select({
-        rootConversationId: juniorThreadParticipants.rootThreadId,
+        rootThreadId: juniorThreadParticipants.rootThreadId,
       })
       .from(juniorThreadParticipants)
       .where(eq(juniorThreadParticipants.userId, newcomer.id));
-    expect(newcomerRoots).not.toContainEqual({ rootConversationId: other });
+    expect(newcomerRoots).not.toContainEqual({ rootThreadId: other });
   });
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
@@ -331,13 +330,11 @@ describe("conversation messages on the core Turn engine", () => {
 
   it("gives a core input the privacy of its dashboard conversation", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const sourceOf = async (visibility: "private" | "public") => {
-      const { threadId: conversationId } = await createAndEnqueueThread(
+      const { threadId } = await createAndEnqueueThread(
         configured,
         {
           actor,
@@ -345,13 +342,13 @@ describe("conversation messages on the core Turn engine", () => {
           message: "hello",
           visibility,
         },
-        { conversationStore, queue, state },
+        { threadStore, state },
       );
       const [input] = await configured.sql
         .db()
         .select({ source: juniorTurnInbox.source })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId));
+        .where(eq(juniorTurnInbox.threadId, threadId));
       return input?.source;
     };
 

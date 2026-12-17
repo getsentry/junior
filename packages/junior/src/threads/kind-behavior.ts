@@ -1,7 +1,6 @@
 import type { Actor, Source } from "@sentry/junior-plugin-api";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import type { RunDispatch } from "@/automations/dispatch-result";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type { Thread, ThreadKind } from "@/threads/store";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
@@ -16,8 +15,8 @@ export type TurnBehavior = {
   waitsForSignIn: boolean;
   gated: boolean;
   sessionTasks: boolean;
-  conversationMetadata: boolean;
-  relatedConversations: boolean;
+  threadMetadata: boolean;
+  relatedThreads: boolean;
   slackFacts: boolean;
   tools: {
     agents: AgentTools;
@@ -39,8 +38,8 @@ const ROOT: TurnBehavior = {
   waitsForSignIn: true,
   gated: false,
   sessionTasks: true,
-  conversationMetadata: true,
-  relatedConversations: true,
+  threadMetadata: true,
+  relatedThreads: true,
   slackFacts: true,
   tools: {
     agents: "children",
@@ -57,13 +56,13 @@ const ROOT: TurnBehavior = {
 
 const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
   tools: { ...ROOT.tools, settings: false },
 };
 
 const QUICK_QUESTION: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const PERSON_IN_THREAD: TurnBehavior = {
@@ -71,7 +70,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     ...ROOT.tools,
@@ -87,8 +86,8 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   waitsForSignIn: false,
   gated: false,
   sessionTasks: false,
-  conversationMetadata: false,
-  relatedConversations: false,
+  threadMetadata: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     agents: "children_and_parent",
@@ -107,7 +106,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
   ...CHILD_AGENT_TURN,
   promptMode: "thread",
   sender: "agent",
-  conversationMetadata: true,
+  threadMetadata: true,
 };
 
 const AUTOMATION_RUN: TurnBehavior = {
@@ -118,8 +117,8 @@ const AUTOMATION_RUN: TurnBehavior = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: false,
-  relatedConversations: false,
+  threadMetadata: false,
+  relatedThreads: false,
   slackFacts: true,
   tools: {
     ...ROOT.tools,
@@ -133,7 +132,7 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   ...ROOT,
   promptMode: "automation",
   sender: "person",
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const LEAD: TurnBehavior = {
@@ -143,7 +142,7 @@ const LEAD: TurnBehavior = {
   promptMode: "lead",
   sender: "person",
   sessionTasks: false,
-  conversationMetadata: false,
+  threadMetadata: false,
   tools: {
     ...ROOT.tools,
     joinLeave: false,
@@ -158,7 +157,7 @@ const LEAD: TurnBehavior = {
 const LEAD_RUNTIME_TURN: TurnBehavior = {
   ...LEAD,
   sender: "agent",
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 export function isLead(kind: string | null | undefined): boolean {
@@ -204,9 +203,9 @@ export type ListedThreadKind = Exclude<
 >;
 
 export function isForkable(thread: {
-  parentConversationId?: string | null;
+  parentThreadId?: string | null;
 }): boolean {
-  return !thread.parentConversationId;
+  return !thread.parentThreadId;
 }
 
 export function hasThreadMetadata(kind: ThreadKind): boolean {
@@ -214,21 +213,18 @@ export function hasThreadMetadata(kind: ThreadKind): boolean {
 }
 
 export function canMoveToSpace(
-  thread: Pick<
-    Thread,
-    "kind" | "parentConversationId" | "rootConversationId" | "spaceId"
-  >,
+  thread: Pick<Thread, "kind" | "parentThreadId" | "rootThreadId" | "spaceId">,
 ): boolean {
   if (thread.kind !== "thread") return false;
   if (isTopLevel(thread)) return thread.spaceId === undefined;
   return (
     thread.spaceId !== undefined &&
-    thread.parentConversationId === thread.rootConversationId
+    thread.parentThreadId === thread.rootThreadId
   );
 }
 
 export function canBecomeSpaceRoot(
-  thread: Pick<Thread, "kind" | "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "kind" | "parentThreadId" | "spaceId">,
 ): boolean {
   return (
     thread.kind === "thread" &&
@@ -238,13 +234,13 @@ export function canBecomeSpaceRoot(
 }
 
 export function copiesRootVisibility(
-  thread: Pick<Thread, "parentConversationId">,
+  thread: Pick<Thread, "parentThreadId">,
 ): boolean {
   return !isTopLevel(thread);
 }
 
 export function isSpaceRootThread(
-  thread: Pick<Thread, "parentConversationId" | "spaceId">,
+  thread: Pick<Thread, "parentThreadId" | "spaceId">,
 ): boolean {
   return isTopLevel(thread) && thread.spaceId !== undefined;
 }
@@ -258,7 +254,7 @@ export function keepsStoredParent(
 
 export function deliversToLocation(
   behavior: Pick<TurnBehavior, "delivery" | "gated">,
-  thread: Pick<Thread, "parentConversationId"> | undefined,
+  thread: Pick<Thread, "parentThreadId"> | undefined,
 ): boolean {
   return (
     behavior.delivery === "location" ||
@@ -266,10 +262,8 @@ export function deliversToLocation(
   );
 }
 
-export function isTopLevel(
-  thread: Pick<Thread, "parentConversationId">,
-): boolean {
-  return !thread.parentConversationId;
+export function isTopLevel(thread: Pick<Thread, "parentThreadId">): boolean {
+  return !thread.parentThreadId;
 }
 
 export function kindAllowsParent(
@@ -289,7 +283,7 @@ export function kindAllowsParent(
 }
 
 export function isThread(
-  thread: Pick<Thread, "kind" | "parentConversationId">,
+  thread: Pick<Thread, "kind" | "parentThreadId">,
 ): boolean {
   return thread.kind === "thread" && !isTopLevel(thread);
 }
@@ -299,10 +293,10 @@ export function postsStartCard(kind: ThreadKind | undefined): boolean {
 }
 
 export function watcherStartedThread(
-  target: { parentConversationId?: string },
+  target: { parentThreadId?: string },
   watcherThreadId: string,
 ): boolean {
-  return target.parentConversationId === watcherThreadId;
+  return target.parentThreadId === watcherThreadId;
 }
 
 export function isPersonInput(source: string | undefined): boolean {
@@ -339,9 +333,7 @@ export function parentResultActor(
 }
 
 export function parentMessageSender(source: Source): string | undefined {
-  return source.kind === "parent_message"
-    ? source.parentConversationId
-    : undefined;
+  return source.kind === "parent_message" ? source.parentThreadId : undefined;
 }
 
 export function isFromStoredParent(
@@ -404,7 +396,7 @@ export function sourceLabel(source: Source): string {
       return `slack:${source.teamId}:${source.channelId}`;
     case "web":
     case "local":
-      return `${source.kind}:${source.conversationId}`;
+      return `${source.kind}:${source.threadId}`;
     case "event":
       return `event:${source.namespace}:${source.eventKey}`;
     case "scheduled_automation":
@@ -413,18 +405,4 @@ export function sourceLabel(source: Source): string {
     case "parent_message":
       return source.kind;
   }
-}
-
-export function deliversFinalText(dispatch: RunDispatch): boolean {
-  return dispatch?.outcomes?.length !== 0 && !dispatch?.declaresResult;
-}
-
-export function postsRunNotices(dispatch: RunDispatch): boolean {
-  return deliversFinalText(dispatch);
-}
-
-export function dispatchInstructionsInvokeSkills(
-  dispatch: RunDispatch,
-): boolean {
-  return dispatch?.declaresResult === true;
 }

@@ -17,11 +17,9 @@ import {
   getBoundLogAttributes,
   logContextToAttributes,
   runWithLogAttributes,
-  updateLogAttributes,
   type LogAttributes,
   type LogContext,
 } from "@/chat/log-context";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 import {
   captureException as captureSentryException,
@@ -66,6 +64,7 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   "gen_ai.request.messages": "gen_ai.input.messages",
   "gen_ai.response.text": "gen_ai.output.messages",
   "messaging.conversation.id": "messaging.message.conversation_id",
+  threadId: "app.conversation_id",
   bytes: "file.size",
   media_type: "app.file.mime_type",
   skillDir: "file.path",
@@ -1104,32 +1103,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-function setSentryTagsFromContext(context: LogContext): void {
-  const attrs = contextToAttributes(context);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (!SENTRY_TAG_ATTRIBUTE_KEYS.has(key)) {
-      continue;
-    }
-    if (typeof value === "string" && value.length > 0) {
-      Sentry.setTag(key, value);
-    }
-  }
-}
-
-function sentryUserIdentityFromContext(
-  context: LogContext,
-): SentryUserIdentity | undefined {
-  if (context.userId) {
-    const email = normalizeIdentityEmail(context.userEmail);
-    return {
-      id: context.userId,
-      ...(context.userName ? { username: context.userName } : undefined),
-      ...(email ? { email } : undefined),
-    };
-  }
-  return undefined;
-}
-
 function sentryUserFromIdentity(identity: SentryUserIdentity): Sentry.User {
   return {
     id: identity.id,
@@ -1276,12 +1249,6 @@ export async function runBestEffort<const N extends string>(
   }
 }
 
-export function setTags(context: LogContext = {}): void {
-  updateLogAttributes(contextToAttributes(context));
-  setSentryTagsFromContext(context);
-  setSentryUser(sentryUserIdentityFromContext(context));
-}
-
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
@@ -1372,18 +1339,6 @@ export function setSpanStatus(status: "ok" | "error"): void {
   span.setStatus(
     status === "ok" ? { code: 1 } : { code: 2, message: "internal_error" },
   );
-}
-
-export function getActiveTraceId(): string | undefined {
-  try {
-    const span = getActiveSpan();
-    if (!span) {
-      return undefined;
-    }
-    return toOptionalString(spanToJSON(span).trace_id);
-  } catch {
-    return undefined;
-  }
 }
 
 const GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS = 100_000;

@@ -4,7 +4,6 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertCredential } from "@junior-evals/fixture/insert";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
@@ -158,11 +157,7 @@ describe("OAuth Workflows", () => {
         "/eval-oauth Forget that question. Instead, tell me whether an eval identity is connected, and include the word pineapple in your answer.",
       ),
     );
-    if (evalTurnEngine() === "core") {
-      expect(turnStates(second)).toEqual([]);
-    } else {
-      expect(turnStates(second).at(-1)).toBe("started");
-    }
+    expect(turnStates(second)).toEqual([]);
 
     const resumed = await second.continue(
       completeAuth("eval-oauth", { link: "first" }),

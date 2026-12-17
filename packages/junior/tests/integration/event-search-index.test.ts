@@ -1,14 +1,10 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { spawnChildAgent } from "@/chat/child-agents/create";
 import { eventIndexLockKey } from "@/threads/event-embedding";
+import { DEFAULT_MAX_LEXEME_EVENTS } from "@/threads/event-lexemes";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { withLock } from "@/chat/state/locks";
-import {
-  THREAD_WORK_LEASE_TTL_MS,
-  THREAD_WORK_MAX_RETRIES,
-} from "@/chat/task-execution/store";
 import {
   advanceSearchWatermark,
   SEARCHABLE_EVENT_TYPES,
@@ -24,7 +20,6 @@ import type { AppContext } from "@/app/context";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { routeEmbeddings } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import { slackSpawnInput } from "../fixtures/child-agents";
 import {
   deferred,
   deliverPluginTask,
@@ -33,11 +28,6 @@ import {
 } from "../fixtures/thread-work";
 import { waitUntilApplicationWaitsOnLock } from "../fixtures/dashboard-reporting";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import {
-  createHarness,
-  finishRun,
-  startThread,
-} from "../fixtures/thread-input";
 import {
   createTurnHarness,
   hostTurnTools,
@@ -87,8 +77,8 @@ async function watermark(app: AppContext, threadId: string) {
 }
 
 async function recordThread(app: AppContext) {
-  await app.stores.conversations.recordActivity({
-    conversationId: THREAD_ID,
+  await app.stores.threads.recordActivity({
+    threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     nowMs: Date.now(),
     source: "slack",
@@ -114,59 +104,6 @@ async function appendMessages(app: AppContext, count: number, from = 0) {
 describe("event search index", () => {
   const testApp = useAppContext();
 
-  it("indexes each Turn of a child agent from the heartbeat, also while it runs", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startThread(testApp(), harness, "index-thread");
-      let duringTurn: Awaited<ReturnType<typeof indexed>> | undefined;
-      harness.onRun(async (run) => {
-        await runEventSearchHeartbeat(testApp(), harness.queue);
-        duringTurn = await indexed(testApp(), threadId);
-        return await finishRun(testApp(), run);
-      });
-      await harness.drain(threadId);
-      expect(duringTurn?.events).toBeGreaterThan(0);
-      expect(duringTurn?.lexemes).toBe(duringTurn?.events);
-      const ended = await watermark(testApp(), threadId);
-      expect(ended!.last).toBeGreaterThan(ended!.indexed);
-      await runEventSearchHeartbeat(testApp(), harness.queue);
-      const thread = await indexed(testApp(), threadId);
-      expect(thread.lexemes).toBe(thread.events);
-      await expect(watermark(testApp(), threadId)).resolves.toEqual({
-        indexed: ended!.last,
-        last: ended!.last,
-      });
-
-      const { childConversationId: taskId } = await spawnChildAgent(
-        testApp(),
-        {
-          ...slackSpawnInput,
-          idempotencyKey: `index-failed-task:${harness.agentName}`,
-          kind: "task",
-          parentToolCallId: "index-failed-task",
-          parentTurnId: "index-failed-task",
-        },
-        {
-          conversationStore: harness.conversationStore,
-          queue: harness.queue,
-          state: harness.state,
-        },
-      );
-      harness.onRun(undefined);
-      for (let tries = 0; tries < THREAD_WORK_MAX_RETRIES; tries++) {
-        await harness.drain(taskId);
-        vi.setSystemTime(Date.now() + THREAD_WORK_LEASE_TTL_MS + 1);
-        await runEventSearchHeartbeat(testApp(), harness.queue);
-      }
-      const task = await indexed(testApp(), taskId);
-      expect(task.events).toBeGreaterThan(0);
-      expect(task.lexemes).toBe(task.events);
-    } finally {
-      await testApp().state.close();
-      await harness.close();
-    }
-  });
-
   it("raises the watermark for a core Turn's step, before the Turn delivers", async () => {
     const harness = await createTurnHarness(testApp(), {
       tools: hostTurnTools(testApp()),
@@ -190,7 +127,7 @@ describe("event search index", () => {
       .from(events)
       .where(
         and(
-          eq(events.threadId, harness.conversationId),
+          eq(events.threadId, harness.threadId),
           inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       )
@@ -200,7 +137,7 @@ describe("event search index", () => {
     const [row] = await db
       .select({ last: juniorThreads.lastSearchableSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     expect(row?.last).toBe(newest?.seq);
   });
 
@@ -330,22 +267,22 @@ describe("event search index", () => {
 
   it("moves the watermark past the events that a run stored before its limit", async () => {
     await recordThread(testApp());
-    await appendMessages(testApp(), 2_001);
+    await appendMessages(testApp(), DEFAULT_MAX_LEXEME_EVENTS + 1);
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), THREAD_ID)).resolves.toMatchObject({
-      lexemes: 2_000,
+      lexemes: DEFAULT_MAX_LEXEME_EVENTS,
     });
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
-      indexed: 1_999,
-      last: 2_000,
+      indexed: DEFAULT_MAX_LEXEME_EVENTS - 1,
+      last: DEFAULT_MAX_LEXEME_EVENTS,
     });
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), THREAD_ID)).resolves.toMatchObject({
-      lexemes: 2_001,
+      lexemes: DEFAULT_MAX_LEXEME_EVENTS + 1,
     });
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
-      indexed: 2_000,
-      last: 2_000,
+      indexed: DEFAULT_MAX_LEXEME_EVENTS,
+      last: DEFAULT_MAX_LEXEME_EVENTS,
     });
   });
 
@@ -355,7 +292,7 @@ describe("event search index", () => {
     await runEventSearchHeartbeat(testApp());
     await purgeThreadTree(testApp(), {
       nowMs: Date.now(),
-      rootConversationId: THREAD_ID,
+      rootThreadId: THREAD_ID,
     });
     await appendMessages(testApp(), 2, 3);
     await runEventSearchHeartbeat(testApp());
@@ -399,11 +336,13 @@ describe("event search index with event embeddings", () => {
     options: { eventEmbeddings: { enabled: true } },
   });
 
-  it("stores every vector of a long Conversation in one run, and embeds recent events again after a model change", async () => {
+  it("stores every vector of a long Conversation over later runs, and embeds recent events again after a model change", async () => {
     await routeEmbeddings();
     await recordThread(testApp());
     await appendMessages(testApp(), 600);
-    await runEventSearchHeartbeat(testApp());
+    for (let run = 0; run < 600 / DEFAULT_MAX_LEXEME_EVENTS; run++) {
+      await runEventSearchHeartbeat(testApp());
+    }
     await expect(indexed(testApp(), THREAD_ID)).resolves.toEqual({
       events: 600,
       lexemes: 600,

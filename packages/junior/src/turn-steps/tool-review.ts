@@ -59,7 +59,7 @@ const reviewedSchema = z.object({
 
 async function readRejectionCounts(
   { executor }: Pick<TurnContextDeps, "executor">,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   { startSeq }: Pick<ToolsWake, "startSeq">,
 ): Promise<ToolActionRejectionCounts> {
   const rows = await executor
@@ -68,7 +68,7 @@ async function readRejectionCounts(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         gte(juniorThreadEvents.seq, startSeq),
         eq(juniorThreadEvents.type, "guardian_action_reviewed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turn.turnId}`,
@@ -85,7 +85,7 @@ async function readRejectionCounts(
 
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   wake: ToolsWake,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
@@ -116,9 +116,9 @@ export async function createTurnToolReview(
     context: {
       app,
       actor,
-      conversationId: turn.conversationId,
-      conversationIds: async () =>
-        await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
+      threadId: turn.threadId,
+      threadIds: async () =>
+        await readAncestorAndDescendantIds(executor.db(), turn.threadId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext,
       lead: behavior.promptMode === "lead" && Boolean(spaceId),
@@ -127,7 +127,7 @@ export async function createTurnToolReview(
       evidence: () => buildToolActionEvidence(wake.history),
       ...(requesterActor?.platform !== "system" || watch
         ? {
-            rootConversation: () =>
+            rootThread: () =>
               readRootThread(app, {
                 actor:
                   requesterActor?.platform !== "system"
@@ -135,7 +135,7 @@ export async function createTurnToolReview(
                     : watch?.creator.brief
                       ? undefined
                       : watch?.creator.actor,
-                conversationId: turn.conversationId,
+                threadId: turn.threadId,
               }),
           }
         : undefined),
@@ -149,7 +149,7 @@ export async function createTurnToolReview(
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
       recordGuardianActionReviewed(app, {
-        conversationId: turn.conversationId,
+        threadId: turn.threadId,
         turnId: turn.turnId,
         toolCallId,
         toolName,

@@ -10,7 +10,6 @@ import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { insertInboxItem } from "@/inbox/store";
 import { mswServer } from "../msw/server";
-import type { ThreadFixture } from "./thread";
 
 export const ROOT = "slack:CSNOOZE:1.000001";
 export const PRIVATE_ROOT = "slack:CSNOOZE:2.000001";
@@ -33,8 +32,8 @@ export async function thread(
   threadId: string,
   visibility: "private" | "public",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+  await app.stores.threads.recordActivity({
+    threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,
     source: "slack",
@@ -56,7 +55,7 @@ export async function addItem(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId, ...linkedThreadIds],
+    threadIds: [threadId, ...linkedThreadIds],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -144,7 +143,7 @@ export async function addPullRequestItem(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -176,7 +175,7 @@ export async function addEveryoneItem(
     assignedToEveryone: true,
     assigneeUserIds: [],
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -207,7 +206,7 @@ export async function addNotice(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "notice",
     nowMs: Date.now(),
     title,
@@ -215,11 +214,7 @@ export async function addNotice(
   return item!.id;
 }
 
-export function api(
-  appContext: AppContext,
-  fixture: ThreadFixture,
-  viewer: User,
-) {
+export function api(appContext: AppContext, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -229,7 +224,6 @@ export function api(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
     }),
   );
   const json = async (path: string) =>

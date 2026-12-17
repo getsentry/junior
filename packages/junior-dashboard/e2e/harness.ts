@@ -64,13 +64,13 @@ export function requestedThreadIds(route: Route): string[] {
 
 export async function routeThreadVersion(
   page: Page,
-  conversationVersion: () => string,
+  threadVersion: () => string,
 ): Promise<void> {
   await page.route("**/api/versions*", (route) =>
     route.fulfill({
       json: {
         threadDetails: Object.fromEntries(
-          requestedThreadIds(route).map((id) => [id, conversationVersion()]),
+          requestedThreadIds(route).map((id) => [id, threadVersion()]),
         ),
         threads: "mock",
         inboxItems: "mock",
@@ -328,7 +328,7 @@ export async function startDashboardE2eServer(
     },
     authRequired: options.authRequired,
     basePath: options.basePath,
-    mockConversations: true,
+    mockThreads: true,
   });
 
   let baseURL = "http://127.0.0.1";

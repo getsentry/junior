@@ -157,7 +157,7 @@ Use only the facts above. This is a draft. Don’t access files or external serv
   test("when a member asks to move work, the Lead points them to Move to Space", async ({
     agent,
   }) => {
-    const { readConversationSpace, run } = await agent();
+    const { readThreadSpace, run } = await agent();
     const work = await run(webMessage(CRON_WORK));
     const conversation = await run(
       webMessage(
@@ -166,7 +166,7 @@ Use only the facts above. This is a draft. Don’t access files or external serv
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toBeNull();
+    expect(await readThreadSpace(work.threadId)).toBeNull();
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
     await expect(conversation).toSatisfyJudge(

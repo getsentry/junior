@@ -24,10 +24,7 @@ import {
   formatProviderLabel,
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
-import {
-  abandonReplacedPendingAuth,
-  canReusePendingAuthLink,
-} from "@/chat/services/pending-auth";
+import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
@@ -55,7 +52,7 @@ export type CoreMcpTurn = CoreTurnLink & {
 
 export interface McpAuthOrchestrationInput {
   abortAgent: () => void;
-  conversationId?: string;
+  threadId?: string;
   sessionId?: string;
   actorId?: string | undefined;
   channelId?: string | undefined;
@@ -111,7 +108,7 @@ export function createMcpAuthOrchestration(
         mcp.auth,
       );
     }
-    if (!input.conversationId || !input.sessionId || !input.actorId) {
+    if (!input.threadId || !input.sessionId || !input.actorId) {
       return undefined;
     }
     if (
@@ -126,7 +123,7 @@ export function createMcpAuthOrchestration(
 
     const provider = await createMcpOAuthClientProvider(app, {
       provider: plugin.manifest.name,
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       destination: input.destination,
       source: input.source,
       sessionId: input.sessionId,
@@ -142,7 +139,7 @@ export function createMcpAuthOrchestration(
       ...(input.coreTurn
         ? {
             coreTurn: {
-              conversationId: input.coreTurn.conversationId,
+              threadId: input.coreTurn.threadId,
               turnId: input.coreTurn.turnId,
             },
           }
@@ -184,7 +181,7 @@ export function createMcpAuthOrchestration(
     }
 
     const authSessionId = authSessionIdsByProvider.get(provider);
-    const threadId = input.conversationId;
+    const threadId = input.threadId;
     const sessionId = input.sessionId;
     const actorId = input.actorId;
     if (!authSessionId || !threadId || !sessionId || !actorId) {
@@ -269,17 +266,12 @@ export function createMcpAuthOrchestration(
           `Unable to deliver MCP authorization link for plugin "${provider}"`,
         );
       }
-      await abandonReplacedPendingAuth(app, {
-        conversationId: threadId,
-        previousPendingAuth: pendingAuth,
-        nextPendingAuth,
-      });
     } else {
       await deleteMcpAuthSession(app, authSessionId);
       await recordPendingAuth(nextPendingAuth);
     }
     await recordAuthorizationRequested(app, {
-      conversationId: threadId,
+      threadId,
       kind: "mcp",
       provider,
       actorId,

@@ -16,7 +16,7 @@ import { combineTurnWatch } from "@/chat/events/turn-watch";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/fan-out";
 import { readTaskInstructions } from "@/chat/task-input";
-import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
+import { verifiedTimerWatchSubject } from "@/turn-steps/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
 import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -140,7 +140,7 @@ export async function findTurnRequester(
   }: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<TurnRequester> {
   const rows = await executor
     .db()
@@ -164,12 +164,7 @@ export async function findTurnRequester(
   if (!requester) {
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
-  const subject = await delegatedSubject(
-    app,
-    turn.conversationId,
-    inputs,
-    requester,
-  );
+  const subject = await delegatedSubject(app, turn.threadId, inputs, requester);
   return {
     inputs,
     requester,

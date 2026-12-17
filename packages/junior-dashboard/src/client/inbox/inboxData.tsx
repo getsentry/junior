@@ -76,11 +76,11 @@ export type InboxFeedPages = {
 
 function useBuildInboxData(input: {
   conversations: Thread[];
-  conversationsPending: boolean;
+  threadsPending: boolean;
   feed: InboxFeedPages;
   signedIn: boolean;
 }) {
-  const { conversations, conversationsPending, feed, signedIn } = input;
+  const { conversations, threadsPending, feed, signedIn } = input;
   const { items: loaded, query: itemsQuery } = useInboxItemsData({
     enabled: signedIn,
     forViewer: true,
@@ -201,30 +201,30 @@ function useBuildInboxData(input: {
   const nowMs = Date.now();
   const sweeper = useInboxSweep();
 
-  const conversationById = useMemo(
+  const threadById = useMemo(
     () => new Map(conversations.map((c) => [c.id, c])),
     [conversations],
   );
   const missingIds = useMemo(
     () =>
-      conversationsPending
+      threadsPending
         ? []
         : [
             ...new Set(
               list.flatMap((item) =>
-                item.rootThreadId && !conversationById.has(item.rootThreadId)
+                item.rootThreadId && !threadById.has(item.rootThreadId)
                   ? [item.rootThreadId]
                   : [],
               ),
             ),
           ],
-    [conversationById, conversationsPending, list],
+    [threadById, threadsPending, list],
   );
   const missingTitles = useLinkedThreadTitles(missingIds);
   const titleOf = (id: string | undefined) =>
     id === undefined
       ? undefined
-      : (conversationById.get(id)?.displayTitle ??
+      : (threadById.get(id)?.displayTitle ??
         missingTitles[missingIds.indexOf(id)]);
 
   const snoozedIds = new Set(snoozedItems.map((item) => item.id));
@@ -239,7 +239,7 @@ function useBuildInboxData(input: {
     (item) => !snoozedIds.has(item.id) && !snoozes.hides(item),
   );
   const isPinned = (threadId: string | undefined) =>
-    Boolean(threadId && conversationById.get(threadId)?.pinnedAt);
+    Boolean(threadId && threadById.get(threadId)?.pinnedAt);
 
   const todoRowsOf = (items: readonly InboxItemPayload[]) =>
     inboxBundles(
@@ -264,18 +264,18 @@ function useBuildInboxData(input: {
     const bundles = all.flatMap((bundle) =>
       bundle.threadId ? [{ ...bundle, threadId: bundle.threadId }] : [],
     );
-    const bundleByConversation = new Map(
+    const bundleByThread = new Map(
       bundles.map((bundle) => [bundle.threadId, bundle]),
     );
     return withRowsByTime(
       newestFirst(conversations).map((conversation): ThreadRow => ({
-        bundle: bundleByConversation.get(conversation.id),
+        bundle: bundleByThread.get(conversation.id),
         conversation,
         threadId: conversation.id,
         time: activityAt(conversation),
       })),
       bundles
-        .filter((bundle) => !conversationById.has(bundle.threadId))
+        .filter((bundle) => !threadById.has(bundle.threadId))
         .map((bundle): ThreadRow => ({
           bundle,
           threadId: bundle.threadId,
@@ -283,7 +283,7 @@ function useBuildInboxData(input: {
         })),
     );
   };
-  const conversationRows = rowsByTime(inboxBundles(awake));
+  const threadRows = rowsByTime(inboxBundles(awake));
 
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
@@ -338,9 +338,9 @@ function useBuildInboxData(input: {
   return {
     awake,
     closedElsewhere,
-    conversationById,
-    conversationRows,
-    conversationsLoaded: !conversationsPending,
+    threadById,
+    threadRows,
+    threadsLoaded: !threadsPending,
     counts,
     feed,
     foldedNotices,
@@ -390,7 +390,7 @@ export function InboxDataProvider(props: {
   const { conversations, feed } = useInboxThreads();
   const value = useBuildInboxData({
     conversations,
-    conversationsPending: feed.isPending,
+    threadsPending: feed.isPending,
     feed: scrollPages({
       fetchNextPage: () => void feed.fetchNextPage({ cancelRefetch: false }),
       hasNextPage: feed.hasNextPage,

@@ -7,7 +7,7 @@ import { readParentAgentTask } from "@/chat/input-tags";
 
 export const EMPTY_USER_INTENT = "[empty]";
 
-export function isRequesterInstruction(
+function isRequesterInstruction(
   provenance: ThreadMessageProvenance | undefined,
   requester: Actor | undefined,
 ): boolean {

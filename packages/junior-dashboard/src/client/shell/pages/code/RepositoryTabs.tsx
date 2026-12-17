@@ -57,17 +57,13 @@ export function RepositoryThreadsTab(props: { repositoryId: string }) {
     setPage(1);
   }, [pinnedOnly, state]);
   const feed = useCodeRepositoryThreadsData(props.repositoryId);
-  const waitingConversations = useWaitingThreads();
+  const waitingThreads = useWaitingThreads();
   const conversations = newestFirst(
     buildThreads(feed.data?.threads ?? []),
   ).filter(
     (conversation) =>
       (!pinnedOnly || conversation.pinnedAt) &&
-      inThreadState(
-        conversation,
-        waitingConversations.has(conversation.id),
-        state,
-      ),
+      inThreadState(conversation, waitingThreads.has(conversation.id), state),
   );
   return (
     <section aria-label="Threads" className="grid gap-3">

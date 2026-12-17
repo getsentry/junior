@@ -36,7 +36,7 @@ export interface AgentSandboxOptions {
   traceContext: LogContext;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
-  conversationId?: string;
+  threadId?: string;
   credentialEgress?: CredentialContext | undefined;
   credentialAuditSource?: CredentialAuditSource;
   files?: FileSync | undefined;
@@ -186,7 +186,7 @@ export function createAgentSandbox(
     traceContext: options.traceContext,
     tracePropagation: options.tracePropagation,
     egressSignals: options.egressSignals,
-    conversationId: options.conversationId,
+    threadId: options.threadId,
     credentialEgress: options.credentialEgress,
     credentialAuditSource: options.credentialAuditSource,
     prepare: async (workspace) => {
@@ -215,7 +215,7 @@ export function createAgentSandbox(
         if (command) {
           const result = await maybeExecuteJrRpcCustomCommand(app, command, {
             locationConfiguration: options.locationConfiguration,
-            conversationId: options.conversationId,
+            threadId: options.threadId,
           });
           if (result.handled) {
             return formatSandboxCommandResult(result.result);
