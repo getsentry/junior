@@ -37,7 +37,7 @@ import {
   watchDestinationSchema,
 } from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
-import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
+import { turnFailureLabels } from "@/turn-steps/turn-failure";
 import {
   answerDestinations,
   runAnswerReplyText,
@@ -625,7 +625,7 @@ function compatEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        ...compat__turnFailureLabels(turn),
+        ...turnFailureLabels(turn),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

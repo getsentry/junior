@@ -51,8 +51,7 @@ import {
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
-import { compat__coreWorkOpen } from "./compat__core-work";
-import { mainExecutionIsActiveSql } from "./status";
+import { mainExecutionIsActiveSql, threadWorkOpen } from "./status";
 import { setThreadStatus } from "./stored-status";
 import {
   destinationFromRow,
@@ -477,27 +476,6 @@ export class SqlStore implements ThreadStore {
       }
     });
   }
-  async failLostExecution(args: { threadId: string }): Promise<void> {
-    const thread = juniorThreads;
-    await this.executor.transaction(async () => {
-      const db = this.executor.db();
-      const failed = await db
-        .update(thread)
-        .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
-        .where(
-          and(
-            eq(thread.threadId, args.threadId),
-            mainExecutionIsActiveSql(thread),
-          ),
-        )
-        .returning({ threadId: thread.threadId });
-      await setThreadStatus(
-        db,
-        failed.map((row) => row.threadId),
-        { status: "failed", replaces: "working" },
-      );
-    });
-  }
   async listByActivity(
     args: {
       limit?: number;
@@ -836,10 +814,7 @@ export class SqlStore implements ThreadStore {
         status: "working",
       });
     }
-    if (
-      row.endedWork &&
-      !(await compat__coreWorkOpen(db, conversation.threadId))
-    ) {
+    if (row.endedWork && !(await threadWorkOpen(db, conversation.threadId))) {
       await setThreadStatus(db, [conversation.threadId], {
         status: row.executionStatus === "failed" ? "failed" : "idle",
         replaces: "working",

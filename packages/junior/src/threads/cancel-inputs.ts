@@ -1,7 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { compat__coreWorkOpen } from "@/threads/sql/compat__core-work";
-import { mainExecutionIsActiveSql } from "@/threads/sql/status";
+import { mainExecutionIsActiveSql, threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { type InboundMessage } from "@/turn-steps/inbound-message";
@@ -52,7 +51,7 @@ async function settleDroppedWork(
   threadId: string,
 ): Promise<void> {
   const db = app.sql.db();
-  if (await compat__coreWorkOpen(db, threadId)) return;
+  if (await threadWorkOpen(db, threadId)) return;
   const [mainActive] = await db
     .select({ id: juniorThreads.threadId })
     .from(juniorThreads)

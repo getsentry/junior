@@ -25,7 +25,7 @@ import {
   watchDestinationKey,
 } from "@/delivery/destination";
 import type { HostEngineContext } from "./engine-context";
-import { compat__failedTurnUpdate } from "./compat__turn-failure";
+import { failedTurnAgentUpdate } from "./turn-failure";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
@@ -184,7 +184,7 @@ async function turnUpdate(
   if (turn.state === "failed") {
     return {
       status: "failed",
-      text: (await compat__failedTurnUpdate(engineCtx, turn)).text,
+      text: (await failedTurnAgentUpdate(engineCtx, turn)).text,
     };
   }
   const answer = readTurnAnswer(

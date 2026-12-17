@@ -176,6 +176,5 @@ export interface ThreadStore {
     updatedAtMs: number;
     visibility?: ThreadPrivacy | undefined;
   }): Promise<void>;
-  failLostExecution(args: { threadId: string }): Promise<void>;
   listByActivity(args?: { limit?: number; offset?: number }): Promise<Thread[]>;
 }

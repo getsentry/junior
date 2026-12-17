@@ -4,6 +4,7 @@ import type { EndedTurn } from "@/threads/turn-update";
 import type { ThreadExecutionStatus } from "@/threads/store";
 import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
+import type { JuniorDatabase } from "@/db/db";
 
 export interface ThreadStatusColumns {
   threadId: AnyPgColumn;
@@ -81,4 +82,27 @@ export function threadLastTurnOutcomeSql(
     eq(juniorThreadEvents.threadId, thread.threadId),
     inArray(juniorThreadEvents.type, ["turn_completed", "turn_failed"]),
   )} and coalesce(${juniorThreadEvents.payload}->>'outcome', '') <> 'cancelled' order by ${juniorThreadEvents.seq} desc limit 1)`;
+}
+
+export async function threadWorkOpen(
+  db: JuniorDatabase,
+  threadId: string,
+): Promise<boolean> {
+  const [openTurn] = await db
+    .select({ id: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(
+        eq(juniorTurns.threadId, threadId),
+        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+      ),
+    )
+    .limit(1);
+  if (openTurn) return true;
+  const [waiting] = await db
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .where(coreInputWaitsWhere(threadId))
+    .limit(1);
+  return waiting !== undefined;
 }

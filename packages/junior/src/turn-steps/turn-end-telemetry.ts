@@ -11,7 +11,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { findTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { turnFailureLabels } from "./turn-failure";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
@@ -193,7 +193,7 @@ function replyAttributes(
   history: PiMessage[],
 ): LogAttributes {
   const failureCode = report.failureCode
-    ? compat__turnFailureLabels(report).failureCode
+    ? turnFailureLabels(report).failureCode
     : undefined;
   const outcome =
     report.outcome === "completed"
