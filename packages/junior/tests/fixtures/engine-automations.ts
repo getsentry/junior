@@ -81,7 +81,7 @@ export function engineAutomations({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
-    automationRunConversations: async (automationId: string) =>
+    automationRunThreads: async (automationId: string) =>
       (
         await app.sql
           .db()

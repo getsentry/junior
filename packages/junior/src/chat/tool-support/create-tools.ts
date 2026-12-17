@@ -171,7 +171,7 @@ interface ToolRun {
   slack: SlackToolContext | undefined;
   catalog: EventCatalog;
   modelCost: ModelCost;
-  canSendFilesToActiveConversation: boolean;
+  canSendFilesToActiveThread: boolean;
   automation: AutomationToolContext;
   automationDisabledReason: string | undefined;
   inboxItemServices: () => ReturnType<typeof createSlackInboxItemToolServices>;
@@ -266,7 +266,7 @@ const STATIC_TOOL_BINDERS = {
     ),
   webFetch: (run) =>
     createWebFetchTool(run.hooks, {
-      canSendFilesToActiveConversation: run.canSendFilesToActiveConversation,
+      canSendFilesToActiveThread: run.canSendFilesToActiveThread,
       lookup: systemHostnameLookup,
     }),
   watchTimer: (run) => createWatchTimerTool(run.context),
@@ -632,8 +632,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           {
             enrichmentModelId: run.context.app.config.bot.fastModelId,
             modelId: run.context.app.config.bot.imageGenerationModelId,
-            canSendFilesToActiveConversation:
-              run.canSendFilesToActiveConversation,
+            canSendFilesToActiveThread: run.canSendFilesToActiveThread,
             modelCost: run.modelCost,
             sandbox: run.context.workspace,
           },
@@ -809,7 +808,7 @@ export function createTools(
       threadId: context.threadId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
-    canSendFilesToActiveConversation: Boolean(
+    canSendFilesToActiveThread: Boolean(
       slack?.post
         ? resolveChannelCapabilities(slack.post.locationChannelId).canSendFiles
         : context.attachmentStorage,

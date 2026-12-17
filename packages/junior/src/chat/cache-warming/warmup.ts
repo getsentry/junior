@@ -566,7 +566,7 @@ export async function runCacheWarmup(
         priorGapsMs.push(await state.getList<number>(segmentGapsKey(parent)));
       }
       const returns = {
-        conversationGapsMs: await state.getList<number>(
+        threadGapsMs: await state.getList<number>(
           threadGapsKey(threadId, decisionSegment(warm)),
         ),
         globalGapsMs,

@@ -242,7 +242,7 @@ function Shell() {
   useNewThreadShortcut();
   useDensityRoot();
   const threadId = threadIdFromPath(location.pathname);
-  const conversationsQuery = useThreadsData();
+  const threadsQuery = useThreadsData();
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openThreadId = threadId ?? pageSpace.data?.rootThreadId;
@@ -252,10 +252,10 @@ function Shell() {
   useVersionsPoll(openThreadId, Boolean(data));
   const mobileConversation = useMemo(() => {
     if (!threadId) return undefined;
-    return buildThreads(conversationsQuery.data?.threads ?? []).find(
+    return buildThreads(threadsQuery.data?.threads ?? []).find(
       (item) => item.id === threadId,
     );
-  }, [threadId, conversationsQuery.data?.threads]);
+  }, [threadId, threadsQuery.data?.threads]);
   const mobileThreadTitle = threadId
     ? (threadDetailTitle(threadDetail.data) ??
       threadDisplayTitle(mobileConversation))

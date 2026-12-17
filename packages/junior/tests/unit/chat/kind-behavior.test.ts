@@ -22,7 +22,7 @@ const rootTurn = {
   gated: false,
   sessionTasks: true,
   threadMetadata: true,
-  relatedConversations: true,
+  relatedThreads: true,
   slackFacts: true,
   tools: {
     agents: "children",
@@ -42,7 +42,7 @@ const personInThreadTurn = {
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     ...rootTurn.tools,
@@ -60,7 +60,7 @@ const agentInThreadTurn = {
   gated: false,
   sessionTasks: false,
   threadMetadata: true,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     agents: "children_and_parent",
@@ -91,7 +91,7 @@ const automationTurn = {
   gated: true,
   sessionTasks: true,
   threadMetadata: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: true,
   tools: {
     ...rootTurn.tools,
@@ -110,7 +110,7 @@ describe("turnBehavior", () => {
       personInput: false,
       expected: {
         ...rootTurn,
-        relatedConversations: false,
+        relatedThreads: false,
         tools: { ...rootTurn.tools, settings: false },
       },
     },
@@ -118,7 +118,7 @@ describe("turnBehavior", () => {
       kind: "quick_question",
       hasParent: false,
       personInput: true,
-      expected: { ...rootTurn, relatedConversations: false },
+      expected: { ...rootTurn, relatedThreads: false },
     },
     {
       kind: "automation",
@@ -128,7 +128,7 @@ describe("turnBehavior", () => {
         ...rootTurn,
         promptMode: "automation",
         sender: "person",
-        relatedConversations: false,
+        relatedThreads: false,
       },
     },
     {

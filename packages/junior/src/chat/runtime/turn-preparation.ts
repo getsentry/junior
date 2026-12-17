@@ -54,7 +54,7 @@ export interface PreparedTurnState {
 }
 
 export interface PrepareTurnStateDeps {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: TurnContext & { threadTs?: string | undefined },
   ) => Promise<void>;
@@ -229,7 +229,7 @@ export function createPrepareTurnState(
       hasPendingImageHydration(thread);
 
     if (isVisionEnabled(deps.bot) && shouldHydrateVisionContext) {
-      await deps.hydrateConversationVisionContext(thread, {
+      await deps.hydrateThreadVisionContext(thread, {
         threadId,
         slackThreadId: args.context.slackThreadId,
         channelId: args.context.channelId,

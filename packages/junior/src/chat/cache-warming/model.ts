@@ -175,7 +175,7 @@ export function segmentNeedsParent(segmentGaps: number): boolean {
 }
 
 export interface WarmupDecisionInput {
-  conversationGapsMs: readonly number[];
+  threadGapsMs: readonly number[];
   globalGapsMs: readonly number[];
   priorGapsMs?: readonly (readonly number[])[];
   idleMs: number;
@@ -191,10 +191,10 @@ export interface WarmupDecisionInput {
 function returnCurve(
   input: Pick<
     WarmupDecisionInput,
-    "conversationGapsMs" | "globalGapsMs" | "priorGapsMs"
+    "threadGapsMs" | "globalGapsMs" | "priorGapsMs"
   >,
 ) {
-  const thread = histogramOf(input.conversationGapsMs);
+  const thread = histogramOf(input.threadGapsMs);
   const segments = [histogramOf(input.globalGapsMs)];
   for (const gapsMs of input.priorGapsMs ?? []) {
     if (!segmentNeedsParent(segments.at(-1)!.total)) break;

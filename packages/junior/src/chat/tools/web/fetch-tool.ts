@@ -49,7 +49,7 @@ export const webFetchToolDefinition = zodToolDefinition({
 export function createWebFetchTool(
   hooks: ToolHooks,
   options: {
-    canSendFilesToActiveConversation?: boolean;
+    canSendFilesToActiveThread?: boolean;
     lookup: HostnameLookup;
   },
 ) {
@@ -104,7 +104,7 @@ export function createWebFetchTool(
           images: fileRefs,
           delivery:
             fileRefs.length > 0
-              ? options.canSendFilesToActiveConversation
+              ? options.canSendFilesToActiveThread
                 ? "Fetched images were written to sandbox paths. To share them, pass the returned image objects unchanged as sendFiles files."
                 : "Fetched image was written to a sandbox path, but this runtime has no file-send tool for the active conversation."
               : "Fetched image bytes are available only in this tool result; this runtime has no file-send tool for the active conversation.",
