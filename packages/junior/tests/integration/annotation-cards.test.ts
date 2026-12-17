@@ -212,6 +212,48 @@ describe("Annotation cards", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("product-features:annotation-quiet-turn-posts-created-cards", () => {
+    it("posts a quiet Turn's note with the cards of objects it created, and keeps other quiet Turns silent", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({
+        plugins: [ticketWritesPlugin],
+      });
+      const quietly = (note: string) => ({
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: { note } }],
+      });
+      fixture.model.reply(ticketCall("file"), quietly("I filed TICKET-1."));
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(slackApiOutbox.messages()).toHaveLength(1);
+      expect(slackApiOutbox.messages()[0]?.params["text"]).toContain(
+        "I filed TICKET-1.",
+      );
+      expect(lastPostCards()).toEqual([
+        { title: ticket.title, label: "TICKET-1" },
+      ]);
+
+      fixture.model.reply(ticketCall("edit"), quietly("I edited TICKET-1."));
+      await fixture.mention({
+        text: "Fix the ticket title.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(slackApiOutbox.messages()).toHaveLength(1);
+      const replies = (
+        await fixture.events(fixture.threadId(THREAD_TS))
+      ).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [withObjectCards.safeParse(event.payload).data?.meta.objectCards]
+          : [],
+      );
+      expect(replies).toEqual([[ticketRef]]);
+    });
+  });
+
   describe("product-features:annotation-slack-card-reads-with-starter-access", () => {
     async function otherPersonFilesTicket(canView: boolean) {
       mockGuardianModel(["allow"]);
