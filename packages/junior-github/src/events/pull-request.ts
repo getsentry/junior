@@ -100,7 +100,7 @@ const QUIET_PULL_REQUEST_EVENTS = [
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
 const MERGED_GUIDANCE =
-  "This pull request can be one step of a larger request in this Thread. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
+  "This pull request can be one step of a larger request in this Thread. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result, such as the next pull request. A person reviews that pull request next, so the reply is not a status update.";
 
 export function gitHubPullRequestCreateWatch(
   config: GitHubPullRequestSubscriptionConfig,
