@@ -11,7 +11,7 @@ const LOCAL_THREAD_ID = "local:guardian-eval";
 const LOCAL_SOURCE = {
   kind: "local" as const,
   visibility: "private" as const,
-  conversationId: LOCAL_THREAD_ID,
+  threadId: LOCAL_THREAD_ID,
 };
 
 const SLACK_SOURCE = {
@@ -30,7 +30,7 @@ export function localContext(
       platform: "local",
       userId: "local-user",
     },
-    conversationId: LOCAL_THREAD_ID,
+    threadId: LOCAL_THREAD_ID,
     source: LOCAL_SOURCE,
     userIntent,
     ...overrides,
@@ -44,7 +44,7 @@ export function privateWebContext(
     source: {
       kind: "web",
       visibility: "private",
-      conversationId: LOCAL_THREAD_ID,
+      threadId: LOCAL_THREAD_ID,
     },
   });
 }
@@ -59,7 +59,7 @@ export function slackContext(
       teamId: "TGUARDIAN",
       userId: "UACTOR",
     },
-    conversationId: "slack:TGUARDIAN:CGUARDIAN",
+    threadId: "slack:TGUARDIAN:CGUARDIAN",
     source: SLACK_SOURCE,
     userIntent,
     ...overrides,

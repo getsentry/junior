@@ -279,7 +279,8 @@ const CORE_TOOLS = {
     definition: () => slackCanvasWriteToolDefinition,
   },
   slackThreadRead: {
-    when: slackOnly,
+    when: ({ app, platform }) =>
+      platform === "slack" || Boolean(app.config.slack.botToken),
     definition: () => slackThreadReadToolDefinition,
   },
   slackChannelJoin: {

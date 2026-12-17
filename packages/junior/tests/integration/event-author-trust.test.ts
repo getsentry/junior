@@ -66,7 +66,7 @@ describe("Event author trust", () => {
     let publisher: EventPublisher | undefined;
     const { context: appContext } = await createTestApp({
       allowedDomains: ["example.com"],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
           manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -123,7 +123,7 @@ describe("Event author trust", () => {
     getPluginTools({
       app: appContext,
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: { fetch: async () => new Response("ok") },
       source: createSlackSource({
@@ -209,7 +209,7 @@ describe("Event author trust", () => {
 
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     const messages = work?.messages ?? [];
     expect(
@@ -331,15 +331,15 @@ describe("Event author trust", () => {
 
 describe("Event author Message", () => {
   it("lets a Trusted author write the Event Message without joining the Conversation", async () => {
-    const { actor, conversationStore } = await createThreadFixture(testApp());
+    const { actor, threadStore } = await createThreadFixture(testApp());
     const threadId = createThreadId({
       actorEmail: actor.email,
       idempotencyKey: "event-author-1",
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
-      conversationStore,
+      threadId,
+      threadStore,
       nowMs: 1,
     });
     const authorUserId = await seedLinkedPerson(testApp(), {
@@ -389,7 +389,7 @@ describe("Event author Message", () => {
     expect(row?.actorIdentityId).toBe(identityId);
     await expect(
       rootThreadIdsForParticipant(testApp().sql, {
-        rootConversationIds: [threadId],
+        rootThreadIds: [threadId],
         userId: authorUserId,
       }),
     ).resolves.toEqual(new Set());

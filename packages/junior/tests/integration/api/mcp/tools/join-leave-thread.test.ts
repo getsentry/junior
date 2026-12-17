@@ -13,12 +13,12 @@ const testApp = useAppContext();
 describe("joinThread and leaveThread MCP tools", () => {
   it("leave acts on the viewer and cannot reach another person's Conversation", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000500",
+      threadId: "slack:C123:1700000000.000500",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
@@ -43,13 +43,13 @@ describe("joinThread and leaveThread MCP tools", () => {
 
   it("joins a public root, and only then can the caller send a Message", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000600",
+      threadId: "slack:C123:1700000000.000600",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Shared incident",
     });
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     });
     const send = () =>
       call("sendMessage", {

@@ -50,8 +50,8 @@ describe.each(ENGINES)(
     describe("intake:inbox-change-fanout", () => {
       it("tells each linked Conversation of an answer once, also when a send fails and the answer is retried", async () => {
         const fixture = await createEngineFixture({ engine });
-        const rootId = fixture.conversationId("root");
-        const otherId = fixture.conversationId("other");
+        const rootId = fixture.threadId("root");
+        const otherId = fixture.threadId("other");
         let itemId = "";
         fixture.model.replyIn("OTHER-ASK", "Other done.", "Other saw it.");
         fixture.model.replyIn(

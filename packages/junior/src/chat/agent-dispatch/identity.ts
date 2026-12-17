@@ -27,7 +27,7 @@ export function createIdentityDispatcher(
     | "stores"
   >,
   args: {
-    conversationWorkQueue: () => ThreadWorkQueue;
+    threadWorkQueue: () => ThreadWorkQueue;
   },
 ): IdentityDispatcher {
   const notLinked = (plugin: string, reason: string) => {
@@ -56,7 +56,7 @@ export function createIdentityDispatcher(
         message: request.input,
         visibility: "public",
       },
-      { queue: args.conversationWorkQueue() },
+      { queue: args.threadWorkQueue() },
     );
     const { threadId } = accepted;
     return {

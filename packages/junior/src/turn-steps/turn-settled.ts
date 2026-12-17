@@ -12,7 +12,7 @@ const turnSettledTopic = signedTopic<TurnEndedMessage>({
     context: "junior.turn_settled.v1",
     schema: z
       .object({
-        conversationId: z.string().min(1),
+        threadId: z.string().min(1),
         turnId: z.string().min(1),
         traceContext: z
           .object({ trace: z.string().min(1) })
@@ -22,7 +22,7 @@ const turnSettledTopic = signedTopic<TurnEndedMessage>({
       .strict(),
     signatureVersion: "v1",
     parts: (message) => [
-      message.conversationId,
+      message.threadId,
       message.turnId,
       message.traceContext?.trace ?? "",
     ],
@@ -31,7 +31,7 @@ const turnSettledTopic = signedTopic<TurnEndedMessage>({
     logWarn("turn.settled.queue_message.rejected", attributes),
   attributes: (message) => ({
     "app.turn.id": message.turnId,
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
@@ -41,7 +41,7 @@ export async function publishTurnSettled(
 ): Promise<void> {
   await turnSettledTopic.publish(
     ctx,
-    { conversationId: message.conversationId, turnId: message.turnId },
+    { threadId: message.threadId, turnId: message.turnId },
     { idempotencyKey: `turn-settled:${message.turnId}` },
   );
 }
@@ -54,9 +54,6 @@ export function readTurnSettledMessages(
   handle: HandleTurnEnded,
 ): QueueConsumer {
   return turnSettledTopic.consumer(ctx, (message, metadata) =>
-    handle(
-      { conversationId: message.conversationId, turnId: message.turnId },
-      metadata,
-    ),
+    handle({ threadId: message.threadId, turnId: message.turnId }, metadata),
   );
 }

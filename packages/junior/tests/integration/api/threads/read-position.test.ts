@@ -36,9 +36,9 @@ async function recordThread(
   threadId: string,
   visibility: "private" | "public" = "public",
 ) {
-  await testApp().stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId: threadId },
-    conversationId: threadId,
+  await testApp().stores.threads.recordActivity({
+    destination: { platform: "local" as const, threadId },
+    threadId,
     nowMs: 1_000,
     source: "internal",
     title: "Read position",

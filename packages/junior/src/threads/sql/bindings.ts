@@ -3,17 +3,14 @@ import { juniorThreadBindings } from "@/db/schema";
 import type { JuniorSqlDatabase } from "@/db/db";
 
 export interface ProviderThreadBinding {
-  conversationId: string;
+  threadId: string;
   provider: string;
   providerDestinationId: string;
   providerTenantId: string;
-  providerConversationId: string;
+  providerThreadId: string;
 }
 
-export type ProviderThreadReference = Omit<
-  ProviderThreadBinding,
-  "conversationId"
->;
+export type ProviderThreadReference = Omit<ProviderThreadBinding, "threadId">;
 
 export async function getThreadIdByProviderThread(
   executor: JuniorSqlDatabase,
@@ -21,7 +18,7 @@ export async function getThreadIdByProviderThread(
 ): Promise<string | undefined> {
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreadBindings.threadId })
+    .select({ threadId: juniorThreadBindings.threadId })
     .from(juniorThreadBindings)
     .where(
       and(
@@ -31,11 +28,11 @@ export async function getThreadIdByProviderThread(
           juniorThreadBindings.providerDestinationId,
           args.providerDestinationId,
         ),
-        eq(juniorThreadBindings.providerThreadId, args.providerConversationId),
+        eq(juniorThreadBindings.providerThreadId, args.providerThreadId),
       ),
     )
     .limit(1);
-  return rows[0]?.conversationId;
+  return rows[0]?.threadId;
 }
 
 export async function claimProviderThreadOwner(
@@ -46,18 +43,17 @@ export async function claimProviderThreadOwner(
     .db()
     .insert(juniorThreadBindings)
     .values({
-      threadId: args.conversationId,
+      threadId: args.threadId,
       provider: args.provider,
       providerDestinationId: args.providerDestinationId,
       providerTenantId: args.providerTenantId,
-      providerThreadId: args.providerConversationId,
+      providerThreadId: args.providerThreadId,
       createdAt: new Date(),
     })
     .onConflictDoNothing()
-    .returning({ conversationId: juniorThreadBindings.threadId });
+    .returning({ threadId: juniorThreadBindings.threadId });
   const ownerId =
-    rows[0]?.conversationId ??
-    (await getThreadIdByProviderThread(executor, args));
+    rows[0]?.threadId ?? (await getThreadIdByProviderThread(executor, args));
   if (!ownerId) {
     throw new Error("Provider conversation binding disappeared during claim");
   }
@@ -68,9 +64,7 @@ export async function claimProviderThread(
   executor: JuniorSqlDatabase,
   args: ProviderThreadBinding,
 ): Promise<boolean> {
-  return (
-    (await claimProviderThreadOwner(executor, args)) === args.conversationId
-  );
+  return (await claimProviderThreadOwner(executor, args)) === args.threadId;
 }
 
 export async function bindProviderThread(
@@ -88,10 +82,10 @@ export const WHOLE_CHANNEL_THREAD_ID = "*";
 
 export async function getThreadIdByWholeChannel(
   executor: JuniorSqlDatabase,
-  args: Omit<ProviderThreadReference, "providerConversationId">,
+  args: Omit<ProviderThreadReference, "providerThreadId">,
 ): Promise<string | undefined> {
   return await getThreadIdByProviderThread(executor, {
     ...args,
-    providerConversationId: WHOLE_CHANNEL_THREAD_ID,
+    providerThreadId: WHOLE_CHANNEL_THREAD_ID,
   });
 }

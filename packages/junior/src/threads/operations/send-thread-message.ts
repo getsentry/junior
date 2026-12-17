@@ -24,19 +24,12 @@ export const sendThreadMessageOperation = defineOperation({
   }),
   output: sentThreadMessageSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: async (
-    viewer,
-    { delivery, threadId: conversationId, ...body },
-    services,
-  ) => {
-    const lastSeq = await readThreadLastEventSeq(
-      services.app.sql,
-      conversationId,
-    );
+  run: async (viewer, { delivery, threadId, ...body }, services) => {
+    const lastSeq = await readThreadLastEventSeq(services.app.sql, threadId);
     const accepted = await appendThreadMessageForViewer(
       services.app,
       viewer,
-      conversationId,
+      threadId,
       body,
       services,
       delivery,

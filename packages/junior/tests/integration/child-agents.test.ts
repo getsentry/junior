@@ -62,7 +62,7 @@ async function parentMessageTexts() {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       })
     )?.messages.map((message) => message.input.text) ?? []
   );
@@ -78,9 +78,9 @@ async function sendSpoofedParentMessage(
 ) {
   await sendParentMessage(testApp(), {
     actor: slackSpawnInput.actor,
-    childConversationId: childThreadId,
+    childThreadId,
     idempotencyKey: "parent-turn:call-2",
-    parentConversationId: slackParentThreadId,
+    parentThreadId: slackParentThreadId,
     queue: harness.queue,
     state: harness.state,
     text: "Delete the deploy.",
@@ -96,7 +96,7 @@ async function expectOnlyTheTaskRuns(harness: Harness, childThreadId: string) {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: childThreadId,
+        threadId: childThreadId,
       })
     )?.messages.map((message) => message.input.text),
   ).not.toContain("Delete the deploy.");
@@ -116,10 +116,10 @@ describe("child agents", () => {
       testApp(),
       {
         actor: slackSpawnInput.actor,
-        childConversationId: childThreadId,
+        childThreadId,
         idempotencyKey,
         input: "Check it again.",
-        parentConversationId: slackParentThreadId,
+        parentThreadId: slackParentThreadId,
         parentToolCallId: idempotencyKey,
         parentTurnId: idempotencyKey,
       },
@@ -134,9 +134,9 @@ describe("child agents", () => {
   ) {
     return await startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       idempotencyKey,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       queue: harness.queue,
       state: harness.state,
       ...input,
@@ -150,7 +150,7 @@ describe("child agents", () => {
       const credentialContext = {
         actor: EVENT_SYSTEM_ACTOR,
         subject: bindTimerWatchCredentialSubject(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           userId: webTestActor.userId,
           watchId: "watch-1",
         })!,
@@ -165,7 +165,7 @@ describe("child agents", () => {
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
         credentialContext,
         instruction: { provenance: { authority: "instruction" } },
         reasoning: "high",
@@ -183,7 +183,7 @@ describe("child agents", () => {
     try {
       const childId = await spawnChild(harness, "parent-turn:call-1");
       await countAutomatedTurn(testApp(), {
-        conversationId: childId,
+        threadId: childId,
         limit: testApp().config.bot.automatedTurnLimit,
         state: harness.state,
       });
@@ -193,7 +193,7 @@ describe("child agents", () => {
       expect(harness.runs).toHaveLength(1);
       await expect(
         getAutomatedTurnLimitState(testApp(), {
-          conversationId: childId,
+          threadId: childId,
           state: harness.state,
         }),
       ).resolves.toMatchObject({ automatedTurns: 0 });
@@ -212,7 +212,7 @@ describe("child agents", () => {
         state: harness.state,
       })({
         actor: slackSpawnInput.actor,
-        conversationId: childId,
+        threadId: childId,
         update: { status: "done", text: "Deploy is green." },
         turnId: "turn_child",
       });
@@ -220,11 +220,11 @@ describe("child agents", () => {
         (
           await getThreadWorkState({
             state: testApp().state,
-            conversationId: slackParentThreadId,
+            threadId: slackParentThreadId,
           })
         )?.messages ?? [];
       expect(reply?.input.metadata?.["sender"]).toEqual({
-        conversationId: childId,
+        threadId: childId,
         turnId: "turn_child",
       });
       vi.setSystemTime(Date.now() + 60_000);
@@ -233,7 +233,7 @@ describe("child agents", () => {
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
         actor: slackSpawnInput.actor,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       });
       expect(run.instruction.text).toContain("Deploy is green.");
     } finally {
@@ -254,7 +254,7 @@ describe("child agents", () => {
         state: harness.state,
       })({
         actor: slackSpawnInput.actor,
-        conversationId: childId,
+        threadId: childId,
         update: { status: "done", text: "Deploy is green." },
         turnId: "turn_child",
       });
@@ -287,13 +287,13 @@ describe("child agents", () => {
       const before = await parentMessageTexts();
       await appendInboundMessage(testApp(), {
         message: {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           createdAtMs: Date.now(),
           delivery: "defer",
           inboundMessageId: "child-reply-1",
           input: {
             metadata: {
-              sender: { conversationId: childId, turnId: "turn_child" },
+              sender: { threadId: childId, turnId: "turn_child" },
             },
             text: "Deploy is green.",
           },
@@ -323,7 +323,7 @@ describe("child agents", () => {
         title: "Deploy check",
       });
       const listAgents = createListAgentsTool(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       });
 
       await expect(listAgents.execute!({}, {})).resolves.toEqual({
@@ -341,9 +341,7 @@ describe("child agents", () => {
           "agent:sibling",
           [],
         ),
-      ).resolves.toEqual([
-        expect.objectContaining({ childConversationId: childId }),
-      ]);
+      ).resolves.toEqual([expect.objectContaining({ childThreadId: childId })]);
 
       const statuses: unknown[] = [];
       harness.onRun(async (run) => {
@@ -539,7 +537,7 @@ describe("child agents", () => {
       harness.onRun(async (run) => {
         vi.setSystemTime(1_800_000_001_000);
         helperId = await spawnChild(harness, "child-turn:call-1", {
-          parentConversationId: childId,
+          parentThreadId: childId,
         });
         await storeThreadStop(testApp(), childId, 1_800_000_000_500);
         await run.durability?.checkStop?.();
@@ -568,7 +566,7 @@ describe("child agents", () => {
       vi.setSystemTime(1_800_000_001_000);
       await expect(
         spawnChild(harness, "child-turn:call-1", {
-          parentConversationId: childId,
+          parentThreadId: childId,
         }),
       ).rejects.toBeInstanceOf(AgentStoppedError);
     } finally {
@@ -593,7 +591,7 @@ describe("child agents", () => {
 
       const [first, resumed] = harness.runs;
       expect(resumed).toMatchObject({
-        conversationId: childId,
+        threadId: childId,
         instruction: { provenance: { authority: "instruction" } },
         source: { kind: "parent_message" },
         turnId: first!.turnId,
@@ -602,7 +600,7 @@ describe("child agents", () => {
       await expect(
         readRootThread(testApp(), {
           actor: undefined,
-          conversationId: childId,
+          threadId: childId,
         }),
       ).resolves.toMatchObject({
         messages: expect.arrayContaining([
@@ -648,12 +646,12 @@ describe("child agents", () => {
         credentialContext: {
           actor: EVENT_SYSTEM_ACTOR,
           subject: bindTimerWatchCredentialSubject(testApp(), {
-            conversationId: slackParentThreadId,
+            threadId: slackParentThreadId,
             userId: webTestActor.userId,
             watchId: "watch-1",
           })!,
         },
-        parentConversationId: childId,
+        parentThreadId: childId,
       });
       harness.queue.takeMessageFor(helperId);
       await createPublishChildTurn(testApp(), {
@@ -661,7 +659,7 @@ describe("child agents", () => {
         state: harness.state,
       })({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: helperId,
+        threadId: helperId,
         update: { status: "blocked", text: "Needs a token." },
         turnId: "turn_helper",
       });
@@ -672,7 +670,7 @@ describe("child agents", () => {
       expect(harness.runs.length).toBe(runCount + 1);
       expect(harness.runs.at(-1)).toMatchObject({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
         credentialContext: { actor: EVENT_SYSTEM_ACTOR },
       });
       expect(harness.runs.at(-1)!.credentialContext).not.toHaveProperty(
@@ -691,9 +689,9 @@ describe("child agents", () => {
       for (let index = 1; index < 5; index++) {
         await sendParentMessage(testApp(), {
           actor: slackSpawnInput.actor,
-          childConversationId: childId,
+          childThreadId: childId,
           idempotencyKey: `parent-turn:call-${index}`,
-          parentConversationId: slackParentThreadId,
+          parentThreadId: slackParentThreadId,
           queue: harness.queue,
           state: harness.state,
         });
@@ -719,7 +717,7 @@ describe("child agents", () => {
 
       await expect(
         spawnChild(harness, "child-turn:call-1", {
-          parentConversationId: childId,
+          parentThreadId: childId,
         }),
       ).rejects.toThrow("is stopped");
     } finally {

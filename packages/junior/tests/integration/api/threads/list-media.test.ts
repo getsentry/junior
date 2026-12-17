@@ -21,12 +21,12 @@ describe("conversation list API media", () => {
       const storage = createMemoryAttachmentStorage();
       const publicId = "slack:C123:media";
       const privateId = "slack:D123:media";
-      for (const [conversationId, channelId, visibility] of [
+      for (const [threadId, channelId, visibility] of [
         [publicId, "C123", "public"],
         [privateId, "D123", "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId },
           visibility,
@@ -42,7 +42,7 @@ describe("conversation list API media", () => {
       ].entries()) {
         stored.push(
           await storeAttachment({
-            conversationId: publicId,
+            threadId: publicId,
             db: fixture.sql,
             file: {
               data: Buffer.from(filename),
@@ -60,7 +60,7 @@ describe("conversation list API media", () => {
         .set({ deleteRequestedAt: new Date(2_000) })
         .where(eq(juniorAttachments.id, stored[4]!.id));
       await storeAttachment({
-        conversationId: privateId,
+        threadId: privateId,
         db: fixture.sql,
         file: {
           data: Buffer.from("secret"),

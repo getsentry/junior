@@ -81,13 +81,13 @@ export async function openCodeChannelThread(
     teamId: args.origin.teamId,
     channelId: created.channelId,
   };
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   await threadStore.recordDestinationVisibility({
     destination,
     visibility: "public",
   });
   await threadStore.recordActivity({
-    conversationId: threadId,
+    threadId: threadId,
     destination,
     kind: "thread",
     source: "internal",
@@ -95,11 +95,11 @@ export async function openCodeChannelThread(
     visibility: "public",
   });
   const bound = await claimProviderThread(app.sql, {
-    conversationId: threadId,
+    threadId: threadId,
     provider: "slack",
     providerDestinationId: created.channelId,
     providerTenantId: args.origin.teamId,
-    providerConversationId: WHOLE_CHANNEL_THREAD_ID,
+    providerThreadId: WHOLE_CHANNEL_THREAD_ID,
   });
   if (!bound) {
     throw new Error(

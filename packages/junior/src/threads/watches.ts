@@ -12,8 +12,8 @@ export async function requireThreadWatches(
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadWatchesReport> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
@@ -36,7 +36,7 @@ export async function requireThreadWatches(
       ...(childAgent
         ? {
             childAgent: {
-              threadId: childAgent.conversationId,
+              threadId: childAgent.threadId,
               ...(canExposePayload && childAgent.name
                 ? { name: childAgent.name }
                 : undefined),
@@ -82,7 +82,7 @@ export async function cancelThreadWatchForViewer(
     throwApiError(403, "Only conversation participants can cancel a Watch.");
   }
   const watch = await cancelWatch(app, {
-    conversationId: threadId,
+    threadId,
     id: watchId,
   });
   if (!watch) throwApiError(404, "Watch not found.");

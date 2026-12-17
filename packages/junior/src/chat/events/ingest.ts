@@ -84,7 +84,7 @@ export async function ingestEvent(
   const turnThreads = new Set<string>();
   const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
-    quietIn.has(subscription.conversationId) &&
+    quietIn.has(subscription.threadId) &&
     isQuietEvent(subscription, event.eventType);
   const ordered = [...subscriptions].sort(
     (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
@@ -110,7 +110,7 @@ export async function ingestEvent(
           if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
-            if (!turnThreads.has(current.conversationId)) {
+            if (!turnThreads.has(current.threadId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -125,7 +125,7 @@ export async function ingestEvent(
             subscription: current,
           });
           if (result.status === "held") return false;
-          turnThreads.add(current.conversationId);
+          turnThreads.add(current.threadId);
           return result.status === "appended";
         },
       });
@@ -153,7 +153,7 @@ async function quietThreads(
     ...new Set(
       subscriptions
         .filter((subscription) => isQuietEvent(subscription, eventType))
-        .map((subscription) => subscription.conversationId),
+        .map((subscription) => subscription.threadId),
     ),
   ];
   const quiet = await Promise.all(

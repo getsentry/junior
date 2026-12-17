@@ -95,7 +95,7 @@ export function createMessageAgentTool(
         throw error;
       }
       return {
-        thread_id: result.conversationId,
+        thread_id: result.threadId,
         delivery: result.delivery,
       };
     },

@@ -60,14 +60,14 @@ function createContext(
   const context: ThreadWorkerContext = {
     attempt: {
       ack,
-      conversationId: message.conversationId,
+      threadId: message.threadId,
       destination,
       drain: vi.fn(async () => []),
       isFinalAttempt: false,
       messages: [message],
     },
     checkIn: vi.fn(async () => true),
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     destination,
     shouldYield: () => false,
     ...overrides,
@@ -81,7 +81,7 @@ async function saveRunningCheckpoint(
 ) {
   await saveTurnCheckpoint(testApp(), {
     actor: dispatch.actor,
-    conversationId: getDispatchThreadId(dispatch),
+    threadId: getDispatchThreadId(dispatch),
     dispatchId: dispatch.id,
     messages: [
       {
@@ -105,7 +105,7 @@ describe("agent dispatch worker contract", () => {
   it.each([
     {
       label: "conversation",
-      overrides: { conversationId: "agent-dispatch:other" },
+      overrides: { threadId: "agent-dispatch:other" },
     },
     {
       label: "destination",
@@ -119,7 +119,7 @@ describe("agent dispatch worker contract", () => {
     },
   ])("rejects a mismatched $label lease", async ({ overrides }) => {
     const dispatch = await createDispatch(
-      `authority-${overrides.conversationId ?? "destination"}`,
+      `authority-${overrides.threadId ?? "destination"}`,
     );
     const runTurn = vi.fn();
     const worker = createAgentDispatchThreadWorker(testApp(), {
@@ -215,7 +215,7 @@ describe("agent dispatch worker contract", () => {
       if (sessionState === "awaiting_resume") {
         await recordTurnSummary(testApp(), {
           actor: dispatch.actor,
-          conversationId: threadId,
+          threadId,
           destination: dispatch.destination,
           destinationVisibility: dispatch.destinationVisibility,
           dispatchId: dispatch.id,
@@ -232,7 +232,7 @@ describe("agent dispatch worker contract", () => {
       const resumeTurn = vi.fn(async () => {
         await recordTurnSummary(testApp(), {
           actor: dispatch.actor,
-          conversationId: threadId,
+          threadId,
           destination: dispatch.destination,
           destinationVisibility: dispatch.destinationVisibility,
           dispatchId: dispatch.id,
@@ -270,7 +270,7 @@ describe("agent dispatch worker contract", () => {
     await markDispatchRunning(testApp(), dispatch.id);
     await recordTurnSummary(testApp(), {
       actor: dispatch.actor,
-      conversationId: getDispatchThreadId(dispatch),
+      threadId: getDispatchThreadId(dispatch),
       destination: dispatch.destination,
       destinationVisibility: dispatch.destinationVisibility,
       dispatchId: dispatch.id,
@@ -300,7 +300,7 @@ describe("agent dispatch worker contract", () => {
     const dispatch = await createDispatch("delivery-receipt-fence");
     await recordTurnSummary(testApp(), {
       actor: dispatch.actor,
-      conversationId: getDispatchThreadId(dispatch),
+      threadId: getDispatchThreadId(dispatch),
       destination: dispatch.destination,
       destinationVisibility: dispatch.destinationVisibility,
       dispatchId: dispatch.id,

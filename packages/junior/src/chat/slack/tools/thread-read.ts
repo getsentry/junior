@@ -18,7 +18,12 @@ import {
   parseRequiredSlackTimestampParam,
   slackTimestampParam,
 } from "@/chat/slack/timestamp-param";
-import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
+import {
+  parseSlackTeamId,
+  type SlackChannelId,
+  type SlackTeamId,
+} from "@/chat/slack/ids";
+import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { SlackThreadReply } from "@/chat/slack/channel";
 import {
@@ -30,7 +35,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
 
 interface SlackThreadReadAttachmentDeps {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }
 
@@ -42,18 +47,18 @@ async function findThreadIdsForSlackThread(
     threadTs: string;
   },
 ): Promise<string[]> {
-  const store = app.stores.conversations;
+  const store = app.stores.threads;
   const boundId = await store.getConversationIdByProviderConversation({
     provider: "slack",
     providerDestinationId: args.channelId,
     providerTenantId: args.teamId,
-    providerConversationId: args.threadTs,
+    providerThreadId: args.threadTs,
   });
   const slackThreadId = `slack:${args.channelId}:${args.threadTs}`;
   const ids = boundId ? [boundId] : [];
   if (
     slackThreadId !== boundId &&
-    (await store.get({ conversationId: slackThreadId }))
+    (await store.get({ threadId: slackThreadId }))
   ) {
     ids.push(slackThreadId);
   }
@@ -102,14 +107,27 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
+async function botTeamId(
+  app: Pick<AppContext, "config" | "slackBotTeamIds">,
+): Promise<SlackTeamId> {
+  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
+  if (!teamId) {
+    throw new ToolInputError(
+      "Could not read this Slack thread because this installation has no default Slack workspace. No change to the call can fix this.",
+    );
+  }
+  return teamId;
+}
+
 export function createSlackThreadReadTool(
-  app: Pick<AppContext, "config" | "stores">,
-  context: SlackToolContext,
+  app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
+  context: SlackToolContext | undefined,
   attachmentDeps?: SlackThreadReadAttachmentDeps,
 ) {
   return zodTool({
     ...slackThreadReadToolDefinition,
     execute: async ({ url, channel_id, slack_ts, limit, max_pages }) => {
+      const teamId = context?.teamId ?? (await botTeamId(app));
       let channelId: SlackChannelId;
       let messageTs: SlackMessageTs;
       let threadTs: SlackMessageTs | undefined;
@@ -132,7 +150,7 @@ export function createSlackThreadReadTool(
         const target = await resolveSlackChannelRef(app, {
           field: "channel_id",
           value: channel_id,
-          teamId: context.teamId,
+          teamId,
         });
         channelId = target.channelId;
         messageTs = parsedTs.value;
@@ -143,12 +161,11 @@ export function createSlackThreadReadTool(
       }
 
       const access = await checkSlackChannelReadAccess(app, {
-        currentChannelIds: [
-          context.destinationChannelId,
-          context.locationChannelId,
-        ],
+        currentChannelIds: context
+          ? [context.destinationChannelId, context.locationChannelId]
+          : [],
         targetChannelId: channelId,
-        teamId: context.teamId,
+        teamId,
       });
       if (!access.allowed) {
         throw new ToolInputError(access.error);
@@ -236,7 +253,7 @@ export function createSlackThreadReadTool(
       );
       const storedAttachments = attachmentDeps
         ? await matchSlackAttachments({
-            conversationId: attachmentDeps.conversationId,
+            threadId: attachmentDeps.threadId,
             db: attachmentDeps.db,
             providerIds: slackFileIds,
           })
@@ -253,7 +270,7 @@ export function createSlackThreadReadTool(
       );
       const threadIds = await findThreadIdsForSlackThread(app, {
         channelId,
-        teamId: context.teamId,
+        teamId,
         threadTs: resolvedThreadTs,
       });
 

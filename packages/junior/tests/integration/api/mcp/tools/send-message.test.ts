@@ -17,7 +17,7 @@ describe("sendMessage MCP tool", () => {
   it("queues a follow-up that joins the running Turn", async () => {
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     });
     const { threadId } = (
       await call("createThread", { message: "Is ingestion healthy?" })
@@ -70,7 +70,7 @@ describe("sendMessage MCP tool", () => {
   it("returns a cursor before the reply on a retry after the Turn", async () => {
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     });
     const { threadId } = (
       await call("createThread", { message: "Is ingestion healthy?" })
@@ -107,7 +107,7 @@ describe("sendMessage MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });

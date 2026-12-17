@@ -93,7 +93,7 @@ describe("Slack webhook auth boundary", () => {
       expect(queue.queuedMessages()).toEqual([]);
       expect(
         await getThreadWorkState({
-          conversationId: slackThreadId,
+          threadId: slackThreadId,
           state,
         }),
       ).toBeUndefined();
@@ -164,7 +164,7 @@ describe("Slack webhook auth boundary", () => {
       expect(response.status).toBe(200);
       expect(queue.queuedMessages()).toHaveLength(accepted ? 1 : 0);
       const work = await getThreadWorkState({
-        conversationId: slackThreadId,
+        threadId: slackThreadId,
         state,
       });
       expect(work !== undefined).toBe(accepted);
@@ -264,7 +264,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: ["example.com", "example.org"],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
@@ -323,7 +323,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: [],
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
@@ -448,7 +448,7 @@ describe("Slack webhook auth boundary", () => {
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(1);
     const work = await getThreadWorkState({
-      conversationId: "slack:D123:1712345.0001",
+      threadId: "slack:D123:1712345.0001",
       state,
     });
     expect(work?.messages[0]?.input.metadata?.["message"]).toMatchObject({

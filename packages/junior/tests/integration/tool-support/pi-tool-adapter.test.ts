@@ -33,9 +33,9 @@ const customerResultSchema = pluginToolOutputSchema.extend({
 
 const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:test:pi-tool-adapter",
+  threadId: "local:test:pi-tool-adapter",
 } as const;
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 const TEST_EGRESS = {
   async fetch() {
     return new Response("ok");
@@ -45,7 +45,7 @@ const TEST_EGRESS = {
 function runtimeContext(app: AppContext) {
   return {
     app: app,
-    conversationId: LOCAL_DESTINATION.conversationId,
+    threadId: LOCAL_DESTINATION.threadId,
     destination: LOCAL_DESTINATION,
     egress: TEST_EGRESS,
     source: LOCAL_SOURCE,
@@ -334,7 +334,7 @@ describe("Pi tool adapter integration", () => {
       {
         ...runtimeContext(testApp()),
         messageAgent,
-        parentConversationId: "local:test:parent",
+        parentThreadId: "local:test:parent",
         spawnAgent,
         turnTools: {
           ...runtimeContext(testApp()).turnTools,

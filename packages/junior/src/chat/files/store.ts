@@ -84,7 +84,7 @@ function resolvePublicBaseUrl(publicBaseUrl: string): string {
 
 export async function publishImage(args: {
   body: Buffer;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   expiresAt?: Date;
   now?: Date;
@@ -128,7 +128,7 @@ export async function publishImage(args: {
         .from(juniorFiles)
         .where(
           and(
-            eq(juniorFiles.conversationId, args.conversationId),
+            eq(juniorFiles.threadId, args.threadId),
             eq(juniorFiles.sha256, sha256),
             eq(juniorFiles.visibility, "public"),
             isNull(juniorFiles.expiresAt),
@@ -149,7 +149,7 @@ export async function publishImage(args: {
   const values = {
     bytes: args.body.byteLength,
     contentType,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAt: now,
     deleteRequestedAt: null,
     expiresAt: args.expiresAt ?? null,
@@ -167,7 +167,7 @@ export async function publishImage(args: {
         .insert(juniorFiles)
         .values(values)
         .onConflictDoUpdate({
-          target: [juniorFiles.conversationId, juniorFiles.sha256],
+          target: [juniorFiles.threadId, juniorFiles.sha256],
           targetWhere: and(
             eq(juniorFiles.visibility, "public"),
             isNull(juniorFiles.expiresAt),
@@ -194,7 +194,7 @@ export async function publishImage(args: {
 }
 
 export async function unpublishImage(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   now?: Date;
   ref: string;
@@ -220,7 +220,7 @@ export async function unpublishImage(args: {
     .where(
       and(
         eq(juniorFiles.id, parsed.id),
-        eq(juniorFiles.conversationId, args.conversationId),
+        eq(juniorFiles.threadId, args.threadId),
       ),
     )
     .returning({ id: juniorFiles.id });

@@ -290,7 +290,7 @@ test.describe("new UI", () => {
       pageSize: 2,
       snoozes: [
         {
-          conversationId: asleep.owner.id,
+          threadId: asleep.owner.id,
           untilMs: NOW_MS + 86_400_000,
         },
       ],

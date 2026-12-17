@@ -9,7 +9,7 @@ export async function compat__steerPendingMessages(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     authorIds: readonly string[];
-    conversationId: string;
+    threadId: string;
     inboundMessageIds: readonly string[];
   },
 ): Promise<{ steeredInboundMessageIds: string[] }> {
@@ -19,7 +19,7 @@ export async function compat__steerPendingMessages(
   }
   const core = await steerWaitingInputsWhere(
     createEngineContext(app),
-    args.conversationId,
+    args.threadId,
     and(
       sql`${juniorTurnInbox.source} ->> 'kind' = 'web'`,
       inArray(juniorTurnInbox.idempotencyKey, [...args.inboundMessageIds]),

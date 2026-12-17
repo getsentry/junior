@@ -50,17 +50,17 @@ describe("retention purge of a fork's source", () => {
       privateWindowMs: 14 * DAY_MS,
     };
     await seedThread(fixture.sql, {
-      conversationId: "old-source",
+      threadId: "old-source",
       destinationId,
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "old-child",
-      parentConversationId: "old-source",
+      threadId: "old-child",
+      parentThreadId: "old-source",
       lastActivityAtMs: BASE_MS,
     });
     await seedThread(fixture.sql, {
-      conversationId: "quick-question",
+      threadId: "quick-question",
       destinationId,
       lastActivityAtMs: nowMs - DAY_MS,
       withContent: false,
@@ -80,7 +80,7 @@ describe("retention purge of a fork's source", () => {
         schemaVersion: 1,
         type: "history_base",
         payload: {
-          sourceConversationId: "old-child",
+          sourceThreadId: "old-child",
           historyVersion: 0,
           throughSeq: 0,
         },
@@ -92,7 +92,7 @@ describe("retention purge of a fork's source", () => {
     await expect(select()).resolves.toEqual([]);
     await expect(
       purgeThreadTree(purgeApp(), {
-        rootConversationId: "old-source",
+        rootThreadId: "old-source",
         nowMs,
         retention,
       }),
@@ -101,11 +101,11 @@ describe("retention purge of a fork's source", () => {
 
     await purgeThread(purgeApp(), "quick-question", { nowMs });
     await expect(select()).resolves.toEqual([
-      { conversationId: "old-source", visibility: "public" },
+      { threadId: "old-source", visibility: "public" },
     ]);
     await expect(
       purgeThreadTree(purgeApp(), {
-        rootConversationId: "old-source",
+        rootThreadId: "old-source",
         nowMs,
         retention,
       }),

@@ -21,7 +21,7 @@ export const ARTIFACTS_TOOL_SOURCE = {
 
 export interface ArtifactToolArgs {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
-  conversationId: string;
+  threadId: string;
   domain: string;
   repository: string;
   resolveUser(): Promise<{ id: string; name: string } | undefined>;
@@ -94,7 +94,7 @@ export async function requireArtifact(
 }
 
 export async function annotateArtifact(
-  args: Pick<ArtifactToolArgs, "app" | "conversationId" | "domain">,
+  args: Pick<ArtifactToolArgs, "app" | "threadId" | "domain">,
   artifact: {
     action: AnnotatedObject["action"];
     preview?: boolean;
@@ -105,7 +105,7 @@ export async function annotateArtifact(
   const { preview, slug } = artifact;
   return await saveObjectAnnotations(
     args.app,
-    args.conversationId,
+    args.threadId,
     CORE_ANNOTATION_PLUGIN,
     [
       {

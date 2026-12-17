@@ -40,7 +40,7 @@ function agentAutomationTools({ context: app }: JuniorApp): string[] {
     {},
     {
       app,
-      conversationId: "slack:C123:1700000000.100000",
+      threadId: "slack:C123:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       egress: { fetch: async () => new Response("ok") },
       source,

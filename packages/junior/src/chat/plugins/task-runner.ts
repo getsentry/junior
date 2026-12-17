@@ -249,11 +249,11 @@ async function loadThreadContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedThreadState(app, record.conversationId);
+  const state = await getPersistedThreadState(app, record.threadId);
   const thread = coerceThreadState(state);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: record.conversationId,
+    threadId: record.threadId,
   });
   const entries: PluginRunTranscriptEntry[] = [];
   for (const message of thread.messages) {
@@ -313,20 +313,20 @@ async function loadPluginRun(
 ): Promise<PluginRunContext> {
   const record = await readCompletedTurn(
     app,
-    params.conversationId,
+    params.threadId,
     params.sessionId,
   );
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const routing = await resolveThreadRouting(app, {
-    conversationId: params.conversationId,
-    conversationStore: threadStore,
+    threadId: params.threadId,
+    threadStore,
   });
   if (!routing) {
     throw new Error(
-      `Thread ${params.conversationId} is missing durable routing metadata`,
+      `Thread ${params.threadId} is missing durable routing metadata`,
     );
   }
   /*
@@ -338,7 +338,7 @@ async function loadPluginRun(
     throw new Error("Completed plugin task session record is missing Source");
   }
   const thread = await threadStore.get({
-    conversationId: params.conversationId,
+    threadId: params.threadId,
   });
   /*
    * TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
@@ -377,7 +377,7 @@ async function loadPluginRun(
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
     completedAtMs: record.completedAtMs,
-    threadId: record.conversationId,
+    threadId: record.threadId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
     actors: record.actors,
@@ -396,7 +396,7 @@ function taskPluginContext(
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
   const onCost = createPluginModelCostRecorder(options.app, {
-    conversationId: sessionParams.conversationId,
+    threadId: sessionParams.threadId,
     pluginName,
     source: "task",
     turnId: sessionParams.sessionId,
@@ -408,7 +408,7 @@ function taskPluginContext(
       signal: options.signal,
     }),
     events: createPluginThreadEvents(options.app, {
-      conversationId: sessionParams.conversationId,
+      threadId: sessionParams.threadId,
       operationId: pluginTaskId(message),
       plugin,
       turnId: sessionParams.sessionId,
@@ -429,7 +429,7 @@ function taskPluginContext(
     },
     state: createPluginState(options.app, pluginName),
     turnEvents: createPluginTurnEventReader(options.app, {
-      conversationId: sessionParams.conversationId,
+      threadId: sessionParams.threadId,
       plugin,
       turnId: sessionParams.sessionId,
     }),
@@ -479,7 +479,7 @@ export async function scheduleSessionCompletedPluginTasks(
   ];
   const record = await readCompletedTurn(
     app,
-    coreParams.conversationId,
+    coreParams.threadId,
     coreParams.sessionId,
   );
   if (!record) {
@@ -521,12 +521,12 @@ export async function processPluginTask(
   await withSpan(
     `plugin.task ${message.plugin}.${message.name}`,
     "plugin.task",
-    { conversationId: params.conversationId },
+    { threadId: params.threadId },
     () =>
       withPluginTaskLock(options.app, pluginTaskId(message), async () => {
         if (isThreadMetadataTask(message)) {
           await updateThreadMetadata(options.app, {
-            conversationId: params.conversationId,
+            threadId: params.threadId,
             models: options.app.config.bot,
             turnId: params.sessionId,
           });

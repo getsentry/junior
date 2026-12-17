@@ -57,13 +57,13 @@ async function openPreview(args: {
 }
 
 export function useArtifactPreviewOpening(
-  conversationId: string,
+  threadId: string,
   slug: string,
   enabled: boolean,
 ): { retry(): void; state: ArtifactPreviewOpening } {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ArtifactPreviewOpening>("opening");
-  const append = useAppendThreadMessage(conversationId);
+  const append = useAppendThreadMessage(threadId);
   const askJunior = useEffectEvent(async () => {
     await append.mutateAsync({
       idempotencyKey: crypto.randomUUID(),

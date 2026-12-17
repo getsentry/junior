@@ -34,7 +34,7 @@ async function createWebApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: storage },
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
       waitUntil: () => undefined,
     }),
   );
@@ -163,7 +163,7 @@ describe("web attachment input", () => {
 
     const input = await loadInputAttachments(testApp(), {
       attachments: pending.messages[0].attachments,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       storage,
     });
     expect(input[0]).toMatchObject({ mediaType: "image/png", data: png });
@@ -250,7 +250,7 @@ describe("web attachment input", () => {
           bytes: large.byteLength,
         },
       ],
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       storage,
     });
     expect(input?.data).toBeUndefined();

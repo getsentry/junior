@@ -57,7 +57,7 @@ const texts = [
 
 type LinkRow = {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   kind: string;
   position: number | null;
   seq: number;
@@ -75,7 +75,7 @@ describe("attachment url fill migration", () => {
       const oldId = "slack:C123:old";
       for (const threadId of [recentId, oldId]) {
         await store.recordActivity({
-          conversationId: threadId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
@@ -142,7 +142,7 @@ describe("attachment url fill migration", () => {
       );
       const readRows = () =>
         fixture.sql.query<LinkRow>(`
-SELECT m.conversation_id AS "conversationId", m.seq, m.position,
+SELECT m.conversation_id AS "threadId", m.seq, m.position,
   m.attachment_id AS "attachmentId", a.kind, a.url
 FROM junior_message_attachments m
 JOIN junior_attachments a
@@ -150,12 +150,10 @@ JOIN junior_attachments a
 ORDER BY m.conversation_id, m.seq, m.position
 `);
       const written = await readRows();
-      expect(written.filter((row) => row.conversationId === oldId)).toEqual([
+      expect(written.filter((row) => row.threadId === oldId)).toEqual([
         expect.objectContaining({ url: "https://old.example/" }),
       ]);
-      const recentWritten = written.filter(
-        (row) => row.conversationId === recentId,
-      );
+      const recentWritten = written.filter((row) => row.threadId === recentId);
       expect(new Set(recentWritten.map((row) => row.seq)).size).toBe(5);
       const urlsOf = (seq: number | undefined) =>
         recentWritten.filter((row) => row.seq === seq).map((row) => row.url);

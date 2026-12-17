@@ -76,10 +76,10 @@ export const activateAutomationVersionOperation = defineOperation({
     },
     output: {
       schema: automationToolResultSchema,
-      toOutput: async ({ id }, { app, conversationId }, viewer) =>
+      toOutput: async ({ id }, { app, threadId }, viewer) =>
         automationToolResult(
           app,
-          conversationId,
+          threadId,
           await requireToolAutomation(app, { viewer }, id),
           buildEventCatalog(app),
           "changed",

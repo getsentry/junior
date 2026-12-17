@@ -41,7 +41,7 @@ export function threadCodeRepositoryFilter(
 ): SQL | undefined {
   return and(
     sql<boolean>`${juniorThreads.threadId} IN ${threadAncestorsOrSelf(
-      sql`SELECT unnest(${juniorCodeChanges.conversationIds})
+      sql`SELECT unnest(${juniorCodeChanges.threadIds})
         FROM ${juniorCodeChanges}
         WHERE ${juniorCodeChanges.repositoryId} = ${repositoryId}`,
     )}`,

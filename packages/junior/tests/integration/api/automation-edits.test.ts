@@ -234,7 +234,7 @@ describe("Automation edit API", () => {
               undefined,
               "T123",
             ),
-            conversationId: "slack:T123:U123:edit",
+            threadId: "slack:T123:U123:edit",
             resolveActorIdentity: async () => ({
               user,
               identity: user.identities[0]!,

@@ -63,7 +63,7 @@ describe("which tool actions Guardian reviews", () => {
     expect(proposal).toMatchObject({
       context: {
         actor: { platform: "system", name: "scheduler" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         userIntent: "Run my scheduled report.",
       },
       evidence: {

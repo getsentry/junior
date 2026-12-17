@@ -64,7 +64,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(response.status).toBe(503);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter(
             (event) =>

@@ -108,7 +108,7 @@ async function seedOpener(
     .db()
     .insert(juniorGitHubPullRequestRequesters)
     .values({
-      conversationId: opened ? "slack:C123:1712345.0001" : null,
+      threadId: opened ? "slack:C123:1712345.0001" : null,
       createdAt: at,
       identityId: "identity-requester",
       number,

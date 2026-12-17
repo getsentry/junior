@@ -60,13 +60,13 @@ async function readTimerChain(
     return undefined;
   }
   const fired = await getTimerWatch(context.app, {
-    conversationId: context.conversationId,
+    threadId: context.threadId,
     identifier: source.identifier,
   });
   if (fired?.firesAtMs === undefined) return undefined;
   const lastMessageAtMs = await readLastMessageAtMs(
     context.app.sql,
-    context.conversationId,
+    context.threadId,
   );
   return {
     quietWakes:
@@ -111,7 +111,7 @@ export function createWatchTimerTool(context: ToolRuntimeContext) {
         afterMs,
         intent: input.intent,
         ...(chain ? { quietWakes: quietWakes + 1 } : undefined),
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         creator: context.watchCreator,
         ...(creatorUserId ? { creatorUserId } : undefined),
         toolCallId: options.toolCallId,

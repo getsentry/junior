@@ -17,9 +17,9 @@ export async function ownsCodeChannel(
   app: Pick<AppContext, "sql">,
   args: {
     channelId: string | undefined;
-    conversationId: string;
+    threadId: string;
     teamId: string | undefined;
   },
 ): Promise<boolean> {
-  return (await readCodeChannelThreadId(app, args)) === args.conversationId;
+  return (await readCodeChannelThreadId(app, args)) === args.threadId;
 }

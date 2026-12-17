@@ -25,18 +25,18 @@ export const archiveSpaceOperation = defineOperation({
           ? {
               applyToChildren: true,
               archived: true,
-              conversationId: root.conversationId,
+              threadId: root.threadId,
             }
           : {
               applyToChildren: true,
               archived: false,
-              conversationId: root.conversationId,
+              threadId: root.threadId,
               userId: viewer.id,
             },
       );
     }
     if (archived) {
-      await stopArchivedWork(app, root.conversationId, queue);
+      await stopArchivedWork(app, root.threadId, queue);
     }
     return spaceReport(await requireSpace(app, viewer.id, spaceId));
   },

@@ -72,7 +72,7 @@ export type MockItemSeed = Pick<
     childLabel?: string;
     threadId?: string;
     createdAt: string;
-    linkedConversationIds?: string[];
+    linkedThreadIds?: string[];
     plugin?: string;
     shared?: boolean;
     subject?: MockSubject;
@@ -116,7 +116,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       createdAt: at(26),
       addedByTurnId: "qa-turn-rollout",
       id: "qa-rollout",
-      linkedConversationIds: [ROLLBACK_THREAD_ID],
+      linkedThreadIds: [ROLLBACK_THREAD_ID],
       request: {
         question: "Roll out payments-v42 to every region?",
         related: [
@@ -131,7 +131,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
             url: "https://sentry.example.com/organizations/acme/explore/traces/?release=payments-v42",
           },
           {
-            conversationId: "slack:CQA123:1770000000.000100",
+            threadId: "slack:CQA123:1770000000.000100",
             label: "Checkout latency triage",
             note: "Where p95 is tracked.",
           },

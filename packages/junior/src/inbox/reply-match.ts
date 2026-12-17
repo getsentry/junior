@@ -51,7 +51,7 @@ function matchQuestion(item: ReplyMatchItem) {
 export async function matchReplyToInboxItems(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     items: ReplyMatchItem[];
     text: string;
   },
@@ -61,12 +61,12 @@ export async function matchReplyToInboxItems(
   const keys = args.items.map((_, index) => `item_${index}`);
   const result = await completeDecision(app, {
     metadata: {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       modelId: app.config.bot.decisionModelId,
     },
     modelId: app.config.bot.decisionModelId,
     operation: "inbox_item_reply_match",
-    cost: { conversationId: args.conversationId },
+    cost: { threadId: args.threadId },
     questions: Object.fromEntries(
       args.items.map((item, index) => [keys[index]!, matchQuestion(item)]),
     ),

@@ -67,7 +67,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       "ana@example.com dismissed this",
     );
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages ?? []).toEqual([]);
@@ -155,7 +155,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       status: "done",
     });
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([

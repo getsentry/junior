@@ -6,7 +6,7 @@ import {
 } from "./graphql-documents.js";
 
 export type GitHubRead = (request: {
-  body?: unknown;
+  body: unknown;
   operation: string;
   path: string;
 }) => Promise<unknown>;
@@ -40,7 +40,7 @@ const checkContextSchema = z.discriminatedUnion("__typename", [
   }),
 ]);
 
-const requiredChecksSchema = z.object({
+export const requiredChecksSchema = z.object({
   baseRef: z
     .object({
       refUpdateRule: z
@@ -50,6 +50,21 @@ const requiredChecksSchema = z.object({
             .nullable(),
         })
         .nullable(),
+      rules: z.object({
+        nodes: z.array(
+          z
+            .object({
+              parameters: z
+                .object({
+                  requiredStatusChecks: z
+                    .array(z.object({ context: z.string() }))
+                    .optional(),
+                })
+                .nullable(),
+            })
+            .nullable(),
+        ),
+      }),
     })
     .nullable(),
   baseRefName: z.string().min(1),
@@ -127,19 +142,6 @@ const reviewAgainSchema = z.object({
     }),
   }),
 });
-
-const branchRulesSchema = z.array(
-  z.object({
-    parameters: z
-      .object({
-        required_status_checks: z
-          .array(z.object({ context: z.string() }))
-          .optional(),
-      })
-      .optional(),
-    type: z.string(),
-  }),
-);
 
 const MARKED_CONTENTS = new Set(["THUMBS_DOWN", "THUMBS_UP"]);
 
@@ -283,33 +285,20 @@ export async function readReviewAgainReadiness(
     );
     if (!commentsMarked) return "none";
   }
-  return (await readRequiredChecksPass(read, target, pull))
-    ? "ready"
-    : "checks";
+  return pullRequestRequiredChecksPass(pull) ? "ready" : "checks";
 }
 
-async function readRequiredChecksPass(
-  read: GitHubRead,
-  target: { name: string; owner: string },
+export function pullRequestRequiredChecksPass(
   pull: z.output<typeof requiredChecksSchema>,
-): Promise<boolean> {
-  const { name, owner } = target;
-  const rules = branchRulesSchema.parse(
-    await read({
-      operation: "github.repo.branch-rules.get",
-      path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/rules/branches/${encodeURIComponent(pull.baseRefName)}?per_page=100`,
-    }),
-  );
+): boolean {
   const required = new Set<string>([
     ...(pull.baseRef?.refUpdateRule?.requiredStatusCheckContexts ?? []).filter(
       (context): context is string => Boolean(context),
     ),
-    ...rules.flatMap((rule) =>
-      rule.type === "required_status_checks"
-        ? (rule.parameters?.required_status_checks ?? []).map(
-            (check) => check.context,
-          )
-        : [],
+    ...(pull.baseRef?.rules.nodes ?? []).flatMap(
+      (rule) =>
+        rule?.parameters?.requiredStatusChecks?.map((check) => check.context) ??
+        [],
     ),
   ]);
   const rollup = pull.commits.nodes[0]?.commit.statusCheckRollup;
@@ -338,7 +327,7 @@ export async function readGitHubRequiredChecksPass(
       path: "/graphql",
     }),
   ).data.repository.pullRequest;
-  return await readRequiredChecksPass(read, target, pull);
+  return pullRequestRequiredChecksPass(pull);
 }
 
 const HELD_ASK_TTL_MS = 3 * 24 * 60 * 60 * 1000;

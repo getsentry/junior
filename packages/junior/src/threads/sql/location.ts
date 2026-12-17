@@ -122,7 +122,7 @@ export async function setFirstThreadLocation(
   executor: JuniorSqlDatabase,
   args: {
     channelName?: string;
-    conversationId: string;
+    threadId: string;
     location: Location;
   },
 ): Promise<boolean> {
@@ -138,12 +138,12 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.threadId, args.conversationId),
+        eq(juniorThreads.threadId, args.threadId),
         isNull(juniorThreads.parentThreadId),
         isNull(juniorThreads.location),
       ),
     )
-    .returning({ conversationId: juniorThreads.threadId });
+    .returning({ threadId: juniorThreads.threadId });
   if (rows.length === 0) return false;
   await db
     .update(juniorThreads)
@@ -154,8 +154,8 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.rootThreadId, args.conversationId),
-        ne(juniorThreads.threadId, args.conversationId),
+        eq(juniorThreads.rootThreadId, args.threadId),
+        ne(juniorThreads.threadId, args.threadId),
       ),
     );
   const [destination] = await db
@@ -164,7 +164,7 @@ export async function setFirstThreadLocation(
     .where(eq(juniorDestinations.id, location.id));
   const visibility = destinationVisibility(destination?.visibility);
   if (visibility) {
-    await fillMissingTreeVisibility(executor, args.conversationId, visibility);
+    await fillMissingTreeVisibility(executor, args.threadId, visibility);
   }
   return true;
 }
@@ -178,12 +178,12 @@ export async function startLocationSlackThread(
     .db()
     .update(juniorThreads)
     .set({
-      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerConversationId}::text)`,
+      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerThreadId}::text)`,
       detailVersion: nextDetailVersion,
     })
     .where(
       and(
-        eq(juniorThreads.threadId, binding.conversationId),
+        eq(juniorThreads.threadId, binding.threadId),
         sql`${location}->>'provider' = ${binding.provider}`,
         sql`${location}->>'teamId' = ${binding.providerTenantId}`,
         sql`${location}->>'channelId' = ${binding.providerDestinationId}`,
@@ -195,7 +195,7 @@ export async function startLocationSlackThread(
             .from(juniorThreadBindings)
             .where(
               and(
-                eq(juniorThreadBindings.threadId, binding.conversationId),
+                eq(juniorThreadBindings.threadId, binding.threadId),
                 eq(
                   juniorThreadBindings.providerThreadId,
                   WHOLE_CHANNEL_THREAD_ID,

@@ -21,7 +21,7 @@ export async function holdStreamLock(
     held = resolve;
   });
   const holder = executor.withLock(
-    deliveryStreamLockKey({ conversationId: threadId, destinationKey }),
+    deliveryStreamLockKey({ threadId, destinationKey }),
     async () => {
       held();
       await released;

@@ -84,7 +84,7 @@ function callbackPages(botName: string) {
 
 interface McpOAuthCallbackOptions {
   botName: string;
-  conversationWorkQueue?: ThreadWorkQueue;
+  threadWorkQueue?: ThreadWorkQueue;
   engineCtx?: HostEngineContext;
 }
 
@@ -133,7 +133,7 @@ async function wakeAuthorizedMcpTurn(
   await wakeAuthorizedTurn(
     app,
     {
-      conversationId: authSession.conversationId,
+      threadId: authSession.threadId,
       destination: authSession.destination,
       turnId: authSession.sessionId,
       kind: "mcp",
@@ -207,13 +207,13 @@ function coreEngineContext(
 
 function mcpThreadId(authSession: McpAuthSessionState): string | undefined {
   if (authSession.coreTurn) {
-    return authSession.coreTurn.conversationId;
+    return authSession.coreTurn.threadId;
   }
   if (
     authSession.destination?.platform === "local" ||
     authSession.source?.kind === "web"
   ) {
-    return authSession.conversationId;
+    return authSession.threadId;
   }
   if (authSession.channelId && authSession.threadTs) {
     return `slack:${authSession.channelId}:${authSession.threadTs}`;
@@ -376,7 +376,7 @@ export async function GET(
       "app.actor.type": "user",
       "app.actor.id": authSession.userId,
       "app.credential.provider": provider,
-      "gen_ai.conversation.id": authSession.conversationId,
+      "gen_ai.conversation.id": authSession.threadId,
     });
     let providerLabel: string | undefined;
     try {
@@ -386,7 +386,7 @@ export async function GET(
     }
     try {
       await recordAuthenticationLinked(app, {
-        conversationId: authSession.conversationId,
+        threadId: authSession.threadId,
         provider,
         actorId: authSession.userId,
         authorizationId: authorizationId({
@@ -425,24 +425,24 @@ export async function GET(
       );
       await deleteWebAuthorization(app, {
         actorId: authSession.userId,
-        conversationId: coreTurn.conversationId,
+        threadId: coreTurn.threadId,
       });
     } else if (authSession.source?.kind === "web" && authSession.destination) {
       waitUntil(async () => {
         const turn = await getTurnRecord(
           app,
-          authSession.conversationId,
+          authSession.threadId,
           authSession.sessionId,
         );
         await deleteWebAuthorization(app, {
           actorId: authSession.userId,
-          conversationId: authSession.conversationId,
+          threadId: authSession.threadId,
         });
         if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
           return;
         }
         await recordAuthorizationCompleted(app, {
-          conversationId: authSession.conversationId,
+          threadId: authSession.threadId,
           kind: "mcp",
           provider,
           actorId: authSession.userId,
@@ -455,20 +455,20 @@ export async function GET(
         await wakePausedTurn(
           app,
           {
-            conversationId: authSession.conversationId,
+            threadId: authSession.threadId,
             destination: authSession.destination!,
             turnId: authSession.sessionId,
             expectedVersion: turn.version,
           },
-          options.conversationWorkQueue
-            ? { queue: options.conversationWorkQueue }
+          options.threadWorkQueue
+            ? { queue: options.threadWorkQueue }
             : undefined,
         );
       });
     } else if (authSession.destination?.platform !== "local") {
       await wakeAuthorizedMcpTurn(app, {
         authSession,
-        queue: options.conversationWorkQueue,
+        queue: options.threadWorkQueue,
         provider,
       });
     }
@@ -477,7 +477,7 @@ export async function GET(
       authSession.source?.kind === "web"
         ? getDashboardThreadLink(
             app,
-            coreTurn?.conversationId ?? authSession.conversationId,
+            coreTurn?.threadId ?? authSession.threadId,
           )
         : undefined;
     if (attempt === "ended") {

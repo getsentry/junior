@@ -93,7 +93,7 @@ async function startRecorder(
   });
   return createCacheWarmingRecorder(
     deps.app,
-    turn.conversationId,
+    turn.threadId,
     {
       userActor: source ? isPersonSource(source) : false,
       idleNeedsPendingWork: behavior.idleNeedsPendingWork,

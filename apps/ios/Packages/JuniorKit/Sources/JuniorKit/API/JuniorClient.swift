@@ -39,7 +39,7 @@ public actor JuniorClient {
   /// The server version from the last response that sent one, such as
   /// `0.314.0`. Every response carries it, so a deploy shows on the next
   /// call.
-  public private(set) var serverVersion: String?
+  public private(set) var serverVersion: ServerVersion?
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
@@ -87,7 +87,7 @@ public actor JuniorClient {
     var token = try await accessToken()
     for attempt in 0..<2 {
       var request = URLRequest(url: url)
-      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      request.setValue("Bearer \(token.rawValue)", forHTTPHeaderField: "Authorization")
       let (data, response) = try await load(request)
       if response.statusCode == 401, attempt == 0 {
         token = try await refreshedToken(replacing: token)
@@ -105,12 +105,14 @@ public actor JuniorClient {
   /// (`createAttachmentUpload`), then write its bytes. Returns the id that
   /// the message passes in `uploadIds`. The bytes go to signed storage, not
   /// to Junior, so that request has no access token.
-  public func upload(_ file: AttachmentFile, threadId: String?, idempotencyKey: String) async throws -> String {
+  public func upload(_ file: AttachmentFile, threadId: ThreadID?, idempotencyKey: IdempotencyKey) async throws
+    -> UploadID
+  {
     var arguments: [String: JSONValue] = [
-      "filename": .string(file.filename), "contentType": .string(file.contentType),
-      "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
+      "filename": .string(file.filename), "contentType": .string(file.contentType.rawValue),
+      "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey.rawValue),
     ]
-    if let threadId { arguments["threadId"] = .string(threadId) }
+    if let threadId { arguments["threadId"] = .string(threadId.rawValue) }
     let upload = try await call(.createAttachmentUpload, arguments, as: AttachmentUpload.self)
     try await logged("upload") { _ in
       var request = URLRequest(url: upload.target.url)
@@ -128,7 +130,7 @@ public actor JuniorClient {
 
   public struct ServerInfo: Decodable, Sendable {
     public var name: String
-    public var version: String?
+    public var version: ServerVersion?
   }
 
   /// The server name and Junior version, from the version header of the
@@ -140,10 +142,11 @@ public actor JuniorClient {
       guard (200..<300).contains(response.statusCode) else {
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
-      return ServerInfo(name: "junior", version: response.value(forHTTPHeaderField: "x-junior-version"))
+      let version = response.value(forHTTPHeaderField: "x-junior-version")
+      return ServerInfo(name: "junior", version: version.map { ServerVersion($0) })
     }
     Log.api.notice(
-      "Connected to \(self.server.baseURL.absoluteString, privacy: .public): \(info.name, privacy: .public) \(info.version ?? "unknown", privacy: .public)"
+      "Connected to \(self.server.baseURL.absoluteString, privacy: .public): \(info.name, privacy: .public) \(info.version?.rawValue ?? "unknown", privacy: .public)"
     )
     return info
   }
@@ -209,7 +212,7 @@ public actor JuniorClient {
     var token = try await accessToken()
     for attempt in 0..<2 {
       var request = request
-      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      request.setValue("Bearer \(token.rawValue)", forHTTPHeaderField: "Authorization")
       for (header, value) in traceHeaders { request.setValue(value, forHTTPHeaderField: header) }
       let (data, response) = try await load(request)
       if response.statusCode == 401 {
@@ -218,7 +221,7 @@ public actor JuniorClient {
         token = try await refreshedToken(replacing: token)
         continue
       }
-      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
+      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = ServerVersion(version) }
       return (data, response)
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")
@@ -226,7 +229,7 @@ public actor JuniorClient {
     throw JuniorAPIError.signedOut
   }
 
-  private func accessToken() async throws -> String {
+  private func accessToken() async throws -> AccessToken {
     guard let credentials else { throw JuniorAPIError.signedOut }
     if credentials.isFresh() { return credentials.accessToken }
     return try await refreshedToken(replacing: credentials.accessToken)
@@ -236,7 +239,7 @@ public actor JuniorClient {
   /// refreshed, its token is used instead of spending the refresh token again.
   /// So are tokens that another process, such as the share extension, saved
   /// since: Junior revokes the sign-in when a spent refresh token comes back.
-  private func refreshedToken(replacing rejected: String) async throws -> String {
+  private func refreshedToken(replacing rejected: AccessToken) async throws -> AccessToken {
     if let refreshing { return try await refreshing.value.accessToken }
     guard var current = credentials else { throw JuniorAPIError.signedOut }
     if let stored = store.load(), stored.server == server, stored != current {

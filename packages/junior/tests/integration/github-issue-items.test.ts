@@ -77,7 +77,7 @@ async function createIssue(context: AppContext): Promise<string> {
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async ({ request }) => {
@@ -252,7 +252,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       await recordThreadParticipant(appContext.sql, {
         actorIdentityId: identity.id,
         atMs: Date.now(),
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       });
     }
     const configured = patchConfig(appContext, {
@@ -273,7 +273,7 @@ describe("the Inbox item of an issue that Junior created", () => {
 
       const body = await createIssue(configured);
       await seedThread(configured.sql, {
-        conversationId: "slack:C999:1.0001",
+        threadId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
       await configured.sql
@@ -438,7 +438,7 @@ describe("the Inbox item of an issue that Junior created", () => {
     await recordThreadParticipant(appContext.sql, {
       actorIdentityId: creator!.id,
       atMs: Date.now(),
-      conversationId: slackParentThreadId,
+      threadId: slackParentThreadId,
     });
     await makeThreadPrivate(appContext);
     const configured = patchConfig(appContext, {
@@ -489,7 +489,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           kind: "github:issue",
         },
       });
-      expect(card).not.toHaveProperty("rootConversationId");
+      expect(card).not.toHaveProperty("rootThreadId");
       expect(card).not.toHaveProperty("addedByLabel");
 
       await sendGitHubWebhook(

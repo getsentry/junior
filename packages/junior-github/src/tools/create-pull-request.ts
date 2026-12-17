@@ -320,7 +320,7 @@ function isDefinitiveGitHubPullRequestCreateRejection(error: unknown): boolean {
 }
 
 function createGitHubPullRequestRequest(
-  conversationId: string,
+  threadId: string,
   input: CreateGitHubPullRequestInput,
   requester: PluginWorkOwner | undefined,
   dashboardUrl?: string,
@@ -332,7 +332,7 @@ function createGitHubPullRequestRequest(
     base: nonEmptyString(input.base, "base"),
     body: appendGitHubFooter(
       appendGitHubRequesterAttribution(input.body ?? "", requester),
-      conversationId,
+      threadId,
       dashboardUrl,
     ),
     ...(input.draft !== undefined ? { draft: input.draft } : undefined),
@@ -372,11 +372,11 @@ function codeChangeInput(
 async function recordCreatedCodeChange(
   ctx: ToolRegistrationHookContext,
   codeChange: CodeChangeInput,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   await ctx.codeChanges.record(codeChange);
   await ctx.codeChanges.associateThreads({
-    threadIds: [conversationId],
+    threadIds: [threadId],
     providerId: codeChange.providerId,
   });
 }
@@ -444,14 +444,14 @@ async function recordOpener(
   ctx: ToolRegistrationHookContext,
   input: CreateGitHubPullRequestInput,
   state: { createdAtMs: number; number: number; pullRequestId?: string },
-  requester: { conversationId: string; identityId: string | undefined },
+  requester: { threadId: string; identityId: string | undefined },
 ): Promise<void> {
-  const { conversationId, identityId } = requester;
+  const { threadId, identityId } = requester;
   if (!identityId) return;
   const repo = parseRepo(input.repo);
   const db = ctx.db as GitHubDb;
   await recordGitHubPullRequestOpener(db, {
-    conversationId,
+    threadId,
     createdAt: new Date(state.createdAtMs),
     identityId,
     number: state.number,
@@ -740,9 +740,9 @@ export function createGitHubPullRequestTool(
           draft: githubText.draft ?? true,
         }),
       );
-      const conversationId = runtimeId(ctx.threadId, "threadId");
+      const threadId = runtimeId(ctx.threadId, "threadId");
       const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
-      const key = `createPullRequest:${conversationId}:${toolCallId}`;
+      const key = `createPullRequest:${threadId}:${toolCallId}`;
       const attempt = await ctx.state.withLock(
         `${key}:lock`,
         GITHUB_PULL_REQUEST_CREATE_LOCK_TTL_MS,
@@ -752,7 +752,7 @@ export function createGitHubPullRequestTool(
             const completedInput = state.input ?? parsedInput;
             const requester = await resolveGitHubRequester(ctx);
             await recordOpener(ctx, completedInput, state, {
-              conversationId,
+              threadId,
               identityId: requesterPerson(requester)?.identity?.id,
             });
             await saveDraftRequests(ctx, completedInput, state.number);
@@ -787,7 +787,7 @@ export function createGitHubPullRequestTool(
             base: await resolveBase(ctx, installationEnv, parsedInput),
           };
           const request = createGitHubPullRequestRequest(
-            conversationId,
+            threadId,
             createInput,
             requester,
             ctx.threadLink?.url,
@@ -846,11 +846,11 @@ export function createGitHubPullRequestTool(
             await recordCreatedCodeChange(
               ctx,
               codeChangeInput(createdPullRequest),
-              conversationId,
+              threadId,
             );
           }
           await recordOpener(ctx, parsedInput, completedState, {
-            conversationId,
+            threadId,
             identityId,
           });
           await assignPullRequest(ctx, parsedInput, result, requester);

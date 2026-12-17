@@ -9,8 +9,8 @@ const testApp = useAppContext();
 
 const threadId = "local:test:turn-execution";
 const run = {
-  conversationId: threadId,
-  destination: { conversationId: threadId, platform: "local" },
+  threadId,
+  destination: { threadId, platform: "local" },
   instruction: { text: "Run the task." },
   source: createLocalSource(threadId),
   turnId: "turn-1",

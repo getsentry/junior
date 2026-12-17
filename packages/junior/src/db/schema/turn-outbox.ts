@@ -4,12 +4,12 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import { juniorThreadEvents } from "./thread-events";
 import { timestamptz } from "./timestamps";
 import type { TurnDestination } from "./turn-inbox";
@@ -19,7 +19,7 @@ export const juniorTurnOutbox = pgTable(
   "junior_turn_outbox",
   {
     id: uuid("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     turnId: uuid("turn_id")
       .notNull()
       .references(() => juniorTurns.id),
@@ -40,7 +40,7 @@ export const juniorTurnOutbox = pgTable(
   (table) => [
     foreignKey({
       name: "junior_turn_outbox_event_fk",
-      columns: [table.conversationId, table.eventSeq],
+      columns: [table.threadId, table.eventSeq],
       foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
     check(
@@ -57,7 +57,7 @@ export const juniorTurnOutbox = pgTable(
       sql`jsonb_typeof(${table.destination}) = 'object'`,
     ),
     uniqueIndex("junior_turn_outbox_destination_idx").on(
-      table.conversationId,
+      table.threadId,
       table.eventSeq,
       table.destinationKey,
     ),

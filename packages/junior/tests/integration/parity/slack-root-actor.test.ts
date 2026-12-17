@@ -19,7 +19,7 @@ describe.each(ENGINES)(
         fixture.model.reply("One.", "Two.");
         await fixture.mention({ text: "hi", ts: THREAD_TS });
         await fixture.drain();
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const path = `/api/threads/${encodeURIComponent(threadId)}`;
         const starter = async () =>
           (
@@ -33,7 +33,7 @@ describe.each(ENGINES)(
         await fixture.webJoin(threadId);
         await fixture.webMessage({
           text: "from the dashboard",
-          conversationId: threadId,
+          threadId,
         });
         await fixture.drain();
 

@@ -54,7 +54,7 @@ export const openCodeChannelToolDefinition = zodToolDefinition({
 });
 
 type OpenCodeChannelToolContext = {
-  conversationId: string;
+  threadId: string;
   messageAgent: MessageAgent;
   origin: CodeChannelOrigin;
   turnId: string;
@@ -77,7 +77,7 @@ export function createOpenCodeChannelTool(
       if (
         await ownsCodeChannel(app, {
           channelId: origin.channelId,
-          conversationId: context.conversationId,
+          threadId: context.threadId,
           teamId: origin.teamId,
         })
       ) {
@@ -88,7 +88,7 @@ export function createOpenCodeChannelTool(
       const opened = await openCodeChannelThread(app, {
         idempotencyKey: `${context.turnId}:${toolCallId}`,
         origin,
-        originThreadId: context.conversationId,
+        originThreadId: context.threadId,
         title: input.title,
       });
       if (opened.status === "refused") {

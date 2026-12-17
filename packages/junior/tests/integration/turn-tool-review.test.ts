@@ -37,7 +37,7 @@ async function startHarness(appContext: AppContext, threadId?: string) {
   const executed: string[] = [];
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
-    conversationId: threadId,
+    threadId,
     tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),
@@ -114,7 +114,7 @@ async function fireTimer(
 ): Promise<AppContext> {
   const app = patchConfig(base, { turnEngine: "core" });
   await createTimerWatch(app, {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     creator,
     creatorUserId: CREATOR_ID,
     toolCallId: randomUUID(),
@@ -135,7 +135,7 @@ async function runAfterEventWindow(harness: TurnHarness) {
     .set({
       createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
-    .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnInbox.threadId, harness.threadId));
   await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
@@ -312,7 +312,7 @@ describe("core Turn tool review", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -333,7 +333,7 @@ describe("core Turn tool review", () => {
     const parentMessage = {
       source: {
         kind: "parent_message",
-        parentConversationId: await harness.addParent(),
+        parentThreadId: await harness.addParent(),
       },
       destination: null,
     } as const;

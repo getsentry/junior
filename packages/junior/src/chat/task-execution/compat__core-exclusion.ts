@@ -59,10 +59,7 @@ async function endWaits(
 ): Promise<void> {
   const ended = await endTurns(
     { executor: app.sql },
-    and(
-      eq(juniorTurns.conversationId, threadId),
-      eq(juniorTurns.state, "waiting"),
-    ),
+    and(eq(juniorTurns.threadId, threadId), eq(juniorTurns.state, "waiting")),
     SUPERSEDED_END,
     {
       waitReasons: null,

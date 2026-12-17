@@ -83,7 +83,7 @@ export async function retireMemoryRows(
   db: MemoryDb | MemoryTx,
   args: {
     auditKey: string;
-    conversationId: string | undefined;
+    threadId: string | undefined;
     filters?: SQL[];
     ids: readonly string[];
     nowMs: number;
@@ -119,7 +119,7 @@ export async function retireMemoryRows(
         .insert(juniorMemorySignals)
         .values(
           retired.map((row) => ({
-            conversationId: args.conversationId ?? null,
+            threadId: args.threadId ?? null,
             idempotencyKey: args.auditKey,
             memoryId: row.id,
             observedAtMs: args.nowMs,
