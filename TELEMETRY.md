@@ -161,6 +161,7 @@ attributes. Nested logs and spans inherit them.
   step is one model request, with `agent.step.prepare` before `gen_ai.chat`,
   or one tool batch. Every span and log in a step has `app.turn.id`. Find a core
   Turn's model spans by `app.turn.id`, not by the trace of its `chat.turn`.
+  `piAiIntegration` records each `gen_ai.chat` (`auto.ai.pi_ai`).
 - A core step builds its tools in `agent.step.tools`, which has
   `mcp.restore`. Its sandbox stays open for the Turn's later steps in the wake.
   Core's `agent.step.prepare` builds the prompt of each model request.
