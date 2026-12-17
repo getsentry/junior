@@ -55,7 +55,7 @@ describe.each(ENGINES)(
 
         const roots = rootPrompts(fixture.model.agentPrompts());
         const ended = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter(({ type }) => type === "subagent_ended");
         const delivered = engine === "core";
         const statuses = resultsWith(roots.at(-1), "RETRIED-DONE").map(
@@ -97,7 +97,7 @@ describe.each(ENGINES)(
           resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
         ).thread_id;
         const watch = await fixture.watch({
-          conversationId: fixture.conversationId(WATCHER_TS),
+          threadId: fixture.threadId(WATCHER_TS),
           events: [AGENT_UPDATE_EVENT_TYPE],
           expiresAtMs: Date.now() + 3_600_000,
           identifier: childId,

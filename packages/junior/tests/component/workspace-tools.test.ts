@@ -235,7 +235,7 @@ describe("Workspace tools", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "List the available Workspaces.",
       },
       {
@@ -361,10 +361,10 @@ describe("Workspace tools", () => {
       const switchWorkspace = vi.fn().mockResolvedValue(undefined);
       const context = {
         app: testApp(),
-        conversationId: "local:test:workspace-stats",
+        threadId: "local:test:workspace-stats",
         destination: {
           platform: "local",
-          conversationId: "local:test:workspace-stats",
+          threadId: "local:test:workspace-stats",
         },
         source: createLocalSource("local:test:workspace-stats"),
         egress: {
@@ -438,8 +438,8 @@ describe("Workspace tools", () => {
       const threadId = "local:test:workspace-missing-snapshot";
       const context = {
         app: testApp(),
-        conversationId: threadId,
-        destination: { platform: "local", conversationId: threadId },
+        threadId,
+        destination: { platform: "local", threadId },
         source: createLocalSource(threadId),
         egress: {
           async fetch() {
@@ -462,9 +462,7 @@ describe("Workspace tools", () => {
         workspace: expect.objectContaining({ id: workspace.id }),
         sendAgain: true,
       });
-      await expect(
-        listWatches(testApp(), { conversationId: threadId }),
-      ).resolves.toEqual([]);
+      await expect(listWatches(testApp(), { threadId })).resolves.toEqual([]);
     } finally {
       ensureSnapshot.mockRestore();
     }
@@ -507,8 +505,8 @@ describe("Workspace tools", () => {
     const threadId = "local:test:workspace-retry-snapshot";
     const context = {
       app: testApp(),
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       source: createLocalSource(threadId),
       egress: {
         async fetch() {
@@ -564,15 +562,14 @@ describe("Workspace tools", () => {
         ...sent,
         send: async (...args: Parameters<typeof sent.send>) => {
           subscribedBeforeSend =
-            (await listWatches(testApp(), { conversationId: threadId }))
-              .length === 1;
+            (await listWatches(testApp(), { threadId })).length === 1;
           return await sent.send(...args);
         },
       },
     };
     const context = {
       app,
-      conversationId: threadId,
+      threadId,
       destination: {
         platform: "slack",
         teamId: "TWORKSPACE",
@@ -615,7 +612,7 @@ describe("Workspace tools", () => {
       { workspaceId: workspace.id, profileHash: expect.any(String) },
     ]);
     const subscriptions = await listWatches(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(subscriptions).toHaveLength(1);
     expect(subscriptions[0]).toMatchObject({

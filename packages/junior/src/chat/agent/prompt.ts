@@ -517,7 +517,7 @@ export async function loadPromptTurnContext(
       turnId: args.turnId,
     }),
     loadTurnThreadNotes(app, {
-      conversationId: args.context.conversationId,
+      threadId: args.context.threadId,
       turnId: args.turnId,
     }),
     isUserActor(args.currentActor)
@@ -654,7 +654,7 @@ export async function assemblePrompt(
         ...(args.sender ? { turnInput: args.sender } : undefined),
         userCustomization,
         runtime: {
-          conversationId: args.spanContext.conversationId,
+          threadId: args.spanContext.threadId,
           slackChannel: args.run.slackChannel,
         },
         dispatch: args.run.dispatch

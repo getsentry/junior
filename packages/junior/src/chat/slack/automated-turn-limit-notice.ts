@@ -17,18 +17,16 @@ function buildAutomatedTurnLimitResponse(
 export async function postAutomatedTurnLimitNotice(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     notice: AutomatedTurnLimitNotice;
     source?: Source | undefined;
   },
 ): Promise<void> {
   try {
     const thread = await app.stores.conversations.get({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
-    const location = thread?.parentConversationId
-      ? undefined
-      : thread?.location;
+    const location = thread?.parentThreadId ? undefined : thread?.location;
     if (
       location?.provider !== "slack" ||
       thread?.deliveryPausedAtMs !== undefined
@@ -41,12 +39,12 @@ export async function postAutomatedTurnLimitNotice(
         location,
         source: args.source,
       }),
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       text: buildAutomatedTurnLimitResponse(args.notice),
     });
   } catch (error) {
     logException(error, "automated_turn_limit.notice.failed", {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
   }
 }

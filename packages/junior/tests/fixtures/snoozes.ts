@@ -34,7 +34,7 @@ export async function thread(
   visibility: "private" | "public",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+    threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,
     source: "slack",
@@ -56,7 +56,7 @@ export async function addItem(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId, ...linkedThreadIds],
+    threadIds: [threadId, ...linkedThreadIds],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -144,7 +144,7 @@ export async function addPullRequestItem(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -176,7 +176,7 @@ export async function addEveryoneItem(
     assignedToEveryone: true,
     assigneeUserIds: [],
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -207,7 +207,7 @@ export async function addNotice(
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "notice",
     nowMs: Date.now(),
     title,

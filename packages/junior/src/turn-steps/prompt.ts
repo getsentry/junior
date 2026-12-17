@@ -301,7 +301,7 @@ export function turnPromptLayout(
     const mode = behavior.promptMode;
     const forkLocation = await loadForkPromptLocation(
       executor,
-      turn.conversationId,
+      turn.threadId,
       mode,
     );
     return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
@@ -317,10 +317,9 @@ export function turnModelSettings({
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
     reasoning:
-      (await readAgentConfig({ sql: executor }, turn.conversationId))
+      (await readAgentConfig({ sql: executor }, turn.threadId))
         ?.reasoningLevel ?? bot.reasoningLevel,
-    recordContent:
-      (await threadPrivacy(executor, turn.conversationId)) === "public",
+    recordContent: (await threadPrivacy(executor, turn.threadId)) === "public",
     refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }

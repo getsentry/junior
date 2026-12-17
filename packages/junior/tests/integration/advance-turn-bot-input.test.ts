@@ -45,7 +45,7 @@ function botMention(ts: string, text: string): InboundMessage {
     isDM: false,
   });
   return buildSlackInboundMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     installation: { teamId },
     message,
     receivedAtMs: Date.now(),
@@ -91,7 +91,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       isDM: false,
     });
     const built = buildSlackInboundMessage(testApp(), {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       installation: { teamId },
       message,
       receivedAtMs: Date.now(),
@@ -122,7 +122,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     await expect(
       readRootThread(testApp(), {
         actor: bot,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toMatchObject({
       messages: [
@@ -159,7 +159,7 @@ describe("advanceTurn with a Slack bot's input", () => {
         turnId: juniorTurnInbox.turnId,
       })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(inputs.map((input) => input.actorIdentityId)).toEqual([null, null]);
     expect(new Set(inputs.map((input) => input.turnId)).size).toBe(2);
     const replies = (await harness.history()).filter(

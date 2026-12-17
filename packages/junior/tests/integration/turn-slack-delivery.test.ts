@@ -38,7 +38,7 @@ describe("deployment Delivery", () => {
 
   it("posts a reply to its Slack thread", async () => {
     const sent = await delivery().send({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,
@@ -62,7 +62,7 @@ describe("deployment Delivery", () => {
 
     await expect(
       delivery().send({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: SLACK_DESTINATION,
         text: "Three.",
         turnId: TURN_ID,
@@ -74,7 +74,7 @@ describe("deployment Delivery", () => {
     queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
 
     const send = delivery().send({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,
@@ -87,8 +87,8 @@ describe("deployment Delivery", () => {
   it("fails a reply to a Destination that has no sender", async () => {
     await expect(
       delivery().send({
-        conversationId: "local:1",
-        destination: { platform: "local", conversationId: "local:1" },
+        threadId: "local:1",
+        destination: { platform: "local", threadId: "local:1" },
         text: "Three.",
         turnId: TURN_ID,
       }),

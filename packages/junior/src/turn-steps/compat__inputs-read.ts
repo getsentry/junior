@@ -33,7 +33,7 @@ export async function compat__writeInputMessages(
   const first = await readsFirstTurnInputs({ executor }, turn, inputs);
   await executor.transaction(() =>
     createSqlThreadEventStore(executor, state).append(
-      turn.conversationId,
+      turn.threadId,
       inputs.map((input, index) =>
         compat__inputMessageEvent(input, first && index === 0),
       ),
@@ -59,22 +59,21 @@ export async function compat__writeTurnStarted(
       surface: await turnSurface({ executor }, turn.turnId),
       ...(await threadContextCursor(
         { executor, state },
-        turn.conversationId,
+        turn.threadId,
         inputs,
       )),
     },
   };
   await executor.transaction(async () => {
-    await createSqlThreadEventStore(executor, state).append(
-      turn.conversationId,
-      [started],
-    );
+    await createSqlThreadEventStore(executor, state).append(turn.threadId, [
+      started,
+    ]);
     await compat__recordCoreProgress(
       executor.db(),
-      turn.conversationId,
+      turn.threadId,
       started.createdAtMs,
     );
-    await compat__setChildActor({ executor }, turn.conversationId, inputs[0]);
+    await compat__setChildActor({ executor }, turn.threadId, inputs[0]);
   });
 }
 

@@ -52,7 +52,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: fixture.conversationId(THREAD_TS),
+        threadId: fixture.threadId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -71,12 +71,12 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("I'll check the deploy in an hour.");
       await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: threadId,
+        threadId,
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -115,11 +115,11 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply(detach, "Detached.");
       await fixture.mention({ text: "detach this from slack", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
 
       fixture.model.reply("The deploy finished.");
       await fixture.timerFires({
-        conversationId: threadId,
+        threadId,
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -417,7 +417,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(events.map((event) => event.type)).toContain("turn_failed");
       expect(events.map((event) => event.type)).not.toContain("turn_completed");
       expect(assistantMessages(events)).toEqual([]);
@@ -438,7 +438,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       const failed = events.filter((event) => event.type === "turn_failed");
       expect(failed).toEqual([
         expect.objectContaining({
@@ -470,7 +470,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
       expect(fixture.slackReactions(THREAD_TS)).toContain("white_check_mark");
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         assistantMessages(events).map((event) => event.payload["text"]),
       ).toEqual(["The deploy finished."]);
@@ -491,9 +491,9 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       tools.failures = Infinity;
 
       fixture.model.reply("The deploy finished.");
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await fixture.timerFires({
-        conversationId: threadId,
+        threadId,
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -561,7 +561,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(events.filter((event) => event.type === "turn_failed")).toEqual(
         [],
       );
@@ -623,7 +623,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(assistantMessages(events)).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
       expect(
@@ -681,7 +681,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
         expect.stringMatching(/^I ran into an internal error/),
         "SECOND-ANSWER",
       ]);
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         events
           .map((event) => event.type)

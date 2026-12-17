@@ -402,7 +402,7 @@ describe("merge conflict check after a push to the default branch", () => {
       .db()
       .insert(juniorGitHubPullRequestRequesters)
       .values({
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
         createdAt: new Date(pushedAt),
         identityId: "identity-jane",
         number: 946,
@@ -432,7 +432,7 @@ describe("merge conflict check after a push to the default branch", () => {
       .db()
       .insert(juniorGitHubPullRequestRequesters)
       .values({
-        conversationId: "slack:C1:2.0",
+        threadId: "slack:C1:2.0",
         createdAt: new Date(pushedAt),
         identityId: "identity-jane",
         number: 947,
@@ -582,7 +582,7 @@ describe("merge conflict check after a push to the default branch", () => {
     await checkAt(pushedAt + day + hour, "1");
     expect(h.notices).toEqual([
       {
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
         notice: {
           askedIdentityIds: ["identity-jane"],
           assigneeIdentityIds: ["identity-jane"],

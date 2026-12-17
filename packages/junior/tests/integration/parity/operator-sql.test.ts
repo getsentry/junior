@@ -67,7 +67,7 @@ describe.each(ENGINES)("operator SQL on %s", { timeout: 60_000 }, (engine) => {
         engine,
         experimental: OPERATOR_TOOLS,
       });
-      const threadId = fixture.conversationId(THREAD_TS, "dm");
+      const threadId = fixture.threadId(THREAD_TS, "dm");
       fixture.model.reply(
         call({
           statement:

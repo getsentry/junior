@@ -25,7 +25,7 @@ function inboxItemReplyHarness(testApp: () => AppContext) {
     name: "inbox-item-reply",
     run: async ({ input }) => {
       const ids = await matchReplyToInboxItems(testApp(), {
-        conversationId: "slack:CEVAL:1712345.0001",
+        threadId: "slack:CEVAL:1712345.0001",
         items: input.items,
         text: input.reply,
       });

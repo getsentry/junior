@@ -16,7 +16,7 @@ const CALLBACK_URL = "https://junior.example.com/callback";
 const SESSION_CONTEXT = {
   provider: "demo",
   userId: "U123",
-  conversationId: "conversation-1",
+  threadId: "conversation-1",
   sessionId: "turn-1",
   userMessage: "/demo",
 };

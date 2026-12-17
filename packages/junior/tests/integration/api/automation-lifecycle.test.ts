@@ -97,7 +97,7 @@ describe("Automation lifecycle API", () => {
         ).toMatchObject({ versions: [{ version: 1 }] });
         const runThreadId = "slack:T123:U123:edit";
         await recordAutomationExecution(testApp(), id, {
-          conversationId: runThreadId,
+          threadId: runThreadId,
           executionId: "asked",
         });
         const item = await insertInboxItem(testApp(), testApp().sql.db(), {
@@ -105,7 +105,7 @@ describe("Automation lifecycle API", () => {
           assignedToEveryone: false,
           assigneeUserIds: [],
           body: "The digest is empty this week.",
-          conversationIds: [],
+          threadIds: [],
           kind: "action",
           nowMs: Date.now(),
           subject: { id: "digest:empty", kind: "question" },

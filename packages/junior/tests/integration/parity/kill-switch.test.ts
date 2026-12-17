@@ -41,12 +41,7 @@ describe.each(ENGINES)("Kill switch on %s", { timeout: 60_000 }, (engine) => {
           .sql.db()
           .update(juniorTurnInbox)
           .set({ createdAt: sql`now() - interval '1 hour'` })
-          .where(
-            eq(
-              juniorTurnInbox.conversationId,
-              fixture.conversationId(THREAD_TS),
-            ),
-          );
+          .where(eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)));
         const wakes: string[] = [];
         const note = ({ request }: { request: Request }) => {
           if (

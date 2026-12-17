@@ -28,11 +28,11 @@ export function subjectTodo(
     subjectId: AnyPgColumn;
     subjectKind: AnyPgColumn;
   },
-  todo: { conversationId: AnyPgColumn; id: AnyPgColumn },
+  todo: { threadId: AnyPgColumn; id: AnyPgColumn },
 ): SQL {
   return and(
     eq(item.subjectKind, INBOX_SUBJECT_KINDS.todo),
-    eq(todo.conversationId, item.ownerId),
+    eq(todo.threadId, item.ownerId),
     eq(item.subjectId, sql`${item.ownerId} || ':' || ${todo.id}`),
   )!;
 }

@@ -13,13 +13,8 @@ export const cancelQueuedMessagesOperation = defineOperation({
   input: cancelThreadPendingMessagesBodySchema.extend(threadIdInput),
   output: cancelThreadPendingMessagesResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    cancelThreadPendingMessagesForViewer(
-      services.app,
-      viewer,
-      conversationId,
-      body,
-    ),
+  run: (viewer, { threadId, ...body }, services) =>
+    cancelThreadPendingMessagesForViewer(services.app, viewer, threadId, body),
   api: {
     method: "DELETE",
     path: "/api/threads/:threadId/queued-messages",

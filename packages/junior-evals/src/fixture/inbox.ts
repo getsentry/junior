@@ -9,7 +9,7 @@ export async function actOnWebInboxItem(
   app: AppContext,
   api: Hono<JuniorApiEnv>,
   input: InboxItemActionInput,
-  conversation: { conversationId: string; viewerEmail: string },
+  conversation: { threadId: string; viewerEmail: string },
 ): Promise<void> {
   const { id } = await insertWebInboxItem(app, { ...input, ...conversation });
   await actOnInboxItem(api, {

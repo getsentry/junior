@@ -26,7 +26,7 @@ import {
 import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
-type TurnRef = { conversationId: string; turnId: string };
+type TurnRef = { threadId: string; turnId: string };
 type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
 
 export function automationTurnEndedConsumer(
@@ -45,14 +45,14 @@ export function automationTurnEndedConsumer(
 
 async function turnDispatchId(
   engineCtx: Pick<EngineContext, "executor">,
-  { conversationId, turnId }: TurnRef,
+  { threadId, turnId }: TurnRef,
 ): Promise<string | undefined> {
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   if (!dispatchId) {
     return undefined;
   }
   const turn = await findInputTurn(engineCtx, {
-    conversationId,
+    threadId,
     idempotencyKey: getDispatchInputMessageId(dispatchId),
   });
   return turn?.turnId === turnId ? dispatchId : undefined;

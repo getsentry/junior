@@ -128,7 +128,7 @@ export async function persistThreadStateById(
   if (patch.conversation) {
     await persistThreadMessages(app, {
       conversation: patch.conversation,
-      conversationId: threadId,
+      threadId,
     });
   }
 

@@ -69,7 +69,7 @@ describe.each(ENGINES)(
         fixture.model.reply(ASK, NO_REPLY);
         await fixture.directMessage({ text: "Can we ship?", ts: "dm" });
         await fixture.drain();
-        const [item] = await inboxItems(fixture.conversationId("dm", "dm"));
+        const [item] = await inboxItems(fixture.threadId("dm", "dm"));
         fixture.model.reply(
           closeStep(() => item!.id),
           "Could not.",
@@ -148,7 +148,7 @@ describe.each(ENGINES)(
         await fixture.heartbeat();
         await fixture.drain();
 
-        const items = await inboxItems(fixture.conversationId("root"));
+        const items = await inboxItems(fixture.threadId("root"));
         expect(lost).toBe(true);
         expect(items).toEqual([expect.objectContaining({ status: "open" })]);
         const results = fixture.model.agentPrompts().flatMap(toolResults);

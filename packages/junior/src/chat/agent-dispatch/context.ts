@@ -140,7 +140,7 @@ export function createHeartbeatContext(args: {
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(args.app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: args.showInboxItem ?? (async () => {}),
         }),

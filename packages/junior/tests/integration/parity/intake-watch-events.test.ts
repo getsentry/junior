@@ -67,7 +67,7 @@ async function watchingDeploy(engine: Engine) {
     input: { expiresAtMs?: number; match?: Record<string, string> } = {},
   ) =>
     await fixture.watch({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       events: ["deploy.finished"],
       expiresAtMs: Date.now() + 3_600_000,
       identifier: DEPLOY,
@@ -150,7 +150,7 @@ describe.each(ENGINES)("Watch Events on %s", { timeout: 60_000 }, (engine) => {
       await finish("deploy-77:finished");
 
       const messages = (
-        await fixture.events(fixture.conversationId(THREAD_TS))
+        await fixture.events(fixture.threadId(THREAD_TS))
       ).filter((event) => event.type === "message");
       expect(messages[2]?.payload["meta"]).toEqual({
         author: {

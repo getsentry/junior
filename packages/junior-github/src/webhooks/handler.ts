@@ -339,7 +339,7 @@ export function createGitHubWebhookRoute(args: {
       }
       if (pullRequestConversations) {
         await args.codeChanges.associateThreads({
-          threadIds: pullRequestConversations.conversationIds,
+          threadIds: pullRequestConversations.threadIds,
           providerId: pullRequestConversations.pullRequestId,
         });
       }

@@ -110,7 +110,7 @@ export const turnInputPayloadSchema = z
     compat__slackText: z.string().optional(),
     agentUpdate: z
       .object({
-        senderConversationId: z.string().min(1),
+        senderThreadId: z.string().min(1),
         senderTurnId: z.string().min(1),
         stopped: z.literal(true).optional(),
       })

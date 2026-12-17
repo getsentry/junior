@@ -8,14 +8,14 @@ describe("failed call reporting", () => {
         request: async () => new Response("unavailable", { status: 500 }),
       },
       target: {
-        conversationId: "failed-conversation",
+        threadId: "failed-conversation",
         viewerEmail: "viewer@example.test",
         lastSeq: -1,
         started: true,
       },
       calls: [
         {
-          conversationId: "earlier-conversation",
+          threadId: "earlier-conversation",
           events: [
             { type: "message", role: "user", content: "Earlier request" },
           ],

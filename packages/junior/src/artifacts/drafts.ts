@@ -23,7 +23,7 @@ export async function saveArtifactDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, threadId),
+        eq(juniorArtifactPreviews.threadId, threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );

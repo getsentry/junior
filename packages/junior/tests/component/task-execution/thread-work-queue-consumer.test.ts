@@ -91,7 +91,7 @@ describe("conversation work queue consumer", () => {
     const consumer = await startAckingConsumer(() => configured);
 
     await consumer.send({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
     });
     await waitFor(() => consumer.pushes() === 1);

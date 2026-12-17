@@ -62,7 +62,7 @@ export function createAddReactionTool(
         }
         return { emoji: normalized };
       }
-      await app.stores.events.append(target.conversationId, [
+      await app.stores.events.append(target.threadId, [
         {
           idempotencyKey: `reaction_added:${target.messageId}:${normalized}`,
           data: {

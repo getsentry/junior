@@ -76,10 +76,7 @@ export const updateSpaceOperation = defineOperation({
           "Change the name or the instructions.",
         ),
       toInput: async (changes, context) => {
-        const space = await readThreadSpace(
-          context.app,
-          context.conversationId,
-        );
+        const space = await readThreadSpace(context.app, context.threadId);
         if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",

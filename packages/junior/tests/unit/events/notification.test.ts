@@ -64,9 +64,9 @@ describe("timer Watch credential subject", () => {
         trustedSummary: "Timer fired.",
       },
       subscription: {
-        conversationId: threadId,
+        threadId,
         credentialSubject: bindTimerWatchCredentialSubject(testApp(), {
-          conversationId: threadId,
+          threadId,
           userId,
           watchId: boundTo,
         }),
@@ -103,7 +103,7 @@ describe("timer Watch credential subject", () => {
 
 describe("event batch message meta", () => {
   const reviewItemChange = (record: InboxItemChangeRecord): InboundMessage => ({
-    conversationId: "local:cli:events",
+    threadId: "local:cli:events",
     createdAtMs: 1,
     delivery: "defer",
     inboundMessageId: `inbox-item:${record.kind}`,
@@ -134,7 +134,7 @@ describe("event batch message meta", () => {
       trustedSummary: `CI failed on run ${n}.`,
     };
     const subscription = {
-      conversationId: "local:cli:events",
+      threadId: "local:cli:events",
       id: "watch-pr",
     };
     return createEventInboundMessage({
@@ -229,7 +229,7 @@ describe("event batch message meta", () => {
         occurredAtMs: 1,
         trustedSummary: "Child agent finished.",
       },
-      subscription: { conversationId: "local:cli:events", id: "watch-agent" },
+      subscription: { threadId: "local:cli:events", id: "watch-agent" },
       text: "Child agent finished.",
     });
     const meta = eventBatchMessageMeta([

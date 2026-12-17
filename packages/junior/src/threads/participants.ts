@@ -76,7 +76,7 @@ function participantIdentity(
 }
 
 type ThreadParticipantRow = ParticipantIdentityRow & {
-  conversationId: string;
+  threadId: string;
 };
 
 function participantKey(row: { identityId: string; userId: string | null }) {
@@ -89,7 +89,7 @@ async function readParticipantRows(
 ): Promise<ThreadParticipantRow[]> {
   const authors = db
     .select({
-      conversationId: juniorThreadEvents.threadId,
+      threadId: juniorThreadEvents.threadId,
       actorIdentityId: juniorThreadEvents.actorIdentityId,
       seq: sql<number>`min(${juniorThreadEvents.seq})`
         .mapWith(Number)
@@ -107,7 +107,7 @@ async function readParticipantRows(
   const [rootRows, eventRows] = await Promise.all([
     db
       .select({
-        conversationId: juniorThreads.threadId,
+        threadId: juniorThreads.threadId,
         ...identityColumns,
       })
       .from(juniorThreads)
@@ -120,7 +120,7 @@ async function readParticipantRows(
       .where(inArray(juniorThreads.threadId, [...threadIds])),
     db
       .select({
-        conversationId: authors.conversationId,
+        threadId: authors.threadId,
         seq: authors.seq,
         ...identityColumns,
       })
@@ -131,10 +131,7 @@ async function readParticipantRows(
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .leftJoin(userPhotos, userPhotoJoin)
-      .innerJoin(
-        juniorThreads,
-        eq(juniorThreads.threadId, authors.conversationId),
-      )
+      .innerJoin(juniorThreads, eq(juniorThreads.threadId, authors.threadId))
       .innerJoin(
         juniorThreadParticipants,
         and(
@@ -161,11 +158,10 @@ function groupParticipants(
   for (const row of rows) {
     const participant = participantIdentity(row, userAvatarUrls);
     if (!participant) continue;
-    const group =
-      groups.get(row.conversationId) ?? new Map<string, ActorIdentity>();
+    const group = groups.get(row.threadId) ?? new Map<string, ActorIdentity>();
     const key = participantKey(row);
     if (!group.has(key)) group.set(key, participant);
-    groups.set(row.conversationId, group);
+    groups.set(row.threadId, group);
   }
   return groups;
 }
@@ -177,10 +173,7 @@ export async function readThreadParticipants(
   if (threadIds.length === 0) return new Map();
   const groups = groupParticipants(await readParticipantRows(db, threadIds));
   return new Map(
-    [...groups].map(([conversationId, group]) => [
-      conversationId,
-      [...group.values()],
-    ]),
+    [...groups].map(([threadId, group]) => [threadId, [...group.values()]]),
   );
 }
 

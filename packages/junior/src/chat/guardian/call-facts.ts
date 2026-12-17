@@ -13,7 +13,7 @@ export function guardianContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   args: {
     plugin: string;
-    conversationIds(): Promise<string[]>;
+    threadIds(): Promise<string[]>;
   },
 ): GuardianContext {
   const codeChanges = createPluginCodeChanges(app, args.plugin);
@@ -24,7 +24,7 @@ export function guardianContext(
       pluginAuth: { async handleAuthRequired() {} },
     }),
     codeChanges: { list: async (filter) => await codeChanges.list(filter) },
-    threadIds: args.conversationIds,
+    threadIds: args.threadIds,
   };
 }
 

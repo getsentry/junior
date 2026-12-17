@@ -258,7 +258,7 @@ function planAlert(state: AlertState, catalog: EventCatalog): AlertPlan {
     assignedToEveryone: false,
     assigneeUserIds: [state.creatorId],
     body: alert.body,
-    conversationIds: [],
+    threadIds: [],
     kind: "action",
     subject: { id: state.id, kind: INBOX_SUBJECT_KINDS.automation },
     ...(alert.steps

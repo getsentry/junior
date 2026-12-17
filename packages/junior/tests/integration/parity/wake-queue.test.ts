@@ -80,7 +80,7 @@ async function sendWake(engine: Engine, app: AppContext): Promise<void> {
   if (engine === "main") {
     await createVercelThreadWorkQueue(app).send({
       schemaVersion: THREAD_QUEUE_SCHEMA_VERSION,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
   } else {
     await publishWake(createEngineContext(app), THREAD_ID);
@@ -184,7 +184,7 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
       });
 
       await app.queue.send(topic, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         signature: "signature",
         signatureVersion: "v1",
         signedAtMs: Date.now(),

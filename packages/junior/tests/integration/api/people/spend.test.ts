@@ -24,17 +24,17 @@ async function recordTurnCost(
   args: {
     actorIdentityId: string | undefined;
     atMs: number;
-    conversationId: string;
+    threadId: string;
     costUsd: number;
     turnId?: string;
   },
 ) {
   await store.recordExecution({
     actorIdentityId: args.actorIdentityId,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.atMs,
     execution: {
-      runId: args.turnId ?? `${args.conversationId}:turn`,
+      runId: args.turnId ?? `${args.threadId}:turn`,
       status: "idle",
       updatedAtMs: args.atMs,
     },
@@ -81,7 +81,7 @@ describe("personal spend API", () => {
       );
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -92,7 +92,7 @@ describe("personal spend API", () => {
       });
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
         execution: {
           runId: "older-turn",
@@ -106,7 +106,7 @@ describe("personal spend API", () => {
       });
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -117,7 +117,7 @@ describe("personal spend API", () => {
       });
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         createdAtMs: Date.parse("2026-06-16T12:00:00.000Z"),
         execution: {
           runId: "future-turn",
@@ -151,7 +151,7 @@ describe("personal spend API", () => {
 
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:123",
+        threadId: "slack:C1:123",
         createdAtMs: Date.parse("2026-06-14T12:00:00.000Z"),
         execution: {
           runId: "new-turn",
@@ -176,7 +176,7 @@ describe("personal spend API", () => {
       vi.advanceTimersByTime(1_000);
       await store.recordExecution({
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
         execution: {
           runId: "later-turn",
@@ -221,7 +221,7 @@ describe("personal spend API", () => {
       } satisfies WebActor;
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
-        conversationId: webThreadId,
+        threadId: webThreadId,
         conversationStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
@@ -231,7 +231,7 @@ describe("personal spend API", () => {
           fixture.sql,
           webAlice,
         ),
-        conversationId: webThreadId,
+        threadId: webThreadId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
@@ -267,7 +267,7 @@ describe("personal spend API", () => {
       });
       await recordTurnCost(store, {
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         costUsd: 5,
         atMs: now.getTime(),
       });

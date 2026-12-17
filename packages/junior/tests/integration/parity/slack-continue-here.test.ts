@@ -24,7 +24,7 @@ describe.each(ENGINES)(
         });
         const step = heldReply("WEB-DONE");
         fixture.model.reply(step);
-        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
+        const { threadId } = acceptedThreadMessageSchema.parse(
           await (
             await fixture.webRequest("/api/threads", {
               method: "POST",
@@ -39,7 +39,7 @@ describe.each(ENGINES)(
         );
         await step.requested;
         await fixture.linkSlackUser();
-        const url = `${DASHBOARD}/conversations/${encodeURIComponent(conversationId)}`;
+        const url = `${DASHBOARD}/conversations/${encodeURIComponent(threadId)}`;
         await fixture.settleNewWork(() =>
           fixture.slackEvent({
             type: "link_shared",
@@ -90,7 +90,7 @@ describe.each(ENGINES)(
           dashboardUrl: DASHBOARD,
         });
         fixture.model.reply("WEB-DONE", "TIMER-DONE");
-        const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
+        const { threadId } = acceptedThreadMessageSchema.parse(
           await (
             await fixture.webRequest("/api/threads", {
               method: "POST",
@@ -104,9 +104,9 @@ describe.each(ENGINES)(
           ).json(),
         );
         await fixture.drain();
-        await fixture.timerFires({ conversationId, intent: "TIMER-CHECK" });
+        await fixture.timerFires({ threadId, intent: "TIMER-CHECK" });
         await fixture.linkSlackUser();
-        const url = `${DASHBOARD}/conversations/${encodeURIComponent(conversationId)}`;
+        const url = `${DASHBOARD}/conversations/${encodeURIComponent(threadId)}`;
         await fixture.settleNewWork(() =>
           fixture.slackEvent({
             type: "link_shared",

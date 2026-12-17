@@ -111,7 +111,7 @@ describe("the sign-in callback of a core Turn", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -125,12 +125,12 @@ describe("the sign-in callback of a core Turn", () => {
       `Your request is continuing in ${testApp().config.bot.name}.`,
     );
     expect(body).toContain(
-      `href="https://junior.example.com/conversations/${encodeURIComponent(harness.conversationId)}"`,
+      `href="https://junior.example.com/conversations/${encodeURIComponent(harness.threadId)}"`,
     );
     await expect(
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toBeUndefined();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -143,11 +143,7 @@ describe("the sign-in callback of a core Turn", () => {
     await setModelReplies([bashCallReply()]);
     const { turnId } = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    await stopTurns(
-      harness.engineCtx,
-      harness.conversationId,
-      MOVE_EVERY_INPUT,
-    );
+    await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
     await harness.runUntilIdle();
 
     await completeSignIn(await linkState());
@@ -238,7 +234,7 @@ describe("the sign-in callback of a core Turn", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -274,7 +270,7 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(
       getWebAuthorization(testApp(), {
         actorId: other,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toBeDefined();
     await expect(conversationStatus()).resolves.toBe("needs_input");
@@ -382,7 +378,7 @@ describe("the sign-in callback of a core Turn", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -409,7 +405,7 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(
       getWebAuthorization(testApp(), {
         actorId: ACTOR.userId,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toBeUndefined();
 

@@ -31,7 +31,7 @@ export const agentParticipation = {
     toInput: (
       { thread_id }: { thread_id?: string },
       context: ToolRuntimeContext,
-    ) => ({ threadId: thread_id ?? context.conversationId }),
+    ) => ({ threadId: thread_id ?? context.threadId }),
   },
   output: {
     schema: z
