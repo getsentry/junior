@@ -25,6 +25,7 @@ import {
   type AcpStreamRoute,
 } from "./transport";
 import {
+  ACP_MODEL_ID,
   SESSION_HEADER_METHODS,
   acpConnectionIdSchema,
   acpInboundMessageSchema,
@@ -35,12 +36,11 @@ import {
   loadSessionParamsSchema,
   newSessionParamsSchema,
   promptParamsSchema,
+  setConfigOptionParamsSchema,
   type AcpCall,
   type AcpResponse,
   type CancelParams,
-  type LoadSessionParams,
   type PromptParams,
-  type SessionParams,
 } from "./schema";
 import type { AcpState } from "./state";
 
@@ -84,13 +84,20 @@ function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   });
 }
 
-function rejectUnsupportedMcpServers(mcpServers: readonly unknown[]): void {
-  if (mcpServers.length > 0) {
-    throw acp.RequestError.invalidParams(
-      { field: "mcpServers" },
-      "Client MCP servers are not supported",
-    );
-  }
+function sessionConfigOptions(agentName: string | undefined) {
+  if (!agentName) return {};
+  return {
+    configOptions: [
+      {
+        category: "model",
+        currentValue: ACP_MODEL_ID,
+        id: "model",
+        name: "Model",
+        options: [{ name: agentName, value: ACP_MODEL_ID }],
+        type: "select",
+      },
+    ] satisfies acp.SessionConfigOption[],
+  };
 }
 
 function resourceLinkText(
@@ -156,29 +163,36 @@ function canonicalJson(value: unknown): unknown {
   );
 }
 
+function paramsWithoutMcpServers(params: unknown): unknown {
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("mcpServers" in params)
+  ) {
+    return params ?? null;
+  }
+  return { ...params, mcpServers: [] };
+}
+
 function requestKey(call: AcpCall & { id: acp.JsonRpcId }): string {
   const id =
     call.id === null
       ? "null"
       : `${typeof call.id}:${stableHex(String(call.id))}`;
   const payload = JSON.stringify(
-    canonicalJson({ method: call.method, params: call.params ?? null }),
+    canonicalJson({
+      method: call.method,
+      params: paramsWithoutMcpServers(call.params),
+    }),
   );
   return `${id}:${stableHex(payload)}`;
 }
 
+const sessionRouteSchema = z.object({ sessionId: acpSessionIdSchema });
+
 function sessionIdFromCall(call: AcpCall | undefined): string | undefined {
-  if (!call) return undefined;
-  const schema =
-    call.method === acp.methods.agent.session.load
-      ? loadSessionParamsSchema
-      : call.method === acp.methods.agent.session.prompt
-        ? promptParamsSchema
-        : call.method === acp.methods.agent.session.cancel
-          ? cancelParamsSchema
-          : undefined;
-  if (!schema) return undefined;
-  const parsed = schema.safeParse(call.params);
+  if (!call || !SESSION_HEADER_METHODS.has(call.method)) return undefined;
+  const parsed = sessionRouteSchema.safeParse(call.params);
   return parsed.success ? parsed.data.sessionId : undefined;
 }
 
@@ -259,11 +273,7 @@ async function createSession(args: {
   requestKey: string;
   user: User;
 }): Promise<string> {
-  const params = parseParams<SessionParams>(
-    newSessionParamsSchema,
-    args.call.params,
-  );
-  rejectUnsupportedMcpServers(params.mcpServers);
+  parseParams(newSessionParamsSchema, args.call.params);
   const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
@@ -314,6 +324,7 @@ async function acceptPrompt(args: {
 }
 
 async function createRequestReceipt(args: {
+  agentName: string | undefined;
   call: AcpCall & { id: acp.JsonRpcId };
   connection: AcpConnection;
   conversations: AcpThreads;
@@ -326,18 +337,20 @@ async function createRequestReceipt(args: {
       outputs: [
         {
           kind: "message",
-          message: resultMessage(args.call.id, { sessionId }),
+          message: resultMessage(args.call.id, {
+            sessionId,
+            ...sessionConfigOptions(args.agentName),
+          }),
         },
       ],
     };
   }
 
-  if (args.call.method === acp.methods.agent.session.load) {
-    const params = parseParams<LoadSessionParams>(
-      loadSessionParamsSchema,
-      args.call.params,
-    );
-    rejectUnsupportedMcpServers(params.mcpServers);
+  const load = args.call.method === acp.methods.agent.session.load;
+  if (load || args.call.method === acp.methods.agent.session.setConfigOption) {
+    const params = load
+      ? parseParams(loadSessionParamsSchema, args.call.params)
+      : parseParams(setConfigOptionParamsSchema, args.call.params);
     if (
       !(await args.conversations.hasAccess({
         threadId: params.sessionId,
@@ -349,8 +362,14 @@ async function createRequestReceipt(args: {
     return {
       sessionId: params.sessionId,
       outputs: [
-        { kind: "replay" },
-        { kind: "message", message: resultMessage(args.call.id, {}) },
+        ...(load ? [{ kind: "replay" as const }] : []),
+        {
+          kind: "message",
+          message: resultMessage(
+            args.call.id,
+            sessionConfigOptions(args.agentName),
+          ),
+        },
       ],
     };
   }
@@ -536,6 +555,7 @@ async function handleConnectedPost(args: {
           throw acp.RequestError.authRequired();
         }
         return await createRequestReceipt({
+          agentName: args.options.browserAuth?.agentName,
           call: identifiedCall,
           connection: args.connection,
           conversations: args.options.conversations,

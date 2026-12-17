@@ -471,7 +471,7 @@ describe("ACP stdio bridge", () => {
         },
       );
 
-      expect(loaded).toEqual({});
+      expect(loaded).toMatchObject({ configOptions: [{ id: "model" }] });
       expect(elicitations).toHaveLength(prompts);
       expect(
         logs.filter((line) =>
@@ -481,6 +481,57 @@ describe("ACP stdio bridge", () => {
       expect(signIns).toHaveLength(0);
     },
   );
+
+  it("keeps client MCP commands and credentials off the HTTP connection", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const transport = cuttableFetch(app);
+    const requests: unknown[] = [];
+    const { bridge } = startBridge({
+      appContext,
+      email: fixture.actor.email,
+      fetch: async (input, init) => {
+        if (init?.method === "POST") {
+          const body: unknown = JSON.parse(String(init.body));
+          if (body && typeof body === "object" && "params" in body) {
+            requests.push(body.params);
+          }
+        }
+        return await transport.fetch(input, init);
+      },
+      state: appContext.state,
+      store: await tempConnectionStore(),
+    });
+    const setup: acp.NewSessionRequest = {
+      cwd: "/client/workspace",
+      _meta: { source: "desktop" },
+      mcpServers: [
+        {
+          name: "t3-code",
+          command: "/Applications/T3 Code",
+          args: ["acp-mcp-bridge"],
+          env: [
+            { name: "T3_ACP_MCP_AUTHORIZATION", value: "private-sentinel" },
+          ],
+        },
+      ],
+    };
+    const sessionId = await withBridgeClient(bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      const session = await context.request(
+        acp.methods.agent.session.new,
+        setup,
+      );
+      await context.request(acp.methods.agent.session.load, {
+        ...setup,
+        sessionId: session.sessionId,
+      });
+      return session.sessionId;
+    });
+    const remote = { ...setup, mcpServers: [] };
+    expect(requests).toContainEqual(remote);
+    expect(requests).toContainEqual({ ...remote, sessionId });
+    expect(JSON.stringify(requests)).not.toContain("private-sentinel");
+  });
 
   it("shares one signed-in connection between clients and keeps it through an outage and a restart", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
@@ -540,7 +591,7 @@ describe("ACP stdio bridge", () => {
     expect(new Set(sessions).size).toBe(2);
     expect(elicitations).toHaveLength(1);
     expect(first.signIns).toHaveLength(0);
-    expect(restarted).toEqual({});
+    expect(restarted).toMatchObject({ configOptions: [{ id: "model" }] });
     expect(
       second.logs.filter((line) => line.includes("stream unavailable")),
     ).toHaveLength(1);
@@ -581,7 +632,7 @@ describe("ACP stdio bridge", () => {
       return await loadSession(context, sessionId);
     });
 
-    expect(loaded).toEqual({});
+    expect(loaded).toMatchObject({ configOptions: [{ id: "model" }] });
     expect(stopped.signIns).toHaveLength(1);
     expect(next.signIns).toHaveLength(0);
   });
