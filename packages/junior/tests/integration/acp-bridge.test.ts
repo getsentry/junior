@@ -27,6 +27,9 @@ import {
   createAcpTestApp,
 } from "../fixtures/acp-http";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 
