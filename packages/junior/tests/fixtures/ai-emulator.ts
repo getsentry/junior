@@ -2,7 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import { modelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
+import type { WrapModelSend } from "@/turn-steps/cache-warming";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
 import { gatewayModelSpans } from "@/turn-steps/model-spans";

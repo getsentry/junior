@@ -26,7 +26,7 @@ export type TurnCacheWarming = {
   close: () => Promise<void>;
 };
 
-export function compat__cacheWarmingWake(
+export function cacheWarmingWake(
   deps: Pick<EngineContext, "executor"> & { app: AppContext },
   clientWith: ModelClientFactory,
 ) {
