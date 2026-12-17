@@ -1,0 +1,40 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "85ac5ea0-2f31-4bbb-a3a8-f747ef1de9b6",
+  "prevIds": ["4bb823a7-eb9b-4780-b97a-5373f59af6bb"],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_event_lexemes",
+        "junior_thread_event_lexemes_lexemes_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_thread_event_lexemes_lexemes_idx",
+        "n|idx|public.junior_thread_event_lexemes_lexemes_idx",
+        "e|idx|public.junior_thread_event_lexemes_lexemes_idx",
+        "n|rel|public.junior_thread_event_lexemes_lexemes_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_lexemes",
+        "n|sch|public",
+        "n|col|public.junior_thread_event_lexemes.lexemes"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "4f9c06f65c3d12af"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"junior_thread_event_lexemes_lexemes_idx\"]",
+      "set": {
+        "with": "fastupdate=false"
+      }
+    }
+  ]
+}
