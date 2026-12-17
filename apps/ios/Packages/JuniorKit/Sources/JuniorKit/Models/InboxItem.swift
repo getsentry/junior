@@ -6,19 +6,32 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// provider id, such as GitHub's numeric pull request id, and `title` is
   /// unset when the provider can't be read.
   public struct Subject: Decodable, Sendable, Hashable {
-    public var id: String
+    public var id: InboxSubjectID
     public var title: String?
     public var url: String?
 
     /// The chip text: the title, else the link, never a bare opaque id.
-    public var label: String { title ?? url ?? id }
+    public var label: String { title ?? url ?? id.rawValue }
+  }
+
+  public struct Kind: OpenEnum {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let notice = Self(rawValue: "notice")
+    public static let action = Self(rawValue: "action")
+  }
+
+  public struct Status: OpenEnum {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let open = Self(rawValue: "open")
+    public static let done = Self(rawValue: "done")
+    public static let dismissed = Self(rawValue: "dismissed")
   }
 
   public var id: InboxItemID
-  /// `notice` or `action`.
-  public var kind: String
-  /// `open`, `done`, or `dismissed`.
-  public var status: String
+  public var kind: Kind
+  public var status: Status
   public var title: String
   public var body: String
   public var question: String?
@@ -31,8 +44,8 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   public var needsViewer: Bool
   public var threadIds: [ThreadID]
   public var subject: Subject?
-  public var createdAt: Timestamp
-  public var updatedAt: Timestamp
+  public var createdAt: CreatedAt
+  public var updatedAt: UpdatedAt
   public var url: String?
 
   private enum CodingKeys: String, CodingKey {
@@ -59,7 +72,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// A REST subject keeps its title on its card.
   private struct WireSubject: Decodable {
     struct Card: Decodable { var title: String? }
-    var id: String
+    var id: InboxSubjectID
     var title: String?
     var url: String?
     var object: Card?
@@ -70,8 +83,8 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(InboxItemID.self, forKey: .id)
-    kind = try container.decode(String.self, forKey: .kind)
-    status = try container.decode(String.self, forKey: .status)
+    kind = try container.decode(Kind.self, forKey: .kind)
+    status = try container.decode(Status.self, forKey: .status)
     title = try container.decode(String.self, forKey: .title)
     body = try container.decode(String.self, forKey: .body)
     if let names = try? container.decode([String].self, forKey: .assignees) {
@@ -94,8 +107,8 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     subject = try container.decodeIfPresent(WireSubject.self, forKey: .subject).flatMap { wire in
       wire.url.map { Subject(id: wire.id, title: wire.title ?? wire.object?.title, url: $0) }
     }
-    createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
-    updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
+    createdAt = try container.decode(CreatedAt.self, forKey: .createdAt)
+    updatedAt = try container.decode(UpdatedAt.self, forKey: .updatedAt)
     url =
       try container.decodeIfPresent(String.self, forKey: .url)
       ?? dashboardLink(decoder, "/inbox?item=\(formEncode(id.rawValue))")

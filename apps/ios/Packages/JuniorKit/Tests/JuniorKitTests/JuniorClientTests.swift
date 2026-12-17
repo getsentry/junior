@@ -117,7 +117,8 @@ let serverMetadata =
     let read = try await client.call(.getAutomation, ["id": "a1"], as: Automation.self)
     #expect(read.trigger == "0 9 * * 1 (UTC)")
     let runs = try await client.call(.listAutomationExecutions, ["id": "a1"], as: AutomationRunList.self)
-    #expect(runs.executions == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", threadId: "t1")])
+    let executedAt = ExecutedAt(Timestamp(raw: "2026-01-01T09:00:00.000Z"))
+    #expect(runs.executions == [AutomationRun(executedAt: executedAt, status: .failed, error: "Boom", threadId: "t1")])
     #expect(StubServer.requests.map(\.url.path) == ["/api/automations/a1", "/api/automations/a1/executions"])
   }
 

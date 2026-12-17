@@ -82,7 +82,7 @@ import Testing
     let retry = try await client.call(
       .sendThreadMessage, id(row.threadId).merging(["message": "Hello", "idempotencyKey": "k1"]) { a, _ in a },
       as: AcceptedMessage.self)
-    #expect(retry.status == "duplicate")
+    #expect(retry.status == .duplicate)
 
     clock.advance(DemoServer.replyDelay)
     let done = try await client.call(
@@ -125,7 +125,7 @@ import Testing
     let archived = try await client.call(.listThreads, ["status": "archived"], as: ThreadList.self)
     #expect(archived.threads.contains { $0.threadId == row.threadId })
 
-    struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
+    struct Pinned: Decodable, Sendable { var pinnedAt: PinnedAt? }
     let pinned = try await client.call(.pinThread, id(row.threadId), as: Pinned.self)
     #expect(pinned.pinnedAt != nil)
     let restored = try await client.call(.listThreads, as: ThreadList.self)

@@ -104,11 +104,11 @@ public struct InboxItemScreen: View {
         .accessibilityAddTraits(.isHeader)
       HStack(spacing: 8) {
         HStack(spacing: 6) {
-          Dot(color: item.status == "open" ? Tokens.accent : Tokens.textMuted)
+          Dot(color: item.status == .open ? Tokens.accent : Tokens.textMuted)
           Text(statusLabel(item))
             .type(.xs, .medium)
         }
-        .foregroundStyle(item.status == "open" ? Tokens.accent : Tokens.textMuted)
+        .foregroundStyle(item.status == .open ? Tokens.accent : Tokens.textMuted)
         if let date = item.createdAt.date {
           Text(app.clock.relative(date)).type(.xs).foregroundStyle(Tokens.textMuted)
         }
@@ -154,14 +154,14 @@ public struct InboxItemScreen: View {
   /// Like the dashboard's `inboxItemStatusLabel`. An action without a
   /// question, such as a To-do or an Automation alert, has nothing to answer.
   private func statusLabel(_ item: InboxItem) -> String {
-    guard item.status == "open" else { return item.status.capitalized }
-    if item.kind == "notice" { return "Notice" }
+    guard item.status == .open else { return item.status.rawValue.capitalized }
+    if item.kind == .notice { return "Notice" }
     return item.question == nil ? "Waiting on you" : "Needs an answer"
   }
 
   private func webActionLabel(_ item: InboxItem) -> String {
     guard item.canAct else { return "Open on the web" }
-    if item.kind == "notice" { return "Dismiss on the web" }
+    if item.kind == .notice { return "Dismiss on the web" }
     return item.question == nil ? "Open on the web" : "Answer on the web"
   }
 

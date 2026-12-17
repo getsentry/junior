@@ -63,3 +63,61 @@ public typealias RedirectURI = Tagged<RedirectURITag, String>
 /// The authorization server's `issuer`, which the callback's `iss` must match.
 public enum OAuthIssuerTag {}
 public typealias OAuthIssuer = Tagged<OAuthIssuerTag, String>
+
+/// A MIME type, such as `image/jpeg`.
+public enum ContentTypeTag {}
+public typealias ContentType = Tagged<ContentTypeTag, String>
+
+/// An Inbox item subject's provider id, such as GitHub's numeric pull request
+/// id. Do not show it.
+public enum InboxSubjectIDTag {}
+public typealias InboxSubjectID = Tagged<InboxSubjectIDTag, String>
+
+/// The name that an Automation shows for the person who created it.
+public enum CreatorLabelTag {}
+public typealias CreatorLabel = Tagged<CreatorLabelTag, String>
+
+public enum CreatedAtTag {}
+public typealias CreatedAt = Tagged<CreatedAtTag, Timestamp>
+
+public enum UpdatedAtTag {}
+public typealias UpdatedAt = Tagged<UpdatedAtTag, Timestamp>
+
+public enum NextRunAtTag {}
+public typealias NextRunAt = Tagged<NextRunAtTag, Timestamp>
+
+public enum LastRunAtTag {}
+public typealias LastRunAt = Tagged<LastRunAtTag, Timestamp>
+
+public enum StartedAtTag {}
+public typealias StartedAt = Tagged<StartedAtTag, Timestamp>
+
+/// A Thread's newest activity. Archive takes this exact value.
+public enum LastSeenAtTag {}
+public typealias LastSeenAt = Tagged<LastSeenAtTag, Timestamp>
+
+public enum ArchivedAtTag {}
+public typealias ArchivedAt = Tagged<ArchivedAtTag, Timestamp>
+
+public enum PinnedAtTag {}
+public typealias PinnedAt = Tagged<PinnedAtTag, Timestamp>
+
+public enum ExecutedAtTag {}
+public typealias ExecutedAt = Tagged<ExecutedAtTag, Timestamp>
+
+/// The plugin that saved a piece of linked work, such as `github`.
+public enum PluginNameTag {}
+public typealias PluginName = Tagged<PluginNameTag, String>
+
+/// With its `PluginName`, names one piece of linked work.
+public enum LinkedWorkKeyTag {}
+public typealias LinkedWorkKey = Tagged<LinkedWorkKeyTag, String>
+
+/// The provider's state of a piece of linked work, such as `merged`.
+public enum LinkedWorkStatusTag {}
+public typealias LinkedWorkStatus = Tagged<LinkedWorkStatusTag, String>
+
+/// The Junior release that the server runs, from `x-junior-version`. The app's
+/// own version uses the same numbers, so keep the two apart.
+public enum ServerVersionTag {}
+public typealias ServerVersion = Tagged<ServerVersionTag, String>

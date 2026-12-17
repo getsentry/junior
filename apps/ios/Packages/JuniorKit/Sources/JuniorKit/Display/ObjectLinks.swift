@@ -29,7 +29,8 @@ public struct KnownObjects: Sendable, Equatable {
   public func cards(_ refs: [MessageCardRef]?) -> [LinkedWork] {
     var seen = Set<String>()
     return (refs ?? []).compactMap { ref in
-      guard let work = byRef["\(ref.plugin):\(ref.key)"], seen.insert(work.id).inserted else { return nil }
+      let id = "\(ref.plugin.rawValue):\(ref.key.rawValue)"
+      guard let work = byRef[id], seen.insert(work.id).inserted else { return nil }
       return work
     }
   }
@@ -99,7 +100,7 @@ extension LinkedWork {
   /// The text of a link to this object in running text (`objectLinkText`):
   /// its title, then its short label, such as "Fix the retry (#35)".
   public var linkText: String {
-    guard objectType != "message", let title else { return label }
+    guard objectType != .message, let title else { return label }
     var shown = title
     if shown.count > maxLinkTitleCharacters {
       shown = String(shown.prefix(maxLinkTitleCharacters - 1))
@@ -122,12 +123,13 @@ extension LinkedWork {
 
   /// The name of its type, such as "Code change" (`objectTypeLabels`).
   public var typeLabel: String {
-    switch objectType {
-    case "task": "Ticket"
-    case "code_change": "Code change"
-    case "calendar_event": "Calendar event"
-    case "web_page": "Web page"
-    default: objectType.prefix(1).uppercased() + objectType.dropFirst().replacingOccurrences(of: "_", with: " ")
+    let raw = objectType.rawValue
+    return switch objectType {
+    case .task: "Ticket"
+    case .codeChange: "Code change"
+    case .calendarEvent: "Calendar event"
+    case .webPage: "Web page"
+    default: raw.prefix(1).uppercased() + raw.dropFirst().replacingOccurrences(of: "_", with: " ")
     }
   }
 }

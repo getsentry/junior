@@ -39,7 +39,7 @@ public actor JuniorClient {
   /// The server version from the last response that sent one, such as
   /// `0.314.0`. Every response carries it, so a deploy shows on the next
   /// call.
-  public private(set) var serverVersion: String?
+  public private(set) var serverVersion: ServerVersion?
 
   public init(
     server: JuniorServer, store: CredentialStore, session: URLSession = .shared, transport: HTTPTransport? = nil,
@@ -109,7 +109,7 @@ public actor JuniorClient {
     -> UploadID
   {
     var arguments: [String: JSONValue] = [
-      "filename": .string(file.filename), "contentType": .string(file.contentType),
+      "filename": .string(file.filename), "contentType": .string(file.contentType.rawValue),
       "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey.rawValue),
     ]
     if let threadId { arguments["threadId"] = .string(threadId.rawValue) }
@@ -130,7 +130,7 @@ public actor JuniorClient {
 
   public struct ServerInfo: Decodable, Sendable {
     public var name: String
-    public var version: String?
+    public var version: ServerVersion?
   }
 
   /// The server name and Junior version, from the version header of the
@@ -142,10 +142,11 @@ public actor JuniorClient {
       guard (200..<300).contains(response.statusCode) else {
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
-      return ServerInfo(name: "junior", version: response.value(forHTTPHeaderField: "x-junior-version"))
+      let version = response.value(forHTTPHeaderField: "x-junior-version")
+      return ServerInfo(name: "junior", version: version.map { ServerVersion($0) })
     }
     Log.api.notice(
-      "Connected to \(self.server.baseURL.absoluteString, privacy: .public): \(info.name, privacy: .public) \(info.version ?? "unknown", privacy: .public)"
+      "Connected to \(self.server.baseURL.absoluteString, privacy: .public): \(info.name, privacy: .public) \(info.version?.rawValue ?? "unknown", privacy: .public)"
     )
     return info
   }
@@ -220,7 +221,7 @@ public actor JuniorClient {
         token = try await refreshedToken(replacing: token)
         continue
       }
-      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
+      if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = ServerVersion(version) }
       return (data, response)
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")

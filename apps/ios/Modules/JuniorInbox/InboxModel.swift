@@ -93,7 +93,7 @@ public final class InboxModel {
   /// the viewer while they page can come twice.
   private static func adding(_ page: [InboxItem], to kept: [InboxItem]) -> [InboxItem] {
     var seen = Set(kept.map(\.id))
-    return kept + page.filter { $0.status == "open" && seen.insert($0.id).inserted }
+    return kept + page.filter { $0.status == .open && seen.insert($0.id).inserted }
   }
 
   /// "Needs you" (the items that the badge counts) and "FYI", newest first.
