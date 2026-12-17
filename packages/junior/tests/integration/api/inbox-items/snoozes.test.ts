@@ -38,11 +38,12 @@ import {
 } from "../../../fixtures/snoozes";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { useAppContext } from "../../../fixtures/app-context";
-import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const HOUR_MS = 60 * 60 * 1000;
 

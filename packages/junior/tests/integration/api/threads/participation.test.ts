@@ -17,12 +17,13 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { joinThreadOperation } from "@/threads/operations/join-thread";
 import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 import { useAppContext } from "../../../fixtures/app-context";
-import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
