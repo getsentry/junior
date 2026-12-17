@@ -273,7 +273,7 @@ export const memoryCreateTool = definePluginTool({
     const result = await (async () => {
       try {
         if (targetForKind(review.kind) === "conversation") {
-          return await store.createConversationMemory(memoryInput);
+          return await store.createThreadMemory(memoryInput);
         }
         return await store.createMemory(memoryInput);
       } catch (error) {

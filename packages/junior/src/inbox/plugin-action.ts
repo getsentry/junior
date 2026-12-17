@@ -40,7 +40,7 @@ export async function runPluginInboxItemAction(
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
   const events = createEventAppPublisher(app, {
-    conversationWork: () => ({ queue: args.delivery.queue }),
+    threadWork: () => ({ queue: args.delivery.queue }),
   });
   await hook({
     ...basePluginContext(app, plugin),

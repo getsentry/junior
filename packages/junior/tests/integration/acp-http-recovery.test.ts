@@ -45,7 +45,7 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("VERCEL_URL", "preview.example.com");
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
       dashboard: {
         authRequired: false,
       },
@@ -154,7 +154,7 @@ describe("remote ACP recovery", () => {
     vi.stubEnv("VERCEL_URL", "");
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
       dashboard: { authRequired: false },
     });
     const attackerURL = "https://attacker.example/api/acp";
@@ -219,7 +219,7 @@ describe("remote ACP recovery", () => {
   it("rejects a second authenticate request without replacing the pending sign-in", async () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const initialized = await app.fetch(initializeRequest());
     const connectionId = initialized.headers.get("Acp-Connection-Id");
@@ -321,7 +321,7 @@ describe("remote ACP recovery", () => {
       ]),
     );
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionCreated = deferred<string>();
     const firstPrompt = withAcpClient(appContext, {
@@ -407,7 +407,7 @@ describe("remote ACP recovery", () => {
         ]),
       );
       const { app, context: appContext } = await createAcpTestApp({
-        conversationWork: harness.conversationWork,
+        threadWork: harness.threadWork,
         paths: {
           ...resolveAppContentPaths(process.cwd()),
           pluginRoots: [EVAL_MCP_PLUGIN_ROOT],
@@ -496,7 +496,7 @@ describe("remote ACP recovery", () => {
       ]),
     );
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
@@ -578,8 +578,8 @@ describe("remote ACP recovery", () => {
     let sessionStateKey: string | undefined;
     let workOptions: ThreadWorkCallbackOptions | undefined;
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: (context) => {
-        const work = harness.conversationWork(context);
+      threadWork: (context) => {
+        const work = harness.threadWork(context);
         workOptions = { ...work, run: holdAcknowledgement(work.run) };
         return workOptions;
       },
@@ -817,7 +817,7 @@ describe("remote ACP recovery", () => {
       streamReplies("Recovered queue reply."),
     );
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionId = await withAcpClient(appContext, {
       app,
@@ -881,7 +881,7 @@ describe("remote ACP recovery", () => {
   it("rejects a prompt before acceptance when its output stream is full", async () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionId = await withAcpClient(appContext, {
       app,

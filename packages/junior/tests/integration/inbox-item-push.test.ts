@@ -92,7 +92,7 @@ const heartbeat = (context: AppContext) =>
       threadWorkQueue: () => queue,
     }),
     events: createEventAppPublisher(context, {
-      conversationWork: () => ({ queue }),
+      threadWork: () => ({ queue }),
     }),
     nowMs: Date.now(),
     showInboxItem: services(context).show,
@@ -645,7 +645,7 @@ describe("inbox item push", () => {
     await thread(appContext2, ROOT, "public");
     const asAna = api(appContext2, fixture, ana);
     const publisher = createEventAppPublisher(appContext2, {
-      conversationWork: () => ({ queue: fixture.queue }),
+      threadWork: () => ({ queue: fixture.queue }),
     });
     const heartbeat = (nowMs: number) =>
       runHeartbeat({

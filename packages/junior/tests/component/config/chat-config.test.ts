@@ -421,14 +421,14 @@ describe("chat config", () => {
 
   it("enables conversation work by default", () => {
     const config = loadConfig({ env: BASE_ENV });
-    expect(config.conversationWorkEnabled).toBe(true);
+    expect(config.threadWorkEnabled).toBe(true);
   });
 
   it("disables conversation work when configured", () => {
     const config = loadConfig({
       env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_ENABLED: "false" },
     });
-    expect(config.conversationWorkEnabled).toBe(false);
+    expect(config.threadWorkEnabled).toBe(false);
   });
 
   it("enables cache warming and compaction on idle unless their kill switches are off", () => {
@@ -940,12 +940,12 @@ describe("misc config", () => {
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " work " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBe("work");
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBeUndefined();
   });
 });

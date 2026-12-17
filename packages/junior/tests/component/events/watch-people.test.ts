@@ -31,7 +31,7 @@ describe("Watch Event people", () => {
     const queue = createThreadWorkQueueTestAdapter();
     let events: ToolRegistrationHookContext["events"] | undefined;
     const created = await createTestApp({
-      conversationWork: () => ({
+      threadWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),
       }),

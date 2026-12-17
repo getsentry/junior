@@ -407,7 +407,7 @@ export async function insertMemory(
   };
   const { memory } =
     args.subjectType === "conversation"
-      ? await store.createConversationMemory(input)
+      ? await store.createThreadMemory(input)
       : await store.createMemory(input);
   return { id: memory.id };
 }

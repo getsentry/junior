@@ -571,7 +571,7 @@ export async function runTestHeartbeat(
       threadWorkQueue: () => queue,
     }),
     events: createEventAppPublisher(app, {
-      conversationWork: () => ({ queue }),
+      threadWork: () => ({ queue }),
     }),
     nowMs,
   });
@@ -596,7 +596,7 @@ export async function deliverPluginTask(
   await processPluginTask(message, {
     app,
     events: createEventAppPublisher(app, {
-      conversationWork: () => ({ queue }),
+      threadWork: () => ({ queue }),
     }),
     sendPluginTask: createVercelPluginTaskSender(app),
   });

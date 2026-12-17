@@ -183,9 +183,9 @@ describe.each(ENGINES)(
         expect(titles[titled]).toBe("Deploy check");
         expect(titles[untitled]).toEqual(expect.any(String));
         expect(titles[untitled]).not.toBe("");
-        await expect(
-          fixture.conversationMetadata(titled),
-        ).resolves.toMatchObject({ title: "Deploy check" });
+        await expect(fixture.threadMetadata(titled)).resolves.toMatchObject({
+          title: "Deploy check",
+        });
       });
     });
 

@@ -98,7 +98,7 @@ export type ThreadWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  conversationWork: (app: AppContext) => ThreadWorkCallbackOptions;
+  threadWork: (app: AppContext) => ThreadWorkCallbackOptions;
   threadStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
   readonly context: AppContext;
@@ -169,7 +169,7 @@ export async function createThreadWebHarness(
     actor,
     agentRuns,
     agentRunner,
-    conversationWork: (next) => {
+    threadWork: (next) => {
       app = next;
       work = createWork();
       return { threadStore, queue, run: work.run };

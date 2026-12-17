@@ -272,7 +272,7 @@ describe("event delivery", () => {
         .digest("hex")}`;
 
       const { app, context } = await createTestApp({
-        conversationWork: () => ({
+        threadWork: () => ({
           queue,
           run: async () => ({ status: "completed" }),
         }),

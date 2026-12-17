@@ -557,10 +557,7 @@ export async function readThreadFeedFromSql(
     metricsByRoot,
     participantsByConversation,
     teamDomainByTeamId,
-    {
-      work: conversationWork,
-      lastUserMessageAt: lastUserMessageAtByConversation,
-    },
+    { work: threadWork, lastUserMessageAt: lastUserMessageAtByConversation },
     activityPreviewByConversation,
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
@@ -658,8 +655,8 @@ export async function readThreadFeedFromSql(
       ).then((live) => listThreadSidebarAnnotations(app, threadIds, live)),
     ]);
   const threadsByRoot = nestFeedThreads(threadRecords, tree, accessByThread);
-  const assignedWork = new Set(conversationWork.assignedIds);
-  const unfinishedWork = new Set(conversationWork.unfinishedIds);
+  const assignedWork = new Set(threadWork.assignedIds);
+  const unfinishedWork = new Set(threadWork.unfinishedIds);
   return {
     threads: threads.map((thread, index) => {
       const row = rows[index]!;
@@ -693,9 +690,9 @@ export async function readThreadFeedFromSql(
         ...(assignedWork.has(thread.threadId)
           ? { assignedWork: true as const }
           : undefined),
-        ...(conversationWork.finishedAtById[thread.threadId]
+        ...(threadWork.finishedAtById[thread.threadId]
           ? {
-              finishedWorkAt: conversationWork.finishedAtById[thread.threadId],
+              finishedWorkAt: threadWork.finishedAtById[thread.threadId],
             }
           : undefined),
         ...(unfinishedWork.has(thread.threadId)

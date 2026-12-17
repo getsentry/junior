@@ -99,7 +99,7 @@ describe.each(ENGINES)("operator SQL on %s", { timeout: 60_000 }, (engine) => {
       });
       expect(results[2]).toMatchObject({ isError: true });
       expect(String(results[2]?.content)).toContain("SQL error 42P01");
-      expect((await fixture.conversationMetadata(threadId))?.title).toBe(
+      expect((await fixture.threadMetadata(threadId))?.title).toBe(
         "Operator title",
       );
     });

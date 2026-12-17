@@ -198,7 +198,7 @@ function threadWorkCallback(
     permanentError: (error) =>
       isThreadQueueMessageRejectedError(error) ? error.reason : undefined,
     skip: (metadata) => {
-      if (app.config.conversationWorkEnabled) {
+      if (app.config.threadWorkEnabled) {
         return false;
       }
       logWarn("conversation.work.processing.disabled", {

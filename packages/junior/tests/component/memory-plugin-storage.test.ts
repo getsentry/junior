@@ -362,7 +362,7 @@ describe("memory host wiring", () => {
         messageTs: "1718800000.000000",
         visibility: "public",
       }),
-    }).createConversationMemory({
+    }).createThreadMemory({
       content: "Public runbooks live in Notion.",
       idempotencyKey: "component-public-memory",
       kind: "knowledge",
@@ -487,7 +487,7 @@ describe("memory host wiring", () => {
       idempotencyKey: "component-memory-personal",
       kind: "preference",
     });
-    await store.createConversationMemory({
+    await store.createThreadMemory({
       content: "This thread tracks host-wired memory context.",
       idempotencyKey: "component-memory-conversation",
       kind: "knowledge",

@@ -114,7 +114,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -513,7 +513,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {

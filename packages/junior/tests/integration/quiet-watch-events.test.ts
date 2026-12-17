@@ -208,7 +208,7 @@ describe("Quiet Events from GitHub", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
-      conversationWork: () => ({
+      threadWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),
       }),

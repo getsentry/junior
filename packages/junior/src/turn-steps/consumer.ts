@@ -128,7 +128,7 @@ export async function turnWakeConsumer(
     listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   const skip = (metadata: QueueMessageMetadata) => {
-    if (app.config.conversationWorkEnabled) {
+    if (app.config.threadWorkEnabled) {
       return false;
     }
     logWarn("conversation.work.processing.disabled", {
