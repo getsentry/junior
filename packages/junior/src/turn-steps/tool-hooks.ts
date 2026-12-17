@@ -29,6 +29,7 @@ import {
   failedAnswerPastLimit,
   type TurnLimits,
 } from "./limits";
+import { refuseNoReplyAfterCreate } from "./no-reply-gate";
 
 export type PreparedCall = {
   toolName: string;
@@ -67,7 +68,10 @@ export function turnToolHooks(options: {
         options.limits,
       );
       answerCallsPastLimit = checked.answerCallsPastLimit;
-      batchResults = checked.results;
+      batchResults = new Map([
+        ...(await refuseNoReplyAfterCreate(options.ctx, options.turnId, calls)),
+        ...checked.results,
+      ]);
       return batchResults;
     },
     async beforeCall(call, signal) {
