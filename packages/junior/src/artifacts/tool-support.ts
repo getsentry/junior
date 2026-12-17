@@ -8,10 +8,12 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { VERSION_HOST_COMMIT_LENGTH } from "./session";
 import { readArtifact } from "./store";
 
 export const GIT_TIMEOUT_MS = 60_000;
+export const ARTIFACT_CHECKOUT_PATH = `${SANDBOX_WORKSPACE_ROOT}/junior-artifacts`;
 
 export const ARTIFACTS_TOOL_SOURCE = {
   id: "artifacts",
@@ -137,33 +139,4 @@ export function pageTitle(
     new TextDecoder().decode(html),
   );
   return match?.[1]?.trim() || undefined;
-}
-
-export async function requireArtifactCheckout(
-  args: Pick<ArtifactToolArgs, "repository" | "workspace">,
-  cwd: string,
-): Promise<string> {
-  const git = (gitArgs: string[]) =>
-    args.workspace.runCommand({
-      args: ["-C", cwd, ...gitArgs],
-      cmd: "git",
-      timeoutMs: GIT_TIMEOUT_MS,
-    });
-  const head = await git(["rev-parse", "HEAD"]);
-  if (head.exitCode !== 0) {
-    throw new ToolInputError(
-      `${cwd} is not a git checkout. Clone ${args.repository}, and call this tool with the path of that clone.`,
-      { reason: "artifact_checkout_missing" },
-    );
-  }
-  const origin = await git(["config", "--get", "remote.origin.url"]);
-  const originKey =
-    origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
-  if (!originKey || originKey !== repositoryKey(args.repository)) {
-    throw new ToolInputError(
-      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Clone ${args.repository}, and call this tool with the path of that clone.`,
-      { reason: "artifact_checkout_wrong_repository" },
-    );
-  }
-  return head.stdout.trim();
 }

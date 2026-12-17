@@ -4,7 +4,7 @@ import type { AgentPrompt, AgentStep } from "./ai-gateway";
 import { createEngineFixture } from "./engine";
 
 export const THREAD_TS = "1712345.000200";
-export const CHECKOUT = "/vercel/sandbox/repos/junior-artifacts";
+export const CHECKOUT = "/vercel/sandbox/junior-artifacts";
 export const REPOSITORY = "https://git.example.com/acme/artifacts";
 export const ORIGIN = "git@git.example.com:Acme/Artifacts.git";
 export const VIEWER = "alice@example.com";
@@ -76,14 +76,15 @@ const BUILD_DRAFT_SCRIPT = [
 export function checkoutScript(
   origin = ORIGIN,
   bare = "/vercel/sandbox/origin.git",
+  dir = CHECKOUT,
 ): string {
   const build =
     "mkdir -p dist/assets && cp artifacts/*/index.html dist/ && echo 'run()' > dist/assets/index-1a2b.js";
   return [
     "set -e",
     `git init -q --bare -b main ${bare}`,
-    `git init -q -b main ${CHECKOUT}`,
-    `cd ${CHECKOUT}`,
+    `git init -q -b main ${dir}`,
+    `cd ${dir}`,
     "git config user.email ada@example.com && git config user.name Ada",
     "cat > package.json <<'JSON'",
     JSON.stringify({
@@ -147,7 +148,6 @@ export const createCall = catalogCall("createArtifact", () => ({
   name: "Ingest latency!",
   title: "Ingest latency",
   description: "How long ingest takes.",
-  path: CHECKOUT,
 }));
 
 export async function createArtifactFixture(

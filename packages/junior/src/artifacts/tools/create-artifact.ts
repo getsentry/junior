@@ -1,6 +1,5 @@
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -10,6 +9,7 @@ import {
   installDependencies,
   LONG_COMMAND_TIMEOUT_MS,
   logTail,
+  openArtifactCheckout,
   runArtifactStep,
 } from "../checkout";
 import { openPreview, type PreviewToolArgs } from "../open-preview";
@@ -19,7 +19,6 @@ import {
   artifactBranch,
   artifactDirectory,
   artifactUrl,
-  requireArtifactCheckout,
 } from "../tool-support";
 
 const outputSchema = juniorToolOutputSchema.extend({
@@ -45,7 +44,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
     },
     approvalMode: "review",
     description:
-      "Reserve a new artifact owned by the person who asked, make its branch from the latest default branch in a checkout of the artifacts repository, scaffold it there, install dependencies, and serve its dev preview to the people who can read this conversation. Returns the slug, branch, source directory, dev preview URL, and the URL where it serves once published. Only the owner can unpublish it.",
+      "Reserve a new artifact owned by the person who asked, clone the artifacts repository into the sandbox if it is not there, make the artifact's branch from the latest default branch, scaffold it, install dependencies, and serve its dev preview to the people who can read this conversation. Returns the slug, branch, source directory, dev preview URL, and the URL where it serves once published. Only the owner can unpublish it.",
     guardian: ({ name }) => ({
       target: { ref: `new artifact ${name} dev preview`, audience: "internal" },
     }),
@@ -66,16 +65,10 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
           .string()
           .min(1)
           .describe("One sentence on what the artifact shows."),
-        path: z
-          .string()
-          .min(1)
-          .describe(
-            `Sandbox path of a clone of ${args.repository}, without uncommitted changes. It ends on the new artifact's branch.`,
-          ),
       })
       .strict(),
     outputSchema,
-    async execute({ description, name, path: checkoutPath, title }) {
+    async execute({ description, name, title }) {
       const stem = artifactSlugStem(name);
       if (!stem) {
         throw new ToolInputError(
@@ -90,11 +83,10 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
           { reason: "artifact_owner_missing" },
         );
       }
-      const cwd = normalizeSandboxPath(checkoutPath);
-      await requireArtifactCheckout(args, cwd);
+      const cwd = await openArtifactCheckout(args);
       if (await hasUncommittedChanges(args, cwd)) {
         throw new ToolInputError(
-          `${cwd} has uncommitted changes. Commit or stash them, or use a fresh clone, then create the artifact.`,
+          `${cwd} has uncommitted changes. Commit or stash them, then create the artifact.`,
           { reason: "artifact_checkout_dirty" },
         );
       }
@@ -139,7 +131,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
       const preview = await openPreview(args, { cwd, slug });
       return {
         branch: artifactBranch(slug),
-        directory: artifactDirectory(slug),
+        directory: `${cwd}/${artifactDirectory(slug)}`,
         objectCards: preview.objectCards,
         preview_url: preview.url,
         slug,

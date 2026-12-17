@@ -1,17 +1,21 @@
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
-import { installDependencies, updateArtifactBranch } from "../checkout";
+import {
+  installDependencies,
+  openArtifactCheckout,
+  updateArtifactBranch,
+} from "../checkout";
 import { openPreview, type PreviewToolArgs } from "../open-preview";
 import {
   ARTIFACTS_TOOL_SOURCE,
+  artifactDirectory,
   requireArtifact,
-  requireArtifactCheckout,
 } from "../tool-support";
 
 const outputSchema = juniorToolOutputSchema.extend({
+  directory: z.string().min(1),
   objectCards: z.array(ownedObjectAnnotationSchema),
   slug: z.string().min(1),
   url: z.string().url(),
@@ -30,7 +34,7 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
     },
     approvalMode: "review",
     description:
-      "Check out an artifact's branch, merge in the latest default branch and commits pushed by others, install dependencies, and serve its dev server at the dev preview URL for the people who can read this conversation. A checkout with uncommitted changes on the branch is served as it is; a clean one first gets the artifact's unpublished changes, which each Turn saves when it ends. The page updates as files change, with no commit. Calling it again restarts the server. The preview stops when the sandbox stops.",
+      "Check out an artifact's branch in the sandbox's checkout of the artifacts repository, cloning it if missing, merge in the latest default branch and others' pushes, install dependencies, and serve its dev server at the dev preview URL for people who can read this conversation. Uncommitted changes are served as they are; a clean checkout first gets the unpublished changes that each Turn saves. The page updates as files change. A second call restarts it; it stops with the sandbox. Returns the source directory.",
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug} dev preview`, audience: "internal" },
     }),
@@ -38,22 +42,19 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
     inputSchema: z
       .object({
         slug: z.string().min(1).describe("Slug of the artifact to preview."),
-        path: z
-          .string()
-          .min(1)
-          .describe(
-            `Sandbox path of a clone of ${args.repository}, on any branch.`,
-          ),
       })
       .strict(),
     outputSchema,
-    async execute({ slug, path: checkoutPath }) {
+    async execute({ slug }) {
       await requireArtifact(args.app.sql, slug);
-      const cwd = normalizeSandboxPath(checkoutPath);
-      await requireArtifactCheckout(args, cwd);
+      const cwd = await openArtifactCheckout(args);
       await updateArtifactBranch(args, cwd, slug, { applyDraft: true });
       await installDependencies(args, cwd);
-      return { ...(await openPreview(args, { cwd, slug })), slug };
+      return {
+        ...(await openPreview(args, { cwd, slug })),
+        directory: `${cwd}/${artifactDirectory(slug)}`,
+        slug,
+      };
     },
   });
 }
