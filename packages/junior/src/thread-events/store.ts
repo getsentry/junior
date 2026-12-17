@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
-import { juniorThreadEvents, juniorThreads } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 
 type EventRowInsert = typeof juniorThreadEvents.$inferInsert;
 
@@ -116,22 +116,7 @@ async function insertAt(
     createdAt: new Date(row.createdAtMs),
   }));
   if (values.length === 0) return [];
-  const db = executor.db();
-  const markPurgedThread = db.$with("purged_thread_events").as(
-    // oxlint-disable-next-line junior/touch-conversation-detail -- The detail report does not show events_after_purge.
-    db
-      .update(juniorThreads)
-      .set({ eventsAfterPurge: true })
-      .where(
-        and(
-          eq(juniorThreads.threadId, threadId),
-          isNotNull(juniorThreads.transcriptPurgedAt),
-          eq(juniorThreads.eventsAfterPurge, false),
-        ),
-      )
-      .returning({ threadId: juniorThreads.threadId }),
-  );
   // oxlint-disable-next-line junior/touch-conversation-detail -- Each writer touches the detail: main's history store, and the host after a core step.
-  await db.with(markPurgedThread).insert(juniorThreadEvents).values(values);
+  await executor.db().insert(juniorThreadEvents).values(values);
   return values;
 }

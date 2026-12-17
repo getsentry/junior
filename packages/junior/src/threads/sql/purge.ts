@@ -144,8 +144,6 @@ export async function selectExpiredRoots(
   const node = alias(juniorThreads, "node");
   const fork = alias(juniorThreads, "fork");
   const source = alias(juniorThreads, "source");
-  const events = juniorThreadEvents;
-  const items = juniorInboxItems;
   const expiredTrees = db.$with("expired_trees").as(
     db
       .select({
@@ -171,14 +169,11 @@ export async function selectExpiredRoots(
     ne(expiredTrees.visibility, "public"),
   );
   const nodeHasWork = or(
-    and(
-      or(isNull(node.transcriptPurgedAt), node.eventsAfterPurge),
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(events)
-          .where(eq(events.threadId, node.threadId)),
-      ),
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.threadId, node.threadId)),
     ),
     inArray(
       node.threadId,
@@ -196,9 +191,12 @@ export async function selectExpiredRoots(
       node.threadId,
       db
         .select({ id: inboxItemOwnerThreadId() })
-        .from(items)
+        .from(juniorInboxItems)
         .where(
-          and(eq(items.status, "open"), not(inboxItemAddedByAnyAutomation())),
+          and(
+            eq(juniorInboxItems.status, "open"),
+            not(inboxItemAddedByAnyAutomation()),
+          ),
         ),
     ),
     inArray(
@@ -231,12 +229,15 @@ export async function selectExpiredRoots(
         inArray(
           node.threadId,
           joinInboxItemOwner(
-            db.select({ id: inboxItemOwnerThreadId() }).from(items).$dynamic(),
+            db
+              .select({ id: inboxItemOwnerThreadId() })
+              .from(juniorInboxItems)
+              .$dynamic(),
           ).where(
             and(
               inboxItemIsPrivate(),
               or(
-                ne(items.status, "open"),
+                ne(juniorInboxItems.status, "open"),
                 not(inboxItemAddedByAnyAutomation()),
               ),
             ),
@@ -255,11 +256,11 @@ export async function selectExpiredRoots(
         exists(
           db
             .select({ one: sql`1` })
-            .from(events)
+            .from(juniorThreadEvents)
             .where(
               and(
-                eq(events.threadId, fork.threadId),
-                eq(events.type, HISTORY_BASE_TYPE),
+                eq(juniorThreadEvents.threadId, fork.threadId),
+                eq(juniorThreadEvents.type, HISTORY_BASE_TYPE),
               ),
             ),
         ),
@@ -404,7 +405,6 @@ export async function purgeThreadTree(
         .update(juniorThreads)
         .set({
           transcriptPurgedAt: new Date(args.nowMs),
-          eventsAfterPurge: false,
           ...PURGED_SEARCH_WATERMARK,
           ...(scrubMetadata
             ? {
