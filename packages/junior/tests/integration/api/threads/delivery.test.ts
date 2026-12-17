@@ -49,7 +49,7 @@ describe("conversation delivery API", () => {
     const webThreadId = "local:test:delivery";
     const store = testApp().stores.conversations;
     await store.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: 1_000,
       sessionSource: {
@@ -63,8 +63,8 @@ describe("conversation delivery API", () => {
       visibility: "public",
     });
     await store.recordActivity({
-      conversationId: webThreadId,
-      destination: { platform: "local", conversationId: webThreadId },
+      threadId: webThreadId,
+      destination: { platform: "local", threadId: webThreadId },
       nowMs: 1_000,
       source: "internal",
       visibility: "public",

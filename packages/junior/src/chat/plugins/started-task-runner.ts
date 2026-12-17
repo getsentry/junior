@@ -59,7 +59,7 @@ function startedTaskContext(
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
         }),

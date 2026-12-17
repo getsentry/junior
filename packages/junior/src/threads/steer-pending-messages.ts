@@ -16,7 +16,7 @@ export async function steerThreadPendingMessagesForViewer(
   body: SteerThreadPendingMessagesBody,
 ): Promise<SteerThreadPendingMessagesResponse> {
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
     throwApiError(404, "Thread not found.");
@@ -36,7 +36,7 @@ export async function steerThreadPendingMessagesForViewer(
 
   const result = await compat__steerPendingMessages(app, {
     authorIds: webActorUserIds(viewer),
-    conversationId: threadId,
+    threadId,
     inboundMessageIds: body.inboundMessageIds,
   });
   return {

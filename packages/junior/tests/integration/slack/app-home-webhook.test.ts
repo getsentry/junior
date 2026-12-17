@@ -165,7 +165,7 @@ describe("Slack webhook: App Home events", () => {
     expect(queue.queuedMessages()).toEqual([
       {
         schemaVersion: 2,
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
       },
     ]);
     expect(waitUntil.pendingCount()).toBe(0);
@@ -224,7 +224,7 @@ describe("Slack webhook: App Home events", () => {
     expect(queue.queuedMessages()).toEqual([]);
     expect(
       await getThreadWorkState({
-        conversationId: "slack:C123:1712345.0002",
+        threadId: "slack:C123:1712345.0002",
         state,
       }),
     ).toBeUndefined();

@@ -153,18 +153,18 @@ describe("Slack conversation work execution", () => {
     expect(response.status).toBe(200);
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ]);
     expect(queue.queuedMessages()).toEqual([threadQueueMessage()]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([
       expect.objectContaining({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         source: "slack",
         input: expect.objectContaining({
           authorId: "U123",
@@ -255,7 +255,7 @@ describe("Slack conversation work execution", () => {
 
     await appendAndEnqueueInboundMessage(testApp(), {
       message: buildSlackInboundMessage(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         installation: { teamId: "T123" },
         message,
         receivedAtMs: 1_100,
@@ -362,14 +362,14 @@ describe("Slack conversation work execution", () => {
       worker({
         attempt: {
           ack: async () => {},
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           destination: SLACK_DESTINATION,
           drain: async () => [],
           isFinalAttempt: false,
           messages: [malformed],
         },
         checkIn: async () => true,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: SLACK_DESTINATION,
         shouldYield: () => false,
       }),
@@ -409,7 +409,7 @@ describe("Slack conversation work execution", () => {
     expect(response.status).toBe(200);
     expect(queue.sentRecords()).toEqual([]);
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).resolves.toBeUndefined();
   });
 
@@ -517,7 +517,7 @@ describe("Slack conversation work execution", () => {
       },
     };
     const pendingWork = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     const oldestInput = pendingWork?.execution.pendingMessages.find((record) =>
@@ -547,7 +547,7 @@ describe("Slack conversation work execution", () => {
       "1712345.0001",
     ]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work ? countPendingThreadMessages(work) : 0).toBe(0);
@@ -666,7 +666,7 @@ describe("Slack conversation work execution", () => {
       services: ingressServices,
     });
     const workBeforeProcessing = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(
@@ -766,7 +766,7 @@ describe("Slack conversation work execution", () => {
     expect(runNextPausedTurn).not.toHaveBeenCalled();
     expect(calls).toEqual([expect.stringContaining("follow-up")]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work ? countPendingThreadMessages(work) : 0).toBe(0);
@@ -780,7 +780,7 @@ describe("Slack conversation work execution", () => {
     const calls: string[] = [];
     const runNextPausedTurn = vi.fn(
       async (
-        _conversationId: string,
+        _threadId: string,
         options: { shouldYield: () => boolean; stopSignal?: AbortSignal },
       ) => {
         expect(options.shouldYield()).toBe(false);
@@ -818,7 +818,7 @@ describe("Slack conversation work execution", () => {
             await hooks.ack?.();
             calls.push(message.text);
             await requestThreadWork(testApp(), {
-              conversationId: THREAD_ID,
+              threadId: THREAD_ID,
               destination: SLACK_DESTINATION,
               nowMs: 3_500,
               state,
@@ -847,7 +847,7 @@ describe("Slack conversation work execution", () => {
     ]);
     expect(queue.sentRecords()).toEqual([]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.lease).toBeUndefined();
@@ -926,7 +926,7 @@ describe("Slack conversation work execution", () => {
     expect(injected).toEqual([["1712345.0002"]]);
     expect(turns).toEqual(["1712345.0001", "1712345.0003"]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.messages).toEqual([]);
@@ -1044,7 +1044,7 @@ describe("Slack conversation work execution", () => {
               trustedSummary: "CI failed.",
             },
             subscription: {
-              conversationId: THREAD_ID,
+              threadId: THREAD_ID,
               id: "sub-1",
             },
             text: "CI failed.",
@@ -1075,7 +1075,7 @@ describe("Slack conversation work execution", () => {
 
     expect(observed).toEqual([]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.execution.pendingMessages).toEqual([
@@ -1153,7 +1153,7 @@ describe("Slack conversation work execution", () => {
         });
         await appendInboundMessage(testApp(), {
           message: buildSlackInboundMessage(testApp(), {
-            conversationId: threadId,
+            threadId,
             installation: { teamId: "T123" },
             message: followUp,
             receivedAtMs: 1_100,
@@ -1185,7 +1185,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "pending_requeued" });
 
     expect(observed).toEqual([]);
-    const work = await getThreadWorkState({ conversationId: threadId, state });
+    const work = await getThreadWorkState({ threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         delivery: "defer",
@@ -1215,7 +1215,7 @@ describe("Slack conversation work execution", () => {
       },
     });
     const lease = await startThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 2_000,
       state,
     });
@@ -1224,13 +1224,13 @@ describe("Slack conversation work execution", () => {
       return;
     }
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     const inboundMessageIds =
       work?.messages.map((message) => message.inboundMessageId) ?? [];
     await ackMessages(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       inboundMessageIds,
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
@@ -1261,7 +1261,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const recovered = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(recovered?.needsRun).toBe(false);
@@ -1275,14 +1275,14 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
 
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
     const sessionRecord = await upsertTurnRecord(testApp(), {
       source: createWebSource(THREAD_ID),
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId: "turn-invalid-timeout",
       sliceId: 1,
       state: "paused",
@@ -1299,7 +1299,7 @@ describe("Slack conversation work execution", () => {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {
-              conversationId: THREAD_ID,
+              threadId: THREAD_ID,
               expectedVersion: sessionRecord.version,
               turnId: "turn-invalid-timeout",
               errorMessage:
@@ -1321,7 +1321,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const recovered = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(recovered?.lease).toBeUndefined();
@@ -1352,7 +1352,7 @@ describe("Slack conversation work execution", () => {
     });
 
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
@@ -1392,7 +1392,7 @@ describe("Slack conversation work execution", () => {
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
@@ -1404,7 +1404,7 @@ describe("Slack conversation work execution", () => {
         visibility: "public",
       }),
       actor: createSlackActor("T123", "U123", undefined),
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId: "turn-resumed",
       sliceId: 2,
       state: "running",
@@ -1436,7 +1436,7 @@ describe("Slack conversation work execution", () => {
       state,
       run: createSlackThreadWorker(testApp(), {
         getSlackAdapter: () => slackAdapter,
-        runNextPausedTurn: async (_conversationId, runOptions) => {
+        runNextPausedTurn: async (_threadId, runOptions) => {
           const drain = runOptions.drainSteeringMessages(turn);
           await mention("1712345.0002", "U123");
           await drain(async () => {});
@@ -1465,14 +1465,14 @@ describe("Slack conversation work execution", () => {
     const sessionId = "turn_1712345_0001";
 
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
     const sessionRecord = await upsertTurnRecord(testApp(), {
       source: createWebSource(THREAD_ID),
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -1517,7 +1517,7 @@ describe("Slack conversation work execution", () => {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {
-              conversationId: THREAD_ID,
+              threadId: THREAD_ID,
               expectedVersion: sessionRecord.version,
               turnId: sessionId,
               errorMessage:
@@ -1539,7 +1539,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "completed" });
 
     const recovered = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(recovered?.lease).toBeUndefined();
@@ -1634,7 +1634,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "failed" });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.lease).toBeUndefined();
@@ -1688,7 +1688,7 @@ describe("Slack conversation work execution", () => {
         }),
       ).resolves.toEqual({ status: "failed" });
       const work = await getThreadWorkState({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         state,
       });
       expect(work?.messages[0]?.attemptCount).toBe(attempt);
@@ -1706,7 +1706,7 @@ describe("Slack conversation work execution", () => {
 
     expect(observed).toEqual([false, false, false, false, true]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.messages).toEqual([]);
@@ -1825,12 +1825,12 @@ describe("Slack conversation work execution", () => {
     expect(handled).toBe(1);
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `deferred:${THREAD_ID}:3000`,
       }),
     ]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.lease).toBeUndefined();
@@ -1889,12 +1889,12 @@ describe("Slack conversation work execution", () => {
 
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `heartbeat:lease:${THREAD_ID}:${currentNowMs}`,
       }),
     ]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.lease).toBeUndefined();
@@ -1945,7 +1945,7 @@ describe("Slack conversation work execution", () => {
 
     expect(queue.sentRecords()).toEqual([]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.needsRun).toBe(false);
@@ -1996,12 +1996,12 @@ describe("Slack conversation work execution", () => {
 
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `yield:${THREAD_ID}:242000`,
       },
     ]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.lease).toBeUndefined();
@@ -2066,12 +2066,12 @@ describe("Slack conversation work execution", () => {
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `yield:${THREAD_ID}:242000`,
       },
     ]);
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.needsRun).toBe(true);

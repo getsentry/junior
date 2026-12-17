@@ -75,7 +75,7 @@ describe("Conversation mailbox Turn work", () => {
       status: "duplicate",
     });
     await expect(
-      conversationStore.get({ conversationId: accepted.threadId }),
+      conversationStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
@@ -85,7 +85,7 @@ describe("Conversation mailbox Turn work", () => {
       testApp(),
       {
         actor,
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         idempotencyKey: "create-1",
         message: "Start a dashboard turn.",
       },
@@ -114,14 +114,14 @@ describe("Conversation mailbox Turn work", () => {
     expect(accepted.threadId.startsWith("local:web:")).toBe(true);
 
     await expect(
-      conversationStore.get({ conversationId: accepted.threadId }),
+      conversationStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       source: "web",
       sessionSource: createWebSource(accepted.threadId, "public"),
       visibility: "public",
       destination: {
         platform: "local",
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
       },
       actor: {
         email: "alice@example.com",
@@ -131,7 +131,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const inbound = buildWebInboundMessage({
       actor,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       message: "Start a dashboard turn.",
       messageId: accepted.messageId,
     });
@@ -173,7 +173,7 @@ describe("Conversation mailbox Turn work", () => {
 
     await Promise.all(background);
     await expect(
-      conversationStore.get({ conversationId: accepted.threadId }),
+      conversationStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({ title: expect.stringMatching(/\S/) });
 
     const history = await testApp().stores.events.loadHistory(
@@ -254,7 +254,7 @@ describe("Conversation mailbox Turn work", () => {
     );
 
     await expect(
-      conversationStore.get({ conversationId: accepted.threadId }),
+      conversationStore.get({ threadId: accepted.threadId }),
     ).resolves.toMatchObject({
       sessionSource: createWebSource(accepted.threadId, "private"),
       visibility: "private",
@@ -321,11 +321,11 @@ describe("Conversation mailbox Turn work", () => {
     );
     const destination = {
       platform: "local" as const,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
     };
     const inbound = buildWebInboundMessage({
       actor,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       destination,
       message: "Cancel before this Turn starts.",
       messageId: accepted.messageId,
@@ -350,14 +350,14 @@ describe("Conversation mailbox Turn work", () => {
           ack: async () => {
             throw new Error("lease lost");
           },
-          conversationId: accepted.threadId,
+          threadId: accepted.threadId,
           destination,
           drain: async () => [],
           isFinalAttempt: false,
           messages: [inbound],
         },
         checkIn: async () => true,
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         destination,
         shouldYield: () => false,
         stopSignal: () => stop.signal,
@@ -390,7 +390,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         id: "resource-subscription-after-dashboard-yield",
       },
       text: "Code change checks failed",
@@ -485,18 +485,18 @@ describe("Conversation mailbox Turn work", () => {
     });
     const destination = await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
+      threadId,
       conversationStore,
       nowMs: 1,
     });
     await conversationStore.recordActivity({
       activityAtMs: 1,
-      conversationId: threadId,
+      threadId,
       nowMs: 1,
       title: "Events",
     });
     const credentialSubject = bindTimerWatchCredentialSubject(testApp(), {
-      conversationId: threadId,
+      threadId,
       userId: "U123",
       watchId: "resource-subscription-1",
     });
@@ -511,7 +511,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId: threadId,
+        threadId,
         creator: { plugin: "github" },
         credentialSubject,
         id: "resource-subscription-1",
@@ -615,7 +615,7 @@ describe("Conversation mailbox Turn work", () => {
       source,
       state: "completed",
     });
-    const root = await conversationStore.get({ conversationId: threadId });
+    const root = await conversationStore.get({ threadId });
     expect(root?.actor).toMatchObject({ email: actor.email });
     const transcript = (
       await testApp().stores.events.loadHistory(threadId)
@@ -655,7 +655,7 @@ describe("Conversation mailbox Turn work", () => {
       channelId: "C123",
     };
     await conversationStore.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination,
       nowMs: 1,
       source: "slack",
@@ -671,7 +671,7 @@ describe("Conversation mailbox Turn work", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId: threadId,
+        threadId,
         id: "legacy-resource-subscription-1",
       },
       text: "Code change review requested",
@@ -757,7 +757,7 @@ describe("Conversation mailbox Turn work", () => {
       channelId: "C1200",
     };
     await conversationStore.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: slackDestination,
       nowMs: 1,
       actor: {
@@ -781,7 +781,7 @@ describe("Conversation mailbox Turn work", () => {
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId: threadId,
+      threadId,
       turnId: slackAuthTurnId,
       sliceId: 1,
       reason: "auth",
@@ -806,7 +806,7 @@ describe("Conversation mailbox Turn work", () => {
       testApp(),
       {
         actor,
-        conversationId: threadId,
+        threadId,
         idempotencyKey: "slack-continue-1",
         message: "Continue from the dashboard.",
       },
@@ -818,7 +818,7 @@ describe("Conversation mailbox Turn work", () => {
     });
 
     const storedThread = await conversationStore.get({
-      conversationId: threadId,
+      threadId,
     });
     expect(storedThread).toMatchObject({
       source: "slack",
@@ -840,7 +840,7 @@ describe("Conversation mailbox Turn work", () => {
 
     const inbound = buildWebInboundMessage({
       actor,
-      conversationId: threadId,
+      threadId,
       destination: slackDestination,
       message: "Continue from the dashboard.",
       messageId: accepted.messageId,

@@ -75,7 +75,7 @@ function throwingToolsPlugin(state: { failures: number; calls: number }) {
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const failed = async (fixture: Fixture, threadTs: string) =>
-  (await fixture.events(fixture.conversationId(threadTs))).some(
+  (await fixture.events(fixture.threadId(threadTs))).some(
     (event) => event.type === "turn_failed",
   );
 

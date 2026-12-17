@@ -12,7 +12,7 @@ export async function compat__coreWorkOpen(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )

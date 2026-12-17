@@ -16,7 +16,7 @@ describe("conversation queue transport", () => {
 
     await expect(
       queue.send(
-        { schemaVersion: 2, conversationId: THREAD_ID },
+        { schemaVersion: 2, threadId: THREAD_ID },
         { delayMs: 15_001, idempotencyKey: "idem-1" },
       ),
     ).resolves.toEqual({ messageId: "msg_123" });
@@ -24,7 +24,7 @@ describe("conversation queue transport", () => {
       "junior_test_work",
       expect.objectContaining({
         schemaVersion: 2,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         signature: expect.any(String),
         signatureVersion: "v2",
         signedAtMs: expect.any(Number),

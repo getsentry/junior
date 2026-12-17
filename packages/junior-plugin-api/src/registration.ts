@@ -290,7 +290,7 @@ function validateInboxSubjects(
       )
     ) {
       throw new Error(
-        `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and conversationId column in snake_case.`,
+        `Plugin "${name}" inbox subject "${subject.kind}" needs an owner: "annotation", or a table, subjectId column, and threadId column in snake_case.`,
       );
     }
     if (subject.ask !== undefined && !validInboxSubjectAsk(subject.ask)) {

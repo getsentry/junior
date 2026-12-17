@@ -55,7 +55,7 @@ describe("main's Inbox tools on core Turns", () => {
       .db()
       .select()
       .from(juniorInboxItems)
-      .where(eq(juniorInboxItems.ownerId, harness.conversationId));
+      .where(eq(juniorInboxItems.ownerId, harness.threadId));
     expect(items).toMatchObject([
       {
         kind: "action",

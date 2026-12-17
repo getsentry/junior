@@ -24,7 +24,7 @@ async function spawn(
     actor,
     conversationStore: harness.conversationStore,
     idempotencyKey,
-    parentConversationId: parentThreadId,
+    parentThreadId,
     queue: harness.queue,
     state: harness.state,
   });
@@ -40,7 +40,7 @@ async function lastMessage(threadId: string) {
   return (
     await getThreadWorkState({
       state: testApp().state,
-      conversationId: threadId,
+      threadId,
     })
   )?.messages.at(-1);
 }
@@ -80,7 +80,7 @@ describe("nested child agents", () => {
       const helperRun = await replyAfterResult(helper, "Helper fact: 42.");
       expect(helperRun).toMatchObject({
         actor,
-        conversationId: helper,
+        threadId: helper,
         disabledFeatures: ["interactive-auth"],
         location: expect.objectContaining({
           provider: "slack",
@@ -90,13 +90,13 @@ describe("nested child agents", () => {
       expect(helperRun.instruction.text).toContain("Grand helper fact: 42.");
 
       const childRun = await replyAfterResult(child, "Final answer: 42.");
-      expect(childRun).toMatchObject({ actor, conversationId: child });
+      expect(childRun).toMatchObject({ actor, threadId: child });
       expect(childRun.instruction.text).toContain("Helper fact: 42.");
       const parentMessages =
         (
           await getThreadWorkState({
             state: testApp().state,
-            conversationId: slackParentThreadId,
+            threadId: slackParentThreadId,
           })
         )?.messages ?? [];
       expect(parentMessages.map((message) => message.input.text)).toEqual([
@@ -124,8 +124,8 @@ describe("nested child agents", () => {
         messageKey: text,
         queue: harness.queue,
         sender: {
-          childConversationId: sender,
-          parentConversationId: parentThreadId,
+          childThreadId: sender,
+          parentThreadId,
         },
         turnId: `turn_${sender}`,
         state: harness.state,
@@ -142,7 +142,7 @@ describe("nested child agents", () => {
       );
       const progress = await lastMessage(slackParentThreadId);
       expect(progress && readInboundMessageSender(progress)).toEqual({
-        conversationId: child,
+        threadId: child,
         turnId: `turn_${child}`,
       });
 
@@ -180,7 +180,7 @@ describe("nested child agents", () => {
       (
         await getThreadWorkState({
           state: testApp().state,
-          conversationId: threadId,
+          threadId,
         })
       )?.messages.map((message) => message.input.text);
     try {

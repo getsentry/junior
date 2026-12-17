@@ -60,7 +60,7 @@ describe.each(ENGINES)("Turn origin on %s", { timeout: 60_000 }, (engine) => {
       const { leadId, spaceId } = await fixture.createLead({
         name: "Deploys",
       });
-      await fixture.webMessage({ text: "Hello.", conversationId: leadId });
+      await fixture.webMessage({ text: "Hello.", threadId: leadId });
       await fixture.drain();
 
       const texts = messageTexts(fixture.model.agentPrompts()[0]!).join("\n");

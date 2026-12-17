@@ -49,7 +49,7 @@ export interface CreateThreadInput {
   idempotencyKey: string;
   title?: string;
   visibility?: ThreadPrivacy;
-  spaceRootConversationId?: string;
+  spaceRootThreadId?: string;
 }
 
 export interface AppendWebMessageInput {
@@ -57,7 +57,7 @@ export interface AppendWebMessageInput {
   artifactComments?: ArtifactComments | undefined;
   authorIdentityId?: string | undefined;
   conversation?: Thread | undefined;
-  conversationId: string;
+  threadId: string;
   delivery?: InboundMessageDelivery | undefined;
   message: string;
   uploads?: VerifiedAttachmentUpload[] | undefined;
@@ -65,7 +65,7 @@ export interface AppendWebMessageInput {
   reviewItemChange?: InboxItemChangeRecord | undefined;
   rootTitle?: string;
   rootVisibility?: ThreadPrivacy;
-  spaceRootConversationId?: string;
+  spaceRootThreadId?: string;
 }
 
 export interface WebMessageAccepted {
@@ -115,17 +115,12 @@ function storedActorFromWeb(actor: WebActor): StoredSlackActor {
 }
 
 export function acceptsWebMessages(
-  thread: Pick<
-    Thread,
-    "conversationId" | "destination" | "kind" | "parentConversationId"
-  >,
+  thread: Pick<Thread, "threadId" | "destination" | "kind" | "parentThreadId">,
 ): boolean {
   if (!isTopLevel(thread)) return isThread(thread);
-  const { conversationId, destination } = thread;
+  const { threadId, destination } = thread;
   if (destination?.platform === "slack") return true;
-  return (
-    destination?.platform === "local" && conversationId.startsWith("local:web:")
-  );
+  return destination?.platform === "local" && threadId.startsWith("local:web:");
 }
 
 export function webActorFromUser(
@@ -145,7 +140,7 @@ export function buildWebInboundMessage(args: {
   actor: WebActor;
   artifactComments?: ArtifactComments | undefined;
   authorIdentityId?: string | undefined;
-  conversationId: string;
+  threadId: string;
   createdAtMs?: number;
   delivery?: InboundMessageDelivery | undefined;
   destination?: Destination | undefined;
@@ -165,7 +160,7 @@ export function buildWebInboundMessage(args: {
   const nowMs = args.nowMs ?? Date.now();
   const traceContext = getActiveTraceContext();
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.createdAtMs ?? nowMs,
     delivery: args.delivery ?? "defer",
     /*
@@ -216,41 +211,41 @@ export async function recordWebThreadActivity(
   app: Pick<AppContext, "stores">,
   args: {
     actor: WebActor;
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     existing?: Thread | undefined;
     nowMs: number;
     rootTitle?: string;
     rootVisibility?: ThreadPrivacy;
     rootKind?: TopLevelThreadKind;
-    spaceRootConversationId?: string;
+    spaceRootThreadId?: string;
   },
 ): Promise<Destination | undefined> {
   const store = args.conversationStore ?? app.stores.conversations;
   let existing =
-    args.existing ?? (await store.get({ conversationId: args.conversationId }));
-  if (!existing && args.spaceRootConversationId) {
+    args.existing ?? (await store.get({ threadId: args.threadId }));
+  if (!existing && args.spaceRootThreadId) {
     await store.createChild({
-      childConversationId: args.conversationId,
+      childThreadId: args.threadId,
       kind: "thread",
       nowMs: args.nowMs,
-      parentConversationId: args.spaceRootConversationId,
+      parentThreadId: args.spaceRootThreadId,
       source: "web",
       ...(args.rootTitle ? { title: args.rootTitle } : undefined),
     });
-    existing = await store.get({ conversationId: args.conversationId });
+    existing = await store.get({ threadId: args.threadId });
   }
   const destination = resolveThreadDestination({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     existing: existing?.destination,
   });
   const isNewRoot = !existing;
   const visibility = args.rootVisibility === "private" ? "private" : "public";
   const source = isNewRoot
-    ? createWebSource(args.conversationId, visibility)
+    ? createWebSource(args.threadId, visibility)
     : undefined;
   await store.recordActivity({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     /*
      * TODO(dcramer): Remove the Thread destination write after all readers use
      * its stored Location. A stored Destination is not resent: Continue in
@@ -291,15 +286,15 @@ export async function createAndEnqueueThread(
     app,
     {
       actor: input.actor,
-      conversationId: threadId,
+      threadId,
       idempotencyKey: input.idempotencyKey,
       message: input.message,
       artifactComments: input.artifactComments,
       uploads: input.uploads,
       ...(input.title ? { rootTitle: input.title } : undefined),
       rootVisibility: input.visibility === "private" ? "private" : "public",
-      ...(input.spaceRootConversationId
-        ? { spaceRootConversationId: input.spaceRootConversationId }
+      ...(input.spaceRootThreadId
+        ? { spaceRootThreadId: input.spaceRootThreadId }
         : undefined),
     },
     options,
@@ -339,19 +334,19 @@ export async function appendAndEnqueueWebMessage(
   }
   const nowMs = options.nowMs ?? Date.now();
   const messageId = await webMessageId({
-    threadId: input.conversationId,
+    threadId: input.threadId,
     idempotencyKey: input.idempotencyKey,
   });
   const destination = await recordWebThreadActivity(app, {
     actor: input.actor,
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     conversationStore: options.conversationStore,
     existing: input.conversation,
     nowMs,
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
     ...(input.rootVisibility && { rootVisibility: input.rootVisibility }),
-    ...(input.spaceRootConversationId && {
-      spaceRootConversationId: input.spaceRootConversationId,
+    ...(input.spaceRootThreadId && {
+      spaceRootThreadId: input.spaceRootThreadId,
     }),
   });
   let attachments: MessageAttachment[] = [];
@@ -359,7 +354,7 @@ export async function appendAndEnqueueWebMessage(
     if (!options.attachmentStorage)
       throw new Error("Attachment storage is unavailable.");
     attachments = await recordAttachmentUploads({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       db: app.sql,
       nowMs,
       storage: options.attachmentStorage,
@@ -377,7 +372,7 @@ export async function appendAndEnqueueWebMessage(
       message: buildWebInboundMessage({
         actor: input.actor,
         authorIdentityId,
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         delivery: input.delivery,
         destination,
         message: text,
@@ -401,9 +396,9 @@ export async function appendAndEnqueueWebMessage(
     if (!destination) throw error;
     const stored = await (
       options.conversationStore ?? app.stores.conversations
-    ).get({ conversationId: input.conversationId });
+    ).get({ threadId: input.threadId });
     const current = resolveThreadDestination({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       existing: stored?.destination,
     });
     if (sameDestination(current, destination)) throw error;
@@ -411,7 +406,7 @@ export async function appendAndEnqueueWebMessage(
   }
   const status = result.status === "appended" ? "accepted" : result.status;
   return {
-    threadId: input.conversationId,
+    threadId: input.threadId,
     messageId,
     status,
   };

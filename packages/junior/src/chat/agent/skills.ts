@@ -48,7 +48,7 @@ export async function recordLoadedSkill(
 ): Promise<void> {
   if (skill.disableModelInvocation) {
     await recordSkillLoaded(app, {
-      conversationId: threadId,
+      threadId,
       skillName: skill.name,
     });
   }
@@ -146,7 +146,7 @@ export async function loadInvokedSkills(
   app: Pick<AppContext, "catalog" | "sql" | "stores">,
   args: {
     availableSkills: SkillMetadata[];
-    conversationId: string;
+    threadId: string;
     invokedSkillNames: readonly string[];
     resumed: boolean;
     skillSandbox: SkillSandbox;
@@ -162,7 +162,7 @@ export async function loadInvokedSkills(
     );
     const active = await args.skillSandbox.loadSkill(app, name);
     if (!args.resumed) {
-      await recordLoadedSkill(app, args.conversationId, active ?? skill);
+      await recordLoadedSkill(app, args.threadId, active ?? skill);
     }
     parts.push(renderInvokedSkill(result));
   }

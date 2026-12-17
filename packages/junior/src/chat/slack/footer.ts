@@ -26,13 +26,13 @@ export function formatReplyAttribution(attribution: ReplyAttribution): string {
 export function buildSlackReplyFooter(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
-    conversationId?: string;
+    threadId?: string;
     replyAttribution?: ReplyAttribution | undefined;
   },
 ): SlackReplyFooter | undefined {
   const items: SlackReplyFooterItem[] = [];
 
-  const threadId = args.conversationId?.trim();
+  const threadId = args.threadId?.trim();
   if (threadId) {
     const idItem: SlackReplyFooterItem = {
       label: "ID",

@@ -20,7 +20,7 @@ async function outliveWorkers(fixture: Fixture, tries: number) {
 }
 
 async function turnEvents(fixture: Fixture, type: string) {
-  return (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+  return (await fixture.events(fixture.threadId(THREAD_TS))).filter(
     (event) => event.type === type,
   );
 }

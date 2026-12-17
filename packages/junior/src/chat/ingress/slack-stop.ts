@@ -26,19 +26,19 @@ export const SLACK_STOP_ACK = "Stopped.";
 
 export function slackStopButtonRequest(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   eventTs: string;
   installation: SlackInstallationContext;
 }): StopRequest {
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: Math.floor(Number(args.eventTs) * 1_000),
     destination: createSlackDestination({
       channelId: args.channelId,
       teamId: args.installation.teamId,
     }),
     inboundMessageId: slackInboundMessageId({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       installation: args.installation,
       slackId: `agent_session_stopped:${args.eventTs}`,
     }),
@@ -65,7 +65,7 @@ export async function handleSlackStop(
   args: {
     adapter: SlackAdapter;
     canonicalSlackThreadId: string;
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     request?: StopRequest | undefined;
@@ -76,7 +76,7 @@ export async function handleSlackStop(
 ): Promise<void> {
   if (args.stopMessage) {
     await saveSkippedSlackMessage(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       message: args.stopMessage.message,
       skippedReason: `${SubscribedReplyReason.ThreadOptOut}:${args.stopMessage.stopReason}`,
     });
@@ -85,7 +85,7 @@ export async function handleSlackStop(
   let stopped: StopThreadResult;
   try {
     stopped = await stopThread(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       conversationStore: args.conversationStore,
       message: args.request,
       queue: args.queue,

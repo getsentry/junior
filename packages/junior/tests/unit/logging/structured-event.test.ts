@@ -14,7 +14,7 @@ describe("structured log events", () => {
       async (active) => {
         await withLogContext(
           {
-            conversationId: "conversation-123",
+            threadId: "conversation-123",
             runId: "run-123",
           },
           async () => {

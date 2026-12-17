@@ -9,7 +9,7 @@ import type { OpenTurn } from "@/core/turn/state";
 const SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: "local:conversation-1",
+  threadId: "local:conversation-1",
 } as const;
 
 function inputs(

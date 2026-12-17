@@ -40,10 +40,10 @@ describe("event automations with no identifier", () => {
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
-      conversationId: "test:event-annotations",
+      threadId: "test:event-annotations",
       destination: {
         platform: "local",
-        conversationId: "test:event-annotations",
+        threadId: "test:event-annotations",
       },
       source: "local",
       nowMs: Date.now(),
@@ -199,7 +199,7 @@ describe("event automations with no identifier", () => {
       const [sent] = queue.sentRecords();
       const dispatch = await getDispatchRecord(
         appContext,
-        sent!.conversationId.replace(/^agent-dispatch:/, ""),
+        sent!.threadId.replace(/^agent-dispatch:/, ""),
       );
       expect(dispatch?.input).toContain("Check the description.");
       expect(dispatch?.input).toContain(

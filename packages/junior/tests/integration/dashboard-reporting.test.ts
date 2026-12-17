@@ -257,8 +257,8 @@ describe("dashboard canonical event reporting", () => {
     expect(rootViewer).toBeDefined();
     await appendVisibleHistory(testApp(), rootThreadId, "Private owner answer");
     await createChild(testApp(), {
-      childConversationId: childThreadId,
-      parentConversationId: rootThreadId,
+      childThreadId,
+      parentThreadId: rootThreadId,
     });
     await expect(requireDetail(testApp(), rootThreadId)).resolves.toMatchObject(
       {
@@ -336,8 +336,8 @@ describe("dashboard canonical event reporting", () => {
     const publicChild = "child:reporting-public";
     await recordRoot(testApp(), publicRoot, "public");
     await createChild(testApp(), {
-      childConversationId: publicChild,
-      parentConversationId: publicRoot,
+      childThreadId: publicChild,
+      parentThreadId: publicRoot,
     });
     expect((await requireDetail(testApp(), publicChild)).eventHistory).toEqual({
       status: "available",
@@ -348,11 +348,11 @@ describe("dashboard canonical event reporting", () => {
     const privateChild = "child:reporting-private";
     await recordRoot(testApp(), privateRoot, "private");
     await createChild(testApp(), {
-      childConversationId: privateChild,
-      parentConversationId: privateRoot,
+      childThreadId: privateChild,
+      parentThreadId: privateRoot,
     });
     await freshApp.stores.conversations.recordActivity({
-      conversationId: privateChild,
+      threadId: privateChild,
       channelName: "forged-public-child-channel",
       destination: {
         platform: "slack",
@@ -380,8 +380,8 @@ describe("dashboard canonical event reporting", () => {
     });
     await appendVisibleHistory(testApp(), cyclicRoot, "Cyclic private answer");
     await createChild(testApp(), {
-      childConversationId: cyclicChild,
-      parentConversationId: cyclicRoot,
+      childThreadId: cyclicChild,
+      parentThreadId: cyclicRoot,
     });
     await freshApp.sql
       .db()
@@ -487,8 +487,8 @@ describe("dashboard canonical event reporting", () => {
     const childThreadId = "child:reporting-purged";
     await recordRoot(testApp(), rootThreadId, "public");
     await createChild(testApp(), {
-      childConversationId: childThreadId,
-      parentConversationId: rootThreadId,
+      childThreadId,
+      parentThreadId: rootThreadId,
     });
     await appendVisibleHistory(testApp(), rootThreadId);
     expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual([
@@ -539,8 +539,8 @@ describe("dashboard canonical event reporting", () => {
     const childThreadId = "child:reporting-append-purge";
     await recordRoot(testApp(), rootThreadId, "public");
     await createChild(testApp(), {
-      childConversationId: childThreadId,
-      parentConversationId: rootThreadId,
+      childThreadId,
+      parentThreadId: rootThreadId,
     });
 
     const blocker = createPostgresJuniorSqlExecutor({

@@ -10,7 +10,7 @@ describe("local conversation work", () => {
 
     await localWork.queue.send({
       schemaVersion: 2,
-      conversationId: "deferred-start",
+      threadId: "deferred-start",
     });
 
     expect(processed).toBe(false);
@@ -21,16 +21,16 @@ describe("local conversation work", () => {
   it("deduplicates accepted wakes by idempotency key", async () => {
     const processed: string[] = [];
     const localWork = createLocalThreadWork(async (message) => {
-      processed.push(message.conversationId);
+      processed.push(message.threadId);
     });
 
     const [first, replay] = await Promise.all([
       localWork.queue.send(
-        { schemaVersion: 2, conversationId: "replayed" },
+        { schemaVersion: 2, threadId: "replayed" },
         { idempotencyKey: "same-wake" },
       ),
       localWork.queue.send(
-        { schemaVersion: 2, conversationId: "replayed" },
+        { schemaVersion: 2, threadId: "replayed" },
         { idempotencyKey: "same-wake" },
       ),
     ]);
@@ -47,13 +47,13 @@ describe("local conversation work", () => {
       release = resolve;
     });
     const localWork = createLocalThreadWork(async (message) => {
-      started.add(message.conversationId);
+      started.add(message.threadId);
       await blocked;
     });
 
     await Promise.all([
-      localWork.queue.send({ schemaVersion: 2, conversationId: "first" }),
-      localWork.queue.send({ schemaVersion: 2, conversationId: "second" }),
+      localWork.queue.send({ schemaVersion: 2, threadId: "first" }),
+      localWork.queue.send({ schemaVersion: 2, threadId: "second" }),
     ]);
     const draining = localWork.drain();
     await vi.waitFor(() => {
@@ -71,17 +71,17 @@ describe("local conversation work", () => {
     });
     let localWork: ReturnType<typeof createLocalThreadWork>;
     localWork = createLocalThreadWork(async (message) => {
-      processed.push(message.conversationId);
-      if (message.conversationId === "first") {
+      processed.push(message.threadId);
+      if (message.threadId === "first") {
         await firstBlocked;
         await localWork.queue.send({
           schemaVersion: 2,
-          conversationId: "follow-up",
+          threadId: "follow-up",
         });
       }
     });
 
-    await localWork.queue.send({ schemaVersion: 2, conversationId: "first" });
+    await localWork.queue.send({ schemaVersion: 2, threadId: "first" });
     const draining = localWork.drain();
     await vi.waitFor(() => {
       expect(processed).toEqual(["first"]);
@@ -105,7 +105,7 @@ describe("local conversation work", () => {
     });
 
     await expect(
-      localWork.queue.send({ schemaVersion: 2, conversationId: "failed" }),
+      localWork.queue.send({ schemaVersion: 2, threadId: "failed" }),
     ).resolves.toEqual({
       messageId: "local-conversation-work:1",
     });

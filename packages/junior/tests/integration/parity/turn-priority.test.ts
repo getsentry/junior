@@ -32,7 +32,7 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       await step.requested;
       await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
       await fixture.webMessage({
-        conversationId: threadId,
+        threadId,
         viewerEmail: MCP_TEST_VIEWER,
         text: "WEB-INTERRUPT",
       });
@@ -82,7 +82,7 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       await fixture.together(async () => {
         await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
         await fixture.webMessage({
-          conversationId: threadId,
+          threadId,
           viewerEmail: MCP_TEST_VIEWER,
           text: "WEB-INTERRUPT",
         });

@@ -32,7 +32,7 @@ import type {
   TranscriptViewSubagentPart,
 } from "../types";
 import { TranscriptTasksLine } from "./TranscriptTasksLine";
-import { TranscriptThreadCard } from "./TranscriptThreadCard";
+import { TranscriptThreadStartView } from "./TranscriptThreadStartView";
 import { TranscriptContextEventView } from "./TranscriptContextEventView";
 import { TranscriptActivityGroup } from "./TranscriptActivityGroup";
 import { TranscriptToolView } from "./TranscriptToolView";
@@ -144,7 +144,12 @@ function renderReasoningEntry(entry: TranscriptReasoningEntry): ReactNode {
 function renderThreadEntry(entry: TranscriptSubagentEntry): ReactNode {
   return (
     <TranscriptRailEvent kind="thread">
-      <TranscriptThreadCard part={entry.part} timestamp={entry.timestamp} />
+      <TranscriptThreadStartView
+        openKey={entry.key}
+        part={entry.part}
+        replyCard={entry.replyCard}
+        timestamp={entry.timestamp}
+      />
     </TranscriptRailEvent>
   );
 }

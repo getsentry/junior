@@ -19,25 +19,25 @@ describe("conversation list API summaries", () => {
       const summarizedId = "slack:C123:summarized";
       const unsummarizedId = "slack:C123:unsummarized";
       const privateId = "slack:D123:private";
-      for (const [conversationId, channelId, visibility] of [
+      for (const [threadId, channelId, visibility] of [
         [summarizedId, "C123", "public"],
         [unsummarizedId, "C123", "public"],
         [privateId, "D123", "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId },
           visibility,
         });
       }
-      for (const [conversationId, throughSeq, summary] of [
+      for (const [threadId, throughSeq, summary] of [
         [summarizedId, 1, "The rollout plan is a draft."],
         [summarizedId, 2, "The rollout waits on approval."],
         [privateId, 1, "The private launch is done."],
       ] as const) {
         await storeThreadMetadataFixture(fixture.sql.db(), {
-          conversationId,
+          threadId,
           summary,
           throughSeq,
         });

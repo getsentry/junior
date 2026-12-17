@@ -120,7 +120,7 @@ function withoutSourceUrl(
 
 export async function transcribeFromUrl(params: {
   gatewayApiKey: string | undefined;
-  conversationId?: string;
+  threadId?: string;
   modelId: string;
   signal?: AbortSignal | undefined;
   sourceUrl: string;
@@ -133,9 +133,7 @@ export async function transcribeFromUrl(params: {
       "gen_ai.transcription",
       {
         modelId: params.modelId,
-        ...(params.conversationId
-          ? { conversationId: params.conversationId }
-          : undefined),
+        ...(params.threadId ? { threadId: params.threadId } : undefined),
       },
       async (setSpanAttributes) => {
         const result = await transcribe({

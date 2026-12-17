@@ -23,7 +23,7 @@ export function createRecordingDelivery() {
       return {
         providerMessageId: `message-${sends.length}`,
         ...(destination.platform === "slack" && !destination.threadTs
-          ? { providerConversationId: `message-${sends.length}` }
+          ? { providerThreadId: `message-${sends.length}` }
           : undefined),
       };
     },

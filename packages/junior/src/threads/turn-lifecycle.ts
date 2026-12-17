@@ -15,7 +15,7 @@ import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 export interface StartThreadTurnInput {
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   inputMessageIds: string[];
   surface: "slack" | "api" | "scheduler" | "internal";
@@ -26,7 +26,7 @@ export interface StartThreadTurnInput {
 export type TurnAnswerText = { kind: "final_text" | "note"; text: string };
 
 export interface CompleteThreadTurnInput {
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   answer?: TurnAnswerText | undefined;
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
@@ -37,7 +37,7 @@ export interface CompleteThreadTurnInput {
 }
 
 export interface FailThreadTurnInput {
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   eventId?: string;
   failureCode: ThreadTurnFailureCode;
@@ -105,7 +105,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   }
 
   async start(input: StartThreadTurnInput): Promise<void> {
-    await this.events.append(input.conversationId, [
+    await this.events.append(input.threadId, [
       {
         idempotencyKey: turnStartedKey(input.turnId),
         createdAtMs: input.createdAtMs,
@@ -138,7 +138,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   async complete(input: CompleteThreadTurnInput): Promise<void> {
     const status = turnEndStatus(input);
     await this.events.append(
-      input.conversationId,
+      input.threadId,
       [
         {
           idempotencyKey: turnTerminalKey(input.turnId),
@@ -156,7 +156,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   }
 
   async fail(input: FailThreadTurnInput): Promise<void> {
-    await this.events.append(input.conversationId, [
+    await this.events.append(input.threadId, [
       {
         idempotencyKey: turnTerminalKey(input.turnId),
         createdAtMs: input.createdAtMs,
@@ -175,7 +175,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   }
 
   private async publishTerminal(input: {
-    conversationId: string;
+    threadId: string;
     createdAtMs: number;
     answer?: TurnAnswerText | undefined;
     failureText?: string | undefined;
@@ -189,14 +189,14 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
       state: this.state,
     };
     const stored = await this.events.loadByIdempotencyKey(
-      input.conversationId,
+      input.threadId,
       turnTerminalKey(input.turnId),
     );
     if (stored?.data.type === "turn_failed") {
       const { failureCode } = stored.data;
       await publishAgentUpdate(
         this.app,
-        input.conversationId,
+        input.threadId,
         { type: "turn_failed", turnId: input.turnId },
         {
           ...options,
@@ -211,7 +211,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
     let eventOnly: Promise<boolean> | undefined;
     const startedByEventsOnly = () =>
       (eventOnly ??= this.loadInputMessageIds(
-        input.conversationId,
+        input.threadId,
         input.turnId,
       ).then(
         (inputs) =>
@@ -221,7 +221,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
       ));
     await publishAgentUpdate(
       this.app,
-      input.conversationId,
+      input.threadId,
       { type: "turn", turnId: input.turnId },
       {
         ...options,
@@ -231,11 +231,11 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
             return { status: "done", text: input.answer.text };
           }
           const start = await this.events.loadByIdempotencyKey(
-            input.conversationId,
+            input.threadId,
             turnStartedKey(input.turnId),
           );
           return await readTurnUpdate(this.events, {
-            conversationId: input.conversationId,
+            threadId: input.threadId,
             outcome,
             startSeq: start?.seq ?? terminalSeq,
             terminalSeq,

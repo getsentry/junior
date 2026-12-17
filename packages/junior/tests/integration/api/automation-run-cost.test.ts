@@ -56,7 +56,7 @@ describe("Automation run cost", () => {
       const runThreadId = "agent-dispatch:cost-run";
       await threadStore.recordActivity({
         actor,
-        conversationId: runThreadId,
+        threadId: runThreadId,
         destination,
         title: "Automation run",
         visibility: "public",
@@ -98,7 +98,7 @@ describe("Automation run cost", () => {
       });
       const recordTurn = async (runId: string, costUsd: number) =>
         await threadStore.recordExecution({
-          conversationId: runThreadId,
+          threadId: runThreadId,
           createdAtMs: runAtMs,
           execution: { runId, status: "idle", updatedAtMs: Date.now() },
           lastActivityAtMs: Date.now(),
@@ -133,7 +133,7 @@ describe("Automation run cost", () => {
 
       await recordTurn("turn-1", 0.2);
       await recordAutomationExecution(testApp(), "sched_cost", {
-        conversationId: runThreadId,
+        threadId: runThreadId,
         executionId: "cost-run",
         nowMs: runAtMs,
         status: "completed",
@@ -155,7 +155,7 @@ describe("Automation run cost", () => {
         .from(juniorAutomationRuns)
         .innerJoin(
           juniorThreads,
-          eq(juniorThreads.threadId, juniorAutomationRuns.conversationId),
+          eq(juniorThreads.threadId, juniorAutomationRuns.threadId),
         )
         .where(eq(juniorAutomationRuns.id, "cost-run"));
       expect(parity).toEqual({ conversation: 0.25, run: 250_000 });

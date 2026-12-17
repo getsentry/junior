@@ -68,7 +68,7 @@ export type TurnCheckpoint =
     };
 
 interface TurnCheckpointWrite {
-  conversationId: string;
+  threadId: string;
   turnId: string;
   messages: PiMessage[];
   sliceId?: number | undefined;
@@ -145,15 +145,11 @@ export function continuableMessages(
 export async function loadTurnCheckpoint(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<TurnCheckpoint> {
-  const record = await getTurnRecordForResume(
-    app,
-    args.conversationId,
-    args.turnId,
-  );
+  const record = await getTurnRecordForResume(app, args.threadId, args.turnId);
   if (record?.state === "paused") {
     return { resumed: true, sliceId: record.sliceId, record };
   }
@@ -199,7 +195,7 @@ function sharedWrite(
   latest?: TurnRecord,
 ) {
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     source: args.source,
     turnId: args.turnId,
     ...definedProps({
@@ -232,7 +228,7 @@ async function saveRunning(
     return undefined;
   }
   try {
-    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    const latest = await getTurnRecord(app, args.threadId, args.turnId);
     return await upsertTurnRecord(app, {
       ...sharedWrite(args, traceContext, latest),
       ...definedProps({
@@ -256,7 +252,7 @@ async function saveRunning(
       setSpanAttributes({ "app.turn.checkpoint.rejected": error.name });
     } else {
       logException(error, "agent.turn.checkpoint.running.failed", {
-        "app.ai.resume_conversation_id": args.conversationId,
+        "app.ai.resume_conversation_id": args.threadId,
         "app.ai.resume_session_id": args.turnId,
         "app.ai.resume_slice_id": args.sliceId,
       });
@@ -274,7 +270,7 @@ async function savePaused(
   const keepSlice = args.reason === "yield";
   const nextSliceId = keepSlice ? args.sliceId : args.sliceId + 1;
   try {
-    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    const latest = await getTurnRecord(app, args.threadId, args.turnId);
     const keepsMessages =
       args.reason === "yield" ||
       args.beforePrompt === true ||
@@ -345,7 +341,7 @@ async function savePaused(
       return undefined;
     }
     logException(error, "agent.turn.checkpoint.paused.failed", {
-      "app.ai.resume_conversation_id": args.conversationId,
+      "app.ai.resume_conversation_id": args.threadId,
       "app.ai.resume_session_id": args.turnId,
       "app.ai.resume_from_slice_id": args.sliceId,
       "app.ai.resume_next_slice_id": nextSliceId,
@@ -362,7 +358,7 @@ async function saveDone(
 ): Promise<void> {
   let latest: TurnRecord | undefined;
   await persistWithRetry(async () => {
-    latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    latest = await getTurnRecord(app, args.threadId, args.turnId);
   });
   const sliceId = args.sliceId ?? latest?.sliceId;
   if (sliceId === undefined) {
@@ -415,7 +411,7 @@ export async function pauseLostWorkerTurn(
   const paused = await saveTurnCheckpoint(app, {
     mode: "paused",
     reason: "retry",
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId: turn.turnId,
     sliceId: turn.sliceId,
     maxSlicesPerTurn,
@@ -426,7 +422,7 @@ export async function pauseLostWorkerTurn(
   });
   if (!paused) return false;
   logWarn("agent.turn.lost_worker.resumed", {
-    "app.ai.conversation_id": turn.conversationId,
+    "app.ai.conversation_id": turn.threadId,
     "app.ai.session_id": turn.turnId,
     "app.ai.resume_slice_id": paused.sliceId,
   });

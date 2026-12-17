@@ -80,7 +80,7 @@ describe("Watch Event people", () => {
     getPluginTools({
       app: created.context,
       turnTools: rootTurnTools,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: { fetch: async () => new Response("ok") },
       source: createSlackSource({
@@ -130,7 +130,7 @@ describe("Watch Event people", () => {
 
     const work = await getThreadWorkState({
       state: created.context.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     const [succeeded, failed] = (work?.messages ?? []).map(
       (message) => message.input.text,

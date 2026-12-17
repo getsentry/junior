@@ -27,7 +27,7 @@ export async function recordEventAutomationRunStarted(
       id: args.dispatchId,
       automationId: args.automation.id,
       automationVersion: automationVersionOf(args.automation),
-      conversationId: existingThreadId(threadId),
+      threadId: existingThreadId(threadId),
       costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
       status: "running",
@@ -76,7 +76,7 @@ export async function settleEventAutomationRuns(
     }
     // oxlint-disable-next-line no-await-in-loop -- Record runs in order, so an Automation's latest run is recorded last.
     await recordAutomationExecution(app, run.automationId, {
-      conversationId: getDispatchThreadId({ id: run.id }),
+      threadId: getDispatchThreadId({ id: run.id }),
       errorMessage: dispatch
         ? dispatch.errorMessage
         : "Event automation dispatch record is missing.",

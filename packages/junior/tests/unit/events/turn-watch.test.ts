@@ -16,7 +16,7 @@ function delivered(id: string, creator?: WatchCreator) {
       occurredAtMs: 1,
       trustedSummary: "A review comment was posted.",
     },
-    subscription: { conversationId: "conv-1", creator, id },
+    subscription: { threadId: "conv-1", creator, id },
     task,
     text: "<task>A review comment was posted.</task>",
   });

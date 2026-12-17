@@ -112,7 +112,7 @@ async function buildThreadDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, args.threadId),
+        eq(juniorArtifactPreviews.threadId, args.threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );
@@ -123,7 +123,7 @@ async function buildThreadDrafts(
     await withSpan(
       "artifact.draft_build",
       "artifact.draft_build",
-      { conversationId: args.threadId },
+      { threadId: args.threadId },
       async (setSpanAttributes) => {
         setSpanAttributes({ "app.artifact.slug": preview.slug });
         try {

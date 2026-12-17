@@ -35,7 +35,7 @@ const KNOWN_TOOL_INPUT_ERROR_MESSAGES = new Set([
 
 export interface MemoryToolContext {
   agent: MemoryReviewer;
-  conversationId?: string;
+  threadId?: string;
   db: MemoryDb;
   embedder?: MemoryEmbeddingProvider;
   locationId?: string;
@@ -73,9 +73,7 @@ export async function memoryRuntimeContext(
 ): Promise<MemoryRuntimeContext> {
   const actorUser = (await context.users.resolveActor())?.user;
   return memoryRuntimeContextSchema.parse({
-    ...(context.conversationId
-      ? { conversationId: context.conversationId }
-      : undefined),
+    ...(context.threadId ? { threadId: context.threadId } : undefined),
     ...(context.actor ? { actor: context.actor } : undefined),
     ...(context.locationId ? { locationId: context.locationId } : undefined),
     source: context.source,

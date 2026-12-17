@@ -6,7 +6,7 @@ let nextRoot = 0;
 
 function reach(overrides: Partial<ThreadReach> = {}): ThreadReach {
   return {
-    rootConversationId: `root:${nextRoot++}`,
+    rootThreadId: `root:${nextRoot++}`,
     visibility: "public",
     ...overrides,
   };
@@ -20,8 +20,8 @@ const scenarios: [
 ][] = [
   [
     "row 1: same tree, also a private tree",
-    reach({ rootConversationId: "root:a", visibility: "private" }),
-    reach({ rootConversationId: "root:a", visibility: "private" }),
+    reach({ rootThreadId: "root:a", visibility: "private" }),
+    reach({ rootThreadId: "root:a", visibility: "private" }),
     true,
   ],
   [
@@ -58,7 +58,7 @@ const scenarios: [
   [
     "a target with a missing root or Destination",
     reach(),
-    reach({ rootConversationId: undefined, visibility: null }),
+    reach({ rootThreadId: undefined, visibility: null }),
     false,
   ],
 ];

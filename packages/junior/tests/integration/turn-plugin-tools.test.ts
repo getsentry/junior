@@ -205,7 +205,7 @@ describe("the plugin tools of a core Turn", () => {
       .sql.db()
       .select({ title: juniorTodos.title })
       .from(juniorTodos)
-      .where(eq(juniorTodos.conversationId, harness.conversationId));
+      .where(eq(juniorTodos.threadId, harness.threadId));
     expect(todos).toEqual([{ title: "Ship the fix" }]);
     expect(reviews).toHaveLength(0);
   });

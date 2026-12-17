@@ -120,18 +120,18 @@ INSERT INTO junior_conversations (
       }
 
       const rows = await fixture.sql.query<{
-        conversationId: string;
+        threadId: string;
         sessionSource: unknown;
       }>(`
 SELECT
-  conversation_id AS "conversationId",
+  conversation_id AS "threadId",
   source_json AS "sessionSource"
 FROM junior_conversations
 ORDER BY conversation_id
 `);
       expect(
         Object.fromEntries(
-          rows.map((row) => [row.conversationId, row.sessionSource]),
+          rows.map((row) => [row.threadId, row.sessionSource]),
         ),
       ).toEqual({
         "local:test:session": {
@@ -177,10 +177,10 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, ownershipMigrationIndex);
 
       const threadId = "internal:legacy-mcp-connection";
-      const thread = buildJuniorSqlThread({ threadId: threadId });
+      const thread = buildJuniorSqlThread({ threadId });
       await insertLegacyThread(fixture, thread);
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_000),
         historyVersion: 0,
         payload: { provider: "github" },
@@ -227,7 +227,7 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
       const threadId = "internal:native-history-migration";
-      const thread = buildJuniorSqlThread({ threadId: threadId });
+      const thread = buildJuniorSqlThread({ threadId });
       await insertLegacyThread(fixture, thread);
       for (const event of [
         {
@@ -301,7 +301,7 @@ ORDER BY conversation_id
         },
       ] as const) {
         await insertLegacyThreadEvent(fixture, {
-          conversationId: threadId,
+          threadId,
           ...event,
         });
       }
@@ -326,7 +326,7 @@ ORDER BY conversation_id
         }
       };
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: { message: { role: "system" } },
@@ -351,7 +351,7 @@ ORDER BY conversation_id
         [threadId],
       );
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: malformedReplacement,
@@ -597,21 +597,21 @@ INSERT INTO junior_conversations (
       }
 
       const rows = await fixture.sql.query<{
-        conversationId: string;
-        rootConversationId: string | null;
+        threadId: string;
+        rootThreadId: string | null;
       }>(`
 SELECT
-  conversation_id AS "conversationId",
-  root_conversation_id AS "rootConversationId"
+  conversation_id AS "threadId",
+  root_conversation_id AS "rootThreadId"
 FROM junior_conversations
 ORDER BY conversation_id
 `);
       expect(rows).toEqual([
-        { conversationId: "child", rootConversationId: "root" },
-        { conversationId: "cycle-a", rootConversationId: null },
-        { conversationId: "cycle-b", rootConversationId: null },
-        { conversationId: "grandchild", rootConversationId: "root" },
-        { conversationId: "root", rootConversationId: "root" },
+        { threadId: "child", rootThreadId: "root" },
+        { threadId: "cycle-a", rootThreadId: null },
+        { threadId: "cycle-b", rootThreadId: null },
+        { threadId: "grandchild", rootThreadId: "root" },
+        { threadId: "root", rootThreadId: "root" },
       ]);
     } finally {
       await fixture.close();
@@ -823,7 +823,7 @@ CREATE TABLE junior_conversations (
       const store = createSqlStore(fixture.sql, testApp().state);
 
       await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2400,
         cumulativeUsage: {
           inputTokens: 100,
@@ -843,7 +843,7 @@ CREATE TABLE junior_conversations (
         surface: "scheduler",
       });
       await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 2_600,
         turnId: "dispatch:scheduler-run",
         sliceId: 2,
@@ -852,7 +852,7 @@ CREATE TABLE junior_conversations (
         surface: "scheduler",
       });
       await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 3_000,
         cumulativeUsage: {
           inputTokens: 150,
@@ -867,10 +867,10 @@ CREATE TABLE junior_conversations (
         surface: "scheduler",
       });
       const beforeNextTurn = await store.get({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
       });
       await store.recordExecution({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         createdAtMs: beforeNextTurn!.createdAtMs,
         execution: {
           runId: "dispatch:scheduler-run-2",
@@ -891,7 +891,7 @@ CREATE TABLE junior_conversations (
           teamId: "T123",
           userId: "U123",
         },
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         cumulativeDurationMs: 500,
         cumulativeUsage: {
           totalTokens: 25,
@@ -906,11 +906,11 @@ CREATE TABLE junior_conversations (
       });
 
       const thread = await store.get({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
       });
       expect(thread).not.toHaveProperty("actor");
       expect(thread).toMatchObject({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
+        threadId: "agent-dispatch:dispatch_scheduler_run",
         destination: {
           platform: "slack",
           teamId: "T123",

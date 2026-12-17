@@ -164,12 +164,12 @@ function timedOutResult(): ToolResult {
 
 export async function recordToolStart(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   call: Pick<ToolCall, "id" | "name">,
 ): Promise<void> {
   try {
     await recordToolExecutionStarted(app, {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       idempotencyKey: `tool_execution_started:${turn.turnId}:${call.id}`,
       toolCallId: call.id,
       toolName: call.name,

@@ -175,7 +175,7 @@ function UnpinButton(props: {
 
 export function InboxNav(props: {
   phone?: boolean;
-  selectedConversationId?: string;
+  selectedThreadId?: string;
   selectedSpaceId?: string;
 }) {
   const data = useInboxData();
@@ -227,7 +227,7 @@ export function InboxNav(props: {
                   conversation={conversation}
                   key={conversation.id}
                   phone={props.phone}
-                  selected={props.selectedConversationId === conversation.id}
+                  selected={props.selectedThreadId === conversation.id}
                 />
               ))}
             </ul>
