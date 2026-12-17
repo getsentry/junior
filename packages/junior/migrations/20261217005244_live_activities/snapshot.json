@@ -1,0 +1,339 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8b556b73-9335-4065-9fb9-faf898d29376",
+  "prevIds": ["2ab63a5f-97de-418f-b000-8c58b02212a6"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_live_activities"],
+      "writes": [
+        "s|tbl|public.junior_live_activities",
+        "n|tbl|public.junior_live_activities",
+        "e|tbl|public.junior_live_activities",
+        "n|rel|public.junior_live_activities",
+        "n|type|public.junior_live_activities",
+        "n|rel|public.junior_live_activities_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_live_activities",
+        "junior_live_activities_token_uidx"
+      ],
+      "writes": [
+        "s|idx|public.junior_live_activities_token_uidx",
+        "n|idx|public.junior_live_activities_token_uidx",
+        "e|idx|public.junior_live_activities_token_uidx",
+        "n|rel|public.junior_live_activities_token_uidx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_live_activities",
+        "n|sch|public",
+        "n|col|public.junior_live_activities.token"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_live_activities",
+        "junior_live_activities_thread_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_live_activities_thread_idx",
+        "n|idx|public.junior_live_activities_thread_idx",
+        "e|idx|public.junior_live_activities_thread_idx",
+        "n|rel|public.junior_live_activities_thread_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_live_activities",
+        "n|sch|public",
+        "n|col|public.junior_live_activities.thread_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_live_activities",
+        "junior_live_activities_user_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_live_activities_user_idx",
+        "n|idx|public.junior_live_activities_user_idx",
+        "e|idx|public.junior_live_activities_user_idx",
+        "n|rel|public.junior_live_activities_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_live_activities",
+        "n|sch|public",
+        "n|col|public.junior_live_activities.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_live_activities"],
+      "writes": [
+        "s|fk|public.junior_live_activities.junior_live_activities_user_id_junior_users_id_fkey",
+        "n|fk|public.junior_live_activities.junior_live_activities_user_id_junior_users_id_fkey",
+        "e|fk|public.junior_live_activities.junior_live_activities_user_id_junior_users_id_fkey",
+        "n|con|public.junior_live_activities.junior_live_activities_user_id_junior_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_live_activities",
+        "n|sch|public",
+        "n|tbl|public.junior_users",
+        "n|sch|public",
+        "n|col|public.junior_live_activities.user_id",
+        "n|col|public.junior_users.id",
+        "e|uniqueness|public.junior_users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_live_activities"],
+      "writes": [
+        "s|fk|public.junior_live_activities.junior_live_activities_thread_id_junior_threads_thread_id_fkey",
+        "n|fk|public.junior_live_activities.junior_live_activities_thread_id_junior_threads_thread_id_fkey",
+        "e|fk|public.junior_live_activities.junior_live_activities_thread_id_junior_threads_thread_id_fkey",
+        "n|con|public.junior_live_activities.junior_live_activities_thread_id_junior_threads_thread_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_live_activities",
+        "n|sch|public",
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_live_activities.thread_id",
+        "n|col|public.junior_threads.thread_id",
+        "e|uniqueness|public.junior_threads.thread_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_live_activities",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "thread_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "environment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_token_uidx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "token",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_thread_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_user_id_junior_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_thread_id_junior_threads_thread_id_fkey",
+        "nameExplicit": false,
+        "columns": ["thread_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_threads",
+        "columnsTo": ["thread_id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "junior_live_activities_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
