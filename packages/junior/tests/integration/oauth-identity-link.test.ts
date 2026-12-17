@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createThreadId,
@@ -64,6 +65,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -113,6 +115,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -199,6 +202,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 

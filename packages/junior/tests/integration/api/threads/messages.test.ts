@@ -20,10 +20,7 @@ import {
   juniorTurnInbox,
 } from "@/db/schema";
 import { createThreadFixture } from "../../../fixtures/thread";
-import {
-  SLACK_DESTINATION,
-  createThreadWorkQueueTestAdapter,
-} from "../../../fixtures/thread-work";
+import { SLACK_DESTINATION } from "../../../fixtures/thread-work";
 import { patchConfig } from "../../../fixtures/config";
 import { signedInViewer } from "../../../fixtures/user";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -44,7 +41,6 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
-      threadWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -60,8 +56,7 @@ async function join(email: string, threadId: string) {
 
 describe("conversation messages API", () => {
   it("takes Messages only from Participants: a reader of a public conversation Joins first", async () => {
-    const { actor, threadStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { actor, threadStore, state } = await createThreadFixture(testApp());
     const post = async (threadId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
         `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
@@ -75,7 +70,7 @@ describe("conversation messages API", () => {
     const shared = await createAndEnqueueThread(
       testApp(),
       { actor, idempotencyKey: "join-public-root", message: "first" },
-      { threadStore, queue, state },
+      { threadStore, state },
     );
     expect((await post(shared.threadId, "before-join")).status).toBe(403);
     expect((await join("newcomer@example.com", shared.threadId)).status).toBe(
@@ -107,7 +102,7 @@ describe("conversation messages API", () => {
         message: "first",
         visibility: "private",
       },
-      { threadStore, queue, state },
+      { threadStore, state },
     );
     expect((await post(secret.threadId, "join-private")).status).toBe(403);
   });
@@ -335,11 +330,9 @@ describe("conversation messages on the core Turn engine", () => {
 
   it("gives a core input the privacy of its dashboard conversation", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, threadStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const sourceOf = async (visibility: "private" | "public") => {
       const { threadId } = await createAndEnqueueThread(
         configured,
@@ -349,7 +342,7 @@ describe("conversation messages on the core Turn engine", () => {
           message: "hello",
           visibility,
         },
-        { threadStore, queue, state },
+        { threadStore, state },
       );
       const [input] = await configured.sql
         .db()

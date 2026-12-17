@@ -249,7 +249,7 @@ export function createProviderError(
 
 const REFUSAL_STOP_REASONS = new Set(["refusal", "sensitive"]);
 
-export function isProviderRefusal(message: {
+function isProviderRefusal(message: {
   rawStopReason?: string | undefined;
 }): boolean {
   return (

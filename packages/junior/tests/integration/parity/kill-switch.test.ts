@@ -30,37 +30,34 @@ describe.each(ENGINES)("Kill switch on %s", { timeout: 60_000 }, (engine) => {
       }).toEqual({ posts: [], prompts: 0 });
     });
 
-    it.runIf(engine === "core")(
-      "sends no wake from the heartbeat sweep while conversation work is off",
-      async () => {
-        vi.stubEnv("JUNIOR_CONVERSATION_WORK_ENABLED", "false");
-        const fixture = await createEngineFixture({ engine });
-        await fixture.mention({ text: "hi", ts: THREAD_TS });
-        await fixture.drain();
-        await testApp()
-          .sql.db()
-          .update(juniorTurnInbox)
-          .set({ createdAt: sql`now() - interval '1 hour'` })
-          .where(eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)));
-        const wakes: string[] = [];
-        const note = ({ request }: { request: Request }) => {
-          if (
-            request.method === "POST" &&
-            new URL(request.url).pathname.endsWith(`/topic/${TURN_WAKE_TOPIC}`)
-          ) {
-            wakes.push(request.url);
-          }
-        };
-        mswServer.events.on("request:start", note);
-        try {
-          await fixture.heartbeat();
-          await fixture.drain();
-        } finally {
-          mswServer.events.removeListener("request:start", note);
+    it("sends no wake from the heartbeat sweep while conversation work is off", async () => {
+      vi.stubEnv("JUNIOR_CONVERSATION_WORK_ENABLED", "false");
+      const fixture = await createEngineFixture({ engine });
+      await fixture.mention({ text: "hi", ts: THREAD_TS });
+      await fixture.drain();
+      await testApp()
+        .sql.db()
+        .update(juniorTurnInbox)
+        .set({ createdAt: sql`now() - interval '1 hour'` })
+        .where(eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)));
+      const wakes: string[] = [];
+      const note = ({ request }: { request: Request }) => {
+        if (
+          request.method === "POST" &&
+          new URL(request.url).pathname.endsWith(`/topic/${TURN_WAKE_TOPIC}`)
+        ) {
+          wakes.push(request.url);
         }
+      };
+      mswServer.events.on("request:start", note);
+      try {
+        await fixture.heartbeat();
+        await fixture.drain();
+      } finally {
+        mswServer.events.removeListener("request:start", note);
+      }
 
-        expect(wakes).toEqual([]);
-      },
-    );
+      expect(wakes).toEqual([]);
+    });
   });
 });

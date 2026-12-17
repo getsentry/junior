@@ -42,7 +42,6 @@ import {
   type LoadedThread,
 } from "./history";
 import type { VisibleMessage } from "./judge";
-import { createInProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
 import { createPluginTaskDedupe } from "@junior-tests/fixtures/plugin-task-queue";
 import {
   BEFORE_FIRST_EVENT,
@@ -111,7 +110,6 @@ export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
 ): Promise<FixtureAgent> {
-  const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -130,10 +128,8 @@ export async function createFixtureAgent(
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
-      turnEngine: "core",
       limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
-      threadWorkQueue: (consume) => queue.connect(consume),
       pluginTaskQueue: (consume) => ({
         send: async (message, sendOptions) => {
           if (firstPluginTaskSend(message, sendOptions)) {
@@ -149,28 +145,25 @@ export async function createFixtureAgent(
     return {
       app: deployed.app,
       appContext: deployed.context,
-      api: createViewerApi(deployed.context, queue),
+      api: createViewerApi(deployed.context),
     };
   };
   let { app, api, appContext } = await deploy(options);
   const coreQueue = await startEvalCoreQueue(appContext, {
-    run: true,
     fetch: async (request) => await app.request(request),
     track,
   });
-  const workThreadIds = () =>
-    coreQueue?.wokenThreadIds() ?? queue.sentThreadIds();
+  const workThreadIds = () => coreQueue.wokenThreadIds();
 
   let closed = false;
   const close = async (): Promise<void> => {
-    queue.close();
-    while (queue.pending().length > 0 || background.size > 0) {
+    while (background.size > 0) {
       // oxlint-disable-next-line no-await-in-loop -- Settled work can start more work, so check again until none is left.
-      await Promise.allSettled([...queue.pending(), ...background]);
+      await Promise.allSettled(background);
     }
     if (!closed) {
       closed = true;
-      await coreQueue?.close();
+      await coreQueue.close();
       await blob.close();
       const authors = slack.authors();
       const webUsers = await Promise.all(
@@ -203,38 +196,26 @@ export async function createFixtureAgent(
   const waitForIdle = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
-      const waitingDueAtMs = queue.waitingDueAtMs();
       const deadline =
-        Math.max(
-          startedAtMs,
-          queue.latestStartAtMs(),
-          waitingDueAtMs ?? 0,
-          coreQueue?.dueAtMs() ?? 0,
-        ) + IDLE_TIMEOUT_MS;
-      const running = [...queue.running(), ...background];
+        Math.max(startedAtMs, coreQueue.dueAtMs() ?? 0) + IDLE_TIMEOUT_MS;
+      const running = [...background];
       if (running.length === 0) {
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
-        if (queue.running().length > 0 || background.size > 0) continue;
-        if (coreQueue?.hasRetries()) {
+        if (background.size > 0) continue;
+        if (coreQueue.hasRetries()) {
           // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
           await coreQueue.retryNow();
           continue;
         }
-        const coreDueAtMs = (coreQueue?.dueAtMs() ?? 0) + 50;
-        const dueAtMs =
-          coreDueAtMs > Date.now()
-            ? Math.min(queue.waitingDueAtMs() ?? coreDueAtMs, coreDueAtMs)
-            : queue.waitingDueAtMs();
-        if (dueAtMs === undefined) break;
+        const dueAtMs = (coreQueue.dueAtMs() ?? 0) + 50;
+        if (dueAtMs <= Date.now()) break;
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) =>
           setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
         );
-        queue.startDueDeliveries();
         continue;
       }
-      if (background.size === 0 && queue.startDelayedDelivery()) continue;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         throw new Error(
@@ -250,7 +231,7 @@ export async function createFixtureAgent(
         }),
       ]).finally(() => clearTimeout(timer));
     }
-    const errors = [...queue.takeErrors(), ...backgroundErrors.splice(0)];
+    const errors = backgroundErrors.splice(0);
     if (errors.length > 0) {
       throw new AggregateError(errors, "Agent work failed");
     }
@@ -499,7 +480,7 @@ export async function createFixtureAgent(
             "send() needs a Conversation from slackMention() or webMessage()",
           );
         }
-        await queue.asInput(() => sendInput(target, input));
+        await sendInput(target, input);
         sentInputs += 1;
       },
     };
@@ -536,8 +517,7 @@ export async function createFixtureAgent(
           await report({ type: "paused" });
         }
       };
-      queue.setRequeueHook(reportPause);
-      coreQueue?.setYieldHook(failCallOnError(reportPause));
+      coreQueue.setYieldHook(failCallOnError(reportPause));
       slack.setReplyHook(
         failCallOnError(async (post) => {
           await onProgress({ type: "reply", text: post.text }, progressActions);
@@ -565,8 +545,7 @@ export async function createFixtureAgent(
       throw error;
     } finally {
       gateway.setProgressHook(undefined);
-      queue.setRequeueHook(undefined);
-      coreQueue?.setYieldHook(undefined);
+      coreQueue.setYieldHook(undefined);
       slack.setReplyHook(undefined);
     }
     const record = typeof target === "function" ? target() : target;
@@ -684,15 +663,13 @@ export async function createFixtureAgent(
       record,
       async () => {
         if (inputs.length > 1) {
-          queue.hold();
-          coreQueue?.hold();
+          coreQueue.hold();
         }
         try {
           // oxlint-disable-next-line no-await-in-loop -- Inputs of one call arrive in order.
           for (const next of inputs) await sendInput(record, next);
         } finally {
-          queue.release();
-          coreQueue?.release();
+          coreQueue.release();
         }
       },
       options,

@@ -1,7 +1,5 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bindAgentTools } from "@/chat/agent/tools";
-import type { AgentRun } from "@/chat/agent/types";
 import { LISTED_TURN_TOOLS, turnBehavior } from "@/threads/kind-behavior";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
@@ -17,7 +15,6 @@ import {
   createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
-import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -518,49 +515,4 @@ describe("Slack tool registration", () => {
 
     expect(tools).toHaveProperty("imageGenerate");
   });
-});
-
-describe("agent tool binding", () => {
-  afterEach(async () => {
-    await createTestApp();
-  });
-
-  function agentRun() {
-    const spawnAgent = vi.fn();
-    const messageAgent = vi.fn();
-    const environment = {
-      bindSpawnAgent: vi.fn(() => spawnAgent),
-      bindMessageAgent: vi.fn(() => messageAgent),
-    };
-    return {
-      environment,
-      messageAgent,
-      run: {
-        threadId: "local:agent-tools",
-        turnId: "turn-agent-tools",
-        instruction: { text: "hello" },
-        source: createLocalSource("local:agent-tools"),
-        destination: { platform: "local", threadId: "local:agent-tools" },
-        environment,
-      } satisfies AgentRun,
-      spawnAgent,
-    };
-  }
-
-  it.each([
-    { agents: "children", maxAgentDepth: 0, spawns: true },
-    { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },
-    { agents: "children_and_parent", maxAgentDepth: 1, spawns: true },
-  ] as const)(
-    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns",
-    async ({ agents, maxAgentDepth, spawns }) => {
-      const created = await createTestApp({ limits: { maxAgentDepth } });
-      const { environment, messageAgent, run, spawnAgent } = agentRun();
-
-      expect(
-        bindAgentTools(run, agents, created.context.config.bot.maxAgentDepth),
-      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
-      expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
-    },
-  );
 });

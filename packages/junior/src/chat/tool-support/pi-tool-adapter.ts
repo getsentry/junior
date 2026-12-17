@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
@@ -48,11 +47,7 @@ import {
   withToolResultNudges,
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
-import { createExecuteToolTool } from "@/chat/tools/execute-tool";
-import { planToolExposure } from "@/chat/tool-exposure";
-import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import type { SearchToolsRerank } from "@/chat/tool-support/catalog-search-rerank";
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import {
   reviewToolActions,
@@ -67,7 +62,6 @@ import {
 } from "@/chat/guardian/history";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { CodeModeToolOptions } from "@/chat/codemode/bridge";
-import { createCodeModeTool } from "@/chat/tools/codemode";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {
   capToolResult,
@@ -682,101 +676,4 @@ export interface PiAgentToolsOptions {
   > & {
     workspace?: Pick<SandboxWorkspace, "writeFiles">;
   };
-}
-
-export function createPiAgentTools(
-  app: Pick<AppContext, "config" | "stores">,
-  tools: Record<string, AnyToolDefinition>,
-  sandbox: SkillSandbox,
-  {
-    spanContext,
-    searchToolsRerank,
-    onStatus,
-    sandboxTools,
-    pluginAuthOrchestration,
-    onToolCall,
-    agentHooks,
-    threadPrivacy,
-    onToolResult,
-    actionReview,
-    codeMode,
-  }: PiAgentToolsOptions,
-): AgentTool[] {
-  const plannedTools = planToolExposure(tools);
-  const visibleTools: Record<string, AnyToolDefinition> = {
-    ...plannedTools.directTools,
-  };
-  if (visibleTools[SEARCH_TOOLS_NAME] || visibleTools[EXECUTE_TOOL_NAME]) {
-    throw new Error(
-      `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
-    );
-  }
-  if (visibleTools[CODEMODE_TOOL_NAME]) {
-    throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
-  }
-  visibleTools[SEARCH_TOOLS_NAME] = createSearchToolsTool(
-    app,
-    plannedTools.catalogTools,
-    searchToolsRerank,
-  );
-  visibleTools[EXECUTE_TOOL_NAME] = createExecuteToolTool();
-  const pipeline = createToolPipeline(app, {
-    catalogTools: plannedTools.catalogTools,
-    sandbox,
-    spanContext,
-    onStatus,
-    sandboxTools,
-    pluginAuthOrchestration,
-    onToolCall,
-    agentHooks,
-    threadPrivacy,
-    onToolResult,
-    actionReview,
-    workspace: codeMode?.workspace,
-  });
-  if (codeMode) {
-    const modelOnlyTools = [
-      ...Object.keys(visibleTools).filter(
-        (name) => !Object.hasOwn(plannedTools.scriptTools, name),
-      ),
-      CODEMODE_TOOL_NAME,
-    ];
-    visibleTools[CODEMODE_TOOL_NAME] = createCodeModeTool({
-      countToolCall: codeMode.countToolCall,
-      maxToolCallsPerTurn: codeMode.maxToolCallsPerTurn,
-      modelOnlyTools,
-      pipeline,
-      scriptTools: plannedTools.scriptTools,
-    });
-  }
-  return Object.entries(visibleTools).map(([toolName, toolDef]) => ({
-    name: toolName,
-    label: toolName,
-    description: toolDef.description,
-    parameters: toolDef.inputSchema as AgentTool["parameters"],
-    prepareArguments: toolDef.disabledReason
-      ? () => {
-          throw new ToolInputError(
-            disabledToolMessage(toolName, toolDef.disabledReason!),
-          );
-        }
-      : toolDef.prepareArguments,
-    executionMode: toolDef.executionMode,
-    execute: async (
-      toolCallId: unknown,
-      params: unknown,
-      signal?: AbortSignal,
-    ) => {
-      if (typeof toolCallId !== "string" || toolCallId.length === 0) {
-        throw new Error("Pi tool execution requires a non-empty tool call id.");
-      }
-      return await pipeline.callFromModel({
-        params,
-        signal,
-        toolCallId,
-        toolDef,
-        toolName,
-      });
-    },
-  }));
 }

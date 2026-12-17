@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
@@ -13,7 +13,6 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { createTestMessage } from "../fixtures/slack-harness";
@@ -328,7 +327,7 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
 
-    const coreApp = patchConfig(testApp(), { turnEngine: "core" });
+    const coreApp = testApp();
     await stopThreadTree(harness.withAppQueue(coreApp), [harness.threadId], {
       stoppedAtMs: Date.now(),
     });

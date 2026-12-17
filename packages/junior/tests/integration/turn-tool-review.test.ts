@@ -13,8 +13,6 @@ import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import { setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import {
   DENIED_REASON,
   mockGuardianAllows,
@@ -112,7 +110,7 @@ async function fireTimer(
   harness: TurnHarness,
   creator?: WatchCreator,
 ): Promise<AppContext> {
-  const app = patchConfig(base, { turnEngine: "core" });
+  const app = base;
   await createTimerWatch(app, {
     threadId: harness.threadId,
     creator,
@@ -123,7 +121,6 @@ async function fireTimer(
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createThreadWorkQueueTestAdapter(),
   });
   return app;
 }

@@ -9,15 +9,11 @@ import {
   spaceSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { InProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
 import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";
 
-export function createViewerApi(
-  app: AppContext,
-  queue: InProcessWorkQueue,
-): Hono<JuniorApiEnv> {
+export function createViewerApi(app: AppContext): Hono<JuniorApiEnv> {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (request, next) => {
     const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
@@ -26,7 +22,7 @@ export function createViewerApi(
     request.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi({ app, threadWorkQueue: queue }));
+  api.route("/", createJuniorApi({ app }));
   return api;
 }
 

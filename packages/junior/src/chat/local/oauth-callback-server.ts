@@ -58,7 +58,7 @@ export async function startLocalOAuthCallbackServer(
     | "state"
     | "stores"
   >,
-  options: { engineCtx?: HostEngineContext } = {},
+  options: { engineCtx: HostEngineContext },
 ): Promise<LocalOAuthCallbackServer> {
   const botName = app.config.bot.name;
   let pendingAuthorization: PendingAuthorization | undefined;
@@ -141,7 +141,7 @@ export async function startLocalOAuthCallbackServer(
     try {
       const request = new Request(requestUrl, { method: "GET" });
       const response = mcpMatch
-        ? await handleMcpOAuthCallback(app, request, provider, waitUntil, {
+        ? await handleMcpOAuthCallback(app, request, provider, {
             botName,
             engineCtx: options.engineCtx,
           })

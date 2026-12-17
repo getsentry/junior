@@ -23,7 +23,6 @@ const listWorkspaces = call("listWorkspaces", {});
 async function fixtureWith(engine: Engine, ...names: string[]) {
   const fixture = await createEngineFixture({
     engine,
-    flippable: true,
     plugins: [githubPlugin],
   });
   for (const name of names) {
@@ -88,27 +87,6 @@ describe.each(ENGINES)(
       const listed = fixture.listed();
       expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
     });
-
-    it.runIf(engine === "main")(
-      "saves the outcome in the Event Message",
-      async () => {
-        const fixture = await fixtureWith(engine, "relay");
-        fixture.model.reply(switchTo("relay"), "Building.", "Ready.");
-
-        await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
-        await fixture.drain();
-        await fixture.snapshotReady("relay");
-
-        const updates = (
-          await fixture.events(fixture.threadId(THREAD_TS))
-        ).filter((event) => event.type === "message_updated");
-        expect(updates.map((event) => event.payload["text"])).toEqual([
-          expect.stringContaining(
-            "<summary>Switched the sandbox to Workspace relay.",
-          ),
-        ]);
-      },
-    );
 
     it("switches only to the last requested Workspace", async () => {
       const fixture = await fixtureWith(engine, "relay", "docs");

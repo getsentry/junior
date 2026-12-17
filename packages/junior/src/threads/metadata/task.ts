@@ -110,7 +110,7 @@ async function readNewerTurnNeedingMetadata(
     .limit(CATCH_UP_TURN_LIMIT);
   /* oxlint-disable no-await-in-loop -- Newest first: stop at the first Turn that needs metadata. CATCH_UP_TURN_LIMIT caps the loop. */
   for (const row of rows) {
-    const record = await readCompletedTurn(app, threadId, row.turnId);
+    const record = await readCompletedTurn(app, row.turnId);
     if (!record) continue;
     if ((await turnSkipReason(app, threadId, record)) === undefined) {
       return { terminalSeq: row.seq, turnId: row.turnId };
@@ -224,7 +224,7 @@ export async function updateThreadMetadata(
   },
 ): Promise<void> {
   const { threadId, turnId } = args;
-  const record = await readCompletedTurn(app, threadId, turnId);
+  const record = await readCompletedTurn(app, turnId);
   if (!record) {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }

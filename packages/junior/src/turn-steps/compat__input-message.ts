@@ -19,7 +19,7 @@ import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
 import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import type { ThreadMessage } from "@/chat/state/thread";
 
 export type CompatVisibleMessage = Pick<

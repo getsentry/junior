@@ -36,7 +36,7 @@ import {
 } from "@/chat/slack/outbound";
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
-import { deferThreadMove } from "@/chat/task-execution/store";
+import { deferThreadMove } from "@/chat/slack/deferred-thread-move";
 import { mapBounded } from "@/fan-out";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import type {
@@ -330,7 +330,6 @@ async function continueHere(
       return;
     }
     const waiting = await deferThreadMove(app, {
-      state: app.state,
       threadId: click.threadId,
       move: click,
     });

@@ -107,7 +107,7 @@ describe.each(ENGINES)(
     });
 
     describe("tools-guardian:slack-public-search-steering-token", () => {
-      it("takes the token of the run's first message on main and of the newest input on core", async () => {
+      it("takes the token of the newest input", async () => {
         const fixture = await createEngineFixture({ engine });
         queueSearchResult();
         const step = heldReply({
@@ -133,7 +133,7 @@ describe.each(ENGINES)(
 
         const calls = getCapturedSlackApiCalls("assistant.search.context");
         expect(calls.map(({ params }) => params["action_token"])).toEqual([
-          engine === "core" ? NEXT_ACTION_TOKEN : ACTION_TOKEN,
+          NEXT_ACTION_TOKEN,
         ]);
       });
     });

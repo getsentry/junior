@@ -8,10 +8,7 @@ import {
   threadFeedSchema,
   spaceSchema,
 } from "@/api/schema";
-import { createThreadWorkQueueTestAdapter } from "./thread-work";
 import { signedInViewer } from "./user";
-
-export const queue = createThreadWorkQueueTestAdapter();
 
 export function apiFor(
   appContext: AppContext,
@@ -22,7 +19,7 @@ export function apiFor(
     if (email) context.set("viewer", await signedInViewer(appContext, email));
     await next();
   });
-  app.route("/", createJuniorApi({ app: appContext, threadWorkQueue: queue }));
+  app.route("/", createJuniorApi({ app: appContext }));
   return app;
 }
 

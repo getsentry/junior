@@ -24,7 +24,6 @@ import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const NO_DESTINATION: Delivery = {
   send: async () => {
@@ -61,17 +60,14 @@ describe("ACP prompts on the core Turn engine", () => {
 
   it("finds a prompt's Turn by its input once placement gives it one and resumes its stream after the last sent message", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, threadStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
       threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
-      queue,
       state,
     });
     const send = vi.spyOn(configured.queue, "send");
@@ -172,17 +168,11 @@ describe("ACP prompts on the core Turn engine", () => {
           bot: configured.config.bot,
           tools: withStepClient(staticTools([])),
           delivery: NO_DESTINATION,
-          compat__mainWorkQueue: createVercelThreadWorkQueue(configured),
         }),
       ],
       [
         TURN_ENDED_TOPIC,
-        turnEndedConsumer(
-          engineCtx,
-          NO_DESTINATION,
-          configured,
-          createVercelThreadWorkQueue(configured),
-        ),
+        turnEndedConsumer(engineCtx, NO_DESTINATION, configured),
       ],
     ]);
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
@@ -226,17 +216,14 @@ describe("ACP prompts on the core Turn engine", () => {
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, threadStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
       threadStore,
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
-      queue,
       state,
     });
     const threadId = `local:acp:${"3".repeat(32)}`;
@@ -270,18 +257,15 @@ describe("ACP prompts on the core Turn engine", () => {
 
   it("ends a prompt as cancelled when a stop cancels its Turn before it starts", async () => {
     const configured = patchConfig(testApp(), {
-      turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
-    const { actor, threadStore, queue, state } =
-      await createThreadFixture(configured);
+    const { actor, threadStore, state } = await createThreadFixture(configured);
     const engineCtx = createEngineContext(configured);
     const threads = createAcpThreads(configured, {
       sql: configured.sql,
       threadStore,
       coreTurns: engineCtx,
       eventStore: configured.stores.events,
-      queue,
       state,
     });
     const threadId = `local:acp:${"4".repeat(32)}`;

@@ -7,11 +7,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import {
-  THREAD_ID,
-  SLACK_DESTINATION,
-  createThreadWorkQueueTestAdapter,
-} from "../../fixtures/thread-work";
+import { THREAD_ID, SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
 
@@ -31,15 +27,9 @@ const resource = {
   type: "job",
 };
 
-async function pluginEvents(
-  queue: ReturnType<typeof createThreadWorkQueueTestAdapter>,
-) {
+async function pluginEvents() {
   let events: ToolRegistrationHookContext["events"] | undefined;
   const { context } = await createTestApp({
-    threadWork: () => ({
-      queue,
-      run: async () => ({ status: "completed" }),
-    }),
     plugins: defineJuniorPlugins([
       defineJuniorPlugin({
         manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -82,7 +72,7 @@ async function pluginEvents(
 
 describe("Quiet Events", () => {
   it("lists only the events that start a Turn in the subscribe result", async () => {
-    const events = await pluginEvents(createThreadWorkQueueTestAdapter());
+    const events = await pluginEvents();
 
     await expect(
       events.subscribe({
@@ -95,7 +85,7 @@ describe("Quiet Events", () => {
   });
 
   it("rejects a Watch whose every event is quiet", async () => {
-    const events = await pluginEvents(createThreadWorkQueueTestAdapter());
+    const events = await pluginEvents();
 
     await expect(
       events.subscribe({

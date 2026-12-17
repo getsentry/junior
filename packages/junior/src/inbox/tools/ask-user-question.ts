@@ -128,7 +128,7 @@ export function createAskUserQuestionTool(
         item,
         nowMs: Date.now(),
       });
-      await publishWaiting(context.app, services, context.threadId, item);
+      await publishWaiting(context.app, context.threadId, item);
       return {
         awaits_answer: true as const,
         item: itemResult(context.app, item),
@@ -143,7 +143,6 @@ async function publishWaiting(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  services: InboxItemToolServices,
   threadId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {
@@ -152,7 +151,6 @@ async function publishWaiting(
     threadId,
     { type: "waiting", inboxItemId: item.id },
     {
-      queue: services.queue(),
       update: async () => ({
         status: "waiting",
         text: item.body,

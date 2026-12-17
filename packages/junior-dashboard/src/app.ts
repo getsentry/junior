@@ -16,7 +16,6 @@ import {
   updateViewerDisplayName,
   type UserSettings,
   type AppContext,
-  type ThreadWorkQueue,
   type JuniorApiVariables,
 } from "@sentry/junior/api";
 import {
@@ -155,7 +154,6 @@ interface DashboardRuntimeOptions extends JuniorDashboardOptions {
   app: AppContext;
   allowedDomains?: string[];
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  threadWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: DashboardPluginRoute[];
 }
 
@@ -718,7 +716,6 @@ export function createDashboardApp(
     "/",
     createJuniorApi({
       app: options.app,
-      threadWorkQueue: options.threadWorkQueue,
     }),
   );
   const dashboardConfig = (): DashboardConfig => ({

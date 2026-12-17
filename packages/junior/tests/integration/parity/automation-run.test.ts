@@ -283,7 +283,7 @@ describe.each(ENGINES)(
     });
 
     describe("delivery:auto-run-outcome-retry-order", () => {
-      it("posts its other outcomes while one outcome's post waits for a retry on core, and holds them back on main", async () => {
+      it("posts its other outcomes while one outcome's post waits for a retry", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply({
           text: "",
@@ -300,11 +300,7 @@ describe.each(ENGINES)(
 
         expect(
           fixture.slackMessages().map((message) => message.channel),
-        ).toEqual(
-          engine === "main"
-            ? [TEST_CHANNEL_ID, TEST_CHANNEL_ID, OTHER_CHANNEL_ID]
-            : [TEST_CHANNEL_ID, OTHER_CHANNEL_ID, TEST_CHANNEL_ID],
-        );
+        ).toEqual([TEST_CHANNEL_ID, OTHER_CHANNEL_ID, TEST_CHANNEL_ID]);
       });
     });
 

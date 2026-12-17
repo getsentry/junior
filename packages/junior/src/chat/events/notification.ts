@@ -15,12 +15,8 @@ import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
 } from "@/chat/state/thread";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { RuntimeInstructionInput } from "@/chat/agent/types";
-import type {
-  AppendAndEnqueueInboundMessageResult,
-  InboundMessage,
-} from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { AppendInboundMessageResult } from "@/chat/task-execution/inbound-message";
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
 import { eventGuidance } from "@/chat/events/catalog";
@@ -175,46 +171,6 @@ export function renderEventTaskBatch(
     });
   }
   return renderTaskBatchInput({ groups: [...groups.values()] });
-}
-
-export function renderEventBatchInputs(
-  messages: readonly InboundMessage[],
-  rendered: ReadonlyMap<string, RuntimeInstructionInput> = new Map(),
-): RuntimeInstructionInput[] {
-  const entries: EventBatchEntry[] = [];
-  const others: InboundMessage[] = [];
-  for (const message of messages) {
-    const saved = readEventTaskFacts(message);
-    if (!saved) {
-      others.push(message);
-      continue;
-    }
-    const { facts, metadata, watchId } = saved;
-    entries.push({
-      watchId,
-      facts,
-      eventType: metadata.event.eventType,
-      source: metadata.event.namespace,
-    });
-  }
-
-  const ownInputs = (list: readonly InboundMessage[]) =>
-    list
-      .map(
-        (message): RuntimeInstructionInput =>
-          rendered.get(message.inboundMessageId) ?? {
-            kind: "runtime",
-            text: message.input.text.trim(),
-          },
-      )
-      .filter((input) => input.text);
-  if (entries.length < 2) {
-    return ownInputs(messages);
-  }
-  return [
-    { kind: "runtime", text: renderEventTaskBatch(entries) },
-    ...ownInputs(others),
-  ];
 }
 
 function messageEvent(message: InboundMessage): ThreadMessageEvent[] {
@@ -387,11 +343,10 @@ export async function enqueueEventNotification(
     doneBy?: EventDoneBy | undefined;
     event: EventNotification;
     people?: readonly string[] | undefined;
-    queue: ThreadWorkQueue;
     subscription: Watch;
     state?: StateAdapter | undefined;
   },
-): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+): Promise<AppendInboundMessageResult | { status: "held" }> {
   const task = {
     ...eventTaskFacts(
       app,
@@ -426,8 +381,5 @@ export async function enqueueEventNotification(
         source: args.event.namespace,
       }),
     }),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
   });
 }

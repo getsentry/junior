@@ -2,7 +2,6 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getInboxItem } from "@/inbox/store";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { mswServer } from "../../msw/server";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { linkSlackUser } from "../../fixtures/slack-user";
@@ -22,18 +21,20 @@ import {
 } from "../../fixtures/slack/inbox-item-cards";
 import { ask } from "../../fixtures/questions";
 import { useAppContext } from "../../fixtures/app-context";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
+import { turnInputs } from "../../fixtures/turn-inputs";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("Slack webhook: who answers an Inbox item card", () => {
   beforeEach(setUpInboxItemCards);
   afterEach(tearDownInboxItemCards);
 
   it("lets only an assignee act on a private item card", async () => {
-    const { click, state } = inboxItemCardHarness(testApp());
+    const { click } = inboxItemCardHarness(testApp());
     await slackThread(testApp(), THREAD, "private");
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
@@ -69,11 +70,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     expect(JSON.stringify(blocksOf(updates[0]))).toContain(
       "ana@example.com dismissed this",
     );
-    const work = await getThreadWorkState({
-      threadId: THREAD,
-      state,
-    });
-    expect(work?.messages ?? []).toEqual([]);
+    expect(await turnInputs(testApp())).toEqual([]);
     const saved = projectThreadMessages(
       await testApp().stores.events.loadMessageHistory(THREAD),
     );
@@ -83,7 +80,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
   });
 
   it("lets anyone in a public channel answer its question", async () => {
-    const { click, interact, state } = inboxItemCardHarness(testApp(), {
+    const { click, interact } = inboxItemCardHarness(testApp(), {
       allowedDomains: ["example.com"],
     });
     const emails: Record<string, string> = {
@@ -157,13 +154,11 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       closedBy: { email: "ben@example.com" },
       status: "done",
     });
-    const work = await getThreadWorkState({
-      threadId: THREAD,
-      state,
+    const inputs = await turnInputs(testApp());
+    expect(inputs.map((input) => input.threadId)).toEqual([THREAD]);
+    expect(inputs[0]!.payload).toMatchObject({
+      actor: { userId: "U456" },
+      text: expect.stringContaining("Decision (q1): Ship it"),
     });
-    expect(work?.messages.map((message) => message.input.authorId)).toEqual([
-      "U456",
-    ]);
-    expect(work?.messages[0]?.input.text).toContain("Decision (q1): Ship it");
   });
 });

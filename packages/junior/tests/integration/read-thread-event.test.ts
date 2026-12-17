@@ -5,15 +5,7 @@ import {
   type ProposalReviewer,
 } from "../fixtures/guardian-gate";
 import { describe, expect, it, vi } from "vitest";
-import { createResumeState } from "@/chat/agent/resume";
-import { commitMessages } from "@/threads/projection";
 import { MAX_THREAD_EVENT_SEQ } from "@/threads/history";
-import { renderCurrentInstruction } from "@/chat/current-instruction";
-import type { PiMessage } from "@/core/model/pi-messages";
-import {
-  compactWithPreparedSummary,
-  writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
 import { runCodeModeScript } from "@/chat/codemode/bridge";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
@@ -76,25 +68,13 @@ async function runScript(source: string) {
     onDecision: async () => undefined,
     guardian: (batch) => proposalGuardian({ review }, batch),
   });
-  const resume = createResumeState(testApp(), {
-    maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-    historySeqs: [],
-    checkpoint: { resumed: false, sliceId: 1 },
-    threadId: CURRENT_THREAD_ID,
-    destination: context().destination,
-    durability: {},
-    recordActiveMcpProviders: async () => undefined,
-    runSource: SOURCE,
-    startedAtMs: Date.now(),
-    surface: "internal",
-    turnId: "turn-read-event",
-  });
+  let toolCalls = 0;
   const { scriptTools } = planToolExposure(
     createTools([], {}, context(), { toolState: createToolState() }),
   );
   const result = await runCodeModeScript({
     maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-    countToolCall: resume.countToolCall,
+    countToolCall: () => ++toolCalls,
     modelOnlyTools: [],
     pipeline: createToolPipeline(testApp(), {
       actionReview,
@@ -239,96 +219,6 @@ describe("readThreadEvent", () => {
     expect(atColumnMax.value).toContain(
       `Thread event not found: seq ${MAX_THREAD_EVENT_SEQ}`,
     );
-  });
-
-  it("reads back a tool result that a prepared-summary swap cleared", async () => {
-    await recordSlackThread({
-      channelId: "C123",
-      threadId: CURRENT_THREAD_ID,
-      visibility: "public",
-    });
-    const log = Array.from(
-      { length: 400 },
-      (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
-    ).join("\n");
-    const ask = (text: string, timestamp: number) =>
-      ({
-        role: "user",
-        content: [{ type: "text", text: renderCurrentInstruction(text) }],
-        timestamp,
-      }) as PiMessage;
-    const reply = (timestamp: number) =>
-      ({
-        role: "assistant",
-        content: [
-          { type: "toolCall", id: "call-bash", name: "bash", arguments: {} },
-        ],
-        api: "openai-responses",
-        provider: "openai",
-        model: "test-model",
-        usage: { input: 400_000, output: 20, totalTokens: 400_020 },
-        stopReason: "toolUse",
-        timestamp,
-      }) as PiMessage;
-    const earlier = [ask("Start the deploy.", 1)];
-    const marked = await commitMessages(testApp(), {
-      threadId: CURRENT_THREAD_ID,
-      messages: earlier,
-    });
-    await testApp().stores.events.append(CURRENT_THREAD_ID, [
-      {
-        createdAtMs: 2,
-        data: {
-          type: "compaction_prepared",
-          markSeq: marked.committedSeq,
-          historyVersion: marked.historyVersion,
-          modelId: "openai/gpt-5.4",
-          outcome: "ready",
-          summary: "The person started a deploy.",
-        },
-      },
-    ]);
-    const messages = [
-      ...earlier,
-      ask("Show the deploy log.", 3),
-      reply(4),
-      {
-        role: "toolResult",
-        toolCallId: "call-bash",
-        toolName: "bash",
-        content: [{ type: "text", text: log }],
-        isError: false,
-        timestamp: 5,
-      } as PiMessage,
-      ask("What was the last checksum?", 6),
-    ];
-    await commitMessages(testApp(), {
-      threadId: CURRENT_THREAD_ID,
-      messages,
-    });
-
-    const swap = await compactWithPreparedSummary(
-      {
-        app: testApp(),
-        contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        threadId: CURRENT_THREAD_ID,
-        mode: "blocking",
-        modelId: "openai/gpt-5.4",
-        piMessages: messages,
-      },
-      async () => ({ summary: "Unused." }),
-      writeCompactionPlan,
-    );
-    expect(swap.compacted).toBe(true);
-    const cleared = JSON.stringify(swap.piMessages);
-    const seq = /readThreadEvent\(\{ seq: (\d+) \}\)/.exec(cleared)?.[1];
-    expect(cleared).not.toContain(log);
-    expect(seq).toBeDefined();
-
-    const result = await runScript(`
-      return await tools.readThreadEvent({ seq: ${seq} });
-    `);
-    expect(result.value).toMatchObject({ tool_name: "bash", text: log });
   });
 
   it("refuses events of a private conversation outside the current tree", async () => {

@@ -112,19 +112,13 @@ describe.each(ENGINES)(
 
         expect(links()).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
-        expect(await countEvents(fixture, id, "turn_started")).toBe(
-          engine === "core" ? 1 : 2,
-        );
+        expect(await countEvents(fixture, id, "turn_started")).toBe(1);
 
         await fixture.approve(links()[0]!);
         await fixture.drain();
 
-        expect(fixture.model.agentPrompts()).toHaveLength(
-          engine === "core" ? 2 : 3,
-        );
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(
-          engine === "core" ? ANSWER : CONNECTED,
-        );
+        expect(fixture.model.agentPrompts()).toHaveLength(2);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
       });
 
       it("answers the newest request with the first link after the person asks again", async () => {
@@ -146,10 +140,8 @@ describe.each(ENGINES)(
         await fixture.drain();
         const id = fixture.threadId(THREAD_TS);
 
-        expect(links()).toHaveLength(engine === "core" ? 1 : 2);
-        expect(await countEvents(fixture, id, "turn_started")).toBe(
-          engine === "core" ? 1 : 2,
-        );
+        expect(links()).toHaveLength(1);
+        expect(await countEvents(fixture, id, "turn_started")).toBe(1);
 
         await fixture.approve(links()[0]!);
         await fixture.drain();
@@ -232,12 +224,8 @@ describe.each(ENGINES)(
           await fixture.drain();
 
           expect(fixture.model.agentPrompts()).toHaveLength(2);
-          expect(await countEvents(fixture, id, "turn_started")).toBe(
-            engine === "core" ? 1 : 2,
-          );
-          expect(await countEvents(fixture, id, "turn_completed")).toBe(
-            engine === "core" ? 1 : 2,
-          );
+          expect(await countEvents(fixture, id, "turn_started")).toBe(1);
+          expect(await countEvents(fixture, id, "turn_completed")).toBe(1);
           expect(await readAuthorization()).toBeFalsy();
         });
       });

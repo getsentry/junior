@@ -3,7 +3,6 @@ import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { stopThread } from "@/threads/stop";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   threadAncestors,
   threadDescendants,
@@ -142,7 +141,6 @@ export async function stopArchivedWork(
     | "stores"
   >,
   threadId: string,
-  queue: ThreadWorkQueue,
 ): Promise<void> {
   const db = app.sql.db();
   const [target] = await db
@@ -172,7 +170,6 @@ export async function stopArchivedWork(
   await mapBounded(stops, ({ threadId }) =>
     stopThread(app, {
       threadId,
-      queue,
       sentAtMs: tree.get(threadId)?.archivedAt?.getTime(),
     }),
   );
@@ -199,7 +196,6 @@ async function archiveThread(
   viewer: User,
   threadId: string,
   body: { applyToChildren: boolean; archived: boolean; lastSeenAt: string },
-  services: { queue: ThreadWorkQueue },
 ): Promise<{ archivedAt: string | null }> {
   const db = app.sql.db();
   const access = await readThreadAccessFromSql(db, [threadId], viewer);
@@ -225,7 +221,7 @@ async function archiveThread(
   );
   switch (result.status) {
     case "archived":
-      await stopArchivedWork(app, threadId, services.queue);
+      await stopArchivedWork(app, threadId);
       await markThreadRead(db, viewer, threadId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
@@ -255,7 +251,6 @@ export async function archiveThreads(
   app: ArchiveApp,
   viewer: User,
   body: z.output<typeof archiveThreadsBodySchema>,
-  services: { queue: ThreadWorkQueue },
 ): Promise<ArchiveThreadsResponse> {
   if (body.filter === "done") {
     return await archiveViewerDoneThreads(app, viewer);
@@ -263,17 +258,11 @@ export async function archiveThreads(
   const threads: ArchiveThreadsResponse["threads"] = [];
   for (const { threadId, lastSeenAt } of body.threads ?? []) {
     // oxlint-disable-next-line no-await-in-loop -- Threads change in order, so a failure leaves the ones before it changed.
-    const { archivedAt } = await archiveThread(
-      app,
-      viewer,
-      threadId,
-      {
-        applyToChildren: body.applyToChildren ?? false,
-        archived: body.archived,
-        lastSeenAt,
-      },
-      services,
-    );
+    const { archivedAt } = await archiveThread(app, viewer, threadId, {
+      applyToChildren: body.applyToChildren ?? false,
+      archived: body.archived,
+      lastSeenAt,
+    });
     threads.push({ threadId, archivedAt });
   }
   return { threads };

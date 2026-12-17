@@ -19,7 +19,6 @@ import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
@@ -45,7 +44,7 @@ import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/chat/task-execution/state";
+} from "@/chat/task-execution/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
@@ -63,6 +62,9 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+
+const SLACK_THREAD_OPTOUT_ACK =
+  "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
 type PassiveRouteApp = Pick<
   AppContext,

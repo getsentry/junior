@@ -172,7 +172,7 @@ describe.each(ENGINES)(
           });
           await stop(fixture, path);
         });
-        expect(firstStopFailed).toBe(engine === "core");
+        expect(firstStopFailed).toBe(true);
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(0);
@@ -231,21 +231,8 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
       it("runs a waiting message when the stop fails before it cancels", async () => {
-        if (engine === "core") {
-          await failFirstEventInsert(
-            testApp().sql,
-            `new.type = 'turn_started'`,
-          );
-        }
+        await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
         const fixture = await createEngineFixture({ engine });
-        let failWrites = false;
-        const set = fixture.state.set.bind(fixture.state);
-        vi.spyOn(fixture.state, "set").mockImplementation(
-          async (key, value, ttlMs) => {
-            if (failWrites) throw new Error("state unavailable");
-            return set(key, value, ttlMs);
-          },
-        );
         fixture.model.reply("FIRST-DONE");
         let threadId = "";
         let stopError = "";
@@ -256,7 +243,6 @@ describe.each(ENGINES)(
             visibility: "private",
           });
           threadId = first.threadId;
-          failWrites = engine === "main";
           await fixture
             .webRequest(`${threadPath(threadId)}/stop`, {
               method: "POST",
@@ -264,7 +250,6 @@ describe.each(ENGINES)(
             .catch((error: unknown) => {
               stopError = String(error);
             });
-          failWrites = false;
         });
         await fixture.drain();
 
@@ -275,48 +260,6 @@ describe.each(ENGINES)(
           "turn_started",
           "assistant: FIRST-DONE",
           "turn_completed: success",
-        ]);
-      });
-    });
-
-    describe("turn-lifecycle:stop-retry-after-save-returns-input", () => {
-      it("gives the stopped message back to a retry of a stop that failed after it saved", async () => {
-        const { fixture, threadId, path, release } =
-          await runningThread(engine);
-        await post(fixture, `${path}/messages`, {
-          idempotencyKey: "later",
-          message: "WEB-LATER",
-        });
-        const mutationLock = `junior:conversation:v2:mutation:${threadId}`;
-        let failLock = true;
-        const acquireLock = fixture.state.acquireLock.bind(fixture.state);
-        vi.spyOn(fixture.state, "acquireLock").mockImplementation(
-          async (key, ttlMs) => {
-            if (failLock && key === mutationLock) {
-              failLock = false;
-              throw new Error("state unavailable");
-            }
-            return acquireLock(key, ttlMs);
-          },
-        );
-        let stopError = "";
-        await stop(fixture, path).catch((error: unknown) => {
-          stopError = String(error);
-        });
-        const retried = await stop(fixture, path);
-        release();
-        await fixture.drain();
-
-        expect(failLock).toBe(false);
-        expect(stopError).toContain("returned 500");
-        expect(retried.stoppedMessages.map(({ text }) => text)).toEqual([
-          "WEB-LATER",
-        ]);
-        expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(await transcript(fixture, threadId)).toEqual([
-          "user: WEB-FIRST",
-          "turn_started",
-          "turn_completed: cancelled",
         ]);
       });
     });

@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type { Thread, ThreadStore } from "@/threads/store";
-import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import {
   resolveThreadRouting,
-  resolveTurnResumeRouting,
   resolveTurnSessionRouting,
 } from "@/chat/services/turn-session-routing";
 import type { SessionSource } from "@/chat/source";
@@ -107,32 +105,6 @@ describe("resolveTurnSessionRouting", () => {
       }),
     ).rejects.toThrow(
       "Thread slack:C123:1712345.0001 is missing durable routing metadata",
-    );
-  });
-});
-
-describe("resolveTurnResumeRouting", () => {
-  it("rejects a dispatch that belongs to another conversation", async () => {
-    const { record: dispatch } = await createOrGetDispatch(testApp(), {
-      nowMs: Date.now(),
-      options: {
-        destination: DESTINATION,
-        destinationVisibility: "private",
-        idempotencyKey: "other-conversation",
-        input: "Post the scheduled digest.",
-        source: { kind: "scheduled_automation" },
-      },
-      plugin: "scheduler",
-    });
-
-    await expect(
-      resolveTurnResumeRouting(testApp(), {
-        threadId: "agent-dispatch:other",
-        threadStore: threadStore(),
-        dispatchId: dispatch.id,
-      }),
-    ).rejects.toThrow(
-      `Dispatch ${dispatch.id} belongs to agent-dispatch:${dispatch.id}, not agent-dispatch:other`,
     );
   });
 });

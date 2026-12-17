@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import { attachmentUploadSchema } from "@/api/schema";
+import { juniorTurnInbox } from "@/db/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { loadInputAttachments } from "@/chat/attachments/model-input";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
@@ -10,19 +11,23 @@ import { createThreadFixture } from "../../fixtures/thread";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
-
-useMainTurnEngine();
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
 useDatabase();
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aU1sAAAAASUVORK5CYII=",
   "base64",
 );
 const HOUR_MS = 60 * 60 * 1000;
+
+const turnInboxRows = () =>
+  testApp().sql.db().select({ id: juniorTurnInbox.id }).from(juniorTurnInbox);
 
 async function createWebApp() {
   const fixture = await createThreadFixture(testApp());
@@ -37,7 +42,6 @@ async function createWebApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: storage },
-      threadWorkQueue: fixture.queue,
       waitUntil: () => undefined,
     }),
   );
@@ -81,7 +85,7 @@ async function createWebApp() {
 
 describe("web attachment input", () => {
   it("sends uploaded files by id and shows them only to participants", async () => {
-    const { app, fixture, json, owner, storage, upload } = await createWebApp();
+    const { app, json, owner, storage, upload } = await createWebApp();
     const idempotencyKey = "upload-create";
     const uploadIds = [
       await upload({
@@ -174,11 +178,11 @@ describe("web attachment input", () => {
     expect(input[1]?.promptText).toContain(`attachment_id: ${uploadIds[1]}`);
     expect(input[1]?.promptText).toContain("Use loadAttachment");
     expect(input[2]?.data).toBeUndefined();
-    expect(fixture.queue.queuedMessages()).toHaveLength(1);
+    await expect(turnInboxRows()).resolves.toHaveLength(1);
   });
 
   it("rejects uploads that the Message cannot use", async () => {
-    const { app, fixture, json, owner, reserve, upload } = await createWebApp();
+    const { app, json, owner, reserve, upload } = await createWebApp();
     const send = (idempotencyKey: string, uploadIds: string[]) =>
       app.request("/api/threads", {
         body: JSON.stringify({ idempotencyKey, message: "Look", uploadIds }),
@@ -214,7 +218,7 @@ describe("web attachment input", () => {
       method: "POST",
     });
     expect(outsiderUpload.status).toBe(404);
-    expect(fixture.queue.queuedMessages()).toHaveLength(0);
+    await expect(turnInboxRows()).resolves.toHaveLength(0);
   });
 
   it("sends only small images to the model and deletes unsent uploads", async () => {

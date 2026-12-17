@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Breaking Changes 🛠
+
+- (core) Remove main's Turn engine. Every input now runs on the core Turn engine.
+  - `createApp({ threadWork })` and `createApp({ threadWorkQueue })` are removed.
+  - `createApp({ turnEngine })` accepts only `"core"` and has no effect. A later release removes it.
+  - `JUNIOR_TURN_ENGINE` and the `turn.engine` Space and channel configuration are removed. A migration deletes stored `turn.engine` values.
+  - `@sentry/junior/api` no longer exports `ThreadWorkQueue`, and `createJuniorApi` no longer takes `threadWorkQueue`.
+
 ## 0.353.0
 
 ### New Features ✨

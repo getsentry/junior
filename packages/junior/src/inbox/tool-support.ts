@@ -17,7 +17,6 @@ import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { inboxItemHeadline } from "./subject-heads";
 
 export const INBOX_TOOL_SOURCE = {
@@ -41,14 +40,13 @@ export type InboxItemToolContext = Pick<
 
 export interface InboxItemToolServices {
   findMentionedUserId: FindMentionedUserId;
-  queue: () => ThreadWorkQueue;
   show: ShowInboxItem;
 }
 
 export function inboxItemDelivery(
   services: InboxItemToolServices,
 ): InboxItemDelivery {
-  return { queue: services.queue(), show: services.show };
+  return { show: services.show };
 }
 
 export function ownerLinks(item: InboxItem | undefined): string[] {

@@ -6,15 +6,9 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { THREAD_QUEUE_SCHEMA_VERSION } from "@/chat/task-execution/queue";
-import { createVercelThreadWorkCallback } from "@/chat/task-execution/vercel-callback";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { Env } from "@/config/fields";
 import { publishWake } from "@/core/turn/wake";
-import {
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
-  JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
-} from "@/deployment";
+import { JUNIOR_TURN_WAKE_CALLBACK_ROUTE } from "@/deployment";
 import {
   createGatewayModelClient,
   turnWakeConsumer,
@@ -22,11 +16,7 @@ import {
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { useAppContext } from "../../fixtures/app-context";
 import { useConfig } from "../../fixtures/config";
-import {
-  createEngineFixture,
-  ENGINES,
-  type Engine,
-} from "../../fixtures/engine";
+import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { freeLocalPort } from "../../fixtures/local-port";
 import { mswServer } from "../../msw/server";
 import { createRecordingDelivery } from "../../fixtures/recording-delivery";
@@ -52,11 +42,6 @@ afterEach(async () => {
 const configure = (env: Env = {}): AppContext =>
   useConfig(testApp(), { queue: { apiUrl: QUEUE_API_URL } }, env);
 
-const WAKE_ROUTE: Record<Engine, string> = {
-  main: JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
-  core: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
-};
-
 function recordQueueRequests() {
   const topics: string[] = [];
   let acks = 0;
@@ -76,26 +61,11 @@ function recordQueueRequests() {
   return { topics, acks: () => acks };
 }
 
-async function sendWake(engine: Engine, app: AppContext): Promise<void> {
-  if (engine === "main") {
-    await createVercelThreadWorkQueue(app).send({
-      schemaVersion: THREAD_QUEUE_SCHEMA_VERSION,
-      threadId: THREAD_ID,
-    });
-  } else {
-    await publishWake(createEngineContext(app), THREAD_ID);
-  }
+async function sendWake(app: AppContext): Promise<void> {
+  await publishWake(createEngineContext(app), THREAD_ID);
 }
 
-async function wakeCallback(engine: Engine, app: AppContext, run: () => void) {
-  if (engine === "main") {
-    return createVercelThreadWorkCallback(app, {
-      run: () => {
-        run();
-        throw new Error("The wake ran");
-      },
-    });
-  }
+async function wakeCallback(app: AppContext, run: () => void) {
   const engineCtx = createEngineContext(app);
   return engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
@@ -103,7 +73,6 @@ async function wakeCallback(engine: Engine, app: AppContext, run: () => void) {
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: app.config.bot,
       delivery: createRecordingDelivery().delivery,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
       tools: (_turn, _inputs, _wake, client) => {
         run();
         return Promise.resolve({
@@ -135,8 +104,8 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
       server = await startLocalVercelQueueServer({ consumers: [], port });
       const requests = recordQueueRequests();
 
-      await sendWake(engine, configure());
-      await sendWake(engine, configure(WORK_TOPIC_ENV));
+      await sendWake(configure());
+      await sendWake(configure(WORK_TOPIC_ENV));
 
       const [defaultTopic, namedTopic] = requests.topics;
       expect({
@@ -144,7 +113,7 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
         routes: queueCallbackRoutes(WORK_TOPIC_ENV)
           .filter(({ topic }) => topic === namedTopic)
           .map(({ route }) => route),
-      }).toEqual({ named: true, routes: [WAKE_ROUTE[engine]] });
+      }).toEqual({ named: true, routes: [JUNIOR_TURN_WAKE_CALLBACK_ROUTE] });
     });
 
     it("replies to a mention while JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC is set", async () => {
@@ -172,7 +141,7 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
       const runs: string[] = [];
       const topic = "junior_test_wake";
       const url = `http://app.localhost/api/queue/${topic}`;
-      const callback = await wakeCallback(engine, app, () => runs.push("run"));
+      const callback = await wakeCallback(app, () => runs.push("run"));
       server = await startLocalVercelQueueServer({
         consumers: [{ consumerGroup: "wakes", topic, url }],
         fetch: async (request) =>

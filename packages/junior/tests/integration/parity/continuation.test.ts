@@ -310,7 +310,7 @@ describe.each(ENGINES)(
         nextSlice.release();
         await drained;
 
-        expect(elapsedMs >= 4_000).toBe(engine === "core");
+        expect(elapsedMs).toBeGreaterThanOrEqual(4_000);
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
@@ -335,10 +335,7 @@ describe.each(ENGINES)(
           fixture.model.agentPrompts()[1]!.messages,
         );
         expect(prompt).toContain('\\"timed_out\\":true');
-        expect(prompt.includes('\\"target\\":\\"slowpoke_slow\\"')).toBe(
-          engine === "main",
-        );
-        expect(prompt.includes('\\"target\\"')).toBe(engine === "main");
+        expect(prompt).not.toContain('\\"target\\"');
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
     });
@@ -423,15 +420,14 @@ describe.each(ENGINES)(
           engine,
           limits: { turnTimeoutMs: 1_000, maxSlicesPerTurn: 1 },
         });
-        const requests = engine === "main" ? 1 : 5;
         fixture.model.reply(
-          ...Array.from({ length: requests }, () => heldReply(REPLY)),
+          ...Array.from({ length: 5 }, () => heldReply(REPLY)),
         );
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
 
-        expect(fixture.model.agentRequests()).toBe(requests);
+        expect(fixture.model.agentRequests()).toBe(5);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringContaining("reached its execution limit"),
         ]);
