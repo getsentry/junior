@@ -2,7 +2,16 @@ import Foundation
 
 /// One Thread (`mcpThreadSchema`).
 public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
-  public var threadId: String
+  public struct Surface: OpenEnum {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let slack = Self(rawValue: "slack")
+    public static let api = Self(rawValue: "api")
+    public static let scheduler = Self(rawValue: "scheduler")
+    public static let `internal` = Self(rawValue: "internal")
+  }
+
+  public var threadId: ThreadID
   public var title: String
   /// What was asked and what happened, as of the last Turn.
   public var summary: String?
@@ -13,18 +22,17 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
   /// The roll-up over this Thread and its child agents. Lists show
   /// this, not `status`.
   public var treeState: ThreadStatus
-  /// `slack`, `api` (the dashboard or MCP), `scheduler`, or `internal`.
-  public var surface: String
+  /// `api` is the dashboard or MCP.
+  public var surface: Surface
   public var channelName: String?
   public var locationUrl: String?
-  public var startedAt: Timestamp
-  /// Newest activity. Archive takes this exact value.
-  public var lastSeenAt: Timestamp
-  public var archivedAt: Timestamp?
-  public var pinnedAt: Timestamp?
+  public var startedAt: StartedAt
+  public var lastSeenAt: LastSeenAt
+  public var archivedAt: ArchivedAt?
+  public var pinnedAt: PinnedAt?
   public var url: String?
 
-  public var id: String { threadId }
+  public var id: ThreadID { threadId }
 
   private enum CodingKeys: String, CodingKey {
     case threadId, title, displayTitle, summary, status, turnActive, treeState, surface, channelName
@@ -33,7 +41,7 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    threadId = try container.decode(String.self, forKey: .threadId)
+    threadId = try container.decode(ThreadID.self, forKey: .threadId)
     // A REST feed row names its title `displayTitle`.
     title =
       try container.decodeIfPresent(String.self, forKey: .title)
@@ -50,24 +58,24 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
     treeState =
       try container.decodeIfPresent(ThreadStatus.self, forKey: .treeState)
       ?? (status == .needsInput ? .needsInput : turnActive ? .working : .done)
-    surface = try container.decode(String.self, forKey: .surface)
+    surface = try container.decode(Surface.self, forKey: .surface)
     // A REST feed row keeps a channel name that the viewer may not see, and
     // marks it redacted.
     let redacted = try container.decodeIfPresent(Bool.self, forKey: .channelNameRedacted) == true
     channelName = try redacted ? nil : container.decodeIfPresent(String.self, forKey: .channelName)
     locationUrl = try container.decodeIfPresent(String.self, forKey: .locationUrl)
-    startedAt = try container.decode(Timestamp.self, forKey: .startedAt)
-    lastSeenAt = try container.decode(Timestamp.self, forKey: .lastSeenAt)
-    archivedAt = try container.decodeIfPresent(Timestamp.self, forKey: .archivedAt)
-    pinnedAt = try container.decodeIfPresent(Timestamp.self, forKey: .pinnedAt)
+    startedAt = try container.decode(StartedAt.self, forKey: .startedAt)
+    lastSeenAt = try container.decode(LastSeenAt.self, forKey: .lastSeenAt)
+    archivedAt = try container.decodeIfPresent(ArchivedAt.self, forKey: .archivedAt)
+    pinnedAt = try container.decodeIfPresent(PinnedAt.self, forKey: .pinnedAt)
     url = try container.decodeIfPresent(String.self, forKey: .url)
   }
 
   /// Where it lives, as the dashboard labels it.
   public var locationLabel: String? {
     switch surface {
-    case "slack": channelName.map { "#\($0)" } ?? "Slack"
-    case "scheduler": "Automation"
+    case .slack: channelName.map { "#\($0)" } ?? "Slack"
+    case .scheduler: "Automation"
     default: nil
     }
   }

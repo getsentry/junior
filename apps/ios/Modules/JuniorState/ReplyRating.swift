@@ -7,14 +7,14 @@ public struct ReplyRating: Sendable {
   public enum Value: String, Sendable { case good, bad }
 
   public var value: Value
-  public var threadId: String
-  public var messageId: String
+  public var threadId: ThreadID
+  public var messageId: MessageID
   public var comment: String?
   /// Who rated it, so the team can follow up, as on the dashboard.
   public var reader: CurrentUser?
 
   public init(
-    value: Value, threadId: String, messageId: String, comment: String? = nil, reader: CurrentUser? = nil
+    value: Value, threadId: ThreadID, messageId: MessageID, comment: String? = nil, reader: CurrentUser? = nil
   ) {
     self.value = value
     self.threadId = threadId

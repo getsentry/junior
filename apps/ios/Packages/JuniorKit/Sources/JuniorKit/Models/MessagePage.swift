@@ -4,5 +4,5 @@ import Foundation
 public struct MessagePage: Decodable, Sendable {
   public var messages: [MCPMessage]
   /// Set when older messages can exist.
-  public var nextCursor: String?
+  public var nextCursor: HistoryCursor?
 }
