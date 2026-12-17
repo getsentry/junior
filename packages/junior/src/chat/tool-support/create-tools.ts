@@ -246,7 +246,7 @@ function configuredMcpToolManager(run: ToolRun) {
 }
 
 function isPublic(run: ToolRun): boolean {
-  return run.context.conversationPrivacy === "public";
+  return run.context.threadPrivacy === "public";
 }
 
 const STATIC_TOOL_BINDERS = {

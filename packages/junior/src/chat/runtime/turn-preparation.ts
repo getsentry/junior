@@ -160,7 +160,7 @@ export function createPrepareTurnState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"

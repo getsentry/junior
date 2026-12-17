@@ -570,7 +570,7 @@ export async function assemblePrompt(
     availableSkills: SkillMetadata[];
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
-    conversationPrivacy?: ThreadPrivacy | undefined;
+    threadPrivacy?: ThreadPrivacy | undefined;
     space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];
@@ -723,7 +723,7 @@ export async function assemblePrompt(
     },
   ];
   const inputMessagesAttribute = serializeGenAiAttribute(
-    args.conversationPrivacy === "public"
+    args.threadPrivacy === "public"
       ? [
           {
             role: "system",

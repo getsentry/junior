@@ -169,7 +169,7 @@ export interface ManagedMcpTool extends ManagedMcpToolDescriptor {
     args: Record<string, unknown>,
     options?: {
       authorizationIntent?: string;
-      conversationPrivacy?: ThreadPrivacy;
+      threadPrivacy?: ThreadPrivacy;
       signal?: AbortSignal;
       toolCallId?: string;
     },
@@ -502,7 +502,7 @@ export class McpToolManager {
               toolName: tool.name,
             })
           : callArgs;
-        const threadPrivacy = options?.conversationPrivacy ?? "private";
+        const threadPrivacy = options?.threadPrivacy ?? "private";
         const managedToolName = normalizeMcpToolName(
           plugin.manifest.name,
           tool.name,
@@ -740,7 +740,7 @@ export class McpToolManager {
     let result: ManagedMcpToolResult;
     try {
       result = await tool.execute(args, {
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         ...(options?.toolCallId
           ? { toolCallId: options.toolCallId }
           : undefined),

@@ -122,7 +122,7 @@ export interface ToolPipelineOptions {
       ) => void | Promise<void>)
     | undefined;
   agentHooks?: PluginHookRunner | undefined;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -176,13 +176,13 @@ export function createToolPipeline(
     pluginAuthOrchestration,
     onToolCall,
     agentHooks,
-    conversationPrivacy,
+    threadPrivacy,
     onToolResult,
     actionReview,
     workspace,
   } = options;
   const shouldTrace = shouldEmitDevAgentTrace(app);
-  const effectiveThreadPrivacy = conversationPrivacy ?? "private";
+  const effectiveThreadPrivacy = threadPrivacy ?? "private";
   const serializeToolPayload = (
     payload: unknown,
     options: { exposePrivate?: boolean; privateMetadata?: boolean } = {},
@@ -286,7 +286,7 @@ export function createToolPipeline(
             toolDef.execute!(executionInput, {
               experimental_context: sandbox,
               ...(signal ? { signal } : undefined),
-              conversationPrivacy: effectiveThreadPrivacy,
+              threadPrivacy: effectiveThreadPrivacy,
               toolCallId,
             }),
           ),
@@ -671,7 +671,7 @@ export interface PiAgentToolsOptions {
     params: Record<string, unknown>,
   ) => void | Promise<void>;
   agentHooks?: PluginHookRunner;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   onToolResult?:
     | ((report: ToolExecutionReport) => void | Promise<void>)
     | undefined;
@@ -696,7 +696,7 @@ export function createPiAgentTools(
     pluginAuthOrchestration,
     onToolCall,
     agentHooks,
-    conversationPrivacy,
+    threadPrivacy,
     onToolResult,
     actionReview,
     codeMode,
@@ -729,7 +729,7 @@ export function createPiAgentTools(
     pluginAuthOrchestration,
     onToolCall,
     agentHooks,
-    conversationPrivacy,
+    threadPrivacy,
     onToolResult,
     actionReview,
     workspace: codeMode?.workspace,

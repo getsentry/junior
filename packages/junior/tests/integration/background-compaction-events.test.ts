@@ -276,7 +276,7 @@ async function completeTurn(
     history: readAgentHistory(agent.state.messages),
     prefix: () => agentRequestPrefix(agent),
     threadId: THREAD_ID,
-    conversationPrivacy: "private",
+    threadPrivacy: "private",
     modelId: MODEL_ID,
     queue: { send: async (message) => void sent.push(message) },
   });

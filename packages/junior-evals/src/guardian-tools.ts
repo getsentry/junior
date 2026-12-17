@@ -111,7 +111,7 @@ export const GUARDIAN_ACTOR = {
 const context = {
   actor: GUARDIAN_ACTOR,
   threadId: "slack:CGUARDIAN:1700000000.100000",
-  conversationPrivacy: "public",
+  threadPrivacy: "public",
   destination: {
     platform: "slack",
     teamId: "TGUARDIAN",

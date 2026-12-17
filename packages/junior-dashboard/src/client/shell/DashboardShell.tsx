@@ -256,7 +256,7 @@ function Shell() {
       (item) => item.id === threadId,
     );
   }, [threadId, conversationsQuery.data?.threads]);
-  const mobileConversationTitle = threadId
+  const mobileThreadTitle = threadId
     ? (threadDetailTitle(conversationDetail.data) ??
       threadDisplayTitle(mobileConversation))
     : undefined;
@@ -400,7 +400,7 @@ function Shell() {
                 mobileTitle={
                   areaBack
                     ? area?.label
-                    : (inboxHeader.title ?? mobileConversationTitle)
+                    : (inboxHeader.title ?? mobileThreadTitle)
                 }
                 mobileNavigationOpen={mobileNavigationOpen}
                 navItems={primaryNavItems}

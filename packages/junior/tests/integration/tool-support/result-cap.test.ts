@@ -92,7 +92,7 @@ function agentTools(
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
       actionReview: allowAll(),
       codeMode: {
         maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,

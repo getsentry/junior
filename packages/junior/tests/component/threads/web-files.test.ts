@@ -45,7 +45,7 @@ async function webFiles() {
     app: testApp(),
     turnTools: rootTurnTools,
     threadId,
-    conversationPrivacy: "private",
+    threadPrivacy: "private",
     destination,
     source: createWebSource(threadId, "private"),
     actor: fixture.actor,

@@ -147,7 +147,7 @@ describe("Pi tool adapter integration", () => {
         modelId: "test-fast-model",
       },
       onToolCall,
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
       actionReview,
     });
 

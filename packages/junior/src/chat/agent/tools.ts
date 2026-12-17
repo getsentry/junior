@@ -214,7 +214,7 @@ interface ToolWiringArgs {
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   connectedMcpProviders: Set<string>;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
   forkPromptLocation?: SlackLocation | undefined;
@@ -478,7 +478,7 @@ export async function wireAgentTools(
           locationId: args.run.location.id,
         }
       : undefined),
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     spaceId: args.spaceId,
     forkPromptLocation: args.forkPromptLocation,
     userText: args.userInput,
@@ -693,7 +693,7 @@ export async function wireAgentTools(
     pluginAuthOrchestration: pluginAuth,
     onToolCall,
     agentHooks: pluginHooks,
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     onToolResult,
     actionReview,
     codeMode: {
@@ -728,7 +728,7 @@ export async function wireAgentTools(
           ...getMcpProviderErrorAttributes(closeError),
           "exception.message": getMcpAwareTelemetryMessage(
             closeError,
-            args.conversationPrivacy,
+            args.threadPrivacy,
           ),
         });
       }

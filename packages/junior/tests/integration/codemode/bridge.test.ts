@@ -90,7 +90,7 @@ function pipelineFor(
   return createToolPipeline(testApp(), {
     actionReview,
     catalogTools: {},
-    conversationPrivacy: "private",
+    threadPrivacy: "private",
     onToolCall: options.onToolCall,
     sandbox: new SkillSandbox([], []),
     spanContext: {},
