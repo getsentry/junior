@@ -45,6 +45,13 @@ export async function seedThread(
   },
 ): Promise<void> {
   const at = new Date(args.lastActivityAtMs);
+  const [parent] = args.parentConversationId
+    ? await executor
+        .db()
+        .select({ rootThreadId: juniorThreads.rootThreadId })
+        .from(juniorThreads)
+        .where(eq(juniorThreads.threadId, args.parentConversationId))
+    : [];
   const [destination] =
     args.destinationId && !args.parentConversationId
       ? await executor
@@ -61,6 +68,9 @@ export async function seedThread(
       schemaVersion: 1,
       destinationId: args.destinationId ?? null,
       parentThreadId: args.parentConversationId ?? null,
+      rootThreadId: args.parentConversationId
+        ? (parent?.rootThreadId ?? args.parentConversationId)
+        : args.conversationId,
       kind: args.parentConversationId ? "task" : "thread",
       title: args.title === undefined ? "A title" : args.title,
       channelName: args.channelName === undefined ? "eng" : args.channelName,

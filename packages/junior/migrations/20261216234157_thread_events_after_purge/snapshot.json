@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "56ea774b-82be-4797-aa3e-9c41d5b61997",
+  "prevIds": ["4bb823a7-eb9b-4780-b97a-5373f59af6bb"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "events_after_purge"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.events_after_purge",
+        "n|col|public.junior_threads.events_after_purge",
+        "e|col|public.junior_threads.events_after_purge"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_threads",
+        "name": "events_after_purge",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

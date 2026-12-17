@@ -3,6 +3,8 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { purgeThread, runRetentionPurge } from "@/threads/retention";
 import { storeThreadEmbedding } from "@/threads/embedding";
+import { addThreadNote } from "@/threads/notes";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { purgeThreadTree, selectExpiredRoots } from "@/threads/sql/purge";
 import {
@@ -756,7 +758,7 @@ describe("retention purge job", () => {
     ]);
   });
 
-  it("purges up to the batch limit and leaves the remainder for the next run", async () => {
+  it("purges up to the batch limit, leaves the remainder for the next run, and purges a later note", async () => {
     const dest = await seedDestination(fixture.sql, "private");
     await seedThread(fixture.sql, {
       conversationId: "a",
@@ -787,6 +789,23 @@ describe("retention purge job", () => {
 
     const third = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
     expect(third.purged).toBe(0);
+
+    await addThreadNote(
+      {
+        stores: {
+          events: createSqlThreadEventStore(fixture.sql, testApp().state),
+        },
+      },
+      {
+        conversationId: "a",
+        createdAtMs: nowMs,
+        key: "late-watch-event",
+        text: "A watched pull request merged.",
+      },
+    );
+    const fourth = await runRetentionPurge(purgeApp(), { nowMs, limit: 2 });
+    expect(fourth.purged).toBe(1);
+    expect(await eventCount(fixture.sql, "a")).toBe(0);
   });
 
   it("scrubs private metadata but retains public title on purge", async () => {

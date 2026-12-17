@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -100,6 +101,7 @@ export const juniorThreads = pgTable(
     spaceId: text("space_id").references(() => juniorSpaces.id),
     visibility: text("visibility").$type<ThreadPrivacy>(),
     transcriptPurgedAt: timestamptz("transcript_purged_at"),
+    eventsAfterPurge: boolean("events_after_purge").notNull().default(false),
     stoppedAt: timestamptz("stopped_at"),
     automatedTurnLimitAt: timestamptz("automated_turn_limit_at"),
     deliveryPausedAt: timestamptz("delivery_paused_at"),
