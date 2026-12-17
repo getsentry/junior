@@ -285,14 +285,6 @@ export const mcpToolMessageSchema = z
       .describe(
         "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
       ),
-    events: z
-      .number()
-      .int()
-      .positive()
-      .optional()
-      .describe(
-        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
-      ),
   })
   .strict();
 
@@ -308,7 +300,6 @@ function mcpToolMessage(message: McpMessage): McpToolMessage {
     text: message.text,
     ...(message.attachments ? { attachments: message.attachments } : undefined),
     ...(message.reactions ? { reactions: message.reactions } : undefined),
-    ...(message.events ? { events: message.events } : undefined),
   };
 }
 
