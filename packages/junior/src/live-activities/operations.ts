@@ -8,15 +8,15 @@ import { readApnsConfig } from "@/chat/notifications/apns";
 import { logInfo } from "@/chat/logging";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
-import { apnsDeviceBodySchema } from "@/api/schema/notification";
+import { apnsTokenBodySchema } from "@/api/schema/notification";
+import { savePushToken } from "@/chat/notifications/store";
 import { liveActivityResponseSchema } from "./schema";
-import { saveLiveActivity } from "./store";
 
 export const startLiveActivityOperation = defineOperation({
   name: "startLiveActivity",
   description:
     "Send the status of one Thread to a Live Activity on an Apple device until its work ends.",
-  input: apnsDeviceBodySchema.extend(threadIdInput),
+  input: apnsTokenBodySchema.omit({ kind: true }).extend(threadIdInput),
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, { threadId, ...activity }, { app }) => {
@@ -28,12 +28,12 @@ export const startLiveActivityOperation = defineOperation({
     if (!access.get(threadId)?.canViewPrivateContent) {
       throwApiError(404, "Thread not found.");
     }
-    await saveLiveActivity(db, {
-      ...activity,
-      nowMs: Date.now(),
-      threadId,
-      userId: viewer.id,
-    });
+    await savePushToken(
+      db,
+      viewer.id,
+      { ...activity, kind: "apns_live_activity", threadId },
+      Date.now(),
+    );
     logInfo("notification.live_activity.started");
     return { threadId };
   },
