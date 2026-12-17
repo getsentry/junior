@@ -11,6 +11,9 @@ import {
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
+import { credentialContextForActor } from "@/chat/credentials/context";
+import { createPluginEgress } from "@/chat/egress/plugin";
+import { createPluginDirectoryGroups } from "@/directory-groups/plugin";
 import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
 import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
@@ -37,6 +40,10 @@ import {
 } from "./validation";
 
 const MAX_DISPATCHES_PER_HEARTBEAT = 25;
+const HEARTBEAT_SYSTEM_ACTOR = {
+  platform: "system",
+  name: "plugin-heartbeat",
+} as const;
 
 function bindDispatchCredentialSubject(
   app: Pick<AppContext, "config">,
@@ -129,6 +136,14 @@ export function createHeartbeatContext(args: {
     }),
     cache: createPluginCache(args.app, pluginName),
     codeChanges: createPluginCodeChanges(args.app, pluginName),
+    directoryGroups: createPluginDirectoryGroups(args.app, {
+      nowMs: args.nowMs,
+      plugin: pluginName,
+    }),
+    egress: createPluginEgress(args.app, {
+      credentialContext: credentialContextForActor(HEARTBEAT_SYSTEM_ACTOR),
+      pluginAuth: { async handleAuthRequired() {} },
+    }),
     threadChanges: createPluginThreadChanges(args.app, {
       plugin: pluginName,
       show: args.showInboxItem ?? (async () => {}),

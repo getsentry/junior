@@ -23,6 +23,7 @@ import {
   type SlackUserProfile,
 } from "@/chat/slack/users";
 import { createCache } from "@/chat/state/cache";
+import { findDirectoryGroupMembership } from "@/directory-groups/sql";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -49,11 +50,33 @@ export function isAllowedDomain(
   return normalized ? options.allowedDomains.includes(normalized) : false;
 }
 
+export async function isInAllowedGroups(
+  app: Pick<AppContext, "config" | "sql">,
+  value: string | undefined,
+): Promise<boolean> {
+  const groups = app.config.trust.allowedGroups;
+  if (groups.length === 0) return true;
+  const email = parseEmail(value)?.email;
+  if (!email) {
+    logWarn("trust.allowed_group.rejected", { "app.reason": "missing_email" });
+    return false;
+  }
+  const membership = await findDirectoryGroupMembership(app.sql.db(), {
+    email,
+    groups,
+    nowMs: Date.now(),
+  });
+  if (membership === "member") return true;
+  logWarn("trust.allowed_group.rejected", { "app.reason": membership });
+  return false;
+}
+
 type UntrustedReason =
   | "check_failed"
   | "core_provider"
   | "domain_not_allowed"
   | "email_changed"
+  | "group_not_allowed"
   | "inactive_member"
   | "invalid_email"
   | "no_single_link"
@@ -87,6 +110,16 @@ function isSlackProfileDomainAllowed(
     });
   }
   return allowed;
+}
+
+async function slackProfileDecision(
+  app: Pick<AppContext, "config" | "sql">,
+  profile: { email?: string },
+): Promise<"allowed" | "domain_not_allowed" | "group_not_allowed"> {
+  if (!isSlackProfileDomainAllowed(app, profile)) return "domain_not_allowed";
+  return (await isInAllowedGroups(app, profile.email))
+    ? "allowed"
+    : "group_not_allowed";
 }
 
 const SLACK_TRUSTED_TTL_MS = 5 * 60 * 1000;
@@ -124,7 +157,7 @@ async function readActiveMember(
 }
 
 async function linkedMemberDecision(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
     email?: string;
     linked: LinkedSlackUser | undefined;
@@ -140,9 +173,8 @@ async function linkedMemberDecision(
   if (args.email && member.email?.trim().toLowerCase() !== args.email) {
     return { trusted: false, reason: "email_changed" };
   }
-  if (!isSlackProfileDomainAllowed(app, member)) {
-    return { trusted: false, reason: "domain_not_allowed" };
-  }
+  const profile = await slackProfileDecision(app, member);
+  if (profile !== "allowed") return { trusted: false, reason: profile };
   const fullName = member.real_name?.trim() || undefined;
   const userName = member.name?.trim() || undefined;
   return {
@@ -184,7 +216,7 @@ async function accountDecision(
 }
 
 export async function isTrustedSlackAuthor(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "config" | "sql">,
   args: {
     isBot: boolean;
     state: StateAdapter;
@@ -194,13 +226,16 @@ export async function isTrustedSlackAuthor(
 ): Promise<boolean> {
   const userId = parseSlackUserId(args.user);
   if (!userId || !args.teamId) return false;
-  const { allowedBotUserIds, allowedDomains } = app.config.trust;
+  const { allowedBotUserIds, allowedDomains, allowedGroups } = app.config.trust;
   if (args.isBot) return allowedBotUserIds.includes(userId);
-  if (allowedBotUserIds.includes(userId) || allowedDomains.length === 0) {
+  if (
+    allowedBotUserIds.includes(userId) ||
+    (allowedDomains.length === 0 && allowedGroups.length === 0)
+  ) {
     return true;
   }
   return await createCache(args.state, "core").getOrLoad(
-    `slack:allowed-domain:${args.teamId}:${userId}`,
+    `slack:allowed-author:${args.teamId}:${userId}`,
     async () => {
       const profile = await lookupSlackUserProfile(
         app,
@@ -208,7 +243,8 @@ export async function isTrustedSlackAuthor(
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
       const trusted =
-        profile.id === userId && isSlackProfileDomainAllowed(app, profile);
+        profile.id === userId &&
+        (await slackProfileDecision(app, profile)) === "allowed";
       return {
         value: trusted,
         ttlMs: trusted ? SLACK_TRUSTED_TTL_MS : SLACK_UNTRUSTED_TTL_MS,

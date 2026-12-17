@@ -3,16 +3,18 @@ import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
+import { replaceDirectoryGroupMembers } from "@/directory-groups/sql";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
 
 const testApp = useAppContext();
 
 const BASE_URL = "https://junior.example.com";
 const RETRY_URL = `${BASE_URL}/auth/login?next=%2Fconversations`;
 
-function createAuth(allowedDomains: string[]) {
-  return createSignInAuth(testApp(), {
+function createAuth(allowedDomains: string[], app = testApp()) {
+  return createSignInAuth(app, {
     agentName: "junior",
     allowedDomains,
     authPath: "/api/auth",
@@ -170,5 +172,40 @@ describe("Google sign-in", () => {
       code: "ID_TOKEN_NOT_SUPPORTED",
     });
     expect(direct.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("accepts only members of a freshly synced allowed group", async () => {
+    const group = "team-security@example.com";
+    const app = patchConfig(testApp(), {
+      trust: { ...testApp().config.trust, allowedGroups: [group] },
+    });
+    const auth = createAuth(["example.com"], app);
+    const account = { email: "person@example.com", hd: "example.com" };
+
+    useGoogleAccount(account);
+    const unsynced = await signIn(auth);
+    expect(unsynced.location).toBe(
+      `${RETRY_URL}&error=unable_to_get_user_info`,
+    );
+
+    await replaceDirectoryGroupMembers(app.sql, {
+      group,
+      memberEmails: ["other@example.com"],
+      nowMs: Date.now(),
+      syncedBy: "google-groups",
+    });
+    useGoogleAccount(account);
+    const outside = await signIn(auth);
+    expect(outside.location).toBe(`${RETRY_URL}&error=unable_to_get_user_info`);
+
+    await replaceDirectoryGroupMembers(app.sql, {
+      group,
+      memberEmails: ["person@example.com"],
+      nowMs: Date.now(),
+      syncedBy: "google-groups",
+    });
+    useGoogleAccount(account);
+    const member = await signIn(auth);
+    expect(member.location).toBe(`${BASE_URL}/`);
   });
 });

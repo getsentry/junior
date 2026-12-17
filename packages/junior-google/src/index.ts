@@ -42,6 +42,8 @@ import { updateCalendarEventTool } from "./tools/update-event";
 import { updateGoogleSlidesTool } from "./tools/update-slides";
 import { googleInboxSubjectKinds } from "./inbox-subjects";
 
+export { googleGroupsPlugin, type GoogleGroupsOptions } from "./groups/plugin";
+
 export function googlePlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-google",

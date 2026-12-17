@@ -6,6 +6,7 @@ import {
 } from "./handlers/eval-mcp-auth";
 import { allowsLiveTestHttpHost } from "../../../junior-testing/src/http";
 import { githubApiHandlers } from "./handlers/github-api";
+import { cloudIdentityHandlers } from "./handlers/google-cloud-identity";
 import { mcpClientMetadataHandlers } from "./handlers/mcp-client-metadata";
 import { setupServer } from "msw/node";
 import { slackApiHandlers } from "./handlers/slack-api";
@@ -70,4 +71,5 @@ export const mswServer = setupServer(
   ...githubApiHandlers,
   ...mcpClientMetadataHandlers,
   ...workloadIdentityHandlers,
+  ...cloudIdentityHandlers,
 );

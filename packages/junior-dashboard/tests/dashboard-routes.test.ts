@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { readUserSettings } from "@/api/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
+import { replaceDirectoryGroupMembers } from "@/directory-groups/sql";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { createDashboardApp } from "../src/app";
 import {
@@ -734,6 +735,35 @@ describe("dashboard routes", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+
+  it("allows a session only while its email is in a freshly synced allowed group", async () => {
+    const group = "team-security@sentry.io";
+    const context = {
+      ...appContext,
+      config: {
+        ...appContext.config,
+        trust: { ...appContext.config.trust, allowedGroups: [group] },
+      },
+    };
+    const app = dashboard(context, {
+      user: { email: "person@sentry.io", emailVerified: true },
+    });
+    const sync = (memberEmails: string[]) =>
+      replaceDirectoryGroupMembers(context.sql, {
+        group,
+        memberEmails,
+        nowMs: Date.now(),
+        syncedBy: "google-groups",
+      });
+    const runtime = async () =>
+      (await app.fetch(new Request("http://localhost/api/runtime"))).status;
+
+    expect(await runtime()).toBe(403);
+    await sync(["person@sentry.io"]);
+    expect(await runtime()).toBe(200);
+    await sync(["other@sentry.io"]);
+    expect(await runtime()).toBe(403);
   });
 
   it("reports the allowed domains from core", async () => {
