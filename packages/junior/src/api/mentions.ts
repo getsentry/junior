@@ -15,13 +15,14 @@ import type { ActorIdentity } from "../threads/schema/thread";
 export type MentionSource = {
   tenantId?: string | undefined;
   texts: readonly (string | undefined)[];
+  userIds?: readonly string[] | undefined;
 };
 
-function mentionedSlackUserIds(texts: MentionSource["texts"]): string[] {
-  const ids = texts.flatMap((text) =>
+function mentionedSlackUserIds(source: MentionSource): string[] {
+  const ids = source.texts.flatMap((text) =>
     text ? slackMentionedUserIds(text) : [],
   );
-  return [...new Set(ids)];
+  return [...new Set([...(source.userIds ?? []), ...ids])];
 }
 
 export async function resolveMentions(
@@ -29,9 +30,7 @@ export async function resolveMentions(
   executor: JuniorSqlDatabase,
   sources: readonly MentionSource[],
 ): Promise<ActorIdentity[][]> {
-  const idsBySource = sources.map((source) =>
-    mentionedSlackUserIds(source.texts),
-  );
+  const idsBySource = sources.map(mentionedSlackUserIds);
   const idsByTenant = new Map<string | undefined, Set<string>>();
   for (const [index, source] of sources.entries()) {
     if (idsBySource[index]!.length === 0) continue;
