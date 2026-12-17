@@ -1,6 +1,7 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, max, sql, type SQL } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
+import { firstEventAtQuery } from "@/thread-events/store";
 import {
   threadSubtree,
   threadSubtreeColumns,
@@ -19,21 +20,20 @@ export async function readSubtreeEventWatermarks(
   scope: ThreadSubtreeScope,
 ): Promise<ThreadEventWatermark[]> {
   const thread = juniorThreads.threadId;
+  const lastSeqFromEvents = db
+    .select({ seq: max(juniorThreadEvents.seq) })
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.threadId, thread));
   return await db
     .select({
       scopeThreadId: threadSubtreeColumns.scopeThreadId,
       threadId: thread,
-      seq: sql<number | null>`(
-        select max(watermark.seq) from junior_thread_events watermark
-        where watermark.thread_id = ${thread}
-      )`,
-      originMs: sql<number | null>`(
-        select (extract(epoch from origin.created_at) * 1000)::double precision
-        from junior_thread_events origin
-        where origin.thread_id = ${thread}
-        order by origin.seq
-        limit 1
-      )`,
+      seq: sql<
+        number | null
+      >`coalesce(${juniorThreads.lastEventSeq}, (${lastSeqFromEvents}))`,
+      originMs: sql<number | null>`(extract(epoch from coalesce(
+        ${juniorThreads.firstEventAt}, (${firstEventAtQuery(db, thread)})
+      )) * 1000)::double precision`,
     })
     .from(juniorThreads)
     .innerJoin(threadSubtree(scope), eq(threadSubtreeColumns.threadId, thread));

@@ -54,6 +54,7 @@ import {
   type Harness,
 } from "../fixtures/thread-input";
 import { useAppContext } from "../fixtures/app-context";
+import { expectStoredEventWatermark } from "../fixtures/event-watermark";
 
 const testApp = useAppContext();
 
@@ -502,6 +503,7 @@ describe("child agents", () => {
       );
       const stored = await testApp().stores.events.loadHistory(childId);
       expect(stored[0]?.data.type).toBe("history_base");
+      await expectStoredEventWatermark(testApp(), childId);
       expect(JSON.stringify(stored)).not.toContain("Parent context.");
       expect(run.instruction.text).toContain(FORK_INSTRUCTIONS);
       expect(turnRequestText(run)).toBe("Check the deploy.");
