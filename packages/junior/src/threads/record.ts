@@ -88,7 +88,7 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   );
   return {
     schemaVersion: 1,
-    conversationId: value.threadId,
+    threadId: value.threadId,
     createdAtMs: value.createdAt.getTime(),
     kind: threadKindOf(value.kind, value.parentThreadId),
     lastActivityAtMs: value.lastActivityAt.getTime(),
@@ -101,7 +101,7 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
         : undefined),
     },
     ...(value.parentThreadId
-      ? { parentConversationId: value.parentThreadId }
+      ? { parentThreadId: value.parentThreadId }
       : undefined),
     ...(row.spaceId ? { spaceId: row.spaceId } : undefined),
     ...(value.archivedAt
@@ -131,7 +131,7 @@ export type ThreadRecord = {
   locationId?: string;
   status: ThreadRecordRow["status"];
   usage: ThreadRecordRow["conversation"]["usage"];
-  rootConversationId: string | null;
+  rootThreadId: string | null;
 };
 
 export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
@@ -143,7 +143,7 @@ export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
       : undefined),
     status: row.status,
     usage: row.conversation.usage,
-    rootConversationId: row.conversation.rootThreadId,
+    rootThreadId: row.conversation.rootThreadId,
   };
 }
 

@@ -31,26 +31,26 @@ const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
 export function buildParentMessage(args: {
   actor: Actor;
   actorIdentityId?: string | undefined;
-  childConversationId: string;
+  childThreadId: string;
   credentialContext?: CredentialContext | undefined;
   fork?: true | undefined;
   idempotencyKey: string;
   nowMs: number;
-  parentConversationId: string;
+  parentThreadId: string;
   parentToolCallId: string;
   text: string;
 }): InboundMessage {
   const inboundMessageId = getParentMessageId(
-    args.parentConversationId,
+    args.parentThreadId,
     args.idempotencyKey,
   );
   return {
-    conversationId: args.childConversationId,
+    threadId: args.childThreadId,
     createdAtMs: args.nowMs,
     delivery: "defer",
     inboundMessageId,
     input: {
-      authorId: parentMessageAuthorId(args.parentConversationId),
+      authorId: parentMessageAuthorId(args.parentThreadId),
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata: {
         actor: args.actor,
@@ -62,7 +62,7 @@ export function buildParentMessage(args: {
           : undefined),
         ...(args.fork ? { fork: true } : undefined),
         kind: "parent_message",
-        parentConversationId: args.parentConversationId,
+        parentThreadId: args.parentThreadId,
         parentToolCallId: args.parentToolCallId,
       } satisfies ParentMessage,
       text: args.text,
@@ -79,14 +79,14 @@ export async function appendParentMessage(
   message: InboundMessage,
   delivery: ParentMessageDelivery,
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const threadId = message.conversationId;
+  const threadId = message.threadId;
   const state = options.state ?? app.state;
   const work = await getThreadWorkState({
-    conversationId: threadId,
+    threadId,
     state,
   });
   const waiting = work?.messages.some(
@@ -104,9 +104,7 @@ export async function appendParentMessage(
   }
   const { status } = await appendInboundMessage(app, {
     message,
-    ...(options.conversationStore
-      ? { conversationStore: options.conversationStore }
-      : undefined),
+    ...(options.threadStore ? { threadStore: options.threadStore } : undefined),
     nowMs: message.receivedAtMs,
     state,
   });
@@ -123,9 +121,9 @@ async function endStopForParentMessage(
   app: Pick<AppContext, "sql">,
   message: InboundMessage,
 ): Promise<void> {
-  const stoppedAtMs = await getThreadStoppedAtMs(app, message.conversationId);
+  const stoppedAtMs = await getThreadStoppedAtMs(app, message.threadId);
   if (stoppedAtMs !== undefined && message.createdAtMs > stoppedAtMs) {
-    await resumeThreadTree(app, message.conversationId, message.createdAtMs);
+    await resumeThreadTree(app, message.threadId, message.createdAtMs);
   }
 }
 
@@ -134,7 +132,7 @@ export async function dropWaitingParentMessages(
   threadId: string,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getThreadWorkState({ conversationId: threadId, state });
+  const work = await getThreadWorkState({ threadId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
     const parentMessage = readParentMessage(message);
     return parentMessage ? [{ message, parentMessage }] : [];
@@ -143,7 +141,7 @@ export async function dropWaitingParentMessages(
     return;
   }
   await dropPendingMessages(app, {
-    conversationId: threadId,
+    threadId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
     state,
   });
@@ -158,7 +156,7 @@ export function hasParentMessageAuthor(
 ): boolean {
   return (
     message.input.authorId ===
-    parentMessageAuthorId(parentMessage.parentConversationId)
+    parentMessageAuthorId(parentMessage.parentThreadId)
   );
 }
 
@@ -167,9 +165,9 @@ export function logDroppedParentMessage(
   parentMessage: ParentMessage,
 ): void {
   logWarn("agent.parent_message.dropped", {
-    "app.conversation_id": message.conversationId,
+    "app.conversation_id": message.threadId,
     "app.inbound_message_id": message.inboundMessageId,
-    "app.parent_conversation_id": parentMessage.parentConversationId,
+    "app.parent_conversation_id": parentMessage.parentThreadId,
   });
 }
 
@@ -193,7 +191,7 @@ export async function parentMessageText(
   message: InboundMessage,
   parentMessage: ParentMessage,
 ): Promise<string> {
-  const options = await readAgentConfig(app, message.conversationId);
+  const options = await readAgentConfig(app, message.threadId);
   return parentTaskText({
     agentType: options?.agentType,
     fork: parentMessage.fork,
@@ -222,7 +220,7 @@ export async function childAgentTurnOptions(
   app: Pick<AppContext, "sql">,
   args: {
     actor: Actor;
-    conversationId: string;
+    threadId: string;
     fromChildAgent: boolean;
     fromParent: boolean;
   },
@@ -230,7 +228,7 @@ export async function childAgentTurnOptions(
   instruction: Pick<AgentInstruction, "provenance">;
   run: Pick<AgentRun, "reasoning">;
 }> {
-  const options = await readAgentConfig(app, args.conversationId);
+  const options = await readAgentConfig(app, args.threadId);
   return {
     instruction: args.fromParent
       ? { provenance: agentInstructionProvenance }

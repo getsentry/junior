@@ -28,7 +28,7 @@ async function readUnreadEvents(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_PAGE_SIZE,
     });
     const unread = page.events.filter((event) => event.seq > range.afterSeq);
@@ -59,8 +59,8 @@ export async function catchUpOnThread(
   range: ThreadCatchUpBody,
   modelId: string,
 ): Promise<ThreadCatchUp> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
   const access = await readThreadAccessFromSql(
@@ -84,8 +84,8 @@ export async function catchUpOnThread(
 
   return await generateCatchUp(app, {
     completeText,
-    conversationId: threadId,
-    cost: { conversationId: threadId },
+    threadId,
+    cost: { threadId },
     entries,
     modelId,
     omittedEarlierRows,

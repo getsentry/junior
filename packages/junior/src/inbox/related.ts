@@ -44,7 +44,7 @@ function candidate<T extends Candidate>(
 }
 
 function linkedWork(item: InboxItem): string[] {
-  return item.conversationIds.filter((id) => id !== ownerThreadId(item));
+  return item.threadIds.filter((id) => id !== ownerThreadId(item));
 }
 
 function openVisible(reader: InboxItemReader): SQL {
@@ -100,7 +100,7 @@ export async function readRelatedReviewWork(
     db
       .select({
         ...candidateColumns,
-        conversationId: juniorInboxItemThreads.threadId,
+        threadId: juniorInboxItemThreads.threadId,
         rank: newestInGroup(juniorInboxItemThreads.threadId).as("link_rank"),
       })
       .from(juniorInboxItemThreads)
@@ -133,7 +133,7 @@ export async function readRelatedReviewWork(
     linkIds.length > 0
       ? db
           .select({
-            conversationId: linkRanks.conversationId,
+            threadId: linkRanks.threadId,
             createdAt: linkRanks.createdAt,
             id: linkRanks.id,
             title: linkRanks.title,
@@ -157,7 +157,7 @@ export async function readRelatedReviewWork(
       if (about.has(candidate.subjectId)) matches.set(candidate.id, candidate);
     }
     for (const candidate of linkCandidates) {
-      if (work.has(candidate.conversationId)) {
+      if (work.has(candidate.threadId)) {
         matches.set(candidate.id, candidate);
       }
     }

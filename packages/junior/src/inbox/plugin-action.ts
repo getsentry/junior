@@ -57,7 +57,7 @@ export async function runPluginInboxItemAction(
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: args.delivery.show,
         }),

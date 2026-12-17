@@ -74,7 +74,7 @@ async function sendFromSlackBot() {
     isDM: false,
   });
   const built = buildSlackInboundMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     installation: { teamId },
     message,
     receivedAtMs: Date.now(),
@@ -89,7 +89,7 @@ async function sendFromSlackBot() {
     },
   };
   await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    conversationStore: testApp().stores.conversations,
+    threadStore: testApp().stores.threads,
   });
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
@@ -257,7 +257,7 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();
@@ -296,7 +296,7 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toMatchObject({
       authorizationUrl: expect.stringContaining("junior-eval-oauth"),
@@ -329,13 +329,9 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     const coreApp = patchConfig(testApp(), { turnEngine: "core" });
-    await stopThreadTree(
-      harness.withAppQueue(coreApp),
-      [harness.conversationId],
-      {
-        stoppedAtMs: Date.now(),
-      },
-    );
+    await stopThreadTree(harness.withAppQueue(coreApp), [harness.threadId], {
+      stoppedAtMs: Date.now(),
+    });
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -359,7 +355,7 @@ describe("the sign-in gate of a core Turn", () => {
       .update(juniorTurns)
       .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
       .where(eq(juniorTurns.id, older.turnId));
-    await publishWake(harness.engineCtx, harness.conversationId);
+    await publishWake(harness.engineCtx, harness.threadId);
     await harness.runUntilIdle();
     await expect(harness.turn(older.turnId)).resolves.toMatchObject({
       state: "cancelled",
@@ -369,7 +365,7 @@ describe("the sign-in gate of a core Turn", () => {
     redeliverOlderEnd = async () => {
       redeliverOlderEnd = undefined;
       await publishTurnEnded(harness.engineCtx, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         turnId: older.turnId,
       });
       await harness.runUntilIdle();
@@ -445,7 +441,7 @@ describe("the sign-in gate of a core Turn", () => {
                 source.kind === "parent_message"
                   ? {
                       ...source,
-                      parentConversationId: await harness.addParent(),
+                      parentThreadId: await harness.addParent(),
                     }
                   : source,
               actor,

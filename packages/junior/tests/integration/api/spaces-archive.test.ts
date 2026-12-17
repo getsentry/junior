@@ -36,8 +36,8 @@ describe("Space archive API", () => {
       "local:spaces-archive-thread",
     );
     const archiveThread = async (threadId: string) => {
-      const conversation = await testApp().stores.conversations.get({
-        conversationId: threadId,
+      const conversation = await testApp().stores.threads.get({
+        threadId,
       });
       return await request(ana, "POST", "/threads/archive", {
         applyToChildren: true,
@@ -66,15 +66,15 @@ describe("Space archive API", () => {
     expect(await getThreadStoppedAtMs(testApp(), outside)).toBeUndefined();
     expect(
       (
-        await testApp().stores.conversations.get({
-          conversationId: outside,
+        await testApp().stores.threads.get({
+          threadId: outside,
         })
       )?.archivedAtMs,
     ).toBeUndefined();
     expect(
       (
-        await testApp().stores.conversations.get({
-          conversationId: thread,
+        await testApp().stores.threads.get({
+          threadId: thread,
         })
       )?.archivedAtMs,
     ).toBeDefined();
@@ -92,14 +92,14 @@ describe("Space archive API", () => {
     await setThreadArchive(testApp(), {
       applyToChildren: true,
       archived: true,
-      conversationId: lead.conversationId,
+      threadId: lead.threadId,
     });
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: false });
     expect(
       (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([first, second].sort());
 
-    expect((await archiveThread(lead.conversationId)).status).toBe(200);
+    expect((await archiveThread(lead.threadId)).status).toBe(200);
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json())
         .archivedAt,
@@ -113,7 +113,7 @@ describe("Space archive API", () => {
           applyToChildren: true,
           threads: [
             {
-              threadId: lead.conversationId,
+              threadId: lead.threadId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],
@@ -132,7 +132,7 @@ describe("Space archive API", () => {
           archived: false,
           threads: [
             {
-              threadId: lead.conversationId,
+              threadId: lead.threadId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],

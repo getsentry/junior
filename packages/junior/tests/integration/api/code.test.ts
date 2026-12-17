@@ -167,7 +167,7 @@ describe("code API", () => {
           slackUserId: "U1",
           teamId: "T1",
         },
-        conversationId: "slack:C1:alice",
+        threadId: "slack:C1:alice",
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-05-01T10:00:00.000Z"),
         source: "slack",
@@ -317,17 +317,17 @@ describe("code API", () => {
         teamId: "T123",
         channelId: "C123",
       };
-      for (const [conversationId, title, visibility] of [
+      for (const [threadId, title, visibility] of [
         ["slack:C123:linked", "Fix the dashboard route", "public"],
         ["slack:D123:private-linked", "Private route notes", "private"],
         ["slack:C123:other-repository", "Update the docs", "public"],
         ["slack:C123:unlinked", "Unrelated question", "public"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           destination: {
             ...destination,
-            channelId: conversationId.split(":")[1]!,
+            channelId: threadId.split(":")[1]!,
           },
           nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
           title,

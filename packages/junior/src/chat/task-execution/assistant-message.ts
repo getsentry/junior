@@ -24,7 +24,7 @@ export type DeliveryResult = {
  */
 export type DeliverMessage = (input: {
   cards?: MessageCard[];
-  conversationId: string;
+  threadId: string;
   location: Location;
   text: string;
 }) => Promise<DeliveryResult>;
@@ -36,7 +36,7 @@ export async function commitAssistantMessage(
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     deliveryResult?: DeliveryResult;
     sessionId: string;
     source?: "slack" | "web";
@@ -70,7 +70,7 @@ export async function commitAssistantMessage(
           : undefined),
         conversation: args.conversation,
         conversationMessageId: threadMessageId,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         providerConversationBindings:
           args.deliveryResult?.providerConversationBindings,
       }),

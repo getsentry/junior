@@ -56,7 +56,7 @@ export function stepPendingSwitches(
           ),
         );
         const outcomes = await switchOnSnapshotReady(deps.app, {
-          conversationId: turn.conversationId,
+          threadId: turn.threadId,
           events: events.filter((event) => unread.has(event.inputId)),
           switchSandbox,
           signal,

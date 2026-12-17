@@ -240,7 +240,7 @@ function isDefinitiveGitHubIssueCreateRejection(
 }
 
 async function createGitHubIssueRequest(
-  conversationId: string,
+  threadId: string,
   input: CreateGitHubIssueInput,
   ctx: ToolRegistrationHookContext,
   dashboardUrl?: string,
@@ -256,7 +256,7 @@ async function createGitHubIssueRequest(
         input.body ?? "",
         await resolveGitHubRequester(ctx),
       ),
-      conversationId,
+      threadId,
       dashboardUrl,
     ),
     ...(labels?.length ? { labels } : undefined),
@@ -318,9 +318,9 @@ export const gitHubIssueTool = definePluginTool({
     ctx: ToolRegistrationHookContext,
   ) {
     const parsedInput = parseCreateIssueInput(input);
-    const conversationId = runtimeId(ctx.threadId, "threadId");
+    const threadId = runtimeId(ctx.threadId, "threadId");
     const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
-    const key = `createIssue:${conversationId}:${toolCallId}`;
+    const key = `createIssue:${threadId}:${toolCallId}`;
     const attempt = await ctx.state.withLock(
       `${key}:lock`,
       GITHUB_ISSUE_CREATE_LOCK_TTL_MS,
@@ -345,7 +345,7 @@ export const gitHubIssueTool = definePluginTool({
           );
         }
         const request = await createGitHubIssueRequest(
-          conversationId,
+          threadId,
           parsedInput,
           ctx,
           ctx.threadLink?.url,

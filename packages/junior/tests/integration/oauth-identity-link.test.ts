@@ -138,7 +138,7 @@ describe("oauth identity link", () => {
     });
     await recordWebThreadActivity(configured, {
       actor,
-      conversationId: threadId,
+      threadId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
     await configured.stores.events.append(threadId, [

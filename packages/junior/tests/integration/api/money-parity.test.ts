@@ -66,7 +66,7 @@ describe("money totals in micro-USD", () => {
         if (index < 6) {
           await store.recordActivity({
             actor: ALICE,
-            conversationId: threadId,
+            threadId,
             destination: { channelId: "C1", platform: "slack", teamId: "T1" },
             nowMs: atMs,
             source: "slack",
@@ -74,7 +74,7 @@ describe("money totals in micro-USD", () => {
         }
         await store.recordExecution({
           actorIdentityId,
-          conversationId: threadId,
+          threadId,
           createdAtMs: atMs,
           execution: {
             runId: `turn-${index}`,

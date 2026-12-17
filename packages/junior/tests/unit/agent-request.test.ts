@@ -14,9 +14,9 @@ describe("agent run routing", () => {
   it("allows an internal child run to borrow its parent's local route", () => {
     expect(() =>
       assertRunConsistency({
-        conversationId: "local:test:child",
+        threadId: "local:test:child",
         destination: {
-          conversationId: "local:test:parent",
+          threadId: "local:test:parent",
           platform: "local",
         },
         source: createLocalSource("local:test:parent"),
@@ -28,9 +28,9 @@ describe("agent run routing", () => {
   it("allows an internal child run to borrow its parent's web route", () => {
     expect(() =>
       assertRunConsistency({
-        conversationId: "local:test:child",
+        threadId: "local:test:child",
         destination: {
-          conversationId: "local:web:parent",
+          threadId: "local:web:parent",
           platform: "local",
         },
         source: createWebSource("local:web:parent"),
@@ -42,9 +42,9 @@ describe("agent run routing", () => {
   it("rejects the same local route mismatch outside internal work", () => {
     expect(() =>
       assertRunConsistency({
-        conversationId: "local:test:child",
+        threadId: "local:test:child",
         destination: {
-          conversationId: "local:test:parent",
+          threadId: "local:test:parent",
           platform: "local",
         },
         source: createLocalSource("local:test:parent"),
@@ -55,9 +55,9 @@ describe("agent run routing", () => {
   it("rejects contradictory local parent routing for internal child work", () => {
     expect(() =>
       assertRunConsistency({
-        conversationId: "local:test:child",
+        threadId: "local:test:child",
         destination: {
-          conversationId: "local:test:other-parent",
+          threadId: "local:test:other-parent",
           platform: "local",
         },
         source: createLocalSource("local:test:parent"),
@@ -69,7 +69,7 @@ describe("agent run routing", () => {
   it("allows a web continue on a Slack Location without external Delivery", () => {
     expect(() =>
       assertRunConsistency({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         actor: {
           platform: "web",
           userId: "dashboard:alice",

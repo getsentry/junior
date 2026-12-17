@@ -14,7 +14,7 @@ const THREAD_ID = "slack:C123:1700000000.000400";
 describe("updateThread MCP tool", () => {
   it("renames a Conversation and returns the stored title", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Generated title",
     });
@@ -36,7 +36,7 @@ describe("updateThread MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });

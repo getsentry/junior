@@ -166,7 +166,7 @@ export async function snoozeInboxItems(
 
 export async function unsnoozeInboxRow(
   db: JuniorDatabase,
-  input: ({ inboxItemId: string } | { rootConversationId: string }) & {
+  input: ({ inboxItemId: string } | { rootThreadId: string }) & {
     userId: string;
   },
 ): Promise<void> {
@@ -176,7 +176,7 @@ export async function unsnoozeInboxRow(
     .where(
       "inboxItemId" in input
         ? eq(juniorInboxItems.id, input.inboxItemId)
-        : inboxItemInRow(input.rootConversationId),
+        : inboxItemInRow(input.rootThreadId),
     );
   await db.transaction(async (tx) => {
     await lockUserSnoozes(tx, input.userId);

@@ -1,7 +1,10 @@
 import ignore from "ignore";
 import * as z from "zod";
 import { PULL_REQUEST_DRAFT_READINESS } from "./graphql-documents.js";
-import type { GitHubRead } from "./pull-request-review-again.js";
+import {
+  type GitHubRead,
+  requiredChecksSchema,
+} from "./pull-request-review-again.js";
 
 interface CodeOwnersRule {
   matches(path: string): boolean;
@@ -47,7 +50,7 @@ const responseSchema = z.object({
       root: blobSchema,
       docs: blobSchema,
       agents: blobSchema,
-      pullRequest: z.object({
+      pullRequest: requiredChecksSchema.extend({
         id: z.string(),
         files: z
           .object({
@@ -67,7 +70,12 @@ export async function readDraftReadiness(
   read: GitHubRead,
   repo: { name: string; owner: string },
   pullRequest: { base: string; number: number },
-): Promise<{ agentsMd?: string; codeOwners: string[]; id: string }> {
+): Promise<{
+  agentsMd?: string;
+  checks: z.output<typeof requiredChecksSchema>;
+  codeOwners: string[];
+  id: string;
+}> {
   const expressions = Object.fromEntries(
     Object.entries({ ...CODE_OWNERS_PATHS, agentsExpression: "AGENTS.md" }).map(
       ([key, path]) => [key, `${pullRequest.base}:${path}`],
@@ -76,6 +84,7 @@ export async function readDraftReadiness(
   const paths: string[] = [];
   let codeOwners: string | undefined;
   let agentsMd: string | undefined;
+  let checks: z.output<typeof requiredChecksSchema> | undefined;
   let id = "";
   let after: string | null = null;
   do {
@@ -96,6 +105,7 @@ export async function readDraftReadiness(
     });
     const repository = responseSchema.parse(response).data.repository;
     id = repository.pullRequest.id;
+    checks ??= repository.pullRequest;
     codeOwners ??=
       repository.github?.text ??
       repository.root?.text ??
@@ -116,6 +126,7 @@ export async function readDraftReadiness(
   } while (after);
   return {
     ...(agentsMd ? { agentsMd } : undefined),
+    checks,
     codeOwners: codeOwners
       ? codeOwnersOf(parseCodeOwners(codeOwners), paths)
       : [],

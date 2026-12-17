@@ -56,7 +56,7 @@ async function snoozeUntil(app: AppContext, eventType: string) {
   const ana = await user(app, "ana@example.com");
   await addPullRequestItem(app, ROOT, [ana], TITLE);
   const asAna = api(app, fixture, ana);
-  const snoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
+  const snoozed = await asAna.snoozeOn({ threadId: ROOT }, [
     { eventType, outcome: "wake" },
   ]);
   expect(snoozed.status).toBe(201);
@@ -321,7 +321,7 @@ describe("GitHub pull request snoozes", () => {
     const asAna = await snoozeUntil(appContext, "pull_request.merge_conflict");
     await comment(true);
 
-    const resnoozed = await asAna.snoozeOn({ conversationId: ROOT }, [
+    const resnoozed = await asAna.snoozeOn({ threadId: ROOT }, [
       { eventType: "pull_request.merge_conflict.resolved", outcome: "wake" },
     ]);
     expect(resnoozed.status).toBe(201);

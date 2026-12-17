@@ -78,7 +78,7 @@ function createGithubPrSubscription(
   return createWatch(
     app,
     {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       events: input.events,
       expiresAtMs: input.expiresAtMs ?? 2_000_000,
       intent: input.intent ?? "Watch the PR Junior opened.",
@@ -127,14 +127,14 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         delayMs: 30_000,
         idempotencyKey: `event:${subscription.id}:delivery-1:check-suite-1`,
       },
     ]);
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages).toHaveLength(1);
     expect(work?.messages[0]).toMatchObject({
@@ -166,7 +166,7 @@ describe("event delivery", () => {
     const opaqueWatch = await createWatch(
       testApp(),
       {
-        conversationId: "agent:deadbeefcafebabe",
+        threadId: "agent:deadbeefcafebabe",
         events: ["pull_request.checks.failed"],
         expiresAtMs: 2_000_000,
         intent: "Watch from an opaque conversation id.",
@@ -196,12 +196,12 @@ describe("event delivery", () => {
     expect(queue.sentRecords()).toEqual(
       expect.arrayContaining([
         {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           delayMs: 30_000,
           idempotencyKey: `event:${threadWatch.id}:delivery-multi:check-suite-1`,
         },
         {
-          conversationId: "agent:deadbeefcafebabe",
+          threadId: "agent:deadbeefcafebabe",
           delayMs: 30_000,
           idempotencyKey: `event:${opaqueWatch.id}:delivery-multi:check-suite-1`,
         },
@@ -312,11 +312,11 @@ describe("event delivery", () => {
       expect(queue.sentRecords()).toEqual(
         expect.arrayContaining([
           {
-            conversationId: expect.stringMatching(/^agent-dispatch:/),
+            threadId: expect.stringMatching(/^agent-dispatch:/),
             idempotencyKey: expect.stringMatching(/^agent-dispatch:/),
           },
           {
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             delayMs: 30_000,
             idempotencyKey: `event:${subscription.id}:github:delivery-bridge:pull_request.comment.created`,
           },
@@ -324,14 +324,12 @@ describe("event delivery", () => {
       );
       const dispatchRecord = queue
         .sentRecords()
-        .find(({ conversationId }) =>
-          conversationId.startsWith("agent-dispatch:"),
-        );
+        .find(({ threadId }) => threadId.startsWith("agent-dispatch:"));
       expect(dispatchRecord).toBeDefined();
       const dispatch = dispatchRecord
         ? await getDispatchRecord(
             context,
-            dispatchRecord.conversationId.replace(/^agent-dispatch:/, ""),
+            dispatchRecord.threadId.replace(/^agent-dispatch:/, ""),
           )
         : undefined;
       expect(dispatch).toMatchObject({
@@ -344,7 +342,7 @@ describe("event delivery", () => {
       );
       expect(dispatch?.input).toContain("Address actionable review feedback.");
       const work = await getThreadWorkState({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         state: context.state,
       });
       const [task] = renderEventBatchInputs(work!.messages.slice(0, 1));
@@ -416,7 +414,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.not.toContainEqual(
@@ -429,7 +427,7 @@ describe("event delivery", () => {
     const subscription = await createWatch(
       testApp(),
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         events: ["issue.closed", "issue.reopened"],
         expiresAtMs: 2_000_000,
         intent: "Report when the issue closes or reopens.",
@@ -468,12 +466,12 @@ describe("event delivery", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({ messages: [{}, {}] });
     await expect(
       listWatches(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.toContainEqual(
@@ -510,14 +508,14 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         delayMs: 30_000,
         idempotencyKey: `event:${subscription.id}:delivery-3:check-suite-1`,
       },
     ]);
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages).toHaveLength(1);
   });
@@ -529,7 +527,7 @@ describe("event delivery", () => {
     });
 
     await cancelWatch(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       id: subscription.id,
       nowMs: 1_200,
     });
@@ -560,12 +558,12 @@ describe("event delivery", () => {
     });
 
     await cancelSubscriptions(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 1_200,
     });
     await expect(
       listWatches(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_300,
       }),
     ).resolves.toEqual([]);
@@ -585,7 +583,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_500,
         state,
       }),
@@ -647,7 +645,7 @@ describe("event delivery", () => {
     expect(matches).toEqual([expect.objectContaining({ id: subscription.id })]);
 
     await cancelWatch(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       id: subscription.id,
       nowMs: 1_600,
     });
@@ -713,7 +711,7 @@ describe("event delivery", () => {
     await createWatch(
       testApp(),
       {
-        conversationId: "slack:C456:1712345.0002",
+        threadId: "slack:C456:1712345.0002",
         events: ["pull_request.checks.failed"],
         expiresAtMs: 2_000_000,
         intent: "Watch the PR from the second conversation.",
@@ -748,9 +746,9 @@ describe("event delivery", () => {
 
     expect(queue.sentRecords()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ conversationId: THREAD_ID }),
+        expect.objectContaining({ threadId: THREAD_ID }),
         expect.objectContaining({
-          conversationId: "slack:C456:1712345.0002",
+          threadId: "slack:C456:1712345.0002",
         }),
       ]),
     );
@@ -867,7 +865,7 @@ describe("event delivery", () => {
 
     await expect(
       listWatches(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_600,
       }),
     ).resolves.toEqual([

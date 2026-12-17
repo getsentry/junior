@@ -25,6 +25,7 @@ import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
+import { labelMentions } from "@/api/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import {
   listUnreportedCoreSiblingAgents,
@@ -52,7 +53,7 @@ function renderResultInput(
   openSiblings: readonly ChildAgent[],
 ): string {
   const agentResult = renderAgentResult({
-    conversationId: sender.childConversationId,
+    threadId: sender.childThreadId,
     name: sender.agentName,
     source: "child_agent",
     title: sender.title,
@@ -68,7 +69,7 @@ function renderResultInput(
 }
 
 const MENTION_USE =
-  'It names people by their Slack mention. Write to a person that it names as "you", not in the third person.';
+  'It names people by their Slack mention, with the name after `|` when the runtime knows it. Do not guess a name for a mention without one. Write to a person that it names as "you", not in the third person.';
 
 const STATUS_USE: Record<AgentUpdateStatus, string> = {
   blocked:
@@ -100,7 +101,7 @@ function withNoReplyReminder(sender: ChildAgentSender, input: string): string {
 }
 
 function siblingLabel(sibling: ChildAgent): string {
-  return sibling.agentName ?? sibling.title ?? sibling.childConversationId;
+  return sibling.agentName ?? sibling.title ?? sibling.childThreadId;
 }
 
 function renderResultUnderLock(
@@ -114,8 +115,8 @@ function renderResultUnderLock(
       result,
       await listUnreportedSiblingAgents(
         app,
-        sender.parentConversationId,
-        sender.childConversationId,
+        sender.parentThreadId,
+        sender.childThreadId,
         listChildMessages(parentInboundMessageIds, messageSenders),
       ),
     );
@@ -126,7 +127,7 @@ async function readParentChildMessages(
   state: StateAdapter,
 ): Promise<ChildMessage[]> {
   const work = await getThreadWorkState({
-    conversationId: parentThreadId,
+    threadId: parentThreadId,
     state,
   });
   return listChildMessages(
@@ -152,7 +153,7 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
     renderDataTag(
       "agent-message",
       {
-        thread_id: sender.childConversationId,
+        thread_id: sender.childThreadId,
         name: sender.agentName,
         source: "child_agent",
         title: sender.title,
@@ -176,7 +177,7 @@ export function agentMessageToParentInput(
   args: AgentMessageToParent,
 ): InboundMessage {
   const nowMs = args.nowMs ?? Date.now();
-  const senderId = args.sender.childConversationId;
+  const senderId = args.sender.childThreadId;
   const inboundMessageId = getAgentMessageId(senderId, args.messageKey);
   const summary = `${childAgentLabel(args.sender)} sent a message.`;
   const metadata = senderEventMetadata(args.actor, {
@@ -187,7 +188,7 @@ export function agentMessageToParentInput(
     trustedSummary: summary,
   });
   return {
-    conversationId: args.sender.parentConversationId,
+    threadId: args.sender.parentThreadId,
     createdAtMs: nowMs,
     delivery: "defer",
     inboundMessageId,
@@ -247,15 +248,18 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
   const nowMs = args.nowMs ?? Date.now();
-  const senderId = args.sender.childConversationId;
+  const senderId = args.sender.childThreadId;
   const { status } = args.update;
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
-  const rendered = { output: args.update.text, status };
+  const rendered = {
+    output: await labelMentions(app, args.update.text),
+    status,
+  };
   const stillWorks =
     status === "done" &&
     (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
@@ -269,12 +273,12 @@ async function buildStarterUpdate(
       trustedSummary: `${childAgentLabel(args.sender)} ${stillWorks ? "sent a message." : RESULT_SUMMARIES[status]}`,
     }),
     sender: {
-      conversationId: senderId,
+      threadId: senderId,
       turnId: args.turnId,
     } satisfies InboundMessageSender,
   };
   const message: InboundMessage = {
-    conversationId: args.sender.parentConversationId,
+    threadId: args.sender.parentThreadId,
     createdAtMs: nowMs,
     delivery: "defer",
     inboundMessageId,
@@ -302,7 +306,7 @@ export async function enqueueStarterUpdate(
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const senderId = args.sender.childConversationId;
+  const senderId = args.sender.childThreadId;
   const { status } = args.update;
   await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
     state: args.state,
@@ -328,10 +332,10 @@ export async function enqueueStarterUpdate(
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
-  const senderId = args.sender.childConversationId;
+  const senderId = args.sender.childThreadId;
   await recordCoreChildAgentEnded(
     app,
     senderId,
@@ -346,7 +350,7 @@ export async function starterUpdateInput(
   }
   const openSiblings = await listUnreportedCoreSiblingAgents(
     app,
-    args.sender.parentConversationId,
+    args.sender.parentThreadId,
     senderId,
   );
   return (await buildStarterUpdate(app, args, openSiblings)).message;
@@ -365,8 +369,8 @@ export function createEndStoppedChildWork(
     await recordChildAgentEnded(app, threadId, "error", {
       includeWaiting: true,
     });
-    const thread = await app.stores.conversations.get({
-      conversationId: threadId,
+    const thread = await app.stores.threads.get({
+      threadId,
     });
     const sender = await readChildThreadSender(app, threadId);
     if (!thread || !sender) {
@@ -375,7 +379,7 @@ export function createEndStoppedChildWork(
     const turns = await listActiveMailboxTurns(app, threadId);
     const work = await getThreadWorkState({
       state: app.state,
-      conversationId: threadId,
+      threadId,
     });
     const pending = work?.execution.pendingMessages ?? [];
     const turnIds = new Set([
@@ -385,11 +389,9 @@ export function createEndStoppedChildWork(
       ),
     ]);
     if (
-      (
-        await readParentChildMessages(sender.parentConversationId, app.state)
-      ).some(
+      (await readParentChildMessages(sender.parentThreadId, app.state)).some(
         (message) =>
-          message.sender.conversationId === threadId &&
+          message.sender.threadId === threadId &&
           turnIds.has(message.sender.turnId),
       )
     ) {

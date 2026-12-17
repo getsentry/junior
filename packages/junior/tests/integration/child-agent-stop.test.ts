@@ -38,22 +38,21 @@ async function stopAgent(threadId: string, parent = parentThreadId) {
 async function listAgents() {
   return (
     await createListAgentsTool(testApp(), {
-      conversationId: parentThreadId,
+      threadId: parentThreadId,
     }).execute!({}, {})
   ).agents;
 }
 
 async function createHarness(agentRunner: AgentRunner) {
-  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const { threadStore, fixture } = await prepareParentThread(testApp());
   const work = await createThreadWorkHarness(testApp(), agentRunner);
   const { queue, state } = work;
   return {
     close: async () => await fixture.close(),
-    conversationStore,
+    threadStore,
     deliver: createPublishChildTurn(testApp(), { queue, state }),
     mailbox: async (threadId: string) =>
-      (await getThreadWorkState({ conversationId: threadId, state }))
-        ?.messages ?? [],
+      (await getThreadWorkState({ threadId, state }))?.messages ?? [],
     message: async (
       childThreadId: string,
       idempotencyKey: string,
@@ -63,10 +62,10 @@ async function createHarness(agentRunner: AgentRunner) {
         testApp(),
         {
           actor: spawnInput.actor,
-          childConversationId: childThreadId,
+          childThreadId,
           idempotencyKey,
           input,
-          parentConversationId: parentThreadId,
+          parentThreadId,
           parentToolCallId: idempotencyKey,
           parentTurnId: idempotencyKey,
         },
@@ -80,7 +79,7 @@ async function createHarness(agentRunner: AgentRunner) {
       agentName?: string;
       idempotencyKey: string;
       input?: string;
-      parentConversationId?: string;
+      parentThreadId?: string;
     }) =>
       (
         await spawnChildAgent(
@@ -91,9 +90,9 @@ async function createHarness(agentRunner: AgentRunner) {
             parentToolCallId: input.idempotencyKey,
             parentTurnId: input.idempotencyKey,
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         )
-      ).childConversationId,
+      ).childThreadId,
     state,
   };
 }
@@ -122,7 +121,7 @@ describe("stopping child agents", () => {
       const turnId = runner.runs[0]!.turnId;
       await harness.deliver({
         actor: spawnInput.actor,
-        conversationId: childId,
+        threadId: childId,
         update: { status: "done", text: "Old finding." },
         turnId,
       });
@@ -132,12 +131,12 @@ describe("stopping child agents", () => {
         stopped: true,
       });
       const work = await getThreadWorkState({
-        conversationId: childId,
+        threadId: childId,
         state: harness.state,
       });
       await expect(
         hasThreadStop({
-          conversationId: childId,
+          threadId: childId,
           runId: work!.execution.runId!,
           state: harness.state,
         }),
@@ -203,7 +202,7 @@ describe("stopping child agents", () => {
       await harness.processNext(childId);
       await harness.deliver({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
         update: { status: "done", text: "Old finding." },
         turnId: "turn_watch-event",
       });
@@ -225,8 +224,8 @@ describe("stopping child agents", () => {
           queue: harness.queue,
           update: { status: "done", text: "Late finding." },
           sender: {
-            childConversationId: childId,
-            parentConversationId: parentThreadId,
+            childThreadId: childId,
+            parentThreadId,
           },
           turnId: "turn_watch-event",
           state: harness.state,
@@ -248,7 +247,7 @@ describe("stopping child agents", () => {
       await harness.processNext(watcherId);
       await harness.deliver({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: watcherId,
+        threadId: watcherId,
         update: { status: "done", text: "Build finding." },
         turnId: "turn_build-event",
       });
@@ -262,8 +261,8 @@ describe("stopping child agents", () => {
         }),
       ]);
       await stopThread(testApp(), {
-        conversationId: watcherId,
-        conversationStore: harness.conversationStore,
+        threadId: watcherId,
+        threadStore: harness.threadStore,
         queue: harness.queue,
         state: harness.state,
       });
@@ -276,7 +275,7 @@ describe("stopping child agents", () => {
   it("ends a running child's Turn at its next step after a stored stop", async () => {
     const harness = await createHarness({
       run: async (run: AgentRun) => {
-        await storeThreadStop(testApp(), run.conversationId);
+        await storeThreadStop(testApp(), run.threadId);
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -328,14 +327,14 @@ describe("stopping child agents", () => {
       });
       const helperId = await harness.spawn({
         idempotencyKey: "stop-external-helper",
-        parentConversationId: externalId,
+        parentThreadId: externalId,
       });
       const processing = harness.processNext(externalId);
       await runner.started();
       await expect(
         stopThread(testApp(), {
-          conversationId: externalId,
-          conversationStore: harness.conversationStore,
+          threadId: externalId,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         }),
@@ -350,7 +349,7 @@ describe("stopping child agents", () => {
       );
       await expect(listChildAgents(testApp(), externalId)).resolves.toEqual([
         expect.objectContaining({
-          childConversationId: helperId,
+          childThreadId: helperId,
           status: "stopped",
         }),
       ]);
@@ -365,21 +364,21 @@ describe("stopping child agents", () => {
       const childId = await harness.spawn({ idempotencyKey: "tree-child" });
       const openHelperId = await harness.spawn({
         idempotencyKey: "tree-open-helper",
-        parentConversationId: childId,
+        parentThreadId: childId,
       });
       const doneHelperId = await harness.spawn({
         idempotencyKey: "tree-done-helper",
-        parentConversationId: childId,
+        parentThreadId: childId,
       });
       await harness.deliver({
         actor: spawnInput.actor,
-        conversationId: doneHelperId,
+        threadId: doneHelperId,
         update: { status: "blocked", text: "Helper needs a token." },
         turnId: "turn_done-helper",
       });
       await harness.deliver({
         actor: spawnInput.actor,
-        conversationId: openHelperId,
+        threadId: openHelperId,
         update: { status: "done", text: "Open helper finding." },
         turnId: "turn_open-helper",
       });
@@ -400,11 +399,11 @@ describe("stopping child agents", () => {
       await expect(listChildAgents(testApp(), childId)).resolves.toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            childConversationId: openHelperId,
+            childThreadId: openHelperId,
             status: "stopped",
           }),
           expect.objectContaining({
-            childConversationId: doneHelperId,
+            childThreadId: doneHelperId,
             status: "stopped",
           }),
         ]),
@@ -412,7 +411,7 @@ describe("stopping child agents", () => {
       await expect(
         harness.spawn({
           idempotencyKey: "tree-late-helper",
-          parentConversationId: childId,
+          parentThreadId: childId,
         }),
       ).rejects.toThrow("is stopped, so it cannot give work");
       await expect(harness.mailbox(childId)).resolves.toEqual([]);

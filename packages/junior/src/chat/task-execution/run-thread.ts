@@ -42,7 +42,7 @@ export async function runThread(
     }
     const result = await workers.runTurn(context, work);
     if (result.status === "completed") {
-      await recordChildAgentEnded(app, context.conversationId, "success", {
+      await recordChildAgentEnded(app, context.threadId, "success", {
         state: workers.state,
       });
     }
@@ -62,7 +62,7 @@ export async function runThread(
   }
   if (destination && context.attempt.messages.length > 0) {
     throw new Error(
-      `Thread ${context.conversationId} has a ${destination.platform} destination but no matching conversation worker`,
+      `Thread ${context.threadId} has a ${destination.platform} destination but no matching conversation worker`,
     );
   }
   await context.attempt.ack();

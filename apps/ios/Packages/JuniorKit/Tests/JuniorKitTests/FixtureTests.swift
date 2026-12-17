@@ -20,7 +20,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(state.lastReply?.isAssistant == true)
     #expect(state.messages == nil)
     let pullRequest = try #require(state.linkedWork?.first)
-    #expect(pullRequest.objectType == "code_change" && pullRequest.isPending)
+    #expect(pullRequest.objectType == .codeChange && pullRequest.isPending)
     #expect(pullRequest.reference == "getsentry/payments#42")
     let after = try fixture("getThread-after", as: ThreadState.self)
     #expect(after.lastReply == nil)
@@ -31,9 +31,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     _ = try fixture("sendMessage", as: AcceptedMessage.self)
     _ = try fixture("createThread", as: AcceptedMessage.self)
     let items = try fixture("searchInboxItems", as: InboxItemList.self)
-    #expect(items.items.allSatisfy { $0.status == "open" })
+    #expect(items.items.allSatisfy { $0.status == .open })
     // A reply notice lists for its starter, but the badge does not count it.
-    let notice = try #require(items.items.first { $0.kind == "notice" })
+    let notice = try #require(items.items.first { $0.kind == .notice })
     #expect(notice.canAct && !notice.needsViewer)
     // A To-do is an action with no question and no Thread.
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
@@ -186,9 +186,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
   }
 
   @Test func mergesPagesAndDropsReadPending() throws {
-    func message(_ seq: Int, _ id: String, _ text: String) -> MCPMessage {
+    func message(_ seq: MessageSeq, _ id: MessageID, _ text: String) -> MCPMessage {
       MCPMessage(
-        seq: seq, messageId: id, createdAt: Timestamp(raw: "2026-08-07T12:00:00Z"), role: "user", author: nil,
+        seq: seq, messageId: id, createdAt: CreatedAt(Timestamp(raw: "2026-08-07T12:00:00Z")), role: .user, author: nil,
         text: text, attachments: nil)
     }
     let merged = mergeMessages(
@@ -197,11 +197,13 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(merged.last?.text == "new")
     let pending = [
       PendingMessage(
-        messageId: "c", createdAt: Timestamp(raw: "2026-08-07T12:00:00Z"), author: nil, text: "x", attachments: nil,
-        delivery: "defer"),
+        messageId: "c", createdAt: CreatedAt(Timestamp(raw: "2026-08-07T12:00:00Z")), author: nil, text: "x",
+        attachments: nil,
+        delivery: .defer),
       PendingMessage(
-        messageId: "d", createdAt: Timestamp(raw: "2026-08-07T12:00:00Z"), author: nil, text: "y", attachments: nil,
-        delivery: "interrupt"),
+        messageId: "d", createdAt: CreatedAt(Timestamp(raw: "2026-08-07T12:00:00Z")), author: nil, text: "y",
+        attachments: nil,
+        delivery: .interrupt),
     ]
     #expect(unreadPending(pending, transcript: merged).map(\.messageId) == ["d"])
   }

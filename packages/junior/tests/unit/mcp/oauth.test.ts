@@ -33,7 +33,7 @@ describe("createMcpOAuthClientProvider", () => {
 
     const firstProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       destination: SLACK_DESTINATION,
       sessionId: "turn-1",
       userId: "U123",
@@ -45,7 +45,7 @@ describe("createMcpOAuthClientProvider", () => {
 
     const secondProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       destination: SLACK_DESTINATION,
       sessionId: "turn-1",
       userId: "U123",
@@ -76,7 +76,7 @@ describe("createMcpOAuthClientProvider", () => {
       authSessionId: firstProvider.authSessionId,
       provider: "demo",
       userId: "U123",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       destination: SLACK_DESTINATION,
       sessionId: "turn-1",
       userMessage: "use /demo",
@@ -129,7 +129,7 @@ describe("createMcpOAuthClientProvider", () => {
     const { McpProviderError } = await import("@/chat/mcp/errors");
     const authProvider = await createMcpOAuthClientProvider(testApp(), {
       provider: "demo",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       sessionId: "turn-1",
       userId: "U123",
       userMessage: "use /demo",

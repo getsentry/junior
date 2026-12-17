@@ -45,7 +45,7 @@ type AdjudicationResponse = {
 
 function slackRuntime(threadTs: string, userId = "U123") {
   return {
-    conversationId: `slack:C123:${threadTs}`,
+    threadId: `slack:C123:${threadTs}`,
     locationId: "location:T123:C123",
     actor: { platform: "slack" as const, teamId: "T123", userId },
     source: createSlackSource({
@@ -147,7 +147,7 @@ function taskContext(args: {
     actorUserId: runtime.userId,
     actors: [actor],
     completedAtMs: TEST_NOW_MS,
-    threadId: runtime.conversationId,
+    threadId: runtime.threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     runId: "slack-turn-retire",
     source: runtime.source,
@@ -334,7 +334,7 @@ describe("automatic memory retirement", () => {
       expect(await vectorCount(fixture, old.id)).toBe(0);
       expect(await signalRows(fixture, old.id)).toEqual([
         expect.objectContaining({
-          conversationId: "slack:C123:1718800099.000000",
+          threadId: "slack:C123:1718800099.000000",
           idempotencyKey: expect.stringMatching(/^session:/),
           signal: "contradicted",
         }),
@@ -509,7 +509,7 @@ describe("automatic memory retirement", () => {
       });
       expect(await signalRows(fixture, old.id)).toEqual([
         expect.objectContaining({
-          conversationId: "slack:C123:1718800100.000000",
+          threadId: "slack:C123:1718800100.000000",
           signal: "superseded",
         }),
       ]);

@@ -43,7 +43,7 @@ export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
 }
 
 export interface AppStores {
-  conversations: ThreadStore;
+  threads: ThreadStore;
   events: ThreadEventStore;
   search: ThreadMessageSearchStore;
 }
@@ -54,7 +54,7 @@ export function createAppStores(
   plugins: readonly PluginRegistration[],
 ): AppStores {
   return {
-    conversations: createSqlStore(sql, state),
+    threads: createSqlStore(sql, state),
     events: createSqlThreadEventStore(sql, state),
     search: createSqlThreadMessageSearchStore(sql, plugins),
   };

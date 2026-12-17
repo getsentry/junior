@@ -290,7 +290,7 @@ export async function runScheduledAutomationHeartbeat(
     | "stores"
   >,
   args: {
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
   },
 ): Promise<number> {
@@ -402,7 +402,7 @@ export async function runScheduledAutomationHeartbeat(
     try {
       dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
-        conversationWorkQueue: args.conversationWorkQueue,
+        threadWorkQueue: args.threadWorkQueue,
         nowMs: args.nowMs,
         options: {
           idempotencyKey: run.id,

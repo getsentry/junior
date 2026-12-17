@@ -52,8 +52,8 @@ describe("a person's stop of a child agent", () => {
         });
         vi.setSystemTime(1_800_000_001_000);
         await stopThread(testApp(), {
-          conversationId: threadId,
-          conversationStore: harness.conversationStore,
+          threadId,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         });
@@ -92,7 +92,7 @@ describe("a person's stop of a child agent", () => {
           (
             await getThreadWorkState({
               state: testApp().state,
-              conversationId: taskId,
+              threadId: taskId,
             })
           )?.messages ?? []
         ).flatMap((input) => readParentMessage(input) ?? []);
@@ -100,7 +100,7 @@ describe("a person's stop of a child agent", () => {
           change: {
             add: [
               {
-                assignee: { conversationId: taskId },
+                assignee: { threadId: taskId },
                 status: "open",
                 title: "Check the deploy",
               },
@@ -108,15 +108,15 @@ describe("a person's stop of a child agent", () => {
             remove: [],
             update: [],
           },
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           nowMs: Date.now(),
         });
         const stopTask = async () => {
           for (const nowMs of [1_800_000_001_000, 1_800_000_002_000]) {
             vi.setSystemTime(nowMs);
             await stopThread(testApp(), {
-              conversationId: taskId,
-              conversationStore: harness.conversationStore,
+              threadId: taskId,
+              threadStore: harness.threadStore,
               queue: harness.queue,
               state: harness.state,
             });
@@ -137,7 +137,7 @@ describe("a person's stop of a child agent", () => {
           (
             await getThreadWorkState({
               state: testApp().state,
-              conversationId: slackParentThreadId,
+              threadId: slackParentThreadId,
             })
           )?.messages
             .filter((input) => input.input.text.includes('status="stopped"'))
@@ -177,8 +177,8 @@ describe("a person's stop of a child agent", () => {
         await commitRunInput(testApp(), run);
         vi.setSystemTime(1_800_000_002_000);
         await stopThread(testApp(), {
-          conversationId: threadId,
-          conversationStore: harness.conversationStore,
+          threadId,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         });
@@ -191,7 +191,7 @@ describe("a person's stop of a child agent", () => {
         (
           await getThreadWorkState({
             state: testApp().state,
-            conversationId: slackParentThreadId,
+            threadId: slackParentThreadId,
           })
         )?.messages
           .filter((message) => message.input.text.includes('status="stopped"'))
@@ -217,8 +217,8 @@ describe("a person's stop of a child agent", () => {
       const taskId = await spawn(testApp(), harness, "call-report");
       vi.setSystemTime(1_800_000_001_000);
       await stopThread(testApp(), {
-        conversationId: taskId,
-        conversationStore: harness.conversationStore,
+        threadId: taskId,
+        threadStore: harness.threadStore,
         queue: harness.queue,
         state: harness.state,
       });
@@ -228,7 +228,7 @@ describe("a person's stop of a child agent", () => {
       await harness.processUntilRun(slackParentThreadId);
 
       const parentRuns = harness.runs.filter(
-        (run) => run.conversationId === slackParentThreadId,
+        (run) => run.threadId === slackParentThreadId,
       );
       expect(parentRuns).toHaveLength(1);
       expect(parentRuns[0]!.instruction.text).toContain('status="stopped"');
@@ -263,8 +263,8 @@ describe("a person's stop of a child agent", () => {
       });
       const stop = (state: StateAdapter) =>
         stopThread(testApp(), {
-          conversationId: taskId,
-          conversationStore: harness.conversationStore,
+          threadId: taskId,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state,
         });
@@ -317,10 +317,10 @@ describe("a person's stop of a child agent", () => {
       });
       const stop = (state: StateAdapter) =>
         stopThread(testApp(), {
-          conversationId: taskId,
-          conversationStore: harness.conversationStore,
+          threadId: taskId,
+          threadStore: harness.threadStore,
           message: {
-            conversationId: taskId,
+            threadId: taskId,
             createdAtMs: 1_800_000_001_000,
             inboundMessageId: "person-stop",
             source: "web",
@@ -332,8 +332,8 @@ describe("a person's stop of a child agent", () => {
         "The child mailbox is unavailable.",
       );
       await startThreadWork(testApp(), {
-        conversationId: taskId,
-        conversationStore: harness.conversationStore,
+        threadId: taskId,
+        threadStore: harness.threadStore,
         state: harness.state,
       });
       await stop(harness.state);

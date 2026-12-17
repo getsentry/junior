@@ -30,7 +30,7 @@ export const THREAD_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS = 30;
 export interface ProcessThreadQueueMessageOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   getSlackAdapter?: () => SlackAdapter;
   nowMs?: (() => number) | undefined;
   queue?: ThreadWorkQueue;
@@ -104,13 +104,13 @@ export async function processThreadQueueMessage(
     return await withSpan(
       "conversation.work.process",
       "queue.process",
-      { conversationId: parsed.conversationId, turnEngine: "main" },
+      { threadId: parsed.threadId, turnEngine: "main" },
       async (setSpanAttributes) => {
         try {
           const result = await processThreadWork(app, parsed, {
             beforeWorkStops: options.beforeWorkStops,
             checkInIntervalMs: options.checkInIntervalMs,
-            conversationStore: options.conversationStore,
+            threadStore: options.threadStore,
             getSlackAdapter: options.getSlackAdapter,
             nowMs: options.nowMs,
             queue: options.queue ?? createVercelThreadWorkQueue(app),
@@ -130,7 +130,7 @@ export async function processThreadQueueMessage(
       queueProcessAttributes(app, metadata, options.nowMs?.() ?? Date.now()),
     );
   } finally {
-    options.waitUntil?.(settleThreadTitleWork(app, parsed.conversationId));
+    options.waitUntil?.(settleThreadTitleWork(app, parsed.threadId));
   }
 }
 
@@ -165,9 +165,9 @@ function logThreadQueueMessageRejected(
   error?: unknown,
 ): void {
   const threadId = isThreadQueueMessageRejectedError(error)
-    ? error.conversationId
+    ? error.threadId
     : undefined;
-  withLogContext({ conversationId: threadId }, () => {
+  withLogContext({ threadId }, () => {
     logWarn("conversation.queue.message.rejected", {
       "app.queue.consumer_group": metadata.consumerGroup,
       "app.queue.delivery_count": metadata.deliveryCount,

@@ -67,7 +67,7 @@ export async function resumeThreadTree(
   threadId: string,
   sentAtMs: number,
 ): Promise<void> {
-  const subtree = sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`;
+  const subtree = sql`(select ${threadSubtreeColumns.threadId} from ${threadSubtree([threadId])})`;
   const executor = app.sql;
   await withThreadEventLock(executor, threadId, () =>
     executor.transaction(async () => {
@@ -75,14 +75,14 @@ export async function resumeThreadTree(
       const rows = await tx
         .select({
           automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
-          conversationId: juniorThreads.threadId,
+          threadId: juniorThreads.threadId,
           stoppedAt: juniorThreads.stoppedAt,
         })
         .from(juniorThreads)
         .where(inArray(juniorThreads.threadId, subtree))
         .orderBy(asc(juniorThreads.threadId))
         .for("update");
-      const own = rows.find((row) => row.conversationId === threadId);
+      const own = rows.find((row) => row.threadId === threadId);
       if (own?.automatedTurnLimitAt) {
         await tx
           .update(juniorThreads)
@@ -102,10 +102,10 @@ export async function resumeThreadTree(
             lte(juniorThreads.stoppedAt, stoppedAt),
           ),
         )
-        .returning({ conversationId: juniorThreads.threadId });
+        .returning({ threadId: juniorThreads.threadId });
       await setThreadStatus(
         tx,
-        resumed.map((row) => row.conversationId),
+        resumed.map((row) => row.threadId),
         { status: "idle", replaces: "stopped" },
       );
     }),

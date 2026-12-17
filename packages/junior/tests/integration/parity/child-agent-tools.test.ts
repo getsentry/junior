@@ -214,7 +214,7 @@ describe.each(ENGINES)(
           "Added.",
           ...SPARE_STEPS,
         );
-        await fixture.webMessage({ conversationId: rootId, text: "ADD-AFTER" });
+        await fixture.webMessage({ threadId: rootId, text: "ADD-AFTER" });
         await fixture.drain();
 
         expect(await todosOf(fixture, rootId)).toEqual([
@@ -271,7 +271,7 @@ describe.each(ENGINES)(
           ...SPARE_STEPS,
         );
         await fixture.webMessage({
-          conversationId: rootId,
+          threadId: rootId,
           text: "STOP-WATCH",
         });
         await fixture.drain();

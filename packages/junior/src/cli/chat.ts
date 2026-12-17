@@ -230,7 +230,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
       run: async (context) => {
         await resumeForPersonInput(
           app,
-          context.conversationId,
+          context.threadId,
           context.attempt.messages,
         );
         return await runThread(app, context, { runTurn });
@@ -288,7 +288,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
         await oauthCallback.close();
       }
     },
-    conversationId: newRunThreadId(),
+    threadId: newRunThreadId(),
     runLocalAgentTurn,
     deps,
   };
@@ -305,12 +305,12 @@ async function runPrompt(
     pluginSet,
     LOCAL_RUN_CONFIG,
     async (context) => {
-      const { close, conversationId, runLocalAgentTurn, deps } =
+      const { close, threadId, runLocalAgentTurn, deps } =
         await prepareLocalChatRun(io, context);
       try {
         const result = await runLocalAgentTurn(
           {
-            conversationId,
+            threadId,
             message: options.message,
           },
           deps,
@@ -334,7 +334,7 @@ async function runCorePrompt(
     const { createLocalSandboxEgressSignalTransport } =
       await import("@/chat/local/sandbox-egress-signals");
     const result = await runCoreEnginePrompt(context, {
-      conversationId: newRunThreadId(),
+      threadId: newRunThreadId(),
       message: options.message,
       sandboxEgressSignals:
         createLocalSandboxEgressSignalTransport(localDevServerUrl()),
@@ -353,7 +353,7 @@ async function runInteractive(
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<void> {
   await withLocalChatContext(pluginSet, LOCAL_RUN_CONFIG, async (context) => {
-    const { close, conversationId, runLocalAgentTurn, deps } =
+    const { close, threadId, runLocalAgentTurn, deps } =
       await prepareLocalChatRun(io, context);
     const rl = readline.createInterface({
       input: io.input,
@@ -373,7 +373,7 @@ async function runInteractive(
         try {
           await runLocalAgentTurn(
             {
-              conversationId,
+              threadId,
               message,
             },
             deps,

@@ -38,7 +38,7 @@ function summedCostNumber(field: string): SQL<number | null> {
 }
 
 interface UsageAggregateRow {
-  scopeConversationId: string;
+  scopeThreadId: string;
   isChildAgent: boolean;
   conversations: number;
   durationMs: number;
@@ -113,10 +113,10 @@ export async function readThreadTreeMetricsFromSql(
     ${usage}->>'cachedInputTokens',
     ${usage}->>'cacheCreationTokens'
   ) is not null`;
-  const isChildAgent = sql<boolean>`(${threadSubtreeColumns.conversationId} <> ${threadSubtreeColumns.scopeConversationId})`;
+  const isChildAgent = sql<boolean>`(${threadSubtreeColumns.threadId} <> ${threadSubtreeColumns.scopeThreadId})`;
   const rows: UsageAggregateRow[] = await db
     .select({
-      scopeConversationId: threadSubtreeColumns.scopeConversationId,
+      scopeThreadId: threadSubtreeColumns.scopeThreadId,
       isChildAgent,
       conversations: sql<number>`count(*)::integer`.mapWith(Number),
       durationMs: sql<number>`coalesce(sum(${juniorThreads.durationMs}), 0)::double precision`,
@@ -140,22 +140,22 @@ export async function readThreadTreeMetricsFromSql(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
-    .groupBy(threadSubtreeColumns.scopeConversationId, isChildAgent);
+    .groupBy(threadSubtreeColumns.scopeThreadId, isChildAgent);
 
   const ownRows = new Map<string, UsageAggregateRow>();
   const childRows = new Map<string, UsageAggregateRow>();
   for (const row of rows) {
-    (row.isChildAgent ? childRows : ownRows).set(row.scopeConversationId, row);
+    (row.isChildAgent ? childRows : ownRows).set(row.scopeThreadId, row);
   }
   const result = new Map<string, ThreadTreeMetrics>();
-  for (const [conversationId, own] of ownRows) {
+  for (const [threadId, own] of ownRows) {
     const ownUsage = usageFromAggregate(own);
-    const child = childRows.get(conversationId);
+    const child = childRows.get(threadId);
     const childUsage = child ? usageFromAggregate(child) : undefined;
     const usage = addAgentTurnUsage(ownUsage, childUsage);
-    result.set(conversationId, {
+    result.set(threadId, {
       durationMs: own.durationMs + (child?.durationMs ?? 0),
       ...(usage ? { usage } : undefined),
       ...(child

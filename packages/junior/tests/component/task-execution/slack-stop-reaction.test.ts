@@ -23,7 +23,7 @@ it("continues receipt cleanup after an adapter setup failure", async () => {
   await harness.send();
   await harness.send({ ts: "1712345.0002", threadTs: "1712345.0001" });
   const work = await getThreadWorkState({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     state: harness.state,
   });
   expect(work?.execution.pendingMessages).toHaveLength(2);

@@ -25,12 +25,12 @@ import { createTestApp } from "../fixtures/test-app";
 const testApp = useAppContext();
 
 async function readStartedThread(app: AppContext, threadId: string) {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId: threadId,
+    threadId,
   });
   return {
     actor: thread?.actor,
@@ -59,7 +59,7 @@ describe("plugin Identity dispatch", () => {
     queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       ...(allowedDomains ? { allowedDomains } : undefined),
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
       waitUntil: waitUntil.fn,
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -117,7 +117,7 @@ describe("plugin Identity dispatch", () => {
     if (result.status !== "created") throw new Error("Expected a dispatch");
     expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId: result.threadId }),
+      expect.objectContaining({ threadId: result.threadId }),
     ]);
     await expect(
       readStartedThread(appContext, result.threadId),

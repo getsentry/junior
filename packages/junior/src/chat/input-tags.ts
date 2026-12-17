@@ -58,11 +58,11 @@ export const TOP_LEVEL_AGENT_USE =
 
 export function readTopLevelAgentMessages(
   text: string,
-): Array<{ conversationId?: string; text: string }> | undefined {
+): Array<{ threadId?: string; text: string }> | undefined {
   const blocks = findTags(text, "agent-message");
   const notice = dataNotice(TOP_LEVEL_AGENT_WRITER, TOP_LEVEL_AGENT_USE);
   let rest = text;
-  const bodies: Array<{ conversationId?: string; text: string }> = [];
+  const bodies: Array<{ threadId?: string; text: string }> = [];
   for (const block of blocks) {
     const body = block.body.trim();
     if (
@@ -76,7 +76,7 @@ export function readTopLevelAgentMessages(
       block.opening,
     )?.[1];
     bodies.push({
-      ...(sender ? { conversationId: unescapeTagText(sender) } : undefined),
+      ...(sender ? { threadId: unescapeTagText(sender) } : undefined),
       text: unescapeTagText(body.slice(notice.length).trim()),
     });
   }

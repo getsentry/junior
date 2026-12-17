@@ -145,7 +145,7 @@ describe("pre-registered MCP OAuth client", () => {
       new PluginMcpClient(app, plugin, {
         authProvider: await createMcpOAuthClientProvider(app, {
           provider: PROVIDER,
-          conversationId: "conversation-1",
+          threadId: "conversation-1",
           sessionId: "turn-1",
           userId: "U123",
           userMessage: "read my doc",
@@ -154,7 +154,7 @@ describe("pre-registered MCP OAuth client", () => {
 
     const authProvider = await createMcpOAuthClientProvider(app, {
       provider: PROVIDER,
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       sessionId: "turn-1",
       userId: "U123",
       userMessage: "read my doc",

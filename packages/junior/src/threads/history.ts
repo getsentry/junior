@@ -305,7 +305,7 @@ const subagentStartedEventDataSchema = z
     modelId: z.string().min(1).optional(),
     parentToolCallId: z.string().min(1).optional(),
     reasoningLevel: z.string().min(1).optional(),
-    childConversationId: z.string().min(1),
+    childThreadId: z.string().min(1),
   })
   .strict();
 

@@ -50,7 +50,7 @@ function readingAgentRunner() {
     run: async (run) => {
       runs.push({
         run,
-        turn: await getTurnRecord(testApp(), run.conversationId, run.turnId),
+        turn: await getTurnRecord(testApp(), run.threadId, run.turnId),
       });
       throw new Error("stop after reading the run");
     },
@@ -60,12 +60,12 @@ function readingAgentRunner() {
 
 async function spawnChild(
   options: {
-    conversationStore: ThreadStore;
+    threadStore: ThreadStore;
     queue: ThreadWorkQueueTestAdapter;
     state: StateAdapter;
   },
   idempotencyKey: string,
-  input: { kind?: "task" | "thread"; parentConversationId?: string } = {},
+  input: { kind?: "task" | "thread"; parentThreadId?: string } = {},
 ) {
   return (
     await spawnChildAgent(
@@ -79,7 +79,7 @@ async function spawnChild(
       },
       options,
     )
-  ).childConversationId;
+  ).childThreadId;
 }
 
 async function parentMessageTexts() {
@@ -87,7 +87,7 @@ async function parentMessageTexts() {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
       })
     )?.messages.map((message) => message.input.text) ?? []
   );
@@ -111,14 +111,13 @@ describe("child agent worker crash", () => {
         now: 1_800_000_000_000,
         toFake: ["Date", "setInterval", "clearInterval"],
       });
-      const { conversationStore, fixture } =
-        await prepareParentThread(testApp());
+      const { threadStore, fixture } = await prepareParentThread(testApp());
       const { killWorker, process, queue, state } =
         await createThreadWorkHarness(testApp(), {
           run: (run) => finishRun(testApp(), run),
         });
       try {
-        const options = { conversationStore, queue, state };
+        const options = { threadStore, queue, state };
         const childId = await spawnChild(options, `loop-crash-${kind}`, {
           kind,
         });
@@ -126,14 +125,14 @@ describe("child agent worker crash", () => {
         const helperId = await spawnChild(
           options,
           `loop-crash-helper-${kind}`,
-          { parentConversationId: childId },
+          { parentThreadId: childId },
         );
         if (person) {
           await appendAndEnqueueWebMessage(
             testApp(),
             {
               actor: webTestActor,
-              conversationId: childId,
+              threadId: childId,
               idempotencyKey: "person-1",
               message: "What did you find?",
             },
@@ -146,8 +145,8 @@ describe("child agent worker crash", () => {
             queue,
             update: { status: "done", text: "Helper fact." },
             sender: {
-              childConversationId: helperId,
-              parentConversationId: childId,
+              childThreadId: helperId,
+              parentThreadId: childId,
             },
             turnId: "turn_helper",
             state,
@@ -158,7 +157,7 @@ describe("child agent worker crash", () => {
           const earlier = getAgentReplyMessageId(helperId, "earlier-reply");
           await appendInboundMessage(testApp(), {
             message: {
-              conversationId: childId,
+              threadId: childId,
               createdAtMs: Date.now() - 1,
               delivery: "defer",
               inboundMessageId: earlier,
@@ -169,13 +168,13 @@ describe("child agent worker crash", () => {
             state,
           });
           await dropPendingMessages(testApp(), {
-            conversationId: childId,
+            threadId: childId,
             inboundMessageIds: [earlier],
             state,
           });
           await createPublishChildTurn(testApp(), { queue, state })({
             actor: EVENT_SYSTEM_ACTOR,
-            conversationId: childId,
+            threadId: childId,
             update: { status: "done", text: "Earlier answer." },
             turnId: buildDeterministicTurnId(earlier),
           });
@@ -183,7 +182,7 @@ describe("child agent worker crash", () => {
         if (replied === "this Turn") {
           await createPublishChildTurn(testApp(), { queue, state })({
             actor: EVENT_SYSTEM_ACTOR,
-            conversationId: childId,
+            threadId: childId,
             update: { status: "done", text: "Answer." },
             turnId: buildDeterministicTurnId(
               getAgentReplyMessageId(helperId, "helper-reply"),
@@ -205,7 +204,7 @@ describe("child agent worker crash", () => {
           ),
         );
         await expect(
-          conversationStore.get({ conversationId: childId }),
+          threadStore.get({ threadId: childId }),
         ).resolves.toMatchObject({ execution: { status: "failed" } });
       } finally {
         await fixture.close();
@@ -220,29 +219,28 @@ describe("child agent worker crash", () => {
         now: 1_800_000_000_000,
         toFake: ["Date", "setInterval", "clearInterval"],
       });
-      const { conversationStore, fixture } =
-        await prepareParentThread(testApp());
+      const { threadStore, fixture } = await prepareParentThread(testApp());
       const { killWorker, queue, state } = await createThreadWorkHarness(
         testApp(),
         neverRunAgentRunner(),
       );
       try {
-        const { childConversationId } = await bindSpawnAgent(
+        const { childThreadId } = await bindSpawnAgent(
           testApp(),
           {
             actor: { platform: "local", userId: "local-user" },
-            conversationId: parentThreadId,
+            threadId: parentThreadId,
             turnId: "parent-turn",
           },
           {
             maxAgentDepth: testApp().config.bot.maxAgentDepth,
-            conversationStore,
+            threadStore,
             queue,
             state,
           },
         )!({ kind, task: "Check the deploy." }, { toolCallId: "call-1" });
         for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
-          await killWorker(queue.takeMessageFor(childConversationId));
+          await killWorker(queue.takeMessageFor(childThreadId));
           await runHeartbeatAfterLeasesExpire(testApp(), queue);
         }
 
@@ -252,7 +250,7 @@ describe("child agent worker crash", () => {
           ),
         ).toEqual([expect.stringMatching(/status="failed"/)]);
         await expect(
-          conversationStore.get({ conversationId: childConversationId }),
+          threadStore.get({ threadId: childThreadId }),
         ).resolves.toMatchObject({ execution: { status: "failed" } });
         const [listed] = await listChildAgents(testApp(), parentThreadId);
         expect(listed).toMatchObject({ status: "failed" });
@@ -268,24 +266,21 @@ describe("child agent worker crash", () => {
       now: 1_800_000_000_000,
       toFake: ["Date", "setInterval", "clearInterval"],
     });
-    const { conversationStore, fixture } = await prepareParentThread(testApp());
+    const { threadStore, fixture } = await prepareParentThread(testApp());
     const { killWorker, queue, state } = await createThreadWorkHarness(
       testApp(),
       neverRunAgentRunner(),
     );
     try {
-      const taskId = await spawnChild(
-        { conversationStore, queue, state },
-        "task",
-      );
-      const { childConversationId: threadId } = await bindSpawnAgent(
+      const taskId = await spawnChild({ threadStore, queue, state }, "task");
+      const { childThreadId: threadId } = await bindSpawnAgent(
         testApp(),
         {
           actor: { platform: "local", userId: "local-user" },
-          conversationId: taskId,
+          threadId: taskId,
           turnId: "task-turn",
         },
-        { conversationStore, maxAgentDepth: 2, queue, state },
+        { threadStore, maxAgentDepth: 2, queue, state },
       )!(
         { kind: "thread", task: "Check the deploy." },
         { toolCallId: "call-1" },
@@ -312,7 +307,7 @@ describe("child agent worker crash", () => {
       now: 1_800_000_000_000,
       toFake: ["Date", "setInterval", "clearInterval"],
     });
-    const { conversationStore, fixture } = await prepareParentThread(testApp());
+    const { threadStore, fixture } = await prepareParentThread(testApp());
     const runner = readingAgentRunner();
     const { killWorker, process, queue, state } = await createThreadWorkHarness(
       testApp(),
@@ -320,7 +315,7 @@ describe("child agent worker crash", () => {
     );
     try {
       const childId = await spawnChild(
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
         "lost-worker-1",
       );
       await killWorker(queue.takeMessageFor(childId), {
@@ -357,13 +352,13 @@ describe("child agent worker crash", () => {
   });
 
   it("ends a child's agent run when its host request ends", async () => {
-    const { conversationStore, fixture } = await prepareParentThread(testApp());
+    const { threadStore, fixture } = await prepareParentThread(testApp());
     const runner = readingAgentRunner();
     const { processNearRequestDeadline, queue, state } =
       await createThreadWorkHarness(testApp(), runner.agentRunner);
     try {
       const childId = await spawnChild(
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
         "near-deadline",
       );
       const { requestDeadlineAtMs } = await processNearRequestDeadline(

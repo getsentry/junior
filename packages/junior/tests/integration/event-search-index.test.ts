@@ -88,8 +88,8 @@ async function watermark(app: AppContext, threadId: string) {
 }
 
 async function recordThread(app: AppContext) {
-  await app.stores.conversations.recordActivity({
-    conversationId: THREAD_ID,
+  await app.stores.threads.recordActivity({
+    threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     nowMs: Date.now(),
     source: "slack",
@@ -138,7 +138,7 @@ describe("event search index", () => {
         last: ended!.last,
       });
 
-      const { childConversationId: taskId } = await spawnChildAgent(
+      const { childThreadId: taskId } = await spawnChildAgent(
         testApp(),
         {
           ...slackSpawnInput,
@@ -148,7 +148,7 @@ describe("event search index", () => {
           parentTurnId: "index-failed-task",
         },
         {
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         },
@@ -191,7 +191,7 @@ describe("event search index", () => {
       .from(events)
       .where(
         and(
-          eq(events.threadId, harness.conversationId),
+          eq(events.threadId, harness.threadId),
           inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       )
@@ -201,7 +201,7 @@ describe("event search index", () => {
     const [row] = await db
       .select({ last: juniorThreads.lastSearchableSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     expect(row?.last).toBe(newest?.seq);
   });
 
@@ -356,7 +356,7 @@ describe("event search index", () => {
     await runEventSearchHeartbeat(testApp());
     await purgeThreadTree(testApp(), {
       nowMs: Date.now(),
-      rootConversationId: THREAD_ID,
+      rootThreadId: THREAD_ID,
     });
     await appendMessages(testApp(), 2, 3);
     await runEventSearchHeartbeat(testApp());

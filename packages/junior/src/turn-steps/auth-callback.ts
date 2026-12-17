@@ -46,7 +46,7 @@ export async function resumeSignInTurn(
       .filter((request) => request.turnId === turnId)
       .at(-1)!;
     await recordAuthorizationCompleted(app, {
-      conversationId: link.conversationId,
+      threadId: link.threadId,
       kind: target.kind,
       provider: target.provider,
       actorId: target.userId,
@@ -56,19 +56,19 @@ export async function resumeSignInTurn(
         : { expiresAtMs: request.expiresAtMs }),
     });
   });
-  await clearWait(ctx, { conversationId: link.conversationId, reason });
+  await clearWait(ctx, { threadId: link.threadId, reason });
   return targets.length > 0;
 }
 
 async function readSignIn(
   ctx: HostEngineContext,
-  { conversationId, turnId }: CoreTurnLink,
+  { threadId, turnId }: CoreTurnLink,
   { kind, provider, userId, authSessionId }: SignInTarget,
 ) {
   const events = await createSqlThreadEventStore(
     ctx.executor,
     ctx.state,
-  ).loadEventsOfType(conversationId, "authorization_requested");
+  ).loadEventsOfType(threadId, "authorization_requested");
   const requests = events.flatMap(({ data }) =>
     data.type === "authorization_requested" &&
     data.kind === kind &&
@@ -87,7 +87,7 @@ async function readSignIn(
   }
   const targets = await signInTurns(
     ctx,
-    conversationId,
+    threadId,
     reason,
     requests.map((request) => request.turnId!),
   );
@@ -107,7 +107,7 @@ async function signInTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.id, requestTurnIds),
         or(
           and(

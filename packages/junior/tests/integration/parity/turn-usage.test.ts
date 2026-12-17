@@ -60,7 +60,7 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
 
       const prompts = [...fixture.model.agentPrompts()];
       expect(prompts).toHaveLength(2);
-      const metrics = await runMetrics(fixture.conversationId(THREAD_TS));
+      const metrics = await runMetrics(fixture.threadId(THREAD_TS));
       expectInputOf(metrics["input_tokens"], prompts);
       expect(metrics["output_tokens"]).toBeGreaterThan(2);
       expect(metrics["total_tokens"]).toBe(
@@ -82,7 +82,7 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       const { duration_ms: durationMs, ...usage } = await runMetrics(
-        fixture.conversationId(THREAD_TS),
+        fixture.threadId(THREAD_TS),
       );
       expect(durationMs).toBeGreaterThan(0);
       expect(usage).toEqual({
@@ -118,7 +118,7 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("Done.");
-      const metrics = await runMetrics(fixture.conversationId(THREAD_TS));
+      const metrics = await runMetrics(fixture.threadId(THREAD_TS));
       expect(metrics["duration_ms"]).toBeGreaterThan(0);
       expect(metrics["duration_ms"]).toBeLessThan(SIGN_IN_WAIT_MS);
     });
@@ -139,7 +139,7 @@ describe.each(ENGINES)("Turn usage on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Answer."]);
       const prompts = [...fixture.model.agentPrompts()];
       expect(prompts).toHaveLength(2);
-      const metrics = await runMetrics(fixture.conversationId(THREAD_TS));
+      const metrics = await runMetrics(fixture.threadId(THREAD_TS));
       expectInputOf(metrics["input_tokens"], prompts);
       expect(metrics["output_tokens"]).toBe(8);
     });

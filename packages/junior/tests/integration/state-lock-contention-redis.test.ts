@@ -43,7 +43,7 @@ describe("Redis lock contention", () => {
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
         createWatch(testApp(), {
-          conversationId: threadId,
+          threadId,
           events: ["pull_request.merged"],
           expiresAtMs,
           identifier: `getsentry/junior#${index}`,
@@ -55,15 +55,13 @@ describe("Redis lock contention", () => {
       ),
       createTimerWatch(testApp(), {
         afterMs: 60_000,
-        conversationId: threadId,
+        threadId,
         intent: "Check back.",
         toolCallId: "tool-timer",
       }),
     ]);
 
-    await expect(
-      listWatches(testApp(), { conversationId: threadId }),
-    ).resolves.toHaveLength(7);
+    await expect(listWatches(testApp(), { threadId })).resolves.toHaveLength(7);
   });
 
   it("applies parallel dispatch transitions", async () => {

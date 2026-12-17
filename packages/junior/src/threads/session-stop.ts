@@ -66,7 +66,7 @@ export async function enqueueAutomatedInput(
   if (args.message.source !== "event") {
     throw new Error("Automated input must be an Event");
   }
-  const turnEngine = await compat__engineFor(app, args.message.conversationId, {
+  const turnEngine = await compat__engineFor(app, args.message.threadId, {
     destination: args.message.destination,
   });
   if (turnEngine === "core") {
@@ -75,7 +75,7 @@ export async function enqueueAutomatedInput(
       turnEngine,
     });
     return result.status === "appended" &&
-      (await isHoldingAutomatedInput(app, args.message.conversationId))
+      (await isHoldingAutomatedInput(app, args.message.threadId))
       ? { status: "held" }
       : result;
   }
@@ -89,11 +89,11 @@ export async function enqueueAutomatedInput(
         : args.message.input.text;
       if (
         text === undefined ||
-        !(await isHoldingAutomatedInput(app, args.message.conversationId))
+        !(await isHoldingAutomatedInput(app, args.message.threadId))
       ) {
         return text;
       }
-      await saveHeldInput(app, args.message.conversationId, [
+      await saveHeldInput(app, args.message.threadId, [
         { ...args.message, input: { ...args.message.input, text } },
       ]);
       held = true;
@@ -107,14 +107,14 @@ export async function holdPendingInput(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number | undefined;
     state?: StateAdapter | undefined;
   } = {},
 ): Promise<void> {
   const pending = await takePendingEventMessages(app, {
-    conversationId: threadId,
-    conversationStore: options.conversationStore,
+    threadId,
+    threadStore: options.threadStore,
     nowMs: options.nowMs,
     state: options.state ?? app.state,
   });
@@ -141,7 +141,7 @@ export async function stopThreadTree(
   >,
   threadIds: readonly string[],
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
     queue?: ThreadWorkQueue | undefined;
@@ -165,7 +165,7 @@ export async function stopThreadTree(
     }
     const locked = await tx
       .select({
-        conversationId: juniorThreads.threadId,
+        threadId: juniorThreads.threadId,
         stoppedAt: juniorThreads.stoppedAt,
       })
       .from(juniorThreads)
@@ -197,26 +197,26 @@ export async function stopThreadTree(
       );
     }
     for (const row of locked) {
-      priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
+      priorStoppedAt.set(row.threadId, row.stoppedAt?.getTime());
     }
     return locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
-        ? [row.conversationId]
+        ? [row.threadId]
         : [],
     );
   });
   const state = options.state ?? app.state;
   const onStopSaved = once(options.onStopSaved);
   const owed = new Map<string, CoreStopRecord>();
-  for (const [conversationId, stopped] of coreStops) {
+  for (const [threadId, stopped] of coreStops) {
     if (stopped.turnIds.length === 0 && stopped.dropped.length === 0) continue;
     onStopSaved();
     const worked = stopped.turnIds.filter(
       (turnId) => !stopped.waitingTurnIds.includes(turnId),
     );
     if (worked.length === 0 && stopped.dropped.length === 0) continue;
-    const priorMs = priorStoppedAt.get(conversationId);
-    owed.set(conversationId, {
+    const priorMs = priorStoppedAt.get(threadId);
+    owed.set(threadId, {
       stoppedAtMs: Math.max(priorMs ?? 0, stoppedAt.getTime()),
       runId: worked[0] ?? randomUUID(),
       inputIds: unclaimedOf(stopped).map((input) => input.inputId),
@@ -238,10 +238,10 @@ export async function stopThreadTree(
   const settled = new Map(
     await mapBounded(
       [...coreStops],
-      async ([conversationId, stopped]) =>
+      async ([threadId, stopped]) =>
         [
-          conversationId,
-          await settleStoppedTurns(engine, conversationId, stopped),
+          threadId,
+          await settleStoppedTurns(engine, threadId, stopped),
         ] as const,
     ),
   );
@@ -270,8 +270,8 @@ export async function stopThreadTree(
       await holdPendingInput(app, threadId, options);
       await cancelSignInWait(app, threadId, options.state);
       const main = await stopThreadWork(app, {
-        conversationId: threadId,
-        conversationStore: options.conversationStore,
+        threadId,
+        threadStore: options.threadStore,
         nowMs: options.nowMs,
         onStopSaved: () => {
           mainSaved = true;

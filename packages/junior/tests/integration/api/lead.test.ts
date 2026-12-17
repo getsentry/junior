@@ -29,10 +29,7 @@ function apiFor(email?: string): Hono<JuniorApiEnv> {
     if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
-  app.route(
-    "/",
-    createJuniorApi({ app: testApp(), conversationWorkQueue: queue }),
-  );
+  app.route("/", createJuniorApi({ app: testApp(), threadWorkQueue: queue }));
   return app;
 }
 
@@ -126,7 +123,7 @@ describe("Lead API", () => {
         queue,
         state,
       }).prompt({
-        conversationId: leadId,
+        threadId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
         user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
@@ -142,13 +139,13 @@ describe("Lead API", () => {
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     const nowMs = Date.now();
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
         testApp(),
         testApp().sql,
         webActorFromUser(viewer),
       ),
-      conversationId: leadId,
+      threadId: leadId,
       createdAtMs: nowMs,
       execution: { runId: `${leadId}:turn`, status: "idle" },
       lastActivityAtMs: nowMs,

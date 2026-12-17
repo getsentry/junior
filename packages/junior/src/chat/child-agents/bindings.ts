@@ -7,9 +7,9 @@ function bindingFromRow(
   row: typeof juniorAgentBindings.$inferSelect,
 ): AgentBinding {
   return agentBindingSchema.parse({
-    childConversationId: row.childConversationId,
+    childThreadId: row.childThreadId,
     name: row.name,
-    parentConversationId: row.parentConversationId,
+    parentThreadId: row.parentThreadId,
   });
 }
 
@@ -17,7 +17,7 @@ export async function getAgentBinding(
   app: Pick<AppContext, "sql">,
   args: {
     name: string;
-    parentConversationId: string;
+    parentThreadId: string;
   },
 ): Promise<AgentBinding | undefined> {
   const rows = await app.sql
@@ -26,7 +26,7 @@ export async function getAgentBinding(
     .from(juniorAgentBindings)
     .where(
       and(
-        eq(juniorAgentBindings.parentConversationId, args.parentConversationId),
+        eq(juniorAgentBindings.parentThreadId, args.parentThreadId),
         eq(juniorAgentBindings.name, args.name),
       ),
     );
@@ -36,28 +36,28 @@ export async function getAgentBinding(
 export async function findChildAgentThreadId(
   app: Pick<AppContext, "sql">,
   args: {
-    parentConversationId: string;
+    parentThreadId: string;
     target: string;
   },
 ): Promise<string | undefined> {
   const binding = await getAgentBinding(app, {
     name: args.target,
-    parentConversationId: args.parentConversationId,
+    parentThreadId: args.parentThreadId,
   });
   if (binding) {
-    return binding.childConversationId;
+    return binding.childThreadId;
   }
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentThreadId, args.parentConversationId),
+        eq(juniorThreads.parentThreadId, args.parentThreadId),
         eq(juniorThreads.threadId, args.target),
         isNotNull(juniorThreads.agentConfig),
       ),
     )
     .limit(1);
-  return rows[0]?.conversationId;
+  return rows[0]?.threadId;
 }

@@ -48,7 +48,7 @@ describe.each(ENGINES)("thread input on %s", { timeout: 60_000 }, (engine) => {
         messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
       ).toContain(APP_ALERT);
       expect(
-        messageTextsOf(await fixture.events(fixture.conversationId(THREAD_TS))),
+        messageTextsOf(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([
         `[attachment] ${APP_ALERT}`,
         "Which service does this alert name?",
@@ -87,7 +87,7 @@ describe.each(ENGINES)("thread input on %s", { timeout: 60_000 }, (engine) => {
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["First.", "Second."]);
       expect(
-        messageTextsOf(await fixture.events(fixture.conversationId(THREAD_TS))),
+        messageTextsOf(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([
         "[non-text message]",
         "First.",
@@ -119,7 +119,7 @@ describe.each(ENGINES)("thread input on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       const texts = messageTextsOf(events).map((text) => text.split(" ")[0]);
       expect(texts.at(0)).toBe("[attachment]");
       expect(texts.slice(-2)).toEqual(["Summarize", "Done."]);

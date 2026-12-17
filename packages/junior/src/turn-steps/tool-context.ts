@@ -72,7 +72,7 @@ const CONFIGURED_SOURCES: ReadonlySet<Source["kind"]> = new Set([
 
 export async function readTurnPlace(
   deps: Pick<TurnToolDeps, "app" | "executor">,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   source: Source,
 ): Promise<TurnPlace> {
   const { destination, location } = await readTurnDestination(deps, turn);
@@ -88,7 +88,7 @@ export async function readTurnPlace(
 
 export async function buildTurnToolContext(
   deps: TurnToolDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   sandbox: Pick<
     AgentSandbox,
@@ -104,12 +104,12 @@ export async function buildTurnToolContext(
   const [conversation, space, configuration, forkPromptLocation] =
     await Promise.all([
       threadRead,
-      readThreadSpace(deps.app, turn.conversationId),
-      resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+      readThreadSpace(deps.app, turn.threadId),
+      resolveTurnConfiguration(deps.app, turn.threadId, destination),
       threadRead.then(({ behavior }) =>
         loadForkPromptLocation(
           deps.executor,
-          turn.conversationId,
+          turn.threadId,
           behavior.promptMode,
         ),
       ),
@@ -118,8 +118,8 @@ export async function buildTurnToolContext(
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
     app: deps.app,
-    conversationWorkQueue: NO_WORK_QUEUE,
-    conversationId: turn.conversationId,
+    threadWorkQueue: NO_WORK_QUEUE,
+    threadId: turn.threadId,
     watchCreator: watchCreatorFor({
       actor,
       ...(requester.source.kind === "parent_message" ||
@@ -132,7 +132,7 @@ export async function buildTurnToolContext(
     ...(isPersonSource(requester.source)
       ? { requesterMessageId: requester.messageId }
       : undefined),
-    parentConversationId: conversation.parentConversationId,
+    parentThreadId: conversation.parentThreadId,
     ...(location ? { location, locationId: location.id } : undefined),
     conversationPrivacy: resolveThreadPrivacy({
       visibility: conversation.visibility,
@@ -195,7 +195,7 @@ function postsNothing({ payload, source }: TurnRequester["requester"]) {
 
 function requesterSlackActionToken(
   deps: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   requester: TurnRequester["requester"],
 ) {
   const sealed = requester.payload.turnScoped?.slackActionToken;
@@ -203,7 +203,7 @@ function requesterSlackActionToken(
     ? openSlackActionToken(
         deps.app,
         {
-          conversationId: turn.conversationId,
+          threadId: turn.threadId,
           inboundMessageId: requester.idempotencyKey,
         },
         sealed,
@@ -213,7 +213,7 @@ function requesterSlackActionToken(
 
 function agentToolsFor(
   deps: TurnToolDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   requester: TurnRequester["requester"],
   credentialContext: TurnRequester["credentialContext"],
   behavior: TurnBehavior,
@@ -223,20 +223,20 @@ function agentToolsFor(
   const run = {
     actor: requester.payload.actor,
     actorIdentityId: requester.actorIdentityId ?? undefined,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     credentialContext,
     turnId: turn.turnId,
   };
   const turnInbox = compat__coreChildInbox(deps.app);
   const queue = deps.compat__mainWorkQueue;
   const spawn = canStartChildAgents(agents, maxAgentDepth)
-    ? compat__spawnOnTargetEngine(deps.app, turn.conversationId, {
+    ? compat__spawnOnTargetEngine(deps.app, turn.threadId, {
         core: bindSpawnAgent(deps.app, run, { maxAgentDepth, turnInbox }),
         main: bindSpawnAgent(deps.app, run, { maxAgentDepth, queue }),
       })
     : undefined;
   const messageAgent = canMessageAgents(agents, maxAgentDepth)
-    ? compat__messageOnTargetEngine(deps.app, turn.conversationId, {
+    ? compat__messageOnTargetEngine(deps.app, turn.threadId, {
         core: bindMessageAgent(deps.app, run, {
           agentInbox: async (message, childActor) =>
             await appendCoreAgentInput(deps.app, message, {

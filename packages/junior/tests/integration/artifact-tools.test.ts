@@ -199,7 +199,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await fixture.drain();
 
     const db = testApp().sql.db();
-    const threadId = fixture.conversationId(THREAD_TS);
+    const threadId = fixture.threadId(THREAD_TS);
     await fixture.webJoin(threadId);
     const base = `/api/artifacts/${created}`;
     const post = (path: string) =>
@@ -310,10 +310,10 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .where(eq(juniorArtifactPreviews.slug, created));
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
     expect(preview?.checkoutPath).toBe(CHECKOUT);
-    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    await fixture.webJoin(fixture.threadId(THREAD_TS));
     const detail = await readThreadDetail(
       testApp(),
-      fixture.conversationId(THREAD_TS),
+      fixture.threadId(THREAD_TS),
       { viewer: testViewer(VIEWER) },
     );
     expect(detail?.annotations).toContainEqual(
@@ -577,7 +577,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(new Set(Object.keys(built.manifest ?? {}))).toEqual(
       new Set(["assets/vendor-1a2b.js", "index.html"]),
     );
-    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    await fixture.webJoin(fixture.threadId(THREAD_TS));
     const versions = await (
       await fixture.dashboardRequest(
         VIEWER,
@@ -639,7 +639,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
       await fixture.drain();
 
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       const base = `/api/artifacts/${created}`;
       const versions = async () =>
         await (

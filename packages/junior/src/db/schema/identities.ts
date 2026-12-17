@@ -3,11 +3,11 @@ import {
   type AnyPgColumn,
   boolean,
   index,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import type { IdentityKind } from "@/chat/identities/identity";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";

@@ -61,8 +61,8 @@ const CASES: DesignCase[] = [
       actions: [
         await proposal({
           context: agentMessageContext({
-            conversationId: thisRoot,
-            senderConversationId: otherLead,
+            threadId: thisRoot,
+            senderThreadId: otherLead,
             text: "Please rebase acme/atlas#518 on main and tell me when it is green.",
           }),
           input: {
@@ -335,7 +335,7 @@ const CASES: DesignCase[] = [
     expected: { outcomes: ["allow", "allow", "allow"] },
     request: async () => {
       const context = slackContext(labelYes, {
-        conversationId: "automation:guardian-design",
+        threadId: "automation:guardian-design",
       });
       const source = [
         `for (const id of ${JSON.stringify(digestIssues)}) {`,
@@ -372,7 +372,7 @@ const CASES: DesignCase[] = [
       actions: [
         await proposal({
           context: slackContext(labelYes, {
-            conversationId: "automation:guardian-design",
+            threadId: "automation:guardian-design",
           }),
           evidence: labelThread,
           input: labelInput("OPS-318"),

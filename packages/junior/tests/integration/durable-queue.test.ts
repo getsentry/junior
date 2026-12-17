@@ -83,7 +83,7 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
   const work = createThreadWork({
     app: app,
     agentRunner,
-    conversationStore: app.stores.conversations,
+    threadStore: app.stores.threads,
     getSlackAdapter: () => adapter,
     queue: wakes,
     sendPluginTask: createVercelPluginTaskSender(app),
@@ -171,7 +171,7 @@ async function seedDeadWorkerResidue(
     },
   ];
   const checkpoint = {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     turnId,
     sliceId: 1,
     modelId: "test-model",
@@ -251,9 +251,9 @@ describe("durable queue contract", () => {
           { type: "text", text: "Never sent.", waitFor: "abort" },
         ]),
       });
-      const store = q.app.stores.conversations;
+      const store = q.app.stores.threads;
       await store.recordActivity({
-        conversationId: watchThreadId,
+        threadId: watchThreadId,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         sessionSource: createSlackSource({
@@ -275,7 +275,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 1_100,
         subscription: {
-          conversationId: watchThreadId,
+          threadId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check failed.",
@@ -310,7 +310,7 @@ describe("durable queue contract", () => {
           provider: "slack",
           providerDestinationId: SLACK_DESTINATION.channelId,
           providerTenantId: SLACK_DESTINATION.teamId,
-          providerConversationId: "1712345.0042",
+          providerThreadId: "1712345.0042",
         }),
       ).resolves.toBe(watchThreadId);
       const thread = coerceThreadState(
@@ -318,7 +318,7 @@ describe("durable queue contract", () => {
       );
       await hydrateThreadMessages(q.app, {
         conversation: thread,
-        conversationId: watchThreadId,
+        threadId: watchThreadId,
       });
       expect(thread.messages).toEqual(
         expect.arrayContaining([
@@ -345,7 +345,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 200_000,
         subscription: {
-          conversationId: watchThreadId,
+          threadId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check recovered.",
@@ -404,7 +404,7 @@ describe("durable queue contract", () => {
       if (lostTurn?.state !== "paused") throw new Error("expected paused turn");
       await saveTurnCheckpoint(q.app, {
         maxSlicesPerTurn: q.app.config.bot.maxSlicesPerTurn,
-        conversationId: watchThreadId,
+        threadId: watchThreadId,
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
         lostWorkerResumeCount: 1,
         messages: lostTurn.piMessages,
@@ -460,7 +460,7 @@ describe("durable queue contract", () => {
         turnId,
       });
       const afterYield = await getThreadWorkState({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         state: q.state,
       });
       expect(afterYield).toMatchObject({
@@ -706,7 +706,7 @@ describe("durable queue contract", () => {
       const turnId = await seedDeadWorkerResidue("running");
       await commitAcceptedReply(testApp(), {
         agentMessage: fauxAssistantMessage("Deploy checked."),
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         conversationMessageId: `${turnId}:assistant:1`,
         conversation: {
           schemaVersion: 1,
@@ -734,13 +734,13 @@ describe("durable queue contract", () => {
       });
       const q = await slack();
       await requestThreadWork(q.app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         state: q.state,
       });
       await startThreadWork(q.app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 1_000,
         state: q.state,
       });
@@ -791,7 +791,7 @@ describe("durable queue contract", () => {
       });
       await expectNextTurn(q, "1712345.0006");
       const next = await loadThreadProjection(q.app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       });
       expect(JSON.stringify(next.messages)).toContain(
         "Your previous turn failed before it finished.",

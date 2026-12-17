@@ -30,7 +30,7 @@ struct LocationTag: View {
 
   private func chip(_ label: String, _ thread: MCPThread, outbound: Bool) -> some View {
     TagChip(label: label, outbound: outbound) {
-      if thread.surface == "slack" {
+      if thread.surface == .slack {
         PathIcon.slack(size: 12).foregroundStyle(Tokens.textMuted)
       } else {
         Icon("clock", size: 12).foregroundStyle(Tokens.textMuted)

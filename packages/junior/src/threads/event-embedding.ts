@@ -141,39 +141,39 @@ async function embedMissingThreadEvents(
 export async function indexThreadEvents(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     embeddingModelId: string | undefined;
   },
 ): Promise<void> {
-  const { conversationId } = args;
+  const { threadId } = args;
   await withSpan(
     "event_search.index",
     "event_search.index",
-    { conversationId },
+    { threadId },
     async (setSpanAttributes) => {
       const attempt = await withLock(
         app.state,
-        eventIndexLockKey(conversationId),
+        eventIndexLockKey(threadId),
         async () => {
           const db = app.sql.db();
-          const indexedSeq = await readSearchIndexedSeq(db, conversationId);
+          const indexedSeq = await readSearchIndexedSeq(db, threadId);
           if (indexedSeq === undefined) return;
-          const lexemes = await storeThreadEventLexemes(db, conversationId, {
+          const lexemes = await storeThreadEventLexemes(db, threadId, {
             afterSeq: indexedSeq,
           });
           const embedder = args.embeddingModelId
             ? createThreadEmbedder(app, {
-                cost: { conversationId },
+                cost: { threadId },
                 modelId: args.embeddingModelId,
                 operation: "conversation_embedding",
               })
             : undefined;
           const vectors = embedder
-            ? await embedMissingThreadEvents(db, embedder, conversationId)
+            ? await embedMissingThreadEvents(db, embedder, threadId)
             : 0;
           const watermark = await advanceSearchWatermark(
             app.sql,
-            conversationId,
+            threadId,
             embedder,
           );
           setSpanAttributes({
@@ -183,7 +183,7 @@ export async function indexThreadEvents(
               !!watermark && watermark.indexedSeq < watermark.lastSearchableSeq,
           });
           logInfo("event_search.index.completed", {
-            conversationId,
+            threadId,
             embedded: vectors,
             lexemes,
           });
@@ -204,7 +204,7 @@ const MAX_RUNS_PER_HEARTBEAT = 500;
 const RUN_SEND_CONCURRENCY = 5;
 
 const indexEventsPayloadSchema = z
-  .object({ conversationId: z.string().min(1) })
+  .object({ threadId: z.string().min(1) })
   .strict();
 
 export function eventSearchRegistration(
@@ -219,7 +219,7 @@ export function eventSearchRegistration(
     payload: indexEventsPayloadSchema,
     async run(context) {
       await indexThreadEvents(app, {
-        conversationId: context.payload.conversationId,
+        threadId: context.payload.threadId,
         embeddingModelId: options.embeddingModelId,
       });
     },
@@ -242,7 +242,7 @@ export function eventSearchRegistration(
             await context.tasks.start({
               key: `${threadId}:${context.nowMs}`,
               name: INDEX_EVENTS_TASK,
-              payload: { conversationId: threadId },
+              payload: { threadId },
             });
           },
           RUN_SEND_CONCURRENCY,

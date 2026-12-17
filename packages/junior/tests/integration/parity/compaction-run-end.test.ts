@@ -54,7 +54,7 @@ async function lastStepCrossesLimit(engine: Engine, last: AgentStep) {
   });
   await fixture.drain();
 
-  const events = await fixture.events(fixture.conversationId(THREAD_TS));
+  const events = await fixture.events(fixture.threadId(THREAD_TS));
   return {
     turnRequests: fixture.model
       .agentPrompts()
@@ -136,7 +136,7 @@ describe.each(ENGINES)(
         ).toEqual([
           "Anthropic (claude-opus-5.5) rejected this request as invalid. Please revise the request or ask an administrator to check the model configuration. Reference: `event_id=<id>`.",
         ]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(events.filter(({ type }) => type === "compaction")).toEqual([]);
         expect(
           events.find(({ type }) => type === "turn_failed")?.payload,

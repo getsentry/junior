@@ -172,7 +172,7 @@ describe.each(ENGINES)(
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
         ).thread_id;
-        await fixture.timerFires({ conversationId: childId, intent: "CHECK" });
+        await fixture.timerFires({ threadId: childId, intent: "CHECK" });
         await fixture.drain();
         await fixture.together(async () => {
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -307,7 +307,7 @@ describe.each(ENGINES)(
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
         await fixture.timerFires({
-          conversationId: childId,
+          threadId: childId,
           intent: "TIMER-CHECK",
         });
         await fixture.drain();

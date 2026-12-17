@@ -15,7 +15,7 @@ export async function resolveDestinationVisibility(
   if (args.destination.platform === "local") {
     return "private";
   }
-  return await app.stores.conversations.getDestinationVisibility({
+  return await app.stores.threads.getDestinationVisibility({
     provider: "slack",
     providerDestinationId: args.destination.channelId,
     providerTenantId: args.destination.teamId,

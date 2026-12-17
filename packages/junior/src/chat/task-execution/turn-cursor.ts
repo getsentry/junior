@@ -84,7 +84,7 @@ async function executionMetricsForTurn(
     return thread.executionMetrics;
   }
   return await threadStore.getRunMetrics({
-    conversationId: thread.conversationId,
+    threadId: thread.threadId,
     runId: turnId,
   });
 }
@@ -136,7 +136,7 @@ export interface TurnRecord {
   watch?: TurnWatch | undefined;
   schemaVersion: 2;
   version: number;
-  conversationId: string;
+  threadId: string;
   cumulativeDurationMs: number;
   cumulativeToolCallCount?: number | undefined;
   cumulativeUsage?: AgentTurnUsage | undefined;
@@ -167,7 +167,7 @@ export interface TurnRecord {
 
 export interface TurnSummary {
   schemaVersion: 2;
-  conversationId: string;
+  threadId: string;
   dispatchId?: string | undefined;
   dispatchOutcome?: AgentDispatchOutcome | undefined;
   resultMessageId?: string | undefined;
@@ -226,7 +226,7 @@ const storedTurnSummarySchema = z
   .object({
     schemaVersion: z.literal(TURN_CURSOR_SCHEMA_VERSION),
     version: z.number().int().nonnegative(),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     dispatchId: z.string().min(1).optional(),
     dispatchOutcome: z.enum(["blocked", "completed", "failed"]).optional(),
     resultMessageId: z.string().min(1).optional(),
@@ -246,7 +246,7 @@ const storedTurnRecordSchema = z
     actorIdentityId: z.string().min(1).optional(),
     schemaVersion: z.literal(TURN_CURSOR_SCHEMA_VERSION),
     version: z.number().int().nonnegative(),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     credentialSubject: credentialSubjectSchema.optional(),
     watch: turnWatchSchema.optional(),
     dispatchId: z.string().min(1).optional(),
@@ -330,7 +330,7 @@ async function appendTurnSummary(
 ): Promise<void> {
   const stateAdapter = app.state;
   await stateAdapter.appendToList(
-    turnCursorIndexKey(summary.conversationId),
+    turnCursorIndexKey(summary.threadId),
     storeTurnSummary(summary),
     { ttlMs },
   );
@@ -341,7 +341,7 @@ async function recordThreadActivityMetadata(
   args: {
     actor?: Actor | undefined;
     actorIdentityId?: string | undefined;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     destinationVisibility?: ThreadPrivacy | undefined;
     nowMs: number;
@@ -354,11 +354,11 @@ async function recordThreadActivityMetadata(
     };
   },
 ): Promise<void> {
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
-    conversationId: args.summary.conversationId,
+    threadId: args.summary.threadId,
   });
-  const hasParent = Boolean(thread?.parentConversationId);
+  const hasParent = Boolean(thread?.parentThreadId);
   const destination = hasParent ? undefined : args.destination;
   if (!hasParent && !destination && !thread) {
     return;
@@ -375,7 +375,7 @@ async function recordThreadActivityMetadata(
   await threadStore.recordActivity({
     activityAtMs: args.summary.updatedAtMs,
     channelName: args.summary.channelName,
-    conversationId: args.summary.conversationId,
+    threadId: args.summary.threadId,
     destination,
     nowMs: args.nowMs,
     actor: sessionLogActor(args.actor),
@@ -386,7 +386,7 @@ async function recordThreadActivityMetadata(
   await threadStore.recordExecution({
     actorIdentityId: args.actorIdentityId,
     channelName: args.summary.channelName,
-    conversationId: args.summary.conversationId,
+    threadId: args.summary.threadId,
     createdAtMs: args.summary.startedAtMs,
     destination,
     execution: threadExecutionFromSummary(args.summary),
@@ -424,7 +424,7 @@ function materializeTurnRecord(
     schemaVersion: stored.schemaVersion,
     source: stored.source,
     version: stored.version,
-    conversationId: stored.conversationId,
+    threadId: stored.threadId,
     turnId: stored.turnId,
     sliceId: stored.sliceId,
     state: stored.state,
@@ -476,13 +476,13 @@ export type StoredTurnFields = Pick<
 
 export async function getStoredTurnFields(
   app: Pick<AppContext, "config" | "state">,
-  turns: ReadonlyArray<{ conversationId: string; turnId: string }>,
+  turns: ReadonlyArray<{ threadId: string; turnId: string }>,
 ): Promise<Array<StoredTurnFields | undefined>> {
   const stateAdapter = app.state;
   await stateAdapter.connect();
   const values = await getStateValues(
     stateAdapter,
-    turns.map((turn) => turnCursorKey(turn.conversationId, turn.turnId)),
+    turns.map((turn) => turnCursorKey(turn.threadId, turn.turnId)),
   );
   return values.map((value) =>
     value == null ? undefined : parseTurnRecord(value),
@@ -501,7 +501,7 @@ async function materializeStoredTurnRecord(
   }
 
   const pinnedProjection = await loadTurnProjection(app, {
-    conversationId: threadId,
+    threadId,
     committedSeq: parsed.committedSeq,
     includeTail: parsed.state === "running" || parsed.state === "paused",
   });
@@ -520,8 +520,8 @@ async function materializeStoredTurnRecord(
     ? projectThreadEvents(await eventStore.loadCurrentHistory(threadId))
     : pinnedProjection;
 
-  const threadStore = app.stores.conversations;
-  const thread = await threadStore.get({ conversationId: threadId });
+  const threadStore = app.stores.threads;
+  const thread = await threadStore.get({ threadId });
   const executionMetrics = await executionMetricsForTurn(
     threadStore,
     thread,
@@ -556,7 +556,7 @@ export async function getTurnRecordForResume(
 function buildStoredRecord(args: {
   actor?: Actor | undefined;
   actorIdentityId?: string | undefined;
-  conversationId: string;
+  threadId: string;
   credentialSubject?: CredentialSubject | undefined;
   watch?: TurnWatch | undefined;
   dispatchId?: string | undefined;
@@ -587,7 +587,7 @@ function buildStoredRecord(args: {
   return {
     schemaVersion: TURN_CURSOR_SCHEMA_VERSION,
     version: (args.previousVersion ?? 0) + 1,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turnId: args.turnId,
     sliceId: args.sliceId,
     state: args.state,
@@ -624,7 +624,7 @@ async function setStoredRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor?: Actor | undefined;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     destinationVisibility?: ThreadPrivacy | undefined;
     piMessages: PiMessage[];
@@ -650,7 +650,7 @@ async function setStoredRecord(
   await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId: storedRecord.actorIdentityId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     nowMs: Date.now(),
@@ -663,7 +663,7 @@ async function setStoredRecord(
   });
   await args.fence();
   await stateAdapter.set(
-    turnCursorKey(storedRecord.conversationId, storedRecord.turnId),
+    turnCursorKey(storedRecord.threadId, storedRecord.turnId),
     storedRecord,
     args.ttlMs,
   );
@@ -719,7 +719,7 @@ async function writeTurnState(
 ): Promise<TurnRecord | undefined> {
   const parsed = await getStoredTurnRecord(
     app,
-    args.existing.conversationId,
+    args.existing.threadId,
     args.existing.turnId,
   );
   if (!parsed || parsed.version !== args.existing.version) {
@@ -742,7 +742,7 @@ async function writeTurnState(
     },
     record: buildStoredRecord({
       actor: args.existing.actor,
-      conversationId: args.existing.conversationId,
+      threadId: args.existing.threadId,
       turnId: args.existing.turnId,
       sliceId: args.existing.sliceId,
       state: args.state,
@@ -779,7 +779,7 @@ export async function upsertTurnRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     channelName?: string | undefined;
-    conversationId: string;
+    threadId: string;
     credentialSubject?: CredentialSubject | undefined;
     watch?: TurnWatch | undefined;
     cumulativeDurationMs?: number | undefined;
@@ -795,7 +795,7 @@ export async function upsertTurnRecord(
     destinationVisibility?: ThreadPrivacy | undefined;
     source: Source;
     lastProgressAtMs?: number;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     turnId: string;
     sliceId: number;
     state: TurnStatus;
@@ -814,7 +814,7 @@ export async function upsertTurnRecord(
 ): Promise<TurnRecord> {
   return await withTurnCursorMutation(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
     async (fence) => await upsertTurnRecordLocked(app, args, fence),
   );
@@ -827,7 +827,7 @@ async function upsertTurnRecordLocked(
 ): Promise<TurnRecord> {
   const existingRecord = await getStoredTurnRecord(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
   );
   if (
@@ -837,9 +837,9 @@ async function upsertTurnRecordLocked(
   ) {
     throw new TurnAlreadyFinishedError(args.turnId, existingRecord.state);
   }
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   const executionMetrics = await executionMetricsForTurn(
     threadStore,
@@ -848,7 +848,7 @@ async function upsertTurnRecordLocked(
   );
   const existingDispatchId =
     existingRecord?.dispatchId ??
-    (await listTurnSummaries(app, args.conversationId)).find(
+    (await listTurnSummaries(app, args.threadId)).find(
       (summary) => summary.turnId === args.turnId,
     )?.dispatchId;
   if (
@@ -861,7 +861,7 @@ async function upsertTurnRecordLocked(
   const ttlMs = turnCursorTtlMs(args.state, args.ttlMs);
   const instructionActor = args.actor;
   const commit = await commitMessages(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     messages: args.piMessages,
     ...(instructionActor
       ? { newMessageProvenance: instructionProvenanceFor(instructionActor) }
@@ -907,7 +907,7 @@ async function upsertTurnRecordLocked(
    * it, so write it once the prompt is saved.
    */
   const turnStartSeq = promptSaved
-    ? (await loadTurnStart(app, args.conversationId, args.turnId))?.seq
+    ? (await loadTurnStart(app, args.threadId, args.turnId))?.seq
     : undefined;
 
   const turnActor = existingRecord?.actor ?? args.actor;
@@ -920,7 +920,7 @@ async function upsertTurnRecordLocked(
   return await setStoredRecord(app, {
     actor: turnActor,
     fence,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     source: args.source,
@@ -937,7 +937,7 @@ async function upsertTurnRecordLocked(
     ...definedProps({ indexTtlMs: args.ttlMs }),
     record: buildStoredRecord({
       actor: turnActor,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       turnId: args.turnId,
       sliceId: args.sliceId,
       state: args.state,
@@ -979,7 +979,7 @@ async function upsertTurnRecordLocked(
 
 type TurnSummaryWrite = {
   channelName?: string | undefined;
-  conversationId: string;
+  threadId: string;
   cumulativeDurationMs?: number | undefined;
   cumulativeUsage?: AgentTurnUsage | undefined;
   destination?: Destination | undefined;
@@ -989,7 +989,7 @@ type TurnSummaryWrite = {
   destinationVisibility?: ThreadPrivacy | undefined;
   source?: Source | undefined;
   lastProgressAtMs?: number;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   actor?: Actor | undefined;
   resumeReason?: TurnPauseReason;
   turnId: string;
@@ -1007,7 +1007,7 @@ export async function recordTurnSummary(
 ): Promise<void> {
   await withTurnCursorMutation(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
     async (fence) => await recordTurnSummaryOwned(app, args, fence),
   );
@@ -1018,21 +1018,17 @@ async function recordTurnSummaryOwned(
   args: TurnSummaryWrite,
   fence: () => Promise<void>,
 ): Promise<void> {
-  const stored = await getStoredTurnRecord(
-    app,
-    args.conversationId,
-    args.turnId,
-  );
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const stored = await getStoredTurnRecord(app, args.threadId, args.turnId);
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   const executionMetrics = await executionMetricsForTurn(
     threadStore,
     thread,
     args.turnId,
   );
-  const priorSummary = (await listTurnSummaries(app, args.conversationId)).find(
+  const priorSummary = (await listTurnSummaries(app, args.threadId)).find(
     (summary) => summary.turnId === args.turnId,
   );
   const finishedSummary =
@@ -1062,7 +1058,7 @@ async function recordTurnSummaryOwned(
   const summary: TurnSummary = {
     schemaVersion: TURN_CURSOR_SCHEMA_VERSION,
     version: existing?.version ?? 0,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turnId: args.turnId,
     sliceId: args.sliceId,
     state: args.state,
@@ -1084,7 +1080,7 @@ async function recordTurnSummaryOwned(
   await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId,
-    conversationStore: threadStore,
+    threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     nowMs,
@@ -1118,7 +1114,7 @@ async function readTurnSummaries(
     } catch {
       continue;
     }
-    const summaryKey = `${summary.conversationId}:${summary.turnId}`;
+    const summaryKey = `${summary.threadId}:${summary.turnId}`;
     if (!summaries.has(summaryKey)) {
       summaries.set(summaryKey, summary);
     }
@@ -1139,7 +1135,7 @@ export async function listTurnSummaries(
 export async function abandonTurnRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     errorMessage?: string;
     onlyIfAuthPaused?: boolean;
@@ -1147,14 +1143,10 @@ export async function abandonTurnRecord(
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
     async (fence) => {
-      const existing = await getTurnRecord(
-        app,
-        args.conversationId,
-        args.turnId,
-      );
+      const existing = await getTurnRecord(app, args.threadId, args.turnId);
       if (
         !existing ||
         existing.state === "completed" ||
@@ -1179,7 +1171,7 @@ export async function abandonTurnRecord(
 export async function completeTurnRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     expectedVersion: number;
     resultMessageId?: string | undefined;
     turnId: string;
@@ -1187,14 +1179,10 @@ export async function completeTurnRecord(
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
     async (fence) => {
-      const existing = await getTurnRecord(
-        app,
-        args.conversationId,
-        args.turnId,
-      );
+      const existing = await getTurnRecord(app, args.threadId, args.turnId);
       if (
         !existing ||
         existing.state === "completed" ||
@@ -1218,7 +1206,7 @@ export async function completeTurnRecord(
 export async function failTurnRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     expectedVersion: number;
     turnId: string;
     errorMessage?: string;
@@ -1226,14 +1214,10 @@ export async function failTurnRecord(
 ): Promise<TurnRecord | undefined> {
   return await withTurnCursorMutation(
     app,
-    args.conversationId,
+    args.threadId,
     args.turnId,
     async (fence) => {
-      const existing = await getTurnRecord(
-        app,
-        args.conversationId,
-        args.turnId,
-      );
+      const existing = await getTurnRecord(app, args.threadId, args.turnId);
       if (
         !existing ||
         existing.state === "completed" ||

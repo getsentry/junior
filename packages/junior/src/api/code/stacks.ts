@@ -12,27 +12,25 @@ import type { CodeChangeStack } from "../schema/code";
 
 export async function readCodeChangeStacks(
   db: JuniorDatabase,
-  changes: readonly { conversationIds: readonly string[]; id: string }[],
+  changes: readonly { threadIds: readonly string[]; id: string }[],
   viewer: User | undefined,
 ): Promise<Map<string, CodeChangeStack>> {
-  const linkedIds = [
-    ...new Set(changes.flatMap((change) => change.conversationIds)),
-  ];
+  const linkedIds = [...new Set(changes.flatMap((change) => change.threadIds))];
   const createdAt = new Map(
     (linkedIds.length === 0
       ? []
       : await db
           .select({
-            conversationId: juniorThreads.threadId,
+            threadId: juniorThreads.threadId,
             createdAt: juniorThreads.createdAt,
           })
           .from(juniorThreads)
           .where(inArray(juniorThreads.threadId, linkedIds))
-    ).map((row) => [row.conversationId, row.createdAt.getTime()]),
+    ).map((row) => [row.threadId, row.createdAt.getTime()]),
   );
   const firstIds = new Map(
     changes.flatMap((change) => {
-      const [first] = change.conversationIds
+      const [first] = change.threadIds
         .filter((id) => createdAt.has(id))
         .sort(
           (a, b) => createdAt.get(a)! - createdAt.get(b)! || a.localeCompare(b),
@@ -48,8 +46,8 @@ export async function readCodeChangeStacks(
   const rootIds = [
     ...new Set(
       [...access.values()].flatMap((entry) =>
-        entry.canViewPrivateContent && entry.rootConversationId
-          ? [entry.rootConversationId]
+        entry.canViewPrivateContent && entry.rootThreadId
+          ? [entry.rootThreadId]
           : [],
       ),
     ),
@@ -63,13 +61,13 @@ export async function readCodeChangeStacks(
             automationKind: juniorAutomations.kind,
             automationTask: sql<unknown>`${juniorAutomations.record}->'task'`,
             automationTitle: juniorAutomations.title,
-            conversationId: juniorThreads.threadId,
+            threadId: juniorThreads.threadId,
             title: juniorThreads.title,
           })
           .from(juniorThreads)
           .leftJoin(
             juniorAutomationRuns,
-            eq(juniorAutomationRuns.conversationId, juniorThreads.threadId),
+            eq(juniorAutomationRuns.threadId, juniorThreads.threadId),
           )
           .leftJoin(
             juniorAutomations,
@@ -78,7 +76,7 @@ export async function readCodeChangeStacks(
           .where(inArray(juniorThreads.threadId, rootIds));
   const stackOfRoot = new Map(
     roots.map((root): [string, CodeChangeStack] => [
-      root.conversationId,
+      root.threadId,
       root.automationId && root.automationKind
         ? {
             id: root.automationId,
@@ -90,18 +88,18 @@ export async function readCodeChangeStacks(
             }),
           }
         : {
-            id: root.conversationId,
+            id: root.threadId,
             kind: "conversation",
             ...(root.title ? { title: root.title } : undefined),
           },
     ]),
   );
   const stacks = new Map<string, CodeChangeStack>();
-  for (const [changeId, conversationId] of firstIds) {
-    const entry = access.get(conversationId);
+  for (const [changeId, threadId] of firstIds) {
+    const entry = access.get(threadId);
     const stack =
-      entry?.canViewPrivateContent && entry.rootConversationId
-        ? stackOfRoot.get(entry.rootConversationId)
+      entry?.canViewPrivateContent && entry.rootThreadId
+        ? stackOfRoot.get(entry.rootThreadId)
         : undefined;
     if (stack) stacks.set(changeId, stack);
   }

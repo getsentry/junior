@@ -21,9 +21,9 @@ const testApp = useAppContext();
 async function spawn(
   harness: Harness,
   idempotencyKey: string,
-  input: { agentName?: string; parentConversationId?: string } = {},
+  input: { agentName?: string; parentThreadId?: string } = {},
 ) {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     testApp(),
     {
       ...slackSpawnInput,
@@ -34,12 +34,12 @@ async function spawn(
       parentTurnId: idempotencyKey,
     },
     {
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       queue: harness.queue,
       state: harness.state,
     },
   );
-  return childConversationId;
+  return childThreadId;
 }
 
 async function message(
@@ -51,10 +51,10 @@ async function message(
     testApp(),
     {
       actor: slackSpawnInput.actor,
-      childConversationId: childThreadId,
+      childThreadId,
       idempotencyKey,
       input: "More work.",
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       parentToolCallId: idempotencyKey,
       parentTurnId: idempotencyKey,
     },
@@ -72,7 +72,7 @@ async function spawnFullCap(
       spawn(
         harness,
         `${prefix}-${index}`,
-        parentThreadId ? { parentConversationId: parentThreadId } : {},
+        parentThreadId ? { parentThreadId } : {},
       ),
     ),
   );
@@ -108,7 +108,7 @@ describe("child agent names and limits", () => {
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(first);
       await harness.drain(spawned[0]!);
-      expect(harness.runs.map((run) => run.conversationId)).toEqual([
+      expect(harness.runs.map((run) => run.threadId)).toEqual([
         first,
         spawned[0],
       ]);
@@ -145,7 +145,7 @@ describe("child agent names and limits", () => {
       await spawnFullCap(harness, "limit-nested", coordinator);
       await expect(
         spawn(harness, "limit-nested-overflow", {
-          parentConversationId: coordinator,
+          parentThreadId: coordinator,
         }),
       ).rejects.toBeInstanceOf(ChildAgentLimitError);
     } finally {

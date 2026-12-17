@@ -42,7 +42,7 @@ export async function compat__holdWhileMainRuns(
   if (![...decisions.values()].some((decision) => decision.kind === "place")) {
     return decisions;
   }
-  const main = await getThread({ conversationId: threadId, state: app.state });
+  const main = await getThread({ threadId, state: app.state });
   if (!main || !isHeldByRun(main)) return decisions;
   const until =
     (Math.floor(nowMs / THREAD_WORK_DEFER_DELAY_MS) + 1) *
@@ -74,11 +74,11 @@ export async function compat__endMainWaitsForPlaced(
     );
     await hydrateThreadMessages(app, {
       conversation: thread,
-      conversationId: threadId,
+      threadId,
     });
     await supersedeTurns(app, {
       conversation: thread,
-      conversationId: threadId,
+      threadId,
       turns,
     });
     await persistThreadStateById(app, threadId, { conversation: thread });
@@ -89,7 +89,7 @@ async function openMainTurns(
   app: MainTurnsApp,
   threadId: string,
 ): Promise<TurnRecord[]> {
-  const main = await getThread({ conversationId: threadId, state: app.state });
+  const main = await getThread({ threadId, state: app.state });
   if (!main || isHeldByRun(main)) return [];
   return await listActiveMailboxTurns(app, threadId);
 }
@@ -100,16 +100,16 @@ export async function compat__afterCoreTurnEnds(
     "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   queue: ThreadWorkQueue,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
-  if (await compat__coreTurnOpen(app, message.conversationId)) return;
+  if (await compat__coreTurnOpen(app, message.threadId)) return;
   await runDeferredMove(app, {
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     getSlackAdapter: app.slackAdapter,
     state: app.state,
   });
   await ensureThreadWake(app, {
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     idempotencyKey: `core-turn-ended:${message.turnId}`,
     ignoreEnqueueMarker: true,
     queue,

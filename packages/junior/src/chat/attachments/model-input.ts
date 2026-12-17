@@ -37,13 +37,13 @@ async function readStoredBytes(
   app: Pick<AppContext, "sql">,
   args: {
     attachment: MessageAttachment;
-    conversationId: string;
+    threadId: string;
     storage: AttachmentStorage;
   },
 ): Promise<Buffer> {
   const record = await readLiveAttachment({
     attachmentId: args.attachment.id,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     db: app.sql,
   });
   if (
@@ -66,7 +66,7 @@ export async function loadInputAttachments(
   app: Pick<AppContext, "sql">,
   args: {
     attachments: readonly MessageAttachment[];
-    conversationId: string;
+    threadId: string;
     modelImages?: ModelImageCount | undefined;
     storage: AttachmentStorage;
   },
@@ -97,7 +97,7 @@ export async function loadInputAttachments(
       images.used += 1;
       const data = await readStoredBytes(app, {
         attachment,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         storage: args.storage,
       });
       const mediaType = detectImageMediaType(data);

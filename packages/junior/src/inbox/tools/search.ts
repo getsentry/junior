@@ -85,7 +85,7 @@ export function createSearchInboxItemsTool(
         ...(input.automation_id
           ? { automationId: input.automation_id }
           : undefined),
-        ...(input.thread_id ? { conversationId: input.thread_id } : undefined),
+        ...(input.thread_id ? { threadId: input.thread_id } : undefined),
         ...(input.subject_id ? { subjectId: input.subject_id } : undefined),
       });
       return {

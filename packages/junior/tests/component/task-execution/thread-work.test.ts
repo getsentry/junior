@@ -135,13 +135,13 @@ describe("conversation work execution", () => {
 
     await deleteThreadState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toBeUndefined();
     await expect(
@@ -154,7 +154,7 @@ describe("conversation work execution", () => {
         state: testApp().state,
       }),
     ).resolves.not.toContainEqual(
-      expect.objectContaining({ conversationId: THREAD_ID }),
+      expect.objectContaining({ threadId: THREAD_ID }),
     );
     await expect(
       appendInboundMessage(testApp(), {
@@ -188,7 +188,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.execution.inboundMessageIds).toEqual(["m1"]);
     expect(state?.messages).toHaveLength(1);
@@ -203,7 +203,7 @@ describe("conversation work execution", () => {
     await expect(
       appendAndEnqueueInboundMessage(testApp(), {
         state: testApp().state,
-        conversationStore: failingMetadataStore(),
+        threadStore: failingMetadataStore(),
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -212,12 +212,12 @@ describe("conversation work execution", () => {
 
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages).toHaveLength(1);
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: "m1",
       },
     ]);
@@ -235,7 +235,7 @@ describe("conversation work execution", () => {
     await expect(
       appendAndEnqueueInboundMessage(testApp(), {
         state: testApp().state,
-        conversationStore: metadataEventsStore(events),
+        threadStore: metadataEventsStore(events),
         message: inboundMessage("m1"),
         nowMs: 2_000,
         queue,
@@ -254,7 +254,7 @@ describe("conversation work execution", () => {
     delete legacyMessage["destination"];
     const legacyWork = {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -291,7 +291,7 @@ describe("conversation work execution", () => {
     await state.set(THREAD_WORK_STATE_KEY, raw);
 
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
     await expect(state.get(THREAD_WORK_STATE_KEY)).resolves.toEqual(raw);
   });
@@ -318,7 +318,7 @@ describe("conversation work execution", () => {
 
     expect(queue.sendAttempts()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `duplicate:${THREAD_ID}:m1:62000`,
       },
     ]);
@@ -352,7 +352,7 @@ describe("conversation work execution", () => {
 
     let work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages).toEqual([
       expect.objectContaining({
@@ -375,7 +375,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "duplicate", answered: false });
     work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages[0]?.input.attachments).toEqual([{ id: "F123" }]);
   });
@@ -411,7 +411,7 @@ describe("conversation work execution", () => {
 
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages[0]).toMatchObject({
       delivery: "interrupt",
@@ -436,7 +436,7 @@ describe("conversation work execution", () => {
     ).resolves.toMatchObject({ status: "appended", queueMessageId: "queue-1" });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.messages).toHaveLength(1);
@@ -447,7 +447,7 @@ describe("conversation work execution", () => {
     vi.useFakeTimers({ now: 1_000 });
     const queue = createThreadWorkQueueTestAdapter();
     const state = delayMutationLockUntil({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       readyAtMs: 3_500,
       state: testApp().state,
     });
@@ -474,13 +474,13 @@ describe("conversation work execution", () => {
     await state.connect();
 
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
     });
     const lease = await startThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 1_000,
       state,
     });
@@ -489,7 +489,7 @@ describe("conversation work execution", () => {
     await vi.advanceTimersByTimeAsync(THREAD_WORK_LEASE_TTL_MS + 1);
 
     const staleMutationLock = await acquireThreadMutationLock({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(staleMutationLock).not.toBeNull();
@@ -510,13 +510,13 @@ describe("conversation work execution", () => {
     });
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `heartbeat:lease:${THREAD_ID}:${recoveryNowMs}`,
       }),
     ]);
 
     const recovered = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(recovered?.lease).toBeUndefined();
@@ -547,7 +547,7 @@ describe("conversation work execution", () => {
     ]);
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `heartbeat:pending:${THREAD_ID}:62000`,
       },
     ]);
@@ -560,14 +560,14 @@ describe("conversation work execution", () => {
     await state.set(
       THREAD_ACTIVE_INDEX_KEY,
       Array.from({ length: 10_000 }, (_, index) => ({
-        conversationId: `newer-${index}`,
+        threadId: `newer-${index}`,
         score: 10_000 + index,
       })),
       60_000,
     );
 
     await requestThreadWork(testApp(), {
-      conversationId: staleThreadId,
+      threadId: staleThreadId,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
@@ -603,7 +603,7 @@ describe("conversation work execution", () => {
     const pendingMessage = inboundMessage("m1");
     await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -618,7 +618,7 @@ describe("conversation work execution", () => {
     });
 
     await recordThreadActivity(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 2_000,
       state,
@@ -626,7 +626,7 @@ describe("conversation work execution", () => {
 
     await expect(listActiveThreadIds({ state })).resolves.toContain(THREAD_ID);
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).resolves.toMatchObject({
       needsRun: true,
       execution: {
@@ -641,7 +641,7 @@ describe("conversation work execution", () => {
     const pendingMessage = inboundMessage("m1");
     const stored = {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -658,7 +658,7 @@ describe("conversation work execution", () => {
 
     await expect(
       recordThreadActivity(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: SLACK_DESTINATION,
         nowMs: 2_000,
         state,
@@ -684,7 +684,7 @@ describe("conversation work execution", () => {
     await state.set(THREAD_WORK_STATE_KEY, raw);
 
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).resolves.toMatchObject({
       needsRun: true,
       execution: {
@@ -699,7 +699,7 @@ describe("conversation work execution", () => {
     const pendingMessage = inboundMessage("m1");
     await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -720,7 +720,7 @@ describe("conversation work execution", () => {
     });
 
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).rejects.toThrow(`Thread record is invalid for ${THREAD_ID}`);
   });
 
@@ -733,7 +733,7 @@ describe("conversation work execution", () => {
     };
     await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -773,7 +773,7 @@ describe("conversation work execution", () => {
     });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.messages.map((message) => message.traceContext)).toEqual([
@@ -804,7 +804,7 @@ describe("conversation work execution", () => {
     await state.connect();
     await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: {
@@ -883,7 +883,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({
       destination: SLACK_DESTINATION,
@@ -934,7 +934,7 @@ describe("conversation work execution", () => {
     expect(runs).toBe(1);
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         delayMs: THREAD_WORK_DEFER_DELAY_MS,
       },
     ]);
@@ -1007,7 +1007,7 @@ describe("conversation work execution", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: "m2",
       },
     ]);
@@ -1037,7 +1037,7 @@ describe("conversation work execution", () => {
     expect(run).toHaveBeenCalledOnce();
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work).toMatchObject({ destination: SLACK_DESTINATION });
     expect(work?.lease).toBeUndefined();
@@ -1046,13 +1046,13 @@ describe("conversation work execution", () => {
   it("rejects continuation requests that change a conversation destination", async () => {
     await requestThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 2_000,
     });
     expect(lease.status).toBe("acquired");
@@ -1063,7 +1063,7 @@ describe("conversation work execution", () => {
     await expect(
       requestAnotherSlice(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: OTHER_SLACK_DESTINATION,
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
@@ -1072,7 +1072,7 @@ describe("conversation work execution", () => {
     await expect(
       requestAnotherSlice(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: undefined,
         leaseToken: lease.leaseToken,
         nowMs: 3_500,
@@ -1081,7 +1081,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({
       destination: SLACK_DESTINATION,
@@ -1091,13 +1091,13 @@ describe("conversation work execution", () => {
   it("preserves a requested turn resume when completion races with new work", async () => {
     await requestThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 2_000,
     });
     expect(lease.status).toBe("acquired");
@@ -1106,7 +1106,7 @@ describe("conversation work execution", () => {
     }
     await requestAnotherSlice(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
@@ -1115,14 +1115,14 @@ describe("conversation work execution", () => {
     await expect(
       completeThreadWork(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         leaseToken: lease.leaseToken,
         nowMs: 4_000,
       }),
     ).resolves.toBe("pending");
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work).toMatchObject({
       execution: {
@@ -1154,7 +1154,7 @@ describe("conversation work execution", () => {
             currentNowMs = 2_000;
             await requestThreadWork(testApp(), {
               state: testApp().state,
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination: context.destination,
               nowMs: currentNowMs,
             });
@@ -1166,7 +1166,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(runs).toBe(2);
     expect(state?.lease).toBeUndefined();
@@ -1198,7 +1198,7 @@ describe("conversation work execution", () => {
             await wakePausedTurn(
               testApp(),
               {
-                conversationId: context.conversationId,
+                threadId: context.threadId,
                 destination: context.destination ?? SLACK_DESTINATION,
                 expectedVersion: 2,
                 turnId: "turn-1",
@@ -1213,7 +1213,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(runs).toBe(2);
     expect(state?.lease).toBeUndefined();
@@ -1245,7 +1245,7 @@ describe("conversation work execution", () => {
             await wakePausedTurn(
               testApp(),
               {
-                conversationId: context.conversationId,
+                threadId: context.threadId,
                 destination: context.destination ?? SLACK_DESTINATION,
                 expectedVersion: 2,
                 turnId: "turn-1",
@@ -1268,7 +1268,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(runs).toBe(3);
     expect(state?.lease).toBeUndefined();
@@ -1362,7 +1362,7 @@ describe("conversation work execution", () => {
           await wakePausedTurn(
             testApp(),
             {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination: context.destination ?? SLACK_DESTINATION,
               expectedVersion: 2,
               turnId: "turn-1",
@@ -1409,7 +1409,7 @@ describe("conversation work execution", () => {
     let currentNowMs = 1_000;
     await requestThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: currentNowMs,
     });
@@ -1440,7 +1440,7 @@ describe("conversation work execution", () => {
     let currentNowMs = 1_000;
     await requestThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: currentNowMs,
     });
@@ -1459,14 +1459,14 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(true);
     expect(state?.lastEnqueuedAtMs).toBe(2_000);
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `error:${THREAD_ID}:2000`,
       },
     ]);
@@ -1492,7 +1492,7 @@ describe("conversation work execution", () => {
           await wakePausedTurn(
             testApp(),
             {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination: context.destination ?? SLACK_DESTINATION,
               expectedVersion: 2,
               turnId: "turn-1",
@@ -1506,14 +1506,14 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(true);
     expect(state?.lastEnqueuedAtMs).toBe(2_000);
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `error:${THREAD_ID}:2000`,
       },
     ]);
@@ -1547,7 +1547,7 @@ describe("conversation work execution", () => {
       });
       const state = await getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       });
       expect(state?.messages).toEqual([
         expect.objectContaining({
@@ -1563,7 +1563,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.execution.lastProgressAtMs).toBeUndefined();
     expect(state?.messages).toEqual([]);
@@ -1588,7 +1588,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({ messages: [] });
   });
@@ -1599,7 +1599,7 @@ describe("conversation work execution", () => {
     await state.connect();
     await state.set(THREAD_WORK_STATE_KEY, {
       schemaVersion: 2,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       destination: SLACK_DESTINATION,
       execution: { status: "bogus" },
@@ -1617,7 +1617,7 @@ describe("conversation work execution", () => {
     ).rejects.toMatchObject({
       name: "ConversationQueueMessageRejectedError",
       reason: "invalid_record",
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     expect(run).not.toHaveBeenCalled();
@@ -1647,7 +1647,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(true);
@@ -1655,7 +1655,7 @@ describe("conversation work execution", () => {
     expect(state?.lastEnqueuedAtMs).toBe(2_000);
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `lost_lease:${THREAD_ID}:2000`,
       },
     ]);
@@ -1686,7 +1686,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.execution.status).toBe("failed");
     expect(state?.execution.retryCount).toBe(5);
@@ -1723,7 +1723,7 @@ describe("conversation work execution", () => {
     ]);
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(false);
@@ -1768,7 +1768,7 @@ describe("conversation work execution", () => {
     expect(injected).toEqual([["m1", "m2"]]);
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.needsRun).toBe(true);
     expect(state?.messages.map((message) => message.inboundMessageId)).toEqual([
@@ -1822,7 +1822,7 @@ describe("conversation work execution", () => {
           await steerWebPendingMessages({
             state: testApp().state,
             authorIds: ["dashboard:reader"],
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             inboundMessageIds: ["m3"],
           });
           await drain(context);
@@ -1834,7 +1834,7 @@ describe("conversation work execution", () => {
     expect(drained).toEqual(["1:m1", "1:m3"]);
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.messages).toEqual([
       expect.objectContaining({
@@ -1898,7 +1898,7 @@ describe("conversation work execution", () => {
         await steerWebPendingMessages({
           state: testApp().state,
           authorIds: ["dashboard:b"],
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           inboundMessageIds: ["b1"],
         });
         return { status: "yielded" };
@@ -1934,14 +1934,14 @@ describe("conversation work execution", () => {
     const state = testApp().state;
     await state.connect();
     await appendInboundMessage(testApp(), {
-      conversationStore: threadStore,
+      threadStore,
       message: inboundMessage("m1"),
       nowMs: 1_000,
       state,
     });
     const lease = await startThreadWork(testApp(), {
-      conversationId: THREAD_ID,
-      conversationStore: threadStore,
+      threadId: THREAD_ID,
+      threadStore,
       nowMs: 2_000,
       state,
     });
@@ -1950,7 +1950,7 @@ describe("conversation work execution", () => {
       throw new Error("Expected conversation work lease");
     }
     await appendInboundMessage(testApp(), {
-      conversationStore: threadStore,
+      threadStore,
       message: inboundMessage("m2", {
         createdAtMs: 2_100,
         delivery: "defer",
@@ -1960,15 +1960,15 @@ describe("conversation work execution", () => {
       state,
     });
     const before = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     const metadataCount = events.length;
 
     await expect(
       drainThreadMailbox(testApp(), {
-        conversationId: THREAD_ID,
-        conversationStore: threadStore,
+        threadId: THREAD_ID,
+        threadStore,
         handle: async () => [],
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
@@ -1977,7 +1977,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual([]);
 
     const after = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(after?.execution.updatedAtMs).toBe(before?.execution.updatedAtMs);
@@ -2015,7 +2015,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.messages.map((message) => message.inboundMessageId)).toEqual([
       "m1",
@@ -2026,7 +2026,7 @@ describe("conversation work execution", () => {
     const queue = createThreadWorkQueueTestAdapter();
     let currentNowMs = 1_000;
     const observed = observeThreadMutationLock({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: testApp().state,
     });
     await appendInboundMessage(testApp(), {
@@ -2070,7 +2070,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "pending_requeued" });
 
     const state = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: observed.state,
     });
     expect(state?.needsRun).toBe(true);
@@ -2105,13 +2105,13 @@ describe("conversation work execution", () => {
     await entered.promise;
     const before = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     await vi.advanceTimersByTimeAsync(15_000);
     const after = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     expect(before?.lease?.leaseExpiresAtMs).toBe(
@@ -2190,7 +2190,7 @@ describe("conversation work execution", () => {
 
     await expect(
       stopThreadWork(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 2_000,
         state,
       }),
@@ -2217,7 +2217,7 @@ describe("conversation work execution", () => {
 
     await expect(running).resolves.toEqual({ status: "pending_requeued" });
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).resolves.toMatchObject({
       messages: [expect.objectContaining({ inboundMessageId: "m3" })],
     });
@@ -2247,7 +2247,7 @@ describe("conversation work execution", () => {
     await expect(
       stopThreadWork(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 2_000,
       }),
     ).resolves.toMatchObject({ status: "requested" });
@@ -2309,7 +2309,7 @@ describe("conversation work execution", () => {
     await expect(
       stopThreadWork(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: currentNowMs,
       }),
     ).resolves.toMatchObject({ status: "requested" });
@@ -2318,13 +2318,13 @@ describe("conversation work execution", () => {
     await expect(running).resolves.toEqual({ status: "pending_requeued" });
     const paused = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(paused?.execution.status).toBe("paused");
     await expect(
       hasThreadStop({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         runId: paused!.execution.runId!,
       }),
     ).resolves.toBe(true);
@@ -2345,7 +2345,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({
       execution: { status: "idle" },
@@ -2377,7 +2377,7 @@ describe("conversation work execution", () => {
     }) as StateAdapter;
 
     await requestThreadWork(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
       state,
@@ -2397,7 +2397,7 @@ describe("conversation work execution", () => {
     await completionBlocked.promise;
     await expect(
       stopThreadWork(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 2_000,
         state,
       }),
@@ -2406,13 +2406,13 @@ describe("conversation work execution", () => {
 
     await expect(running).resolves.toEqual({ status: "pending_requeued" });
     const paused = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(paused?.execution.status).toBe("paused");
     await expect(
       hasThreadStop({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         runId: paused!.execution.runId!,
         state,
       }),
@@ -2431,7 +2431,7 @@ describe("conversation work execution", () => {
       }),
     ).resolves.toEqual({ status: "completed" });
     await expect(
-      getThreadWorkState({ conversationId: THREAD_ID, state }),
+      getThreadWorkState({ threadId: THREAD_ID, state }),
     ).resolves.toMatchObject({
       execution: { status: "idle" },
     });
@@ -2466,14 +2466,14 @@ describe("conversation work execution", () => {
     const runningContext = await entered.promise;
     const leased = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     const leaseToken = leased?.execution.lease?.token;
     expect(leaseToken).toBeDefined();
 
     await releaseThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       leaseToken: leaseToken!,
       nowMs: 2_000,
     });
@@ -2494,7 +2494,7 @@ describe("conversation work execution", () => {
     await expect(
       startThreadWork(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         nowMs: 2_000,
       }),
     ).resolves.toMatchObject({ status: "acquired" });
@@ -2510,13 +2510,13 @@ describe("conversation work execution", () => {
     ]);
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(true);
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `heartbeat:lease:${THREAD_ID}:92000`,
       },
     ]);
@@ -2535,7 +2535,7 @@ describe("conversation work execution", () => {
       await expect(
         startThreadWork(testApp(), {
           state: testApp().state,
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           nowMs: acquiredAtMs,
         }),
       ).resolves.toMatchObject({ status: "acquired" });
@@ -2548,7 +2548,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.execution.status).toBe("failed");
     expect(state?.execution.retryCount).toBe(THREAD_WORK_MAX_RETRIES);
@@ -2580,7 +2580,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({
       execution: { retryCount: 1 },
@@ -2596,7 +2596,7 @@ describe("conversation work execution", () => {
     });
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 2_000,
     });
     expect(lease.status).toBe("acquired");
@@ -2605,7 +2605,7 @@ describe("conversation work execution", () => {
     }
     await ackMessages(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       inboundMessageIds: ["m1"],
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
@@ -2620,7 +2620,7 @@ describe("conversation work execution", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
       }),
     ).resolves.toMatchObject({
       execution: {
@@ -2717,14 +2717,14 @@ describe("conversation work execution", () => {
     const unreadableThreadId = "slack:C123:9999.0001";
 
     await requestThreadWork(testApp(), {
-      conversationId: unreadableThreadId,
+      threadId: unreadableThreadId,
       destination: SLACK_DESTINATION,
       nowMs: 500,
       state,
     });
     await state.set(`junior:conversation:v2:${unreadableThreadId}`, {
       schemaVersion: 2,
-      conversationId: unreadableThreadId,
+      threadId: unreadableThreadId,
       createdAtMs: 500,
       destination: SLACK_DESTINATION,
       execution: { status: "bogus" },
@@ -2742,7 +2742,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ expiredLeaseCount: 0, pendingCount: 1 });
 
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId: THREAD_ID }),
+      expect.objectContaining({ threadId: THREAD_ID }),
     ]);
     const activeIds = await listActiveThreadIds({
       state,
@@ -2793,7 +2793,7 @@ describe("conversation work execution", () => {
     ).rejects.toThrow("Thread mutation lock was lost before write");
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state,
     });
     expect(work?.messages.map((message) => message.inboundMessageId)).toEqual([
@@ -2813,7 +2813,7 @@ describe("conversation work execution", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `heartbeat:pending:${THREAD_ID}:62000`,
       },
     ]);
@@ -2883,7 +2883,7 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.needsRun).toBe(false);
     expect(state ? countPendingThreadMessages(state) : 0).toBe(0);
@@ -2921,7 +2921,7 @@ describe("conversation work execution", () => {
     ).resolves.toEqual({ status: "pending_requeued" });
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `pending:${THREAD_ID}:2100`,
       },
     ]);
@@ -2953,13 +2953,13 @@ describe("conversation work execution", () => {
 
     const state = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(state?.lease).toBeUndefined();
     expect(state?.needsRun).toBe(true);
     expect(queue.sentRecords()).toMatchObject([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: `yield:${THREAD_ID}:242000`,
       },
     ]);
@@ -2985,7 +2985,7 @@ describe("conversation work execution", () => {
           await wakePausedTurn(
             testApp(),
             {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination: context.destination ?? SLACK_DESTINATION,
               expectedVersion: 2,
               turnId: "turn-1",
@@ -3009,7 +3009,7 @@ describe("conversation work execution", () => {
 
     const work = await getThreadWorkState({
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work).toMatchObject({
       messages: [
@@ -3029,7 +3029,7 @@ describe("conversation work execution", () => {
     });
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       nowMs: 2_000,
     });
     expect(lease.status).toBe("acquired");
@@ -3040,7 +3040,7 @@ describe("conversation work execution", () => {
     await expect(
       checkInThreadWork({
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         leaseToken: "wrong-token",
         nowMs: 3_000,
       }),
@@ -3048,7 +3048,7 @@ describe("conversation work execution", () => {
     await expect(
       drainThreadMailbox(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         leaseToken: "wrong-token",
         handle: async () => {},
         nowMs: 3_000,
@@ -3057,7 +3057,7 @@ describe("conversation work execution", () => {
     await expect(
       completeThreadWork(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         leaseToken: "wrong-token",
         nowMs: 3_000,
       }),
@@ -3065,7 +3065,7 @@ describe("conversation work execution", () => {
     await expect(
       ackMessages(testApp(), {
         state: testApp().state,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         inboundMessageIds: ["m1"],
         leaseToken: "wrong-token",
         nowMs: 3_000,
@@ -3085,17 +3085,17 @@ describe("conversation work execution", () => {
 
     expect(queue.sendAttempts()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: "m1",
       },
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: "m1",
       },
     ]);
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         idempotencyKey: "m1",
       },
     ]);
@@ -3122,7 +3122,7 @@ describe("conversation work execution", () => {
         configured,
         {
           ...signed,
-          conversationId: "slack:C123:forged",
+          threadId: "slack:C123:forged",
         },
         signedAtMs,
       ),
@@ -3193,8 +3193,8 @@ describe("conversation work execution", () => {
   });
 
   it.each([
-    { conversationId: THREAD_ID },
-    { schemaVersion: 1, conversationId: THREAD_ID },
+    { threadId: THREAD_ID },
+    { schemaVersion: 1, threadId: THREAD_ID },
     { wrong: THREAD_ID },
   ])("rejects non-v2 Vercel Queue payloads", async (message) => {
     const queue = createThreadWorkQueueTestAdapter();

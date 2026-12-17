@@ -58,7 +58,7 @@ export async function assertRepliesSettled(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, threadId),
+        eq(juniorTurnOutbox.threadId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )

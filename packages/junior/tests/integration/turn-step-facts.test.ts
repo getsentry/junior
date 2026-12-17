@@ -231,7 +231,7 @@ describe("the outcome of a wake", () => {
       visibility: "public",
     } as const;
     await appendInput(engine.engineCtx, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       actorIdentityId: OTHER,
       groupKey: turnGroupKey(OTHER, source),
       payload: { text: "Something else." },
