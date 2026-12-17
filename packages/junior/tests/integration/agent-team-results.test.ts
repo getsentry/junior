@@ -280,9 +280,7 @@ describe("child agent results", { timeout: 120_000 }, () => {
         ...new Set(
           rootTexts.flatMap((text) =>
             [
-              ...text.matchAll(
-                /<(agent-\w+) [^>]*name="watcher"[^]*?<\/\1>/g,
-              ),
+              ...text.matchAll(/<(agent-\w+) [^>]*name="watcher"[^]*?<\/\1>/g),
             ].map(([tag]) => tag),
           ),
         ),
