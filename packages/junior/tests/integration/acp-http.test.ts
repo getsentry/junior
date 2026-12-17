@@ -97,12 +97,30 @@ describe("remote ACP HTTP", () => {
     await freshStream.body?.cancel();
   });
 
-  it("validates JSON-RPC envelopes and initialization", async () => {
+  it("validates JSON-RPC envelopes, ignores extra envelope fields, and validates initialization", async () => {
     await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
     });
     const nullId = await app.fetch(initializeRequest(null));
+    const traced = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        },
+        traceId: "4d9cafe51592dab8c12d155ac7426fab",
+        spanId: "edccd78db661c28b",
+        sampled: true,
+      }),
+    });
     const malformed = await app.request(ACP_URL, {
       method: "POST",
       headers: {
@@ -147,6 +165,11 @@ describe("remote ACP HTTP", () => {
     expect(nullId.headers.get("Acp-Connection-Id")).toBeTruthy();
     await expect(nullId.json()).resolves.toMatchObject({
       id: null,
+      result: { protocolVersion: acp.PROTOCOL_VERSION },
+    });
+    expect(traced.status).toBe(200);
+    await expect(traced.json()).resolves.toMatchObject({
+      id: 2,
       result: { protocolVersion: acp.PROTOCOL_VERSION },
     });
     expect(malformed.status).toBe(400);
