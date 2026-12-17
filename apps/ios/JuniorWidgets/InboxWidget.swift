@@ -102,38 +102,22 @@ private struct Summary: View {
   }
 }
 
-/// The approved Junior crops: the Done reaction when the Inbox is clear, the
-/// avatar otherwise. Junior's art stays as it is; the tilt and the marks
-/// beside it show the mood.
+/// Junior in the mood's look. Only the steady look is approved brand art
+/// (the avatar crop). The others are prototype art, generated from it, until
+/// design draws real ones.
 private struct JuniorFace: View {
   let mood: InboxMood
 
   var body: some View {
-    Image(mood == .clear ? "JuniorDone" : "JuniorCutout")
-      .resizable()
-      .scaledToFit()
-      .rotationEffect(.degrees(tilt))
-      .overlay(alignment: .topTrailing) { mark }
-      .accessibilityHidden(true)
+    Image(asset).resizable().scaledToFit().accessibilityHidden(true)
   }
 
-  private var tilt: Double {
+  private var asset: String {
     switch mood {
-    case .clear, .steady: 0
-    case .antsy: -4
-    case .frantic: -10
-    }
-  }
-
-  @ViewBuilder private var mark: some View {
-    switch mood {
-    case .antsy:
-      Image(systemName: "drop.fill").font(.caption).foregroundStyle(Brand.cream).offset(x: 4, y: 2)
-    case .frantic:
-      Image(systemName: "exclamationmark.2").font(.headline.weight(.black)).foregroundStyle(Brand.pink)
-        .offset(x: 6, y: -4)
-    case .clear, .steady:
-      EmptyView()
+    case .clear: "JuniorProud"
+    case .steady: "JuniorCutout"
+    case .antsy: "JuniorAnxious"
+    case .frantic: "JuniorFrazzled"
     }
   }
 }
