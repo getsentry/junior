@@ -145,15 +145,14 @@ export async function requireArtifactCheckout(
 ): Promise<string> {
   const git = (gitArgs: string[]) =>
     args.workspace.runCommand({
-      args: gitArgs,
+      args: ["-C", cwd, ...gitArgs],
       cmd: "git",
-      cwd,
       timeoutMs: GIT_TIMEOUT_MS,
     });
   const head = await git(["rev-parse", "HEAD"]);
   if (head.exitCode !== 0) {
     throw new ToolInputError(
-      `${cwd} is not a git checkout. Set path to a checkout of ${args.repository}.`,
+      `${cwd} is not a git checkout. Clone ${args.repository}, and call this tool with the path of that clone.`,
       { reason: "artifact_checkout_missing" },
     );
   }

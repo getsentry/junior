@@ -42,7 +42,7 @@ export function createOpenArtifactPreviewTool(args: PreviewToolArgs) {
           .string()
           .min(1)
           .describe(
-            "Sandbox path of a checkout of the artifacts repository, on any branch.",
+            `Sandbox path of a clone of ${args.repository}, on any branch.`,
           ),
       })
       .strict(),

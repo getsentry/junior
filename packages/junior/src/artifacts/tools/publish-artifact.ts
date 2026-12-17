@@ -44,7 +44,7 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
           .string()
           .min(1)
           .describe(
-            "Sandbox path of a checkout of the artifacts repository, on the artifact's branch when it has uncommitted changes.",
+            `Sandbox path of a clone of ${args.repository}, on the artifact's branch when it has uncommitted changes.`,
           ),
         message: z
           .string()

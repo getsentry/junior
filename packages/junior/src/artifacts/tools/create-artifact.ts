@@ -70,7 +70,7 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
           .string()
           .min(1)
           .describe(
-            "Sandbox path of a checkout of the artifacts repository, without uncommitted changes. It ends on the new artifact's branch.",
+            `Sandbox path of a clone of ${args.repository}, without uncommitted changes. It ends on the new artifact's branch.`,
           ),
       })
       .strict(),

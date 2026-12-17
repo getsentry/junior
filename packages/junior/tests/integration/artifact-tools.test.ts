@@ -783,6 +783,19 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(versions).toEqual([]);
   });
 
+  it("asks for a clone when the path does not exist", async () => {
+    const fixture = await createArtifactFixture();
+    fixture.model.reply(createCall, "Done.");
+    await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+    await fixture.drain();
+
+    const results = toolResults(fixture.model.agentPrompts());
+    expect(String(results[0])).toBe(
+      `${CHECKOUT} is not a git checkout. Clone ${REPOSITORY}, and call this tool with the path of that clone.`,
+    );
+    expect(await testApp().sql.db().select().from(juniorArtifacts)).toEqual([]);
+  });
+
   it("refuses a checkout of another repository", async () => {
     const fixture = await createArtifactFixture();
     fixture.model.reply(
