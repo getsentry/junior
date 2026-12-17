@@ -5406,7 +5406,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/acp-http.test.ts",
-        "line": 916,
+        "line": 823,
         "name": "rejects unsupported MCP and prompt content at the protocol boundary",
         "path": "engine-neutral"
       }
@@ -18452,14 +18452,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/acp-http.test.ts",
-        "line": 856,
+        "line": 763,
         "name": "maps one durable failed Turn to a protocol error",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/acp-http.test.ts",
-        "line": 619,
+        "line": 526,
         "name": "finishes durable work after the ACP connection closes",
         "path": "main-only"
       },
@@ -18792,7 +18792,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/acp-http.test.ts",
-        "line": 742,
+        "line": 649,
         "name": "cancels the active Turn and accepts a later prompt",
         "path": "main-only"
       },

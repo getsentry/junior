@@ -1,7 +1,8 @@
 export const CLI_USAGE =
-  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
+  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>\n       junior acp --url <url>";
 
 interface CliHandlers {
+  runAcp: (argv: string[]) => Promise<number>;
   runAdmin: (argv: string[]) => Promise<number>;
   runServiceAccount: (argv: string[]) => Promise<number>;
   runChat: (argv: string[]) => Promise<number>;
@@ -33,6 +34,12 @@ export async function runCli(
   io: CliIo = DEFAULT_IO,
 ): Promise<number> {
   const [command, subcommand, ...rest] = normalizeCliArgv(argv);
+
+  if (command === "acp") {
+    return await handlers.runAcp(
+      subcommand === undefined ? [] : [subcommand, ...rest],
+    );
+  }
 
   if (command === "chat") {
     return await handlers.runChat(
