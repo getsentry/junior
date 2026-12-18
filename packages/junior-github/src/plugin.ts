@@ -6,7 +6,11 @@ import {
   githubInboxSubjectKinds,
 } from "./inbox-subjects.js";
 import { githubIssueLinks, githubPullRequestLinks } from "./issue-links.js";
-import { linkedGitHubLogin } from "./tool-support/attribution.js";
+import {
+  linkedGitHubLogin,
+  requesterPerson,
+  resolveGitHubRequester,
+} from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 import {
   defineJuniorPlugin,
@@ -635,18 +639,10 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_NAME", botName);
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
-        let currentUser;
-        if (ctx.actor) {
-          try {
-            currentUser = (await ctx.users.resolveActor())?.user;
-          } catch {
-            currentUser = undefined;
-          }
-        }
         const actorTrailers = additionalActorCoauthorTrailers({
-          actors: [...(ctx.actor ? [ctx.actor] : []), ...(ctx.actors ?? [])],
+          actors: ctx.actors ?? [],
           botEmail,
-          currentUser,
+          owner: requesterPerson(await resolveGitHubRequester(ctx)),
         });
         ctx.env.set(
           "JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS",

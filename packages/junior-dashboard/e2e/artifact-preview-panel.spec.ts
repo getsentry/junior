@@ -152,16 +152,54 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
   const details = page.getByRole("complementary", {
     name: "Thread details",
   });
-  await details.getByRole("button", { name: /^All \d+/ }).click();
+  await details
+    .getByRole("region", { name: "Linked work" })
+    .getByRole("button", { name: /^All \d+/ })
+    .click();
   await expect(details.getByRole("link").first()).toBeVisible();
   await expect(details.getByText(PREVIEW_TITLE)).toHaveCount(0);
   await details.getByRole("button", { name: "Back to details" }).click();
   const artifacts = details.getByRole("region", { name: "Artifacts" });
+  await expect(artifacts.getByRole("listitem")).toHaveCount(3);
+  await artifacts.getByRole("button", { name: "All 4" }).click();
+  await expect(
+    details.getByRole("list", { name: "Artifacts" }).getByRole("listitem"),
+  ).toHaveCount(4);
+  await details.getByRole("button", { name: "Back to details" }).click();
   await artifacts.getByRole("button", { name: PREVIEW_TITLE }).click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
   await panel.getByRole("button", { name: "Close dev preview" }).click();
   await expect(artifacts).toBeVisible();
+});
+
+test("a published artifact in Details opens beside the transcript", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  const details = page.getByRole("complementary", {
+    name: "Thread details",
+  });
+  await details
+    .getByRole("region", { name: "Artifacts" })
+    .getByRole("button", { name: "Crash-free sessions" })
+    .click();
+  const panel = page.getByRole("complementary", { name: "Artifact" });
+  await expect(panel.getByTitle("Crash-free sessions")).toHaveAttribute(
+    "src",
+    /host=crash-free-sessions-c3d4\.junior-artifacts\.dev/,
+  );
+  await expect(page).toHaveURL(/[?&]preview=crash-free-sessions-c3d4/);
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveAttribute(
+    "href",
+    "https://crash-free-sessions-c3d4.junior-artifacts.dev/",
+  );
+  await panel.getByRole("button", { name: "Close artifact" }).click();
+  await expect(details).toBeVisible();
 });
 
 async function routePreviewStatus(

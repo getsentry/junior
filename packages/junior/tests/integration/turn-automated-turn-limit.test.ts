@@ -22,7 +22,6 @@ const noteTexts = (events: ThreadEvent[]) =>
 
 async function startRootThread() {
   const fixture = await createEngineFixture({
-    engine: "core",
     limits: { automatedTurnLimit: { maxTurns: 1 } },
   });
   fixture.model.reply("Watching the deploy.");

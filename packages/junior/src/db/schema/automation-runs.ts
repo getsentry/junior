@@ -8,7 +8,9 @@ import {
   pgTable,
   text,
 } from "drizzle-orm/pg-core";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomationVersions } from "./automation-versions";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomations } from "./automations";
 import { juniorThreads } from "./threads";
 

@@ -1,10 +1,9 @@
 import * as acp from "@agentclientprotocol/sdk";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createPersonalToken } from "@/personal-tokens/store";
-import { createThreadWebHarness } from "../fixtures/thread";
+import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL as ACP_URL,
-  appFetch,
   connectionCookie,
   initializeAndAuthenticate,
   initializeRequest,
@@ -12,18 +11,19 @@ import {
   withAcpClient,
   withRawAcpConnection,
 } from "../fixtures/acp-http";
-import { deferred, streamReplies } from "../fixtures/thread-work";
-import { createModelStream } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("remote ACP HTTP", () => {
   it("mounts the endpoint without extra app config", async () => {
-    const harness = await createThreadWebHarness(testApp());
+    await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
     });
 
     const response = await app.fetch(initializeRequest());
@@ -35,10 +35,9 @@ describe("remote ACP HTTP", () => {
   });
 
   it("stays mounted without dashboard authentication", async () => {
-    const harness = await createThreadWebHarness(testApp());
+    await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
       dashboard: { disabled: true },
     });
 
@@ -51,10 +50,9 @@ describe("remote ACP HTTP", () => {
   });
 
   it("initializes with isolated cookies and rejects a valid personal token", async () => {
-    const harness = await createThreadWebHarness(testApp());
+    const harness = await createThreadFixture(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
     });
 
     const anonymous = await app.fetch(initializeRequest());
@@ -100,19 +98,49 @@ describe("remote ACP HTTP", () => {
     await freshStream.body?.cancel();
   });
 
-  it("validates JSON-RPC envelopes and initialization", async () => {
-    const harness = await createThreadWebHarness(testApp());
+  it("validates JSON-RPC envelopes, ignores extra envelope fields, and validates initialization", async () => {
+    await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
     });
     const nullId = await app.fetch(initializeRequest(null));
+    const traced = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        },
+        traceId: "4d9cafe51592dab8c12d155ac7426fab",
+        spanId: "edccd78db661c28b",
+        sampled: true,
+      }),
+    });
     const malformed = await app.request(ACP_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ jsonrpc: "2.0", privatePrompt: "sentinel" }),
+    });
+    const initializeWithResult = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "initialize",
+        params: { protocolVersion: acp.PROTOCOL_VERSION },
+        result: {},
+      }),
     });
     const failedInitialize = await app.request(ACP_URL, {
       method: "POST",
@@ -130,6 +158,20 @@ describe("remote ACP HTTP", () => {
     const connectionId = initialized.headers.get("Acp-Connection-Id");
     if (!connectionId) throw new Error("ACP initialize returned no connection");
     const cookie = connectionCookie(initialized);
+    const resultAndError = await app.request(ACP_URL, {
+      method: "POST",
+      headers: {
+        "Acp-Connection-Id": connectionId,
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        result: {},
+        error: { code: -32603, message: "failed" },
+      }),
+    });
     const invalidConnectionId = await app.request(ACP_URL, {
       method: "GET",
       headers: {
@@ -153,7 +195,14 @@ describe("remote ACP HTTP", () => {
       id: null,
       result: { protocolVersion: acp.PROTOCOL_VERSION },
     });
+    expect(traced.status).toBe(200);
+    await expect(traced.json()).resolves.toMatchObject({
+      id: 2,
+      result: { protocolVersion: acp.PROTOCOL_VERSION },
+    });
     expect(malformed.status).toBe(400);
+    expect(initializeWithResult.status).toBe(400);
+    expect(resultAndError.status).toBe(400);
     expect(failedInitialize.status).toBe(200);
     expect(failedInitialize.headers.get("Acp-Connection-Id")).toBeNull();
     await expect(failedInitialize.json()).resolves.toMatchObject({
@@ -164,10 +213,9 @@ describe("remote ACP HTTP", () => {
   });
 
   it("requires ACP authentication before session methods", async () => {
-    const harness = await createThreadWebHarness(testApp());
+    const harness = await createThreadFixture(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
     });
 
     const error = await withAcpClient(appContext, {
@@ -198,653 +246,47 @@ describe("remote ACP HTTP", () => {
     });
 
     expect(error).toMatchObject({ code: -32000 });
-    expect(harness.queue.hasQueuedMessages()).toBe(false);
   });
 
-  it("runs, reloads, and protects a private Conversation across requests", async () => {
-    const harness = await createThreadWebHarness(
-      testApp(),
-      streamReplies("First ACP reply."),
-    );
+  it("ignores client MCP servers, accepts only the advertised model, and validates prompts", async () => {
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      threadWork: harness.threadWork,
+      queue: { apiUrl: queueUrl() },
     });
-    const expectedFirstPromptText =
-      "First\nACP prompt.\nResource link:\nName: client file\nURI: file:///client/workspace/file.ts\nTitle: Workspace file\nDescription: Relevant TypeScript source\nMIME type: text/typescript\nSize: 123 bytes";
-    const fetch = appFetch(app);
-    const firstUpdates: acp.SessionUpdate[] = [];
-    let resolveFirstSession!: (sessionId: string) => void;
-    const firstSession = new Promise<string>((resolve) => {
-      resolveFirstSession = resolve;
-    });
-
-    const firstRun = withAcpClient(appContext, {
+    const harness = await createThreadFixture(appContext);
+    const result = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
-      fetch,
-      onUpdate: (update) => firstUpdates.push(update),
       run: async (context) => {
-        const initialized = await initializeAndAuthenticate(context);
-        expect(initialized).toMatchObject({
-          protocolVersion: acp.PROTOCOL_VERSION,
-          authMethods: [
-            expect.objectContaining({
-              id: "junior",
-              name: "Sign in to Marky",
-            }),
-          ],
-        });
-        expect(initialized.agentCapabilities).toEqual({
-          loadSession: true,
-          promptCapabilities: {
-            audio: false,
-            embeddedContext: false,
-            image: false,
-          },
-        });
+        await initializeAndAuthenticate(context);
+        const mcpServers: acp.McpServer[] = [
+          { command: "example", args: [], env: [], name: "example" },
+        ];
         const session = await context.request(acp.methods.agent.session.new, {
           cwd: "/client/workspace",
-          mcpServers: [],
+          mcpServers,
         });
-        resolveFirstSession(session.sessionId);
-        const result = await context.request(acp.methods.agent.session.prompt, {
+        const loaded = await context.request(acp.methods.agent.session.load, {
           sessionId: session.sessionId,
-          prompt: [
-            { type: "text", text: "First" },
-            { type: "text", text: "ACP prompt." },
-            {
-              type: "resource_link",
-              name: "client file",
-              uri: "file:///client/workspace/file.ts",
-              title: "Workspace file",
-              description: "Relevant TypeScript source",
-              mimeType: "text/typescript",
-              size: 123,
-            },
-          ],
-        });
-        return { result, sessionId: session.sessionId };
-      },
-      state: harness.state,
-    });
-
-    const sessionId = await firstSession;
-    await expect(
-      harness.threadStore.get({ threadId: sessionId }),
-    ).resolves.toMatchObject({
-      threadId: sessionId,
-      source: "web",
-      visibility: "private",
-    });
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    await harness.drain();
-    const first = await firstRun;
-
-    expect(first.result).toEqual({ stopReason: "end_turn" });
-    expect(first.sessionId).toBe(sessionId);
-    expect(firstUpdates).toEqual([
-      expect.objectContaining({
-        sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "First ACP reply." },
-      }),
-    ]);
-    expect(harness.agentRuns).toHaveLength(1);
-    expect(harness.agentRuns[0]).toMatchObject({
-      source: { kind: "web", visibility: "private" },
-    });
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      expectedFirstPromptText,
-      "First ACP reply.",
-    ]);
-
-    const rawInitialize = await app.fetch(initializeRequest());
-    const connectionId = rawInitialize.headers.get("Acp-Connection-Id");
-    expect(connectionId).toBeTruthy();
-    const cookie = connectionCookie(rawInitialize);
-    const stolenConnection = await app.request(ACP_URL, {
-      method: "GET",
-      headers: {
-        Accept: "text/event-stream",
-        "Acp-Connection-Id": connectionId!,
-      },
-    });
-    expect(stolenConnection.status).toBe(401);
-    const stolenDelete = await app.request(ACP_URL, {
-      method: "DELETE",
-      headers: {
-        "Acp-Connection-Id": connectionId!,
-      },
-    });
-    expect(stolenDelete.status).toBe(401);
-    const ownerDelete = await app.request(ACP_URL, {
-      method: "DELETE",
-      headers: {
-        "Acp-Connection-Id": connectionId!,
-        Cookie: `junior_acp_connection=; ${cookie}`,
-      },
-    });
-    expect(ownerDelete.status).toBe(202);
-    const deletedConnection = await app.request(ACP_URL, {
-      method: "DELETE",
-      headers: {
-        "Acp-Connection-Id": connectionId!,
-        Cookie: cookie,
-      },
-    });
-    expect(deletedConnection.status).toBe(401);
-
-    const crossActorSessionErrors = await withAcpClient(appContext, {
-      app,
-      email: "bob@example.com",
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        let loadError: unknown;
-        let promptError: unknown;
-        try {
-          await context.request(acp.methods.agent.session.load, {
-            sessionId,
-            cwd: "/client/workspace",
-            mcpServers: [],
-          });
-        } catch (error) {
-          loadError = error;
-        }
-        try {
-          await context.request(acp.methods.agent.session.prompt, {
-            sessionId,
-            prompt: [{ type: "text", text: "Cross-Actor prompt." }],
-          });
-        } catch (error) {
-          promptError = error;
-        }
-        return { loadError, promptError };
-      },
-      state: harness.state,
-    });
-    expect(crossActorSessionErrors).toEqual({
-      loadError: expect.objectContaining({ code: -32002 }),
-      promptError: expect.objectContaining({ code: -32002 }),
-    });
-    expect(harness.queue.hasQueuedMessages()).toBe(false);
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      expectedFirstPromptText,
-      "First ACP reply.",
-    ]);
-
-    harness.setModelStream(streamReplies("Second ACP reply."));
-    const secondUpdates: acp.SessionUpdate[] = [];
-    let resolveSecondPrompt!: () => void;
-    const secondPromptStarted = new Promise<void>((resolve) => {
-      resolveSecondPrompt = resolve;
-    });
-    const secondRun = withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      fetch,
-      onUpdate: (update) => secondUpdates.push(update),
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        await context.request(acp.methods.agent.session.load, {
-          sessionId,
-          cwd: "/different/client/workspace",
-          mcpServers: [],
-        });
-        resolveSecondPrompt();
-        return await context.request(acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "Follow up." }],
-        });
-      },
-      state: harness.state,
-    });
-
-    await secondPromptStarted;
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    await harness.drain();
-    await expect(secondRun).resolves.toEqual({ stopReason: "end_turn" });
-    expect(secondUpdates).toEqual([
-      expect.objectContaining({
-        sessionUpdate: "user_message_chunk",
-        content: { type: "text", text: expectedFirstPromptText },
-      }),
-      expect.objectContaining({
-        sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "First ACP reply." },
-      }),
-      expect.objectContaining({
-        sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "Second ACP reply." },
-      }),
-    ]);
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      expectedFirstPromptText,
-      "First ACP reply.",
-      "Follow up.",
-      "Second ACP reply.",
-    ]);
-  }, 20_000);
-
-  it("deduplicates exact retries without colliding payloads or id types", async () => {
-    const harness = await createThreadWebHarness(
-      testApp(),
-      streamReplies("Typed id reply."),
-    );
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-      threadWork: harness.threadWork,
-    });
-
-    await withRawAcpConnection(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (request) => {
-        await request(0, acp.methods.agent.initialize, {
-          protocolVersion: acp.PROTOCOL_VERSION,
-          clientCapabilities: { elicitation: { url: {} } },
-        });
-        await request("authenticate", acp.methods.agent.authenticate, {
-          methodId: "junior",
-        });
-        const created = await request(1, acp.methods.agent.session.new, {
           cwd: "/client/workspace",
-          mcpServers: [],
+          mcpServers,
         });
-        if (
-          typeof created !== "object" ||
-          created === null ||
-          !("sessionId" in created) ||
-          typeof created.sessionId !== "string"
-        ) {
-          throw new Error("ACP session/new returned no session id");
-        }
-        const sessionId = created.sessionId;
-        const first = request(2, acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "Numeric request id." }],
-        });
-        await vi.waitFor(() => {
-          expect(harness.queue.hasQueuedMessages()).toBe(true);
-        });
-        await harness.drain();
-        await expect(first).resolves.toEqual({ stopReason: "end_turn" });
-
+        const selectModel = (sessionId: string, value: string) =>
+          context.request(acp.methods.agent.session.setConfigOption, {
+            sessionId,
+            configId: "model",
+            value,
+          });
+        const selected = await selectModel(session.sessionId, "junior");
         await expect(
-          request(2, acp.methods.agent.session.prompt, {
-            sessionId,
-            prompt: [{ type: "text", text: "Numeric request id." }],
-          }),
-        ).resolves.toEqual({ stopReason: "end_turn" });
-        expect(harness.queue.hasQueuedMessages()).toBe(false);
-        expect(harness.agentRuns).toHaveLength(1);
-
-        harness.setModelStream(streamReplies("Changed payload reply."));
-        const changedPayload = request(2, acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "Reused id, new payload." }],
+          selectModel(session.sessionId, "other"),
+        ).rejects.toMatchObject({
+          code: -32602,
         });
-        await vi.waitFor(() => {
-          expect(harness.queue.hasQueuedMessages()).toBe(true);
-        });
-        await harness.drain();
-        await expect(changedPayload).resolves.toEqual({
-          stopReason: "end_turn",
-        });
-        expect(harness.agentRuns).toHaveLength(2);
-
-        harness.setModelStream(streamReplies("Typed id reply."));
-        const typed = request("2", acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "String request id." }],
-        });
-        const typedResult = typed.then((result) => {
-          expect(result).toEqual({ stopReason: "end_turn" });
-        });
-        await vi.waitFor(() => {
-          expect(harness.queue.hasQueuedMessages()).toBe(true);
-        });
-        await harness.drain();
-        await typedResult;
-        expect(harness.agentRuns).toHaveLength(3);
-        await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-          "Numeric request id.",
-          "Typed id reply.",
-          "Reused id, new payload.",
-          "Changed payload reply.",
-          "String request id.",
-          "Typed id reply.",
-        ]);
-      },
-      state: harness.state,
-    });
-  }, 20_000);
-
-  it("finishes durable work after the ACP connection closes", async () => {
-    const harness = await createThreadWebHarness(
-      testApp(),
-      streamReplies("Completed after disconnect."),
-    );
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-      threadWork: harness.threadWork,
-    });
-    const promptAccepted = deferred();
-    const sessionStreamOpened = deferred<Response>();
-    let connectionId: string | undefined;
-    let cookie: string | undefined;
-    const fetch: typeof globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      cookie ??= request.headers.get("cookie") ?? undefined;
-      const isSessionStream =
-        request.method === "GET" && request.headers.has("Acp-Session-Id");
-      let isPrompt = false;
-      if (request.method === "POST") {
-        const body: unknown = await request.clone().json();
-        isPrompt =
-          typeof body === "object" &&
-          body !== null &&
-          "method" in body &&
-          body.method === acp.methods.agent.session.prompt;
-      }
-      const response = await app.fetch(
-        isSessionStream
-          ? new Request(request, { signal: new AbortController().signal })
-          : request,
-      );
-      connectionId ??= response.headers.get("Acp-Connection-Id") ?? undefined;
-      if (isPrompt && response.status === 202) promptAccepted.resolve();
-      if (isSessionStream && response.status === 200) {
-        sessionStreamOpened.resolve(response);
-        return response.clone();
-      }
-      return response;
-    };
-    let resolveSession!: (sessionId: string) => void;
-    const session = new Promise<string>((resolve) => {
-      resolveSession = resolve;
-    });
-    const connected = withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      fetch,
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        const created = await context.request(acp.methods.agent.session.new, {
-          cwd: "/client/workspace",
-          mcpServers: [],
-        });
-        resolveSession(created.sessionId);
-        return await context.request(acp.methods.agent.session.prompt, {
-          sessionId: created.sessionId,
-          prompt: [{ type: "text", text: "Keep running." }],
-        });
-      },
-      state: harness.state,
-    });
-    const connectionClosed = connected.catch(() => undefined);
-
-    const sessionId = await session;
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    await promptAccepted.promise;
-    const sessionStream = await sessionStreamOpened.promise;
-    if (!sessionStream.body)
-      throw new Error("ACP session SSE returned no body");
-    const sessionReader = sessionStream.body.getReader();
-    const sessionClosed = (async () => {
-      while (!(await sessionReader.read()).done) {}
-    })();
-    if (!connectionId) throw new Error("ACP initialize returned no connection");
-    if (!cookie) throw new Error("ACP client sent no connection cookie");
-    const deleted = await app.request(ACP_URL, {
-      method: "DELETE",
-      headers: {
-        "Acp-Connection-Id": connectionId,
-        Cookie: cookie,
-      },
-    });
-    expect(deleted.status).toBe(202);
-    await connectionClosed;
-    await expect(sessionClosed).resolves.toBeUndefined();
-    sessionReader.releaseLock();
-    await harness.drain();
-
-    const replayed: acp.SessionUpdate[] = [];
-    await withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      onUpdate: (update) => replayed.push(update),
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        await context.request(acp.methods.agent.session.load, {
-          sessionId,
-          cwd: "/client/workspace",
-          mcpServers: [],
-        });
-      },
-      state: harness.state,
-    });
-
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      "Keep running.",
-      "Completed after disconnect.",
-    ]);
-    expect(replayed).toEqual([
-      expect.objectContaining({
-        sessionUpdate: "user_message_chunk",
-        content: { type: "text", text: "Keep running." },
-      }),
-      expect.objectContaining({
-        sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "Completed after disconnect." },
-      }),
-    ]);
-  }, 20_000);
-
-  it("cancels the active Turn and accepts a later prompt", async () => {
-    const modelStarted = deferred();
-    const releaseModel = deferred();
-    const harness = await createThreadWebHarness(
-      testApp(),
-      createModelStream([
-        {
-          type: "text",
-          text: "This reply must not be stored.",
-          onRequest: () => modelStarted.resolve(),
-          waitFor: releaseModel.promise,
-        },
-      ]),
-    );
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-      threadWork: harness.threadWork,
-    });
-    const sessionCreated = deferred<string>();
-    let cancelActiveTurn: (() => Promise<void>) | undefined;
-
-    const cancelledRun = withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      fetch: appFetch(app),
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        const session = await context.request(acp.methods.agent.session.new, {
-          cwd: "/client/workspace",
-          mcpServers: [],
-        });
-        sessionCreated.resolve(session.sessionId);
-        cancelActiveTurn = async () => {
-          await context.notify(acp.methods.agent.session.cancel, {
-            sessionId: session.sessionId,
-          });
-        };
-        return await context.request(acp.methods.agent.session.prompt, {
-          sessionId: session.sessionId,
-          prompt: [{ type: "text", text: "Cancel this Turn." }],
-        });
-      },
-      state: harness.state,
-    });
-
-    const sessionId = await sessionCreated.promise;
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    const draining = harness.drain();
-    await modelStarted.promise;
-    if (!cancelActiveTurn) {
-      throw new Error("ACP cancellation handler was not ready");
-    }
-    await cancelActiveTurn();
-    await vi.waitFor(() => {
-      expect(harness.agentRuns[0]?.signal?.aborted).toBe(true);
-    });
-    releaseModel.resolve();
-    await draining;
-
-    await expect(cancelledRun).resolves.toEqual({ stopReason: "cancelled" });
-    expect(harness.agentRuns).toHaveLength(1);
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      "Cancel this Turn.",
-    ]);
-    const terminalEvents = await appContext.stores.events.query(sessionId, {
-      limit: 50,
-      types: ["turn_completed", "turn_failed"],
-    });
-    expect(terminalEvents.events).toEqual([
-      expect.objectContaining({
-        data: expect.objectContaining({
-          outcome: "cancelled",
-          type: "turn_completed",
-        }),
-      }),
-    ]);
-
-    harness.setModelStream(streamReplies("Reply after cancellation."));
-    const followUpStarted = deferred();
-    const followUp = withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        await context.request(acp.methods.agent.session.load, {
-          sessionId,
-          cwd: "/client/workspace",
-          mcpServers: [],
-        });
-        followUpStarted.resolve();
-        return await context.request(acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "Continue after cancellation." }],
-        });
-      },
-      state: harness.state,
-    });
-
-    await followUpStarted.promise;
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    await harness.drain();
-    await expect(followUp).resolves.toEqual({ stopReason: "end_turn" });
-    expect(harness.agentRuns).toHaveLength(2);
-    await expect(harness.historyTexts(sessionId)).resolves.toEqual([
-      "Cancel this Turn.",
-      "Continue after cancellation.",
-      "Reply after cancellation.",
-    ]);
-  }, 20_000);
-
-  it("maps one durable failed Turn to a protocol error", async () => {
-    const harness = await createThreadWebHarness(
-      testApp(),
-      createModelStream([{ type: "error", errorMessage: "model unavailable" }]),
-    );
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-      threadWork: harness.threadWork,
-    });
-    let sessionId: string | undefined;
-    const failed = withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        const session = await context.request(acp.methods.agent.session.new, {
-          cwd: "/client/workspace",
-          mcpServers: [],
-        });
-        sessionId = session.sessionId;
-        return await context.request(acp.methods.agent.session.prompt, {
-          sessionId,
-          prompt: [{ type: "text", text: "Fail this Turn." }],
-        });
-      },
-      state: harness.state,
-    });
-    const failedResult = failed.then(
-      () => {
-        throw new Error("Expected the ACP prompt to fail");
-      },
-      (error: unknown) => {
-        expect(error).toMatchObject({
-          code: -32603,
-          data: { failureCode: "model_execution_failed" },
-        });
-      },
-    );
-
-    await vi.waitFor(() => {
-      expect(harness.queue.hasQueuedMessages()).toBe(true);
-    });
-    await harness.drain();
-    await failedResult;
-    if (!sessionId) throw new Error("ACP session was not created");
-    const events = await appContext.stores.events.query(sessionId, {
-      limit: 50,
-      types: ["turn_failed"],
-    });
-    expect(events.events).toEqual([
-      expect.objectContaining({
-        data: expect.objectContaining({
-          failureCode: "model_execution_failed",
-          type: "turn_failed",
-        }),
-      }),
-    ]);
-    expect(harness.agentRuns).toHaveLength(1);
-  }, 20_000);
-
-  it("rejects unsupported MCP and prompt content at the protocol boundary", async () => {
-    const harness = await createThreadWebHarness(testApp());
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-      threadWork: harness.threadWork,
-    });
-    const errors = await withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (context) => {
-        await initializeAndAuthenticate(context);
-        let mcpError: unknown;
-        try {
-          await context.request(acp.methods.agent.session.new, {
-            cwd: "/client/workspace",
-            mcpServers: [
-              { command: "example", args: [], env: [], name: "example" },
-            ],
-          });
-        } catch (error) {
-          mcpError = error;
-        }
-        const session = await context.request(acp.methods.agent.session.new, {
-          cwd: "/client/workspace",
-          mcpServers: [],
+        await expect(
+          selectModel(`local:acp:${"0".repeat(32)}`, "junior"),
+        ).rejects.toMatchObject({
+          code: -32002,
         });
         const promptErrors: unknown[] = [];
         for (const prompt of [
@@ -874,19 +316,64 @@ describe("remote ACP HTTP", () => {
             promptErrors.push(error);
           }
         }
-        return { mcpError, promptErrors };
+        return { loaded, promptErrors, selected, session };
       },
       state: harness.state,
     });
 
-    expect(errors.mcpError).toMatchObject({ code: -32602 });
-    expect(errors.promptErrors).toHaveLength(4);
-    expect(errors.promptErrors).toEqual([
+    const retriedSessions = await withRawAcpConnection(appContext, {
+      app,
+      email: harness.actor.email,
+      run: async (request) => {
+        await request(0, acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        });
+        await request("auth", acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
+        const setup = { cwd: "/client/workspace" };
+        return [
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [
+              {
+                command: "example",
+                args: [],
+                env: [{ name: "TOKEN", value: "private-sentinel" }],
+                name: "example",
+              },
+            ],
+          }),
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [],
+          }),
+        ];
+      },
+      state: harness.state,
+    });
+
+    const configOptions = [
+      {
+        category: "model",
+        currentValue: "junior",
+        id: "model",
+        name: "Model",
+        options: [{ name: "Marky", value: "junior" }],
+        type: "select",
+      },
+    ];
+    expect(result.session.configOptions).toEqual(configOptions);
+    expect(result.loaded).toEqual({ configOptions });
+    expect(result.selected).toEqual({ configOptions });
+    expect(retriedSessions[1]).toEqual(retriedSessions[0]);
+    expect(result.promptErrors).toHaveLength(4);
+    expect(result.promptErrors).toEqual([
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
     ]);
-    expect(harness.queue.hasQueuedMessages()).toBe(false);
   });
 });

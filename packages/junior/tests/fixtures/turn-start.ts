@@ -1,18 +1,25 @@
 import { type AppContext } from "@/app/context";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { turnStartedKey } from "@/threads/turn-keys";
 
 export async function recordTurnStart(
   app: AppContext,
   threadId: string,
   turnId: string,
 ): Promise<void> {
-  await createTurnLifecycle(app).start({
-    threadId,
-    createdAtMs: 0,
-    inputMessageIds: [`${turnId}:input`],
-    surface: "internal",
-    turnId,
-  });
+  await app.stores.events.append(threadId, [
+    {
+      idempotencyKey: turnStartedKey(turnId),
+      createdAtMs: 0,
+      data: {
+        type: "turn_started",
+        turnId,
+        inputMessageIds: [`${turnId}:input`],
+        surface: "internal",
+      },
+    },
+  ]);
+  await setThreadStatus(app.sql.db(), [threadId], { status: "working" });
 }
 
 async function recordTurnEnd(
@@ -30,6 +37,9 @@ async function recordTurnEnd(
       idempotencyKey: `turn:${turnId}:terminal`,
     },
   ]);
+  await setThreadStatus(app.sql.db(), [threadId], {
+    status: data.type === "turn_failed" ? "failed" : "done",
+  });
 }
 
 export async function recordTurnCompletion(

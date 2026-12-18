@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
-import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { testWaitUntil } from "../fixtures/oauth-callback-after-harness";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -12,7 +10,6 @@ import { ACTOR, type TurnHarness } from "../fixtures/turn-harness";
 import {
   bash,
   bashCallReply,
-  callbackOptions,
   captureIssueRequests,
   connectedNotices,
   createSignInHarness,
@@ -23,7 +20,6 @@ import {
   resetSignInTest,
   resumeNote,
   SIGN_IN_NOTE,
-  signInRequest,
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
@@ -75,8 +71,9 @@ describe("the sign-in callback of a core Turn", () => {
     });
     await expect(modelCalls()).resolves.toHaveLength(3);
     expect(providerRequests).toEqual(["Bearer eval-oauth-access-token"]);
-    expect(harness.sends()).toEqual([
-      expect.objectContaining({ text: "One issue: Fix login." }),
+    expect(harness.sends().map(({ text }) => text)).toEqual([
+      `<@${ACTOR.userId}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
+      "One issue: Fix login.",
     ]);
     await expect(resumeNote()).resolves.toEqual(SIGN_IN_NOTE);
     expect(connectedNotices()).toEqual([]);
@@ -302,9 +299,9 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    expect(harness.sends()).toEqual([
+    expect(harness.sends().at(-1)).toEqual(
       expect.objectContaining({ text: "Done." }),
-    ]);
+    );
     expect(connectedNotices()).toEqual([]);
     await expect(
       authorizationEvents("authorization_completed"),
@@ -441,25 +438,5 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-  });
-
-  it("fails the callback of a core Turn's link with no engine context after it stores the token", async () => {
-    await startHarness();
-    await setModelReplies([bashCallReply()]);
-    await harness.send({ text: "List my issues." });
-    await harness.runUntilIdle();
-
-    await expect(
-      oauthCallback(
-        testApp(),
-        signInRequest(await linkState()),
-        PROVIDER,
-        testWaitUntil,
-        callbackOptions(testApp()),
-      ),
-    ).rejects.toThrow("needs an engine context");
-    await expect(
-      createUserTokenStore(testApp()).get(ACTOR.userId, PROVIDER),
-    ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
   });
 });

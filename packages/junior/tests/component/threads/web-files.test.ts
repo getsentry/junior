@@ -96,7 +96,6 @@ describe("web file delivery", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        threadWorkQueue: fixture.queue,
         waitUntil: () => undefined,
       }),
     );

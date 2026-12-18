@@ -9,6 +9,7 @@ import {
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import { mapBounded } from "@/fan-out";
 import { logWarn } from "@/chat/logging";
+import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
@@ -17,7 +18,6 @@ import {
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import {
   createMcpAuthOrchestration,
   type McpAuthorizationPauseError,
@@ -28,15 +28,13 @@ import {
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
-import { compat__staleMcpSignInProvider } from "./compat__stale-mcp-sign-in";
-import { providersAwaitingSignIn, type McpSignIn } from "./mcp-sign-in";
+import type { McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
 export type TurnMcp = {
   manager: McpToolManager;
   restore(): Promise<ActiveMcpCatalogSummary[]>;
-  restoreSignIn(): string | undefined;
   pendingSignIn(
     provider: string,
   ): { pause: McpAuthorizationPauseError; waiter: SignInWaiter } | undefined;
@@ -61,17 +59,14 @@ export function openTurnMcp(
   const { threadId } = turn;
   const credentialSubjectId = credentialUserSubjectId(credentialContext);
   const mcpAuth = createMcpAuthOrchestration(app, {
-    abortAgent: () => {},
     threadId,
     sessionId: turn.turnId,
     actorId: credentialSubjectId,
     source: requester.source,
     userMessage: requestText(inputs),
     getConfiguration: () => ({}),
-    interactiveAuthEnabled: signIn !== undefined,
     ...signIn?.input,
   });
-  let restoreSignIn: string | undefined;
   const signInProviders = new Set<string>();
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
@@ -106,36 +101,30 @@ export function openTurnMcp(
             credentialSubjectId,
           })
         : [];
-      const [awaiting, stale] = connected.length
-        ? await Promise.all([
-            providersAwaitingSignIn(deps, turn),
-            compat__staleMcpSignInProvider(deps, turn, inputs),
-          ])
-        : [new Set<string>(), undefined];
-      /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
-      for (const provider of connected) {
-        if (awaiting.has(provider) || provider === stale) continue;
+      const needsSignIn: ActiveMcpCatalogSummary[] = [];
+      await mapBounded(connected, async (provider) => {
         try {
-          if (await manager.activateProvider(provider)) {
+          if (
+            await manager.activateProvider(provider, undefined, {
+              signIn: false,
+            })
+          ) {
             await recordConnected(provider);
           }
         } catch (error) {
-          if (
-            !(error instanceof McpServiceAccountRequiredError) &&
-            !(error instanceof AuthorizationFlowDisabledError)
-          ) {
+          if (error instanceof McpAuthorizationRequiredError) {
+            await mcpAuth.discardSignIn(provider);
+            needsSignIn.push({ provider, needs_sign_in: true });
+          } else if (!(error instanceof McpServiceAccountRequiredError)) {
             throw error;
           }
         }
-        if (mcpAuth.getPendingPause()) {
-          restoreSignIn = provider;
-          break;
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
-      return toActiveMcpCatalogSummaries(manager.getActiveToolCatalog());
+      });
+      return [
+        ...toActiveMcpCatalogSummaries(manager.getActiveToolCatalog()),
+        ...needsSignIn,
+      ].sort((left, right) => left.provider.localeCompare(right.provider));
     },
-    restoreSignIn: () => restoreSignIn,
     pendingSignIn(provider) {
       const pause = mcpAuth.getPendingPause();
       return pause && signIn && signInProviders.has(provider)

@@ -6,7 +6,6 @@ import { logException, withSpan } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { queueCallback } from "@/chat/queue/callback";
 import { ARTIFACT_PUBLISH_QUEUE_TOPIC } from "@/chat/queue/topics";
-import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandbox } from "@/chat/sandbox/sandbox";
 import {
   ToolInputError,
@@ -20,7 +19,7 @@ import {
   verifyQueueMessage,
 } from "@/queue/sign";
 import { webActorFromUser } from "@/threads/web-input";
-import { logTail, runArtifactStep } from "./checkout";
+import { openArtifactCheckout } from "./checkout";
 import { publishArtifactCheckout } from "./publish";
 import {
   ARTIFACT_PUBLISH_STALE_MS,
@@ -28,13 +27,12 @@ import {
   finishArtifactPublish,
   type ArtifactPublishRequest,
 } from "./publish-store";
-import { artifactToolConfig, GIT_TIMEOUT_MS } from "./tool-support";
+import { artifactToolConfig } from "./tool-support";
 
 const SIGNATURE_CONTEXT = "junior.artifact_publish_queue.v1";
 const SIGNATURE_VERSION = "v1" as const;
 const MAX_DELIVERIES = 5;
 const RETRY_DELAY_SECONDS = 180;
-const CHECKOUT_PATH = `${SANDBOX_WORKSPACE_ROOT}/junior-artifacts`;
 const COMMIT_MESSAGE = "Publish changes from the dev preview";
 
 const artifactPublishJobMessageSchema = z
@@ -192,28 +190,11 @@ async function publishDraft(
     traceContext: { threadId: request.threadId },
   });
   try {
-    const clone = await runArtifactStep(
-      (input) => sandbox.runActorCommand(input),
-      "clone",
-      {
-        args: [
-          "clone",
-          "--quiet",
-          "--depth=1",
-          "--",
-          config.repository,
-          CHECKOUT_PATH,
-        ],
-        cmd: "git",
-        cwd: SANDBOX_WORKSPACE_ROOT,
-        timeoutMs: GIT_TIMEOUT_MS,
-      },
-    );
-    if (clone.exitCode !== 0) {
-      throw new Error(
-        `Cloning the artifacts repository failed: ${logTail(clone)}`,
-      );
-    }
+    const cwd = await openArtifactCheckout({
+      repository: config.repository,
+      runActorCommand: (input) => sandbox.runActorCommand(input),
+      workspace: sandbox.workspace,
+    });
     await publishArtifactCheckout(
       {
         app,
@@ -229,7 +210,7 @@ async function publishDraft(
       },
       {
         applyDraft: true,
-        cwd: CHECKOUT_PATH,
+        cwd,
         message: COMMIT_MESSAGE,
         slug: request.slug,
       },

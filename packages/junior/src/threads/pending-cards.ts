@@ -2,6 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, or, sql } from "drizzle-orm";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
@@ -11,7 +12,6 @@ import { isSpaceRoot } from "@/spaces/tree-space";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 import type { ThreadEventStore } from "@/threads/history";
 import { listChildMessages } from "@/chat/child-agents/child-message";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { mapBounded } from "@/fan-out";
 import type { EngineContext } from "@/core/engine-context";
 import { compat__inputMessageSenders } from "@/turn-steps/compat__message-senders";
@@ -81,20 +81,15 @@ async function selectTurnCards(
 }
 
 async function selectChildResultCards(
-  { events, executor, state }: CardSources,
-  threadId: string,
+  { events, executor }: CardSources,
   inputMessageIds: readonly string[],
   selection: CardSelection,
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
-  const [work, coreSenders] = await Promise.all([
-    getThreadWorkState({ state, threadId }),
-    compat__inputMessageSenders({ executor }, inputMessageIds),
-  ]);
-  const messages = listChildMessages(inputMessageIds, {
-    ...work?.execution.messageSenders,
-    ...coreSenders,
-  });
+  const messages = listChildMessages(
+    inputMessageIds,
+    await compat__inputMessageSenders({ executor }, inputMessageIds),
+  );
   messages.reverse();
   const terminals = await mapBounded(messages, ({ sender }) =>
     events.loadByIdempotencyKey(
@@ -151,7 +146,7 @@ export async function selectMessageCardRefs(
     selection,
     beforeSeq,
   );
-  await selectChildResultCards(sources, threadId, inputMessageIds, selection);
+  await selectChildResultCards(sources, inputMessageIds, selection);
   return [...selection.cards.values()].reverse();
 }
 

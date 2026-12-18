@@ -22,7 +22,6 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -55,6 +54,9 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
+import { createOpenCodeChannelTool } from "@/chat/slack/tools/open-code-channel";
+import { createCloseCodeChannelTool } from "@/chat/slack/tools/close-code-channel";
+import { readCodeChannelOrigin } from "@/chat/slack/code-channel/open";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
@@ -422,6 +424,24 @@ const STATIC_TOOL_BINDERS = {
     }),
   slackChannelJoin: (run) =>
     createSlackChannelJoinTool(run.context.app, slackOf(run)),
+  openCodeChannel: (run) => {
+    const origin = readCodeChannelOrigin(run.context.source);
+    const { messageAgent, threadId, turnId } = run.context;
+    return origin && messageAgent && turnId && isPublic(run)
+      ? createOpenCodeChannelTool(run.context.app, {
+          threadId,
+          messageAgent,
+          origin,
+          turnId,
+        })
+      : undefined;
+  },
+  closeCodeChannel: (run) =>
+    isPublic(run)
+      ? createCloseCodeChannelTool(run.context.app, {
+          threadId: run.context.threadId,
+        })
+      : undefined,
   searchConversationMessages: (run) =>
     isPublic(run)
       ? createSlackThreadMessageSearchTool(
@@ -493,6 +513,14 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.noReply
       ? undefined
       : "An agent's Turn reports to its parent with its final text.",
+  openCodeChannel: (turnTools) =>
+    turnTools.postsToLocation
+      ? undefined
+      : "Only a Turn that posts to its Location can open a code channel.",
+  closeCodeChannel: (turnTools) =>
+    turnTools.postsToLocation
+      ? undefined
+      : "Only a Turn that posts to its Location can close a code channel.",
   saveUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
@@ -816,11 +844,7 @@ export function createTools(
     automation: automationToolContext(context),
     automationDisabledReason: automationToolsDisabledReason(context),
     inboxItemServices: once(() =>
-      createSlackInboxItemToolServices(
-        context.app,
-        () =>
-          context.threadWorkQueue ?? createVercelThreadWorkQueue(context.app),
-      ),
+      createSlackInboxItemToolServices(context.app),
     ),
     catalogTools: () => planToolExposure(tools).catalogTools,
   };

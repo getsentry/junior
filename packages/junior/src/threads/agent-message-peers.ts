@@ -103,6 +103,7 @@ export async function readAgentMessagePeers(
         durationMs: 0,
         firstHumanMessageText: firstHumanMessageTexts.get(id),
         status: record.status,
+        turnActive: record.turnActive,
       });
       return [id, { threadId: id, title: summary.displayTitle }];
     }),

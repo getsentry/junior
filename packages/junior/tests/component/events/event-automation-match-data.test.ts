@@ -1,4 +1,3 @@
-import { createMemoryState } from "@chat-adapter/state-memory";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
@@ -72,9 +71,7 @@ describe("event automation match data", () => {
           resourceType: "pull_request",
         },
       });
-      const publisher = createEventAppPublisher(context, {
-        threadWork: () => ({ state: createMemoryState() }),
-      });
+      const publisher = createEventAppPublisher(context);
 
       await expect(
         publisher.neededMatchKeys({

@@ -23,6 +23,7 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
@@ -33,7 +34,6 @@ import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -169,12 +169,10 @@ export async function startCoreChatSession(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
       tools: createTurnTools(
         {
           executor: engineCtx.executor,
           app,
-          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
           localSignIn: {
             createState: () => createLocalOAuthState(app, signInCallback.port),
@@ -189,12 +187,7 @@ export async function startCoreChatSession(
     }),
   );
   const turnEndedCallback = engineCtx.queue.createCallback(
-    turnEndedConsumer(
-      engineCtx,
-      delivery,
-      app,
-      createVercelThreadWorkQueue(app),
-    ),
+    turnEndedConsumer(engineCtx, delivery, app),
   );
   const settled = new Set<string>();
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx);

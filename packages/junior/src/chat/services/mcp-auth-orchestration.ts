@@ -25,14 +25,9 @@ import {
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
 import {
-  abandonReplacedPendingAuth,
-  canReusePendingAuthLink,
-} from "@/chat/services/pending-auth";
-import {
   AuthorizationFlowDisabledError,
   AuthorizationPauseError,
 } from "@/chat/services/auth-pause";
-import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
@@ -50,11 +45,12 @@ export class McpAuthorizationPauseError extends AuthorizationPauseError {
 }
 
 export type CoreMcpTurn = CoreTurnLink & {
-  pendingAuth(provider: string): Promise<ThreadPendingAuthState | undefined>;
+  reusableLink(
+    provider: string,
+  ): Promise<{ authSessionId: string; expiresAtMs: number } | undefined>;
 };
 
 export interface McpAuthOrchestrationInput {
-  abortAgent: () => void;
   threadId?: string;
   sessionId?: string;
   actorId?: string | undefined;
@@ -64,14 +60,7 @@ export interface McpAuthOrchestrationInput {
   threadTs?: string | undefined;
   toolChannelId?: string | undefined;
   userMessage: string;
-  pendingAuth?: ThreadPendingAuthState | undefined;
   getConfiguration: () => Record<string, unknown>;
-  recordPendingAuth?:
-    | ((
-        pendingAuth: ThreadPendingAuthState | undefined,
-      ) => void | Promise<void>)
-    | undefined;
-  interactiveAuthEnabled?: boolean;
   authorization?: OAuthAuthorization | undefined;
   coreTurn?: CoreMcpTurn | undefined;
 }
@@ -87,6 +76,7 @@ export interface McpAuthOrchestration {
     provider: string,
     context?: McpAuthorizationContext,
   ) => Promise<boolean>;
+  discardSignIn: (provider: string) => Promise<void>;
   getPendingPause: () => McpAuthorizationPauseError | undefined;
 }
 
@@ -95,6 +85,7 @@ export function createMcpAuthOrchestration(
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   let pendingPause: McpAuthorizationPauseError | undefined;
+  const signIns = new Map<string, Promise<boolean>>();
   const authSessionIdsByProvider = new Map<string, string>();
   const botAuthProviders = new Set<string>();
 
@@ -113,15 +104,6 @@ export function createMcpAuthOrchestration(
     }
     if (!input.threadId || !input.sessionId || !input.actorId) {
       return undefined;
-    }
-    if (
-      !input.recordPendingAuth &&
-      !input.coreTurn &&
-      input.interactiveAuthEnabled !== false
-    ) {
-      throw new Error(
-        `Missing pending auth recorder for MCP authorization pause "${plugin.manifest.name}"`,
-      );
     }
 
     const provider = await createMcpOAuthClientProvider(app, {
@@ -172,6 +154,87 @@ export function createMcpAuthOrchestration(
       : undefined;
   };
 
+  const requestSignIn = async (
+    provider: string,
+    context?: McpAuthorizationContext,
+  ): Promise<boolean> => {
+    const authSessionId = authSessionIdsByProvider.get(provider);
+    const { threadId, sessionId, actorId, coreTurn } = input;
+    if (!authSessionId || !threadId || !sessionId || !actorId) {
+      throw new Error(
+        `Missing MCP auth session context for plugin "${provider}"`,
+      );
+    }
+    if (!coreTurn) {
+      await deleteMcpAuthSession(app, authSessionId);
+      throw new AuthorizationFlowDisabledError("mcp", provider);
+    }
+    const link = await coreTurn.reusableLink(provider);
+    const reused =
+      link && (await getMcpAuthSession(app, link.authSessionId))
+        ? link
+        : undefined;
+    const activeAuthSessionId = reused?.authSessionId ?? authSessionId;
+    await patchMcpAuthSession(app, activeAuthSessionId, {
+      configuration: { ...input.getConfiguration() },
+      toolChannelId: input.toolChannelId ?? input.channelId,
+    });
+    const providerLabel = formatProviderLabel(app, provider);
+    if (reused) {
+      await deleteMcpAuthSession(app, authSessionId);
+    } else {
+      const authSession = await getMcpAuthSession(app, authSessionId);
+      if (!authSession?.authorizationUrl) {
+        throw new Error(
+          `Missing MCP authorization URL for plugin "${provider}"`,
+        );
+      }
+      const delivery = await deliverOAuthAuthorization(
+        app,
+        {
+          authorizationUrl: authSession.authorizationUrl,
+          label: `Connect your ${providerLabel} account`,
+          completionText:
+            "Once you've authorized, I'll continue automatically.",
+          expiresInMs: MCP_AUTH_SESSION_TTL_MS,
+        },
+        {
+          authorization: input.authorization,
+          channelId: authSession.channelId,
+          threadTs: authSession.threadTs,
+          userId: authSession.userId,
+        },
+      );
+      if (!delivery) {
+        await deleteMcpAuthSession(app, authSessionId);
+        throw new Error(
+          `Unable to deliver MCP authorization link for plugin "${provider}"`,
+        );
+      }
+    }
+    await recordAuthorizationRequested(app, {
+      threadId,
+      kind: "mcp",
+      provider,
+      actorId,
+      authorizationId: authorizationId({ kind: "mcp", provider, sessionId }),
+      delivery: reused ? "private_link_reused" : "private_link_sent",
+      link: {
+        turnId: sessionId,
+        expiresAtMs:
+          reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS,
+        authSessionId: activeAuthSessionId,
+      },
+    });
+    pendingPause = new McpAuthorizationPauseError(
+      provider,
+      providerLabel,
+      reused ? "link_already_sent" : "link_sent",
+      describeAuthorizationReason(context) ?? input.userMessage,
+    );
+    return true;
+  };
+
   const onAuthorizationRequired = async (
     provider: string,
     context?: McpAuthorizationContext,
@@ -182,140 +245,26 @@ export function createMcpAuthOrchestration(
     if (pendingPause) {
       return true;
     }
+    let signIn = signIns.get(provider);
+    if (!signIn) {
+      signIn = requestSignIn(provider, context);
+      signIns.set(provider, signIn);
+    }
+    return await signIn;
+  };
 
+  const discardSignIn = async (provider: string): Promise<void> => {
     const authSessionId = authSessionIdsByProvider.get(provider);
-    const threadId = input.threadId;
-    const sessionId = input.sessionId;
-    const actorId = input.actorId;
-    if (!authSessionId || !threadId || !sessionId || !actorId) {
-      throw new Error(
-        `Missing MCP auth session context for plugin "${provider}"`,
-      );
-    }
-    if (input.interactiveAuthEnabled === false) {
-      await deleteMcpAuthSession(app, authSessionId);
-      throw new AuthorizationFlowDisabledError("mcp", provider);
-    }
-    const recordPendingAuth = input.coreTurn
-      ? async () => {}
-      : input.recordPendingAuth;
-    if (!recordPendingAuth) {
-      throw new Error(
-        `Missing pending auth recorder for MCP authorization pause "${provider}"`,
-      );
-    }
-
-    const pendingAuth = input.coreTurn
-      ? await input.coreTurn.pendingAuth(provider)
-      : input.pendingAuth;
-    const reusedAuthSessionId =
-      pendingAuth?.kind === "mcp" &&
-      canReusePendingAuthLink({
-        pendingAuth,
-        kind: "mcp",
-        provider,
-        actorId,
-        sessionId,
-      }) &&
-      (await getMcpAuthSession(app, pendingAuth.authSessionId))
-        ? pendingAuth.authSessionId
-        : undefined;
-    const reusingPendingLink = reusedAuthSessionId !== undefined;
-    const activeAuthSessionId = reusedAuthSessionId ?? authSessionId;
-    await patchMcpAuthSession(app, activeAuthSessionId, {
-      configuration: { ...input.getConfiguration() },
-      toolChannelId: input.toolChannelId ?? input.channelId,
-    });
-
-    const providerLabel = formatProviderLabel(app, provider);
-
-    const nextPendingAuth: ThreadPendingAuthState = {
-      authSessionId: activeAuthSessionId,
-      kind: "mcp",
-      provider,
-      actorId,
-      sessionId,
-      linkSentAtMs: reusingPendingLink ? pendingAuth!.linkSentAtMs : Date.now(),
-    };
-
-    if (!reusingPendingLink) {
-      const authSession = await getMcpAuthSession(app, authSessionId);
-      if (!authSession?.authorizationUrl) {
-        throw new Error(
-          `Missing MCP authorization URL for plugin "${provider}"`,
-        );
-      }
-      await recordPendingAuth(nextPendingAuth);
-      const authorizationRequest = {
-        authorizationUrl: authSession.authorizationUrl,
-        label: `Connect your ${providerLabel} account`,
-        completionText: "Once you've authorized, I'll continue automatically.",
-        expiresInMs: MCP_AUTH_SESSION_TTL_MS,
-      };
-      const delivery = await deliverOAuthAuthorization(
-        app,
-        authorizationRequest,
-        {
-          authorization: input.authorization,
-          channelId: authSession.channelId,
-          threadTs: authSession.threadTs,
-          userId: authSession.userId,
-        },
-      );
-      if (!delivery) {
-        await deleteMcpAuthSession(app, authSessionId);
-        await recordPendingAuth(pendingAuth);
-        throw new Error(
-          `Unable to deliver MCP authorization link for plugin "${provider}"`,
-        );
-      }
-      await abandonReplacedPendingAuth(app, {
-        threadId,
-        previousPendingAuth: pendingAuth,
-        nextPendingAuth,
-      });
-    } else {
-      await deleteMcpAuthSession(app, authSessionId);
-      await recordPendingAuth(nextPendingAuth);
-    }
-    await recordAuthorizationRequested(app, {
-      threadId,
-      kind: "mcp",
-      provider,
-      actorId,
-      authorizationId: authorizationId({
-        kind: "mcp",
-        provider,
-        sessionId,
-      }),
-      delivery: reusingPendingLink
-        ? "private_link_reused"
-        : "private_link_sent",
-      ...(input.coreTurn
-        ? {
-            link: {
-              turnId: sessionId,
-              expiresAtMs:
-                nextPendingAuth.linkSentAtMs + MCP_AUTH_SESSION_TTL_MS,
-              authSessionId: activeAuthSessionId,
-            },
-          }
-        : undefined),
-    });
-    pendingPause = new McpAuthorizationPauseError(
-      provider,
-      providerLabel,
-      reusingPendingLink ? "link_already_sent" : "link_sent",
-      describeAuthorizationReason(context) ?? input.userMessage,
-    );
-    input.abortAgent();
-    return true;
+    if (!authSessionId) return;
+    authSessionIdsByProvider.delete(provider);
+    await deleteMcpAuthSession(app, authSessionId);
   };
 
   return {
     authProviderFactory,
     serviceAccountProviderFactory,
     onAuthorizationRequired,
+    discardSignIn,
     getPendingPause: () => pendingPause,
   };
 }

@@ -16,7 +16,6 @@ import {
   listWaitingThreads,
 } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { measureSql } from "../fixtures/sql-budget";
 import {
   juniorThreadParticipants,
@@ -29,8 +28,7 @@ import {
 } from "../fixtures/plugin-inbox-owners";
 import { createTestApp } from "../fixtures/test-app";
 
-const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter);
+const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 
 let shown: string[] = [];
 const show = async (itemId: string) => {

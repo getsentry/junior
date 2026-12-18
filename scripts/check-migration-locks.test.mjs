@@ -38,6 +38,13 @@ const blockingCases = [
     "unbounded-backfill",
   ],
   [
+    [
+      "-- junior:bounded-backfill: append-only rows",
+      'UPDATE "junior_thread_events" SET "payload" = \'{}\';',
+    ].join("\n"),
+    "backfill-too-large",
+  ],
+  [
     doBlock('CREATE INDEX "items_owner_idx" ON "items" ("owner_id");'),
     "ddl-in-do-block",
   ],
@@ -78,6 +85,25 @@ test("exempts baseline files only while they still break a rule", async () => {
       "0002_new.sql: unbounded-backfill",
       "0003_gone.sql: file not found; remove it from scripts/migration-locks-baseline.json",
     ],
+  );
+});
+
+test("skips backfill-too-large in migrations that already shipped", async () => {
+  const backfill = [
+    "-- junior:bounded-backfill: append-only rows",
+    'UPDATE "junior_thread_events" SET "payload" = \'{}\';',
+  ].join("\n");
+  assert.deepEqual(
+    (
+      await checkMigrationLocks(
+        [
+          ["m/20261217020302_thread_event_thread_keys/migration.sql", backfill],
+          ["m/20261218000000_new/migration.sql", backfill],
+        ],
+        [],
+      )
+    ).map((error) => error.split(": ").slice(0, 2).join(": ")),
+    ["m/20261218000000_new/migration.sql: backfill-too-large"],
   );
 });
 

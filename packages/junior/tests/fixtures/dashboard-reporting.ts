@@ -1,4 +1,5 @@
 import { type AppContext } from "@/app/context";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { eq, sql } from "drizzle-orm";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
@@ -262,6 +263,7 @@ export async function appendVisibleHistory(
       ],
     },
   });
+  await setThreadStatus(app.sql.db(), [threadId], { status: "done" });
 }
 
 export async function createChild(
@@ -294,7 +296,6 @@ export async function createChild(
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
-      executionStatus: "idle",
     });
   await app.stores.events.append(args.parentThreadId, [
     {

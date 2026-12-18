@@ -22,7 +22,7 @@ async function readRootActorIdentity(
 
 export type WorkOwnerInput = {
   actor?: Actor | undefined;
-  threadId: string;
+  threadId: string | undefined;
   resolveActor: () => Promise<{ identity: Identity; user?: User } | undefined>;
 };
 
@@ -36,6 +36,7 @@ export async function resolveWorkOwner(
   }
   const eventAuthor = await input.resolveActor();
   if (eventAuthor?.user) return { kind: "person", ...eventAuthor };
+  if (!threadId) return undefined;
   const root = await readRootActorIdentity(app, threadId);
   if (root) return { kind: "person", ...root };
   const run = await readRootAutomationRun(app, threadId);

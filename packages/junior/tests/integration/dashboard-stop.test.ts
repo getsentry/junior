@@ -1,0 +1,311 @@
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import { stopThreadTurnResponseSchema } from "@/threads/schema/stop";
+import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
+import { heldReply } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
+import { failFirstEventInsert } from "../fixtures/event-insert-fault";
+import { createEngineFixture } from "../fixtures/engine";
+import {
+  EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_SERVER_URL,
+} from "../msw/handlers/eval-mcp-auth";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const testApp = useAppContext();
+
+async function post(fixture: Fixture, path: string, body: unknown) {
+  const response = await fixture.webRequest(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return acceptedThreadMessageSchema.parse(await response.json());
+}
+
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
+
+async function stop(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(`${path}/stop`, {
+    method: "POST",
+  });
+  return stopThreadTurnResponseSchema.parse(await response.json());
+}
+
+async function status(fixture: Fixture, path: string) {
+  const response = await fixture.webRequest(path, { method: "GET" });
+  return ((await response.json()) as { status: unknown }).status;
+}
+
+const budgetPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      allowedTools: ["budget-echo"],
+    },
+  },
+});
+
+const searchBudget = {
+  text: "",
+  toolCalls: [
+    {
+      name: "searchMcpTools",
+      arguments: { provider: EVAL_MCP_AUTH_PROVIDER, intent: "budget" },
+    },
+  ],
+};
+
+const THREAD_TS = "1712345.000100";
+const SLACK_PERSON_EMAIL = "testuser@example.com";
+
+async function transcript(fixture: Fixture, threadId: string) {
+  return (await fixture.events(threadId)).flatMap((event) => {
+    if (event.type === "message") {
+      return [
+        `${String(event.payload["role"])}: ${String(event.payload["text"])}`,
+      ];
+    }
+    if (event.type === "turn_started") {
+      return ["turn_started"];
+    }
+    if (event.type === "turn_completed") {
+      return [`turn_completed: ${String(event.payload["outcome"])}`];
+    }
+    return [];
+  });
+}
+
+async function runningThread() {
+  const fixture = await createEngineFixture();
+  const step = heldReply({
+    text: "",
+    toolCalls: [{ name: "systemTime", arguments: {} }],
+  });
+  fixture.model.reply(step, "FIRST-DONE", "AFTER-DONE");
+  const first = await post(fixture, "/api/threads", {
+    idempotencyKey: "first",
+    message: "WEB-FIRST",
+    visibility: "private",
+  });
+  await step.requested;
+  return {
+    fixture,
+    threadId: first.threadId,
+    path: threadPath(first.threadId),
+    release: step.release,
+  };
+}
+
+describe("dashboard stop", { timeout: 60_000 }, () => {
+  describe("turn-lifecycle:dashboard-mcp-acp-stop-ends-running-turn", () => {
+    it("ends the running Turn at its next step with no reply", async () => {
+      const { fixture, threadId, path, release } = await runningThread();
+      const stopped = await stop(fixture, path);
+      release();
+      await fixture.drain();
+
+      expect(stopped.status).toBe("requested");
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(await transcript(fixture, threadId)).toEqual([
+        "user: WEB-FIRST",
+        "turn_started",
+        "turn_completed: cancelled",
+      ]);
+    });
+  });
+
+  describe("turn-lifecycle:unstarted-turn-no-rows", () => {
+    it("ends a first message that a stop drops before its Turn runs as cancelled", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("NEVER");
+      let threadId = "";
+      await fixture.together(async () => {
+        const first = await post(fixture, "/api/threads", {
+          idempotencyKey: "first",
+          message: "WEB-FIRST",
+          visibility: "private",
+        });
+        threadId = first.threadId;
+        await stop(fixture, threadPath(threadId));
+      });
+      await fixture.drain();
+
+      expect(fixture.model.agentPrompts()).toHaveLength(0);
+      expect(await transcript(fixture, threadId)).toEqual([
+        "user: WEB-FIRST",
+        "turn_started",
+        "turn_completed: cancelled",
+      ]);
+    });
+    it("still ends that message as cancelled when the stop's first try fails to save it", async () => {
+      await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
+      const fixture = await createEngineFixture();
+      fixture.model.reply("NEVER");
+      let threadId = "";
+      let firstStopFailed = false;
+      await fixture.together(async () => {
+        const first = await post(fixture, "/api/threads", {
+          idempotencyKey: "first",
+          message: "WEB-FIRST",
+          visibility: "private",
+        });
+        threadId = first.threadId;
+        const path = threadPath(threadId);
+        await stop(fixture, path).catch(() => {
+          firstStopFailed = true;
+        });
+        await stop(fixture, path);
+      });
+      expect(firstStopFailed).toBe(true);
+      await fixture.drain();
+
+      expect(fixture.model.agentPrompts()).toHaveLength(0);
+      expect(await transcript(fixture, threadId)).toEqual([
+        "user: WEB-FIRST",
+        "turn_started",
+        "turn_completed: cancelled",
+      ]);
+    });
+  });
+
+  describe("turn-lifecycle:stop-cutoff-drops-earlier-person-input", () => {
+    it("drops all waiting person input, also input sent after the stop time", async () => {
+      const { fixture, threadId, path, release } = await runningThread();
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2_000 });
+      await post(fixture, `${path}/messages`, {
+        idempotencyKey: "later",
+        message: "WEB-LATER",
+      }).finally(() => {
+        vi.useRealTimers();
+      });
+      const stopped = await stop(fixture, path);
+      release();
+      await fixture.drain();
+
+      expect(stopped.stoppedMessages.map(({ text }) => text)).toEqual([
+        "WEB-LATER",
+      ]);
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(await transcript(fixture, threadId)).toEqual([
+        "user: WEB-FIRST",
+        "turn_started",
+        "turn_completed: cancelled",
+      ]);
+    });
+  });
+
+  describe("turn-lifecycle:status-stop-done", () => {
+    it("reads stopped until new work ends the stop", async () => {
+      const { fixture, path, release } = await runningThread();
+      await stop(fixture, path);
+      release();
+      await fixture.drain();
+      const afterStop = await status(fixture, path);
+      await post(fixture, `${path}/messages`, {
+        idempotencyKey: "again",
+        message: "WEB-AGAIN",
+      });
+      await fixture.drain();
+
+      expect(afterStop).toBe("stopped");
+      expect(await status(fixture, path)).toBe("done");
+    });
+  });
+
+  describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
+    it("runs a waiting message when the stop fails before it cancels", async () => {
+      await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
+      const fixture = await createEngineFixture();
+      fixture.model.reply("FIRST-DONE");
+      let threadId = "";
+      let stopError = "";
+      await fixture.together(async () => {
+        const first = await post(fixture, "/api/threads", {
+          idempotencyKey: "first",
+          message: "WEB-FIRST",
+          visibility: "private",
+        });
+        threadId = first.threadId;
+        await fixture
+          .webRequest(`${threadPath(threadId)}/stop`, {
+            method: "POST",
+          })
+          .catch((error: unknown) => {
+            stopError = String(error);
+          });
+      });
+      await fixture.drain();
+
+      expect(stopError).toContain("returned 500");
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(await transcript(fixture, threadId)).toEqual([
+        "user: WEB-FIRST",
+        "turn_started",
+        "assistant: FIRST-DONE",
+        "turn_completed: success",
+      ]);
+    });
+  });
+
+  describe("turn-lifecycle:stop-sign-in-wait-no-work", () => {
+    beforeEach(() => {
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+    });
+
+    it("reports no work for a dashboard stop of a Turn that waits for a sign-in, and ends the wait", async () => {
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      fixture.model.reply(searchBudget);
+      const { threadId } = await post(fixture, "/api/threads", {
+        idempotencyKey: "sign-in-ask",
+        message: `/eval-auth Look up the budget.`,
+        visibility: "private",
+      });
+      await fixture.drain();
+      const path = threadPath(threadId);
+      const authorization = async () =>
+        threadPendingMessagesReportSchema.parse(
+          await (
+            await fixture.webRequest(`${path}/queued-messages`, {})
+          ).json(),
+        ).authorization;
+      expect(await authorization()).toBeTruthy();
+
+      const stopped = await stop(fixture, path);
+      await fixture.drain();
+
+      expect(stopped.status).toBe("no_work");
+      expect(await status(fixture, path)).toBe("stopped");
+      expect(await authorization()).toBeFalsy();
+    });
+
+    it("posts no stop reply for Slack's stop button while a Turn waits for a sign-in, and ends the wait", async () => {
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      fixture.model.reply(searchBudget);
+      await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+      await fixture.drain();
+
+      await fixture.stopButton({
+        eventTs: "1712345.000150",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(SLACK_STOP_ACK);
+      const response = await fixture.dashboardRequest(
+        SLACK_PERSON_EMAIL,
+        threadPath(fixture.threadId(THREAD_TS)),
+      );
+      expect(((await response.json()) as { status: unknown }).status).toBe(
+        "stopped",
+      );
+    });
+  });
+});

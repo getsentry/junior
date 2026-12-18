@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context";
+import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -32,11 +33,9 @@ import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-re
 import { createWorkspace } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
-import { isRetryableSandboxFailure } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -1978,7 +1977,6 @@ describe("createTestSandbox", () => {
 
       const error = await read.catch((failure: unknown) => failure);
       expect(error).toBeInstanceOf(SandboxCallTimeoutError);
-      expect(isRetryableSandboxFailure(testApp(), error)).toBe(true);
     } finally {
       timeoutSpy.mockRestore();
     }

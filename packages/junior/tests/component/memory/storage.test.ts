@@ -107,6 +107,7 @@ function memoryHeartbeatContext(args: {
   embedder: HeartbeatHookContext["embedder"];
   fixture: MemoryFixture;
   nowMs: number;
+  state?: PluginState;
 }): HeartbeatHookContext {
   return {
     agent: {
@@ -138,7 +139,7 @@ function memoryHeartbeatContext(args: {
     nowMs: args.nowMs,
     plugin: { name: "memory" },
     inboxItems: { forThread: vi.fn() },
-    state: memoryState,
+    state: args.state ?? memoryState,
     tasks: { start: vi.fn() },
     users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
@@ -3128,10 +3129,13 @@ WHERE id = '${expired.memory.id}'
         },
         { dimensions: 1024, model: "new-model" },
       );
+      const state = createMemoryState();
+      const setState = vi.spyOn(state, "set");
       const heartbeatContext = memoryHeartbeatContext({
         embedder: newEmbedder,
         fixture,
         nowMs: TEST_NOW_MS,
+        state,
       });
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.inputTypes).toEqual(["document"]);
@@ -3165,14 +3169,23 @@ WHERE id = '${expired.memory.id}'
       expect(top).toEqual(expect.objectContaining({ id: react.memory.id }));
       expect(newEmbedder.inputTypes.at(-1)).toBe("query");
 
+      expect(setState).not.toHaveBeenCalled();
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(2);
+      expect(setState).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        true,
+        60 * 60 * 1_000,
+      );
 
       await fixture.execute(`
 UPDATE junior_memory_embeddings
 SET content_hash = 'stale'
 WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
 `);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls).toHaveLength(2);
+      await state.delete(setState.mock.calls[0]![0]);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
 

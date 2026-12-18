@@ -69,7 +69,7 @@ const MAX_VISION_SUMMARY_CHARS = 500;
 
 type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
 
-export interface VisionContextDeps {
+interface VisionContextDeps {
   attachmentStorage?: AttachmentStorage;
   bot: VisionBotConfig;
   completeText: typeof completeText;

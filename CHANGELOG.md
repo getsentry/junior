@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.357.0
+
+### New Features ✨
+
+- (dashboard) Split the layout across the fold of a foldable in book pose by @BYK with @sentry-junior in [#5917](https://github.com/getsentry/junior/pull/5917)
+- (mcp) Let a plugin trust its server's read-only tool marks by @dcramer with @sentry-junior in [#5925](https://github.com/getsentry/junior/pull/5925)
+- (slack) Move work to Slack code channels by @markatsentry with @sentry-junior in [#5829](https://github.com/getsentry/junior/pull/5829)
+- (telemetry) Record core model requests with piAiIntegration by @mydea with @sentry-junior in [#5870](https://github.com/getsentry/junior/pull/5870)
+
+### Bug Fixes 🐛
+
+#### Guardian
+
+- Ask before the organization's financial figures go public by @dcramer with @sentry-junior in [#5923](https://github.com/getsentry/junior/pull/5923)
+- Restore the unrequested examples that the trim removed by @dcramer with @sentry-junior in [#5924](https://github.com/getsentry/junior/pull/5924)
+- Stop asking about hand-offs, Sandbox files, and form instructions by @dcramer with @sentry-junior in [#5916](https://github.com/getsentry/junior/pull/5916)
+
+#### Other
+
+- (github) Keep internal financial info out of public GitHub text by @juraj-blahunka with @sentry-junior in [#5921](https://github.com/getsentry/junior/pull/5921)
+- (linear) Support Linear's new MCP tool set by @mtopo27 with @claude in [#5918](https://github.com/getsentry/junior/pull/5918)
+- (mcp) Fail unlisted service-account tools for system actors by @mtopo27 with @claude in [#5919](https://github.com/getsentry/junior/pull/5919)
+- (telemetry) Serialize gen_ai attributes without size limits by @mydea with @sentry-junior in [#5910](https://github.com/getsentry/junior/pull/5910)
+
+### Documentation 📚
+
+- (acp) Explain setup by client capability and transport by @markatsentry with @sentry-junior in [#5915](https://github.com/getsentry/junior/pull/5915)
+
+### Internal Changes 🔧
+
+#### Threads
+
+- Stop naming the execution status columns by @thomasjiangcy with @sentry-junior in [#5909](https://github.com/getsentry/junior/pull/5909)
+- Delete ThreadStore.recordExecution by @thomasjiangcy with @sentry-junior in [#5906](https://github.com/getsentry/junior/pull/5906)
+
+#### Other
+
+- (lint) Guard the runtime import graph with oxlint and ast-grep rules by @thomasjiangcy with @sentry-junior in [#5907](https://github.com/getsentry/junior/pull/5907)
+
+## 0.356.0
+
+### New Features ✨
+
+- (dashboard) Open published artifacts in the side panel and collapse the Artifacts list by @thomasjiangcy with @sentry-junior in [#5899](https://github.com/getsentry/junior/pull/5899)
+
+### Bug Fixes 🐛
+
+- (mcp) Ask for an MCP sign-in only when the model uses the provider by @thomasjiangcy with @sentry-junior in [#5900](https://github.com/getsentry/junior/pull/5900)
+
+### Internal Changes 🔧
+
+#### Threads
+
+- Derive turnActive from open Turns and stop writing the execution columns by @thomasjiangcy with @sentry-junior in [#5903](https://github.com/getsentry/junior/pull/5903)
+- Write Thread status at Turn lifecycle events by @thomasjiangcy with @sentry-junior in [#5902](https://github.com/getsentry/junior/pull/5902)
+
+#### Other
+
+- (lint) Run type-aware Oxlint rules in pnpm lint, not before each commit by @thomasjiangcy with @sentry-junior in [#5897](https://github.com/getsentry/junior/pull/5897)
+- (typecheck) Keep declaration signatures in the type check cache by @thomasjiangcy with @sentry-junior in [#5896](https://github.com/getsentry/junior/pull/5896)
+
+## 0.355.0
+
+### New Features ✨
+
+- (acp) Set up a deployment URL during terminal sign-in by @markatsentry with @sentry-junior in [#5890](https://github.com/getsentry/junior/pull/5890)
+
+### Bug Fixes 🐛
+
+- (acp) Offer terminal setup only when the client opts in by @markatsentry with @sentry-junior in [#5894](https://github.com/getsentry/junior/pull/5894)
+
+### Internal Changes 🔧
+
+- (ios) Take iPhone Duo screenshots closed, open like a book, and fully open by @armcknight with @sentry-junior in [#5447](https://github.com/getsentry/junior/pull/5447)
+- (telemetry) Stop emitting main's requeue events and the Turn engine tag by @thomasjiangcy with @sentry-junior in [#5891](https://github.com/getsentry/junior/pull/5891)
+
+## 0.354.3
+
+### Bug Fixes 🐛
+
+- (acp) Accept T3 session setup and keep client MCP credentials local by @markatsentry with @sentry-junior and @claude in [#5888](https://github.com/getsentry/junior/pull/5888)
+
+## 0.354.2
+
+### Bug Fixes 🐛
+
+#### Acp
+
+- Ignore extra top-level fields in JSON-RPC messages by @markatsentry with @sentry-junior and @claude in [#5887](https://github.com/getsentry/junior/pull/5887)
+- Log the sign-in code when a client shows the sign-in by @markatsentry with @sentry-junior and @claude in [#5877](https://github.com/getsentry/junior/pull/5877)
+
+#### Other
+
+- (github) Credit the Work owner as commit co-author in Event and child agent Turns by @BYK with @sentry-junior in [#5885](https://github.com/getsentry/junior/pull/5885)
+
+## 0.354.1
+
+### Bug Fixes 🐛
+
+- (agents) Keep children waiting on Watches out of done by @joshcirre and @thomasjiangcy with @sentry-junior in [#5812](https://github.com/getsentry/junior/pull/5812)
+- (retention) Select expired roots in one pass and vacuum purged events sooner by @BYK with @sentry-junior in [#5839](https://github.com/getsentry/junior/pull/5839)
+- (turns) Post a quiet Turn's note with the cards of objects it created by @BYK with @sentry-junior in [#5872](https://github.com/getsentry/junior/pull/5872)
+
+### Internal Changes 🔧
+
+- (core) Move task-execution modules to core and delete createToolPipeline by @thomasjiangcy with @sentry-junior in [#5874](https://github.com/getsentry/junior/pull/5874)
+- (db) Reject backfills on junior_thread_events in migrations by @thomasjiangcy with @sentry-junior in [#5869](https://github.com/getsentry/junior/pull/5869)
+- (memory) Skip the reembed check for an hour after it finds nothing missing by @BYK with @sentry-junior in [#5875](https://github.com/getsentry/junior/pull/5875)
+- (turns) Drop the raw operation-key lookup by @thomasjiangcy with @sentry-junior in [#5871](https://github.com/getsentry/junior/pull/5871)
+- Fold the parity tests into plain integration tests by @thomasjiangcy with @sentry-junior in [#5873](https://github.com/getsentry/junior/pull/5873)
+
+## 0.354.0
+
+### Breaking Changes 🛠
+
+- (core) Remove main's Turn engine. Every input now runs on the core Turn engine.
+  - `createApp({ threadWork })` and `createApp({ threadWorkQueue })` are removed.
+  - `createApp({ turnEngine })` accepts only `"core"` and has no effect. A later release removes it.
+  - `JUNIOR_TURN_ENGINE` and the `turn.engine` Space and channel configuration are removed. A migration deletes stored `turn.engine` values.
+  - `@sentry/junior/api` no longer exports `ThreadWorkQueue`, and `createJuniorApi` no longer takes `threadWorkQueue`.
+
 ## 0.353.0
 
 ### New Features ✨

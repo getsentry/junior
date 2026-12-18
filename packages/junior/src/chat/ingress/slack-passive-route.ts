@@ -9,17 +9,12 @@ import { recordSubscribedReplyRoute } from "@/threads/projection";
 import { completeDecision } from "@/chat/core-model";
 import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
-import {
-  compat__clearHeldMessages,
-  compat__markHeldMessage,
-} from "@/chat/ingress/compat__passive-held-status";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
@@ -45,11 +40,11 @@ import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/chat/task-execution/state";
+} from "@/turn-steps/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
-} from "@/chat/task-execution/slack-metadata";
+} from "@/chat/slack/message/metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
@@ -63,6 +58,9 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+
+const SLACK_THREAD_OPTOUT_ACK =
+  "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
 type PassiveRouteApp = Pick<
   AppContext,
@@ -133,7 +131,6 @@ export async function holdSubscribedSlackMessage(
     maxLength: HELD_MAX,
     ttlMs: HELD_TTL_MS,
   });
-  await compat__markHeldMessage(app, threadId);
   await passiveRouteTopic.publish(engine, { threadId });
 }
 
@@ -223,12 +220,6 @@ async function routeHeldMessages(
       outcome = await applyDecision(app, { batch, threadId, decision });
     }
     if (outcome === "replied" && index < batches.length - 1) return;
-  }
-  await compat__clearHeldMessages(app, threadId);
-  const decided = new Set(read.map((inbound) => inbound.inboundMessageId));
-  const later = await readHeld(app, threadId);
-  if (later.some((inbound) => !decided.has(inbound.inboundMessageId))) {
-    await compat__markHeldMessage(app, threadId);
   }
 }
 

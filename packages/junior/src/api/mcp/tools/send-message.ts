@@ -22,7 +22,7 @@ import {
 
 export function registerSendMessageTool(
   server: McpServer,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     "sendMessage",
@@ -63,7 +63,7 @@ export function registerSendMessageTool(
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
           },
-          { attachmentStorage, queue },
+          { attachmentStorage },
           delivery,
         );
       } catch (error) {

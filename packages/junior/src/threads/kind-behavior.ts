@@ -1,7 +1,6 @@
 import type { Actor, Source } from "@sentry/junior-plugin-api";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import type { RunDispatch } from "@/automations/dispatch-result";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type { Thread, ThreadKind } from "@/threads/store";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
@@ -390,18 +389,4 @@ export function sourceLabel(source: Source): string {
     case "parent_message":
       return source.kind;
   }
-}
-
-export function deliversFinalText(dispatch: RunDispatch): boolean {
-  return dispatch?.outcomes?.length !== 0 && !dispatch?.declaresResult;
-}
-
-export function postsRunNotices(dispatch: RunDispatch): boolean {
-  return deliversFinalText(dispatch);
-}
-
-export function dispatchInstructionsInvokeSkills(
-  dispatch: RunDispatch,
-): boolean {
-  return dispatch?.declaresResult === true;
 }

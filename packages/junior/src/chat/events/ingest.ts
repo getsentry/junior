@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
 import {
@@ -35,7 +34,6 @@ export async function ingestEvent(
   options: {
     admit?: (subscription: Watch) => Promise<boolean>;
     nowMs?: number;
-    queue: ThreadWorkQueue;
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
@@ -120,7 +118,6 @@ export async function ingestEvent(
             doneBy,
             event,
             people,
-            queue: options.queue,
             state: options.state,
             subscription: current,
           });

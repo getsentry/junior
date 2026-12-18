@@ -14,8 +14,7 @@ import {
   threadDetailReportSchema,
 } from "@/api/schema";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { saveHeldInput, stopThreadTree } from "@/threads/session-stop";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { stopThreadTree } from "@/threads/session-stop";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
@@ -538,6 +537,11 @@ describe("conversation auto-archive API", () => {
         createdAtMs: nowMs - 3 * hour + 60_000,
       },
     ]);
+    await setThreadStatus(
+      testApp().sql.db(),
+      [connectingId, `${childConnectingId}:child`],
+      { status: "needs_input" },
+    );
     const viewer = await addParticipant({
       threadId: connectingId,
       email: "archive-auth@example.com",
@@ -679,34 +683,6 @@ describe("conversation auto-archive API", () => {
     await stopThreadTree(testApp(), [stoppedRecentlyId], {
       stoppedAtMs: nowMs,
     });
-    for (const threadId of [stoppedId, stoppedRecentlyId]) {
-      const inboundMessageId = `${threadId}:watch-event`;
-      await saveHeldInput(testApp(), threadId, [
-        {
-          threadId,
-          createdAtMs: nowMs,
-          delivery: "defer",
-          inboundMessageId,
-          input: {
-            authorId: "github",
-            authorIdentityId: SYSTEM_IDENTITY_ID,
-            metadata: {
-              event: {
-                eventKey: inboundMessageId,
-                eventType: "pull_request.merged",
-                identifier: "getsentry/junior#1",
-                namespace: "github",
-                trustedSummary: "The pull request was merged.",
-              },
-              kind: "event",
-            },
-            text: "The pull request was merged.",
-          },
-          receivedAtMs: nowMs,
-          source: "event",
-        },
-      ]);
-    }
     const addTodo = async (
       threadId: string,
       assignee: { threadId: string } | { userId: string },

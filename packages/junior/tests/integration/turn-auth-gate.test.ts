@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
@@ -13,7 +13,6 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { createTestMessage } from "../fixtures/slack-harness";
@@ -119,16 +118,10 @@ describe("the sign-in gate of a core Turn", () => {
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(
-      slackApiOutbox.calls("chat.postMessage").map((call) => ({
-        thread: call.params["thread_ts"],
-        text: call.params["text"],
-      })),
-    ).toEqual([
-      {
-        thread: harness.location.threadTs,
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({
         text: `<@${ACTOR.userId}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
-      },
+      }),
     ]);
     await expect(authorizationRequests()).resolves.toEqual([
       {
@@ -234,7 +227,7 @@ describe("the sign-in gate of a core Turn", () => {
       waitReasons: [REASON],
     });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(slackApiOutbox.calls("chat.postMessage")).toHaveLength(1);
+    expect(harness.sends()).toHaveLength(1);
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     const results = await toolResults();
     expect(
@@ -328,7 +321,7 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
 
-    const coreApp = patchConfig(testApp(), { turnEngine: "core" });
+    const coreApp = testApp();
     await stopThreadTree(harness.withAppQueue(coreApp), [harness.threadId], {
       stoppedAtMs: Date.now(),
     });

@@ -17,11 +17,9 @@ import {
   getBoundLogAttributes,
   logContextToAttributes,
   runWithLogAttributes,
-  updateLogAttributes,
   type LogAttributes,
   type LogContext,
 } from "@/chat/log-context";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 import {
   captureException as captureSentryException,
@@ -1105,32 +1103,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-function setSentryTagsFromContext(context: LogContext): void {
-  const attrs = contextToAttributes(context);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (!SENTRY_TAG_ATTRIBUTE_KEYS.has(key)) {
-      continue;
-    }
-    if (typeof value === "string" && value.length > 0) {
-      Sentry.setTag(key, value);
-    }
-  }
-}
-
-function sentryUserIdentityFromContext(
-  context: LogContext,
-): SentryUserIdentity | undefined {
-  if (context.userId) {
-    const email = normalizeIdentityEmail(context.userEmail);
-    return {
-      id: context.userId,
-      ...(context.userName ? { username: context.userName } : undefined),
-      ...(email ? { email } : undefined),
-    };
-  }
-  return undefined;
-}
-
 function sentryUserFromIdentity(identity: SentryUserIdentity): Sentry.User {
   return {
     id: identity.id,
@@ -1277,12 +1249,6 @@ export async function runBestEffort<const N extends string>(
   }
 }
 
-export function setTags(context: LogContext = {}): void {
-  updateLogAttributes(contextToAttributes(context));
-  setSentryTagsFromContext(context);
-  setSentryUser(sentryUserIdentityFromContext(context));
-}
-
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
@@ -1375,30 +1341,9 @@ export function setSpanStatus(status: "ok" | "error"): void {
   );
 }
 
-export function getActiveTraceId(): string | undefined {
-  try {
-    const span = getActiveSpan();
-    if (!span) {
-      return undefined;
-    }
-    return toOptionalString(spanToJSON(span).trace_id);
-  } catch {
-    return undefined;
-  }
-}
-
-const GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS = 100_000;
-const GEN_AI_MAX_ARRAY_ITEMS = 50;
-const GEN_AI_MAX_OBJECT_KEYS = 50;
-
-function truncateGenAiString(value: string, maxChars: number): string {
-  return value.length > maxChars ? "" : value;
-}
-
 function sanitizeGenAiValue(
   value: unknown,
-  seen: WeakSet<object>,
-  depth: number,
+  ancestors: WeakSet<object>,
   keyName?: string,
 ): unknown {
   if (value === null || value === undefined) {
@@ -1425,56 +1370,42 @@ function sanitizeGenAiValue(
     return value;
   }
 
-  if (depth >= 8) {
-    return "[depth_limit]";
-  }
-
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, GEN_AI_MAX_ARRAY_ITEMS)
-      .map((entry) => sanitizeGenAiValue(entry, seen, depth + 1))
-      .filter((entry) => entry !== undefined);
-  }
-
   if (typeof value !== "object") {
     return redactSecrets(String(value));
   }
 
-  if (seen.has(value)) {
+  if (ancestors.has(value)) {
     return "[circular]";
   }
-  seen.add(value);
-
-  const record = value as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [key, entryValue] of Object.entries(record).slice(
-    0,
-    GEN_AI_MAX_OBJECT_KEYS,
-  )) {
-    const sanitized = sanitizeGenAiValue(entryValue, seen, depth + 1, key);
-    if (sanitized !== undefined) {
-      out[key] = sanitized;
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value
+        .map((entry) => sanitizeGenAiValue(entry, ancestors))
+        .filter((entry) => entry !== undefined);
     }
+    const out: Record<string, unknown> = {};
+    for (const [key, entryValue] of Object.entries(value)) {
+      const sanitized = sanitizeGenAiValue(entryValue, ancestors, key);
+      if (sanitized !== undefined) {
+        out[key] = sanitized;
+      }
+    }
+    return out;
+  } finally {
+    ancestors.delete(value);
   }
-  return out;
 }
 
-export function serializeGenAiAttribute(
-  value: unknown,
-  maxChars = GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS,
-): string | undefined {
-  const sanitized = sanitizeGenAiValue(value, new WeakSet<object>(), 0);
+export function serializeGenAiAttribute(value: unknown): string | undefined {
+  const sanitized = sanitizeGenAiValue(value, new WeakSet<object>());
   if (sanitized === undefined) {
     return undefined;
   }
 
   const serialized =
     typeof sanitized === "string" ? sanitized : JSON.stringify(sanitized);
-  if (!serialized) {
-    return undefined;
-  }
-
-  return truncateGenAiString(redactSecrets(serialized), maxChars) || undefined;
+  return serialized ? redactSecrets(serialized) : undefined;
 }
 
 function sumTokenCounts(

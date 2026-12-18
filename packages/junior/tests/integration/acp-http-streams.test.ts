@@ -26,10 +26,9 @@ async function readSseText(
 
 describe("remote ACP HTTP streams", () => {
   it("hands an SSE stream to the newest request and closes on request abort", async () => {
-    const fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      threadWorkQueue: () => fixture.queue,
     });
     const initialized = await app.fetch(initializeRequest());
     const connectionId = initialized.headers.get("Acp-Connection-Id");
@@ -91,10 +90,9 @@ describe("remote ACP HTTP streams", () => {
   });
 
   it("closes an SSE stream after it loses its shared lease", async () => {
-    const fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     const { app, context } = await createAcpTestApp({
       botName: "Marky",
-      threadWorkQueue: () => fixture.queue,
     });
     const extendLock = context.state.extendLock.bind(context.state);
     vi.spyOn(context.state, "extendLock").mockImplementation(

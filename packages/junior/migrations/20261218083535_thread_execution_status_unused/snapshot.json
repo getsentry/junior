@@ -1,0 +1,74 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "54f7b62b-3b20-42a4-a1f4-e6fb185a95e0",
+  "prevIds": ["0fca14fb-7292-46e2-8dc6-65bccc1e0a64"],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_threads_active_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_threads_active_idx",
+        "n|idx|public.junior_threads_active_idx",
+        "e|idx|public.junior_threads_active_idx",
+        "n|rel|public.junior_threads_active_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.thread_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "execution_updated_at"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.execution_updated_at",
+        "n|col|public.junior_threads.execution_updated_at",
+        "e|col|public.junior_threads.execution_updated_at"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "execution_status"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.execution_status",
+        "n|col|public.junior_threads.execution_status",
+        "e|col|public.junior_threads.execution_status"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"execution_updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"execution_status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_threads_active_idx\"]"
+    }
+  ]
+}

@@ -8,7 +8,6 @@ import { defineJuniorPlugins } from "@/plugins";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
 import { migrateSchema } from "@/threads/sql/migrations";
 import {
   createThreadId,
@@ -19,22 +18,17 @@ import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import {
   createEmptyJuniorPostgresFixture,
   createEmptyJuniorSqlFixture,
   useDatabase,
 } from "../fixtures/sql";
 import {
-  createEventSource,
   createSlackSource,
   createWebSource,
   defineJuniorPlugin,
-  PluginToolInputError,
 } from "@sentry/junior-plugin-api";
 import { useAppContext } from "../fixtures/app-context";
-import { mockEmbeddings } from "../fixtures/retrieval-models";
 
 useDatabase();
 
@@ -449,179 +443,5 @@ describe("memory host wiring", () => {
     ).resolves.toMatchObject({
       memories: [expect.objectContaining({ id: publicMemory.memory.id })],
     });
-  }, 15_000);
-
-  it("registers memory tools with runtime-provided plugin DB access", async () => {
-    mockEmbeddings(() => [1], { tokensPerText: 5_000 });
-    const sql = testApp().sql;
-    const threadId = "slack:C123:1718800000.000000";
-    const actor = {
-      platform: "slack" as const,
-      teamId: "T123",
-      userId: "U123",
-    };
-    const source = createSlackSource({
-      teamId: "T123",
-      channelId: "C123",
-      messageTs: "1718800000.000000",
-      threadTs: "1718800000.000000",
-
-      visibility: "public",
-    });
-    const userContext = await recordPrivateThread({
-      channelId: "C123",
-      threadId,
-      email: "tool-viewer@example.com",
-      nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
-      userId: actor.userId,
-    });
-    const store = createMemoryStore(sql.db() as MemoryDb, {
-      threadId,
-      locationId: userContext.locationId,
-      actor,
-      source,
-      userId: userContext.user.id,
-    });
-    await store.createMemory({
-      content: "I prefer host-wired personal recall.",
-      idempotencyKey: "component-memory-personal",
-      kind: "preference",
-    });
-    await store.createThreadMemory({
-      content: "This thread tracks host-wired memory context.",
-      idempotencyKey: "component-memory-conversation",
-      kind: "knowledge",
-    });
-
-    const turnContext = {
-      threadId,
-      locationId: userContext.locationId,
-      destination: {
-        platform: "slack" as const,
-        teamId: "T123",
-        channelId: "C123",
-      },
-      egress: {
-        async fetch() {
-          return new Response("ok");
-        },
-      },
-      actor,
-      resolveActorIdentity: () => readActorIdentity(testApp(), actor),
-      workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
-      userText: "remember memory plugin facts",
-      turnTools: rootTurnTools,
-    };
-    const tools = getPluginTools({
-      app: testApp(),
-      ...turnContext,
-      source,
-    });
-
-    expect(tools).toHaveProperty("memory_createMemory");
-    await expect(
-      tools["memory_listMemories"]!.execute!({}, {}),
-    ).resolves.toMatchObject({
-      memories: [
-        expect.objectContaining({
-          content: "This thread tracks host-wired memory context.",
-        }),
-        expect.objectContaining({
-          content: "I prefer host-wired personal recall.",
-        }),
-      ],
-    });
-    await expect(
-      tools["memory_searchMemories"]!.execute!(
-        { query: "personal recall" },
-        {},
-      ),
-    ).resolves.toMatchObject({
-      memories: [
-        expect.objectContaining({
-          content: "I prefer host-wired personal recall.",
-        }),
-      ],
-    });
-    await expect(
-      readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
-        threadId,
-      ]),
-    ).resolves.toEqual(
-      new Map([
-        [
-          threadId,
-          {
-            total: {
-              costUsd: 0.0001,
-              operations: [
-                {
-                  costUsd: 0.0001,
-                  events: 1,
-                  name: "tool_model_called",
-                  namespace: "memory",
-                },
-              ],
-            },
-          },
-        ],
-      ]),
-    );
-    await expect(
-      tools["memory_createMemory"]!.execute!(
-        {
-          content: "I prefer terse status updates.",
-          scope: "public",
-        },
-        { toolCallId: "tool-create-personal" },
-      ),
-    ).rejects.toThrow(PluginToolInputError);
-
-    const eventTools = getPluginTools({
-      app: testApp(),
-      ...turnContext,
-      source: createEventSource({
-        eventKey: "event-1",
-        eventType: "issue.created",
-        identifier: "getsentry/junior",
-        namespace: "github",
-      }),
-    });
-    const agentToolsFor = (registry: typeof tools) =>
-      createPiAgentTools(testApp(), registry, new SkillSandbox([], []), {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: testApp().config.bot.rerankingModelId,
-        },
-        codeMode: {
-          maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
-          countToolCall: () => 1,
-        },
-      });
-    const modelView = (agentTools: ReturnType<typeof agentToolsFor>) =>
-      JSON.stringify(
-        agentTools.map(({ name, description, parameters }) => ({
-          name,
-          description,
-          parameters,
-        })),
-      );
-    const eventAgentTools = agentToolsFor(eventTools);
-    expect(modelView(eventAgentTools)).toBe(modelView(agentToolsFor(tools)));
-    const executeTool = eventAgentTools.find(
-      (candidate) => candidate.name === "executeTool",
-    );
-    await expect(
-      executeTool!.execute("event-create-memory", {
-        tool_name: "memory_createMemory",
-        arguments: { content: "I prefer event-written memory." },
-      }),
-    ).rejects.toThrow(
-      "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.",
-    );
-    await expect(
-      eventTools["memory_listMemories"]!.execute!({}, {}),
-    ).resolves.toMatchObject({ memories: { length: 2 } });
   }, 15_000);
 });

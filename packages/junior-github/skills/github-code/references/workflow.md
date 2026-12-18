@@ -38,7 +38,7 @@ Open this when making repository edits, not for read-only inspection.
 5. PR title matches the current dominant change, same conventional form as commits.
 6. PR body: only context the diff cannot show. No empty sections, file lists, or commit logs.
 7. After material follow-up commits, refresh title and body against the current diff.
-8. Never put customer data, PII, secrets, or sensitive thread context in public PR text.
+8. Never put customer data, PII, secrets, sensitive thread context, or internal cost or financial info in public PR text, commit messages, or comments.
 9. If PR create/update is blocked, report the exact failure and leave the committed branch intact.
 
 ## Follow

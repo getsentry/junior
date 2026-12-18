@@ -5,10 +5,9 @@ import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
-import { compat__cancelPendingMessages } from "@/threads/compat__cancel-pending";
+import { cancelPendingInputs } from "@/threads/cancel-inputs";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   messageTurnId,
@@ -184,8 +183,8 @@ describe("a waiting Turn", () => {
       actorIdentityId: await harness.addActor(),
     });
 
-    const { cancelledInboundMessageIds } = await compat__cancelPendingMessages(
-      patchConfig(testApp(), { turnEngine: "core" }),
+    const { cancelledInboundMessageIds } = await cancelPendingInputs(
+      testApp(),
       { threadId: harness.threadId },
     );
 

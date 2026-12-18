@@ -125,6 +125,7 @@ export async function advanceThread(
     | "leaseMs"
     | "reportTurnEnded"
     | "recordTurnEnd"
+    | "recordTurnsChanged"
     | "log"
   >,
   { threadId }: Wake,
@@ -193,6 +194,7 @@ type EndContext = Pick<
   | "tracer"
   | "reportTurnEnded"
   | "recordTurnEnd"
+  | "recordTurnsChanged"
   | "log"
 >;
 
@@ -214,11 +216,7 @@ export async function runNextStep(
   const { executor, queue, owner, queueSecret, tracer, reportTurnEnded, log } =
     ctx;
   const { deadlineAtMs } = bounds;
-  await placeInputs(
-    { executor, queue, queueSecret, tracer, reportTurnEnded },
-    threadId,
-    options.placement,
-  );
+  await placeInputs(ctx, threadId, options.placement);
   const open = await findOpenTurn({ executor }, threadId);
   if (!open) {
     return "idle";

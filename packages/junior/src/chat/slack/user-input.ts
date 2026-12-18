@@ -3,6 +3,7 @@ import type { InputBlock, ModalView, PlainTextOption } from "@slack/types";
 import {
   escapeSlackMrkdwnText,
   normalizeSlackReplyMarkdown,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/mrkdwn";
 import {
   buttonUserInputField,

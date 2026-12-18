@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -20,11 +21,14 @@ import {
 } from "../../../fixtures/child-agents";
 import type { ThreadStore } from "@/threads/store";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function requestDetail(threadId: string, etag?: string) {
   return await createJuniorApi({ app: testApp() }).request(
@@ -57,7 +61,6 @@ describe("conversation child agents API", () => {
     return startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
       threadStore,
-      queue: createThreadWorkQueueTestAdapter(),
       ...args,
     });
   }
@@ -113,7 +116,6 @@ describe("conversation child agents API", () => {
       .update(juniorThreads)
       .set({
         archivedAt: new Date(3_500),
-        executionUpdatedAt: new Date(3_000),
         status: "stopped",
         stoppedAt: new Date(3_000),
       })
@@ -153,6 +155,9 @@ describe("conversation child agents API", () => {
         createdAtMs: 1_200,
       },
     ]);
+    await setThreadStatus(testApp().sql.db(), [reviewer], {
+      status: "working",
+    });
 
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
@@ -199,7 +204,7 @@ describe("conversation child agents API", () => {
           status: "working",
           title: "Plan review",
           treeState: "working",
-          updatedAt: new Date(1_000).toISOString(),
+          updatedAt: new Date(1_500).toISOString(),
           watching: false,
           workingSince: new Date(1_200).toISOString(),
         },
@@ -207,10 +212,10 @@ describe("conversation child agents API", () => {
           threadId: thread,
           cumulativeDurationMs: 0,
           kind: "thread",
-          status: "working",
+          status: "idle",
           title: null,
           archivedAt: new Date(4_000).toISOString(),
-          treeState: "working",
+          treeState: "idle",
           updatedAt: new Date(500).toISOString(),
           watching: false,
         },
@@ -302,7 +307,6 @@ describe("conversation child agents API", () => {
       idempotencyKey: "child-agents-private",
       nowMs: 1_000,
       parentThreadId,
-      queue: createThreadWorkQueueTestAdapter(),
       title: "Private plan review",
     });
 
@@ -325,8 +329,8 @@ describe("conversation child agents API", () => {
           cumulativeDurationMs: 0,
           kind: "task",
           redacted: true,
-          status: "working",
-          treeState: "working",
+          status: "idle",
+          treeState: "idle",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
         },

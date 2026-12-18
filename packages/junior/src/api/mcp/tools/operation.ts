@@ -17,7 +17,7 @@ export function registerMcpOperationTool(
     z.ZodObject,
     z.ZodObject
   >,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     operation.name,
@@ -37,7 +37,6 @@ export function registerMcpOperationTool(
         const services = {
           app,
           attachmentStorage,
-          queue,
           waitUntil: vercelWaitUntil,
         };
         const result = await operation.run(

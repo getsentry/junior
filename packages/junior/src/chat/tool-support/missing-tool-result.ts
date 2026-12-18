@@ -7,8 +7,6 @@ import {
   findToolNameHint,
   renderToolNameHint,
 } from "@/chat/tool-support/tool-name-suggestions";
-import type { PiMessage } from "@/core/model/pi-messages";
-import { isToolResultMessage } from "@/chat/pi/transcript";
 
 export interface ToolCallRoutes {
   catalogTools: Record<string, AnyToolDefinition>;
@@ -49,37 +47,4 @@ export function isPiMissingToolResult(
     part?.type === "text" &&
     part.text === `Tool ${message.toolName} not found`
   );
-}
-
-export function explainMissingToolResults(
-  messages: readonly PiMessage[],
-  toolResults: readonly ToolResultMessage[],
-  routes: ToolCallRoutes,
-): PiMessage[] | undefined {
-  const missingCallIds = new Set(
-    toolResults
-      .filter(
-        (result) =>
-          !routes.modelToolNames.has(result.toolName) &&
-          isPiMissingToolResult(result),
-      )
-      .map((result) => result.toolCallId),
-  );
-  if (missingCallIds.size === 0) {
-    return undefined;
-  }
-  return messages.map((message) => {
-    if (
-      !isToolResultMessage(message) ||
-      !missingCallIds.has(message.toolCallId)
-    ) {
-      return message;
-    }
-    return {
-      ...message,
-      content: [
-        { type: "text", text: missingToolText(message.toolName, routes) },
-      ],
-    };
-  });
 }

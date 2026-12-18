@@ -199,7 +199,6 @@ function localDevServerUrl(): string {
 
 const LOCAL_RUN_CONFIG: ConfigInput = {
   eventEmbeddings: { enabled: true },
-  turnEngine: "core",
 };
 
 async function withChatSession<T>(

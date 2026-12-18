@@ -38,7 +38,6 @@ import {
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
 import type { EventAutomation } from "@/automations/events/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   eventAuthorText,
   resolveEventAuthor,
@@ -104,7 +103,6 @@ export async function ingestEventAutomations(
   input: unknown,
   options: {
     nowMs?: number;
-    queue: ThreadWorkQueue;
     teamId: string;
   },
 ): Promise<{ dispatched: number }> {
@@ -204,7 +202,6 @@ export async function ingestEventAutomations(
       });
       const dispatch = await dispatchEventAutomation(app, {
         automationId: task.id,
-        threadWorkQueue: options.queue,
         nowMs,
         options: {
           idempotencyKey,

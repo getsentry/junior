@@ -25,6 +25,7 @@ import {
   indentTagLines,
   LINE_BREAK,
   openingTag,
+  renderEmptyTag,
   renderInlineTag,
   renderTag,
   unescapeTagText,
@@ -218,10 +219,12 @@ function formatActiveMcpCatalogsForPrompt(
             ),
           ),
           childLine(
-            renderInlineTag(
-              "available-tool-count",
-              String(catalog.available_tool_count),
-            ),
+            "needs_sign_in" in catalog
+              ? renderEmptyTag("needs-sign-in", {})
+              : renderInlineTag(
+                  "available-tool-count",
+                  String(catalog.available_tool_count),
+                ),
           ),
         ]),
       ),

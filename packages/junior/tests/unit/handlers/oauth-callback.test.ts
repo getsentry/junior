@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createSlackSource,
-  defineJuniorPlugin,
-} from "@sentry/junior-plugin-api";
+import { createEngineContext } from "@/turn-steps/engine-context";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../../msw/server";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
@@ -206,7 +204,11 @@ describe("oauth callback handler", () => {
       ),
       "unknown",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(404);
@@ -221,7 +223,11 @@ describe("oauth callback handler", () => {
       makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -238,7 +244,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -265,7 +275,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -295,7 +309,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -324,7 +342,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -347,7 +369,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -379,7 +405,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -437,7 +467,11 @@ describe("oauth callback handler", () => {
       ),
       "example",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -496,7 +530,11 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -560,7 +598,11 @@ describe("oauth callback handler", () => {
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -594,7 +636,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -621,7 +667,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -647,7 +697,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -672,7 +726,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -694,7 +752,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -711,7 +773,11 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -728,54 +794,16 @@ describe("oauth callback handler", () => {
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
+      {
+        botName: testApp().config.bot.name,
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
     const body = await response.text();
     expect(body).not.toContain("<img");
     expect(body).toContain("&lt;img");
-  });
-
-  it("shows resumable-turn status in success page", async () => {
-    const stateKey = "oauth-state:pending-test";
-    await putStoredState(stateKey, {
-      userId: "U111",
-      actor: { platform: "slack", teamId: "T123", userId: "U111" },
-      provider: "sentry",
-      channelId: "C123",
-      source: createSlackSource({
-        teamId: "T123",
-        channelId: "C123",
-        threadTs: "123.789",
-
-        visibility: "private",
-      }),
-      threadTs: "123.789",
-      resumeThreadId: "slack:C123:123.789",
-      resumeSessionId: "turn-123",
-    });
-
-    mockJsonFetch({
-      access_token: "token",
-      refresh_token: "refresh",
-      expires_in: 3600,
-    });
-
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/sentry?code=code&state=pending-test",
-      ),
-      "sentry",
-      testWaitUntil,
-      { botName: testApp().config.bot.name, catalog },
-    );
-
-    expect(response.status).toBe(200);
-    const body = await response.text();
-    expect(body).toContain("being processed in Slack");
-    expect(body).toContain("You can close this tab and return to Slack.");
-    expect(body).not.toContain("You can close this tab and return to Junior.");
   });
 });

@@ -11,7 +11,6 @@ import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
 import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
-import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -38,25 +37,14 @@ import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { isUserActor, type Actor } from "@/chat/actor";
 import { findActorTimezone } from "@/chat/identities/timezone";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import {
-  escapeTagText,
-  renderTag,
-  startsWithTag,
-} from "@sentry/junior-plugin-api";
-import { renderThreadContext, THREAD_CONTEXT_TAGS } from "@/chat/input-tags";
+import { renderTag } from "@sentry/junior-plugin-api";
 import type { ThreadSpace } from "@/spaces/configuration";
-import { listWorkspaces } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
-import { readTaskInstructions } from "@/chat/task-input";
 import type {
   AgentAttachment,
-  AgentInstruction,
   AgentInstructionActor,
-  AgentInstructionInput,
   AgentRun,
-  AgentSteeringMessage,
 } from "@/chat/agent/types";
 
 export type UserContentPart =
@@ -106,13 +94,6 @@ interface PromptReplayArgs {
   userContentParts: UserContentPart[];
 }
 
-function renderThreadContextForPrompt(context: string): string {
-  if (startsWithTag(context, THREAD_CONTEXT_TAGS)) {
-    return context;
-  }
-  return renderThreadContext([escapeTagText(context)]);
-}
-
 export function buildUserTurnText(
   userInput: string,
   actor?: AgentInstructionActor,
@@ -131,49 +112,6 @@ export function instructionActorFor(
     ...(authorName ? { authorName } : undefined),
     ...(slackTs ? { slackTs } : undefined),
   };
-}
-
-export function instructionForInputs(
-  inputs: readonly AgentInstructionInput[],
-): Pick<AgentInstruction, "inputs" | "text"> {
-  return {
-    inputs,
-    text: inputs
-      .map((input) => input.text.trim())
-      .filter(Boolean)
-      .join("\n\n"),
-  };
-}
-
-export function turnRequestText(
-  run: Pick<AgentRun, "dispatch" | "instruction">,
-): string {
-  const { instruction } = run;
-  if (run.dispatch) {
-    return dispatchInstructionsInvokeSkills(run.dispatch)
-      ? (readTaskInstructions(instruction.text) ?? "")
-      : "";
-  }
-  const inputs = instruction.inputs ?? [
-    { kind: "person" as const, text: instruction.text },
-  ];
-  return inputs
-    .map((input) =>
-      (input.kind === "person" ? input.text : (input.requestText ?? "")).trim(),
-    )
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-function renderInputParts(instruction: AgentInstruction): string[] {
-  const inputs = instruction.inputs ?? [
-    { kind: "person" as const, text: instruction.text },
-  ];
-  return inputs.map((input) =>
-    input.kind === "person"
-      ? buildUserTurnText(input.text, instruction.actor)
-      : input.text.trim(),
-  );
 }
 
 export function toObservablePromptPart(
@@ -200,18 +138,6 @@ function buildOmittedImageAttachmentNotice(count: number): string {
     "Do not claim that no image was attached.",
     "If the user asks about image contents, explain that image analysis is unavailable in this runtime and continue with any text or non-image files that are still available.",
   ]);
-}
-
-function buildUserTurnInput(args: {
-  inputParts: readonly string[];
-  omittedImageAttachmentCount: number;
-  userAttachments?: AgentAttachment[] | undefined;
-}): PromptInput {
-  const userContentParts: UserContentPart[] = [
-    ...args.inputParts.map((text) => ({ type: "text" as const, text })),
-    ...attachmentContentParts(args),
-  ];
-  return { contextContentParts: [], userContentParts };
 }
 
 export function attachmentContentParts(args: {
@@ -258,77 +184,6 @@ export function attachmentContentParts(args: {
   }
 
   return userContentParts;
-}
-
-export function buildPromptInput(args: {
-  instruction: AgentInstruction;
-  invokedSkills?: readonly string[] | undefined;
-}): PromptInput {
-  const { instruction } = args;
-  const promptInput = buildUserTurnInput({
-    omittedImageAttachmentCount: instruction.omittedImageAttachmentCount ?? 0,
-    userAttachments: instruction.attachments
-      ? [...instruction.attachments]
-      : undefined,
-    inputParts: [
-      ...renderInputParts(instruction),
-      ...(args.invokedSkills ?? []),
-    ],
-  });
-  const trimmedContext = instruction.context?.trim();
-  return {
-    ...promptInput,
-    contextContentParts: trimmedContext
-      ? [{ type: "text", text: renderThreadContextForPrompt(trimmedContext) }]
-      : [],
-  };
-}
-
-export function buildSteeringPiMessage(
-  message: AgentSteeringMessage,
-): PiMessage {
-  const { userContentParts } = buildUserTurnInput({
-    inputParts: [
-      message.kind === "runtime"
-        ? message.text.trim()
-        : buildUserTurnText(message.text, message.actor),
-    ],
-    userAttachments: message.attachments ? [...message.attachments] : undefined,
-    omittedImageAttachmentCount: message.omittedImageAttachmentCount ?? 0,
-  });
-  return {
-    role: "user",
-    content: userContentParts,
-    timestamp: message.timestampMs ?? Date.now(),
-  };
-}
-
-function steeringMessageKey(message: PiMessage): string | undefined {
-  if (message.role !== "user") {
-    return undefined;
-  }
-  const first = Array.isArray(message.content) ? message.content[0] : undefined;
-  const text =
-    first && typeof first === "object" && "text" in first
-      ? String((first as { text?: unknown }).text ?? "")
-      : "";
-  return `${message.timestamp}:${text}`;
-}
-
-export function withoutSavedSteeringMessages<T>(
-  saved: readonly PiMessage[],
-  entries: readonly T[],
-  toMessage: (entry: T) => PiMessage,
-): T[] {
-  const savedKeys = new Set(
-    saved
-      .map(steeringMessageKey)
-      .filter((key): key is string => key !== undefined),
-  );
-  return entries.filter((entry) => {
-    const key = steeringMessageKey(toMessage(entry));
-    return key === undefined || !savedKeys.has(key);
-  });
 }
 
 function withoutTrailingUncheckpointedUserPrompt(
@@ -481,57 +336,6 @@ function planPromptReplay(args: PromptReplayArgs) {
     loadsTurnContext: shouldPromptAgent && !replayedPrompt,
     replayedPrompt,
     shouldPromptAgent,
-  };
-}
-
-export async function loadPromptTurnContext(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: PromptReplayArgs & {
-    context: PromptHookContext;
-    currentActor?: Actor | undefined;
-    priorPiMessages?: PiMessage[] | undefined;
-    turnId: string;
-  },
-): Promise<PromptTurnContext> {
-  if (!planPromptReplay(args).loadsTurnContext) {
-    return { pluginUserPromptContributions: [] };
-  }
-  const history = withoutTrailingUncheckpointedUserPrompt(
-    args.priorPiMessages,
-    args.userContentParts,
-  ).messages;
-  const [
-    pluginUserPromptContributions,
-    threadNotes,
-    userCustomization,
-    workspaces,
-    askerTimezone,
-  ] = await Promise.all([
-    getPluginUserPromptContributions(app, {
-      context: args.context,
-      historyMessages: (pluginName) =>
-        pluginPromptHistoryMessages(history, pluginName),
-      turnId: args.turnId,
-    }),
-    loadTurnThreadNotes(app, {
-      threadId: args.context.threadId,
-      turnId: args.turnId,
-    }),
-    isUserActor(args.currentActor)
-      ? loadUserCustomization(app, args.context)
-      : undefined,
-    listWorkspaces(app.sql.db()),
-    loadAskerTimezone(app, args.currentActor, args.context),
-  ]);
-  return {
-    askerTimezone,
-    threadNotes,
-    pluginUserPromptContributions,
-    userCustomization,
-    workspaces,
   };
 }
 

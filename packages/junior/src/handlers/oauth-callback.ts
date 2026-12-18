@@ -1,20 +1,14 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { coerceThreadState } from "@/chat/state/thread";
 
-import {
-  formatProviderLabel,
-  parseOAuthStatePayload,
-  type OAuthStatePayload,
-} from "@/chat/oauth-flow";
+import { formatProviderLabel, parseOAuthStatePayload } from "@/chat/oauth-flow";
 
 // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
 import { postSlackMessage } from "@/chat/slack/outbound";
 
 import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
 import type { AppContext } from "@/app/context-types";
 import {
@@ -27,23 +21,13 @@ import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
-import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import {
-  recordAuthenticationLinked,
-  recordAuthorizationCompleted,
-} from "@/threads/projection";
-import { getThreadPendingAuth } from "@/chat/services/pending-auth";
+import { recordAuthenticationLinked } from "@/threads/projection";
 import { escapeHtml } from "@/api/html";
 import {
   getDashboardSettingsLink,
   getDashboardThreadLink,
 } from "@/chat/dashboard-link";
 import type { WaitUntilFn } from "@/handlers/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import {
-  wakeAuthorizedTurn,
-  wakePausedTurn,
-} from "@/chat/task-execution/turn-wake";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import {
@@ -64,8 +48,7 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 interface OAuthCallbackOptions {
   botName: string;
   catalog: AppContext["catalog"];
-  threadWorkQueue?: ThreadWorkQueue;
-  engineCtx?: HostEngineContext;
+  engineCtx: HostEngineContext;
 }
 
 function htmlErrorResponse(
@@ -155,44 +138,6 @@ async function linkOAuthAccountIdentity(
     handle: args.account.handle ?? args.account.label,
     ...(email ? { email, emailVerified: true } : undefined),
   });
-}
-
-async function wakeAuthorizedPluginTurn(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  stored: OAuthStatePayload,
-  options: OAuthCallbackOptions,
-): Promise<void> {
-  if (!stored.resumeThreadId || !stored.resumeSessionId || !stored.destination)
-    return;
-  const thread = coerceThreadState(
-    await getPersistedThreadState(app, stored.resumeThreadId),
-  );
-  const pendingAuth = getThreadPendingAuth({
-    conversation: thread,
-    kind: "plugin",
-    provider: stored.provider,
-    actorId: stored.userId,
-    ...(stored.scope ? { scope: stored.scope } : undefined),
-  });
-  const turnId = pendingAuth?.sessionId ?? stored.resumeSessionId;
-  await wakeAuthorizedTurn(
-    app,
-    {
-      threadId: stored.resumeThreadId,
-      destination: stored.destination,
-      turnId,
-      kind: "plugin",
-      provider: stored.provider,
-      actorId: stored.userId,
-      scope: stored.scope,
-      authorizationId: authorizationId({
-        kind: "plugin",
-        provider: stored.provider,
-        sessionId: turnId,
-      }),
-    },
-    options.threadWorkQueue,
-  );
 }
 
 export async function GET(
@@ -477,11 +422,6 @@ export async function GET(
   const { coreTurn } = stored;
   let resumesCoreTurn = false;
   if (coreTurn) {
-    if (!options.engineCtx) {
-      throw new Error(
-        "The OAuth callback of a core Turn's sign-in needs an engine context.",
-      );
-    }
     resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
       kind: "plugin",
       provider,
@@ -513,58 +453,7 @@ export async function GET(
     });
   }
 
-  const resumesWebTurn = Boolean(
-    stored.source?.kind === "web" &&
-    stored.destination &&
-    stored.resumeThreadId &&
-    stored.resumeSessionId,
-  );
-  const resumesAgentTurn = Boolean(
-    stored.destination?.platform !== "local" &&
-    stored.resumeThreadId &&
-    stored.resumeSessionId,
-  );
-  if (resumesWebTurn) {
-    waitUntil(async () => {
-      const turn = await getTurnRecord(
-        app,
-        stored.resumeThreadId!,
-        stored.resumeSessionId!,
-      );
-      await deleteWebAuthorization(app, {
-        actorId: stored.userId,
-        threadId: stored.resumeThreadId!,
-      });
-      if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
-        return;
-      }
-      await recordAuthorizationCompleted(app, {
-        threadId: stored.resumeThreadId!,
-        kind: "plugin",
-        provider: stored.provider,
-        actorId: stored.userId,
-        authorizationId: authorizationId({
-          kind: "plugin",
-          provider: stored.provider,
-          sessionId: stored.resumeSessionId!,
-        }),
-      });
-      await wakePausedTurn(
-        app,
-        {
-          threadId: stored.resumeThreadId!,
-          destination: stored.destination!,
-          turnId: stored.resumeSessionId!,
-          expectedVersion: turn.version,
-        },
-        options.threadWorkQueue
-          ? { queue: options.threadWorkQueue }
-          : undefined,
-      );
-    });
-  } else if (resumesAgentTurn) {
-    await wakeAuthorizedPluginTurn(app, stored, options);
-  } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
+  if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
     const { channelId, threadTs } = stored;
     waitUntil(() =>
       // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
@@ -577,13 +466,12 @@ export async function GET(
   }
 
   const { botName } = options;
-  const continuesOnWeb =
-    resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
+  const continuesOnWeb = resumesCoreTurn && stored.source?.kind === "web";
   const nextStep = continuesOnWeb
     ? `Your request is continuing in ${botName}.`
     : stored.destination?.platform === "local" && stored.source?.kind !== "web"
       ? `Your request is continuing in the local ${botName} client.`
-      : resumesAgentTurn || resumesCoreTurn
+      : resumesCoreTurn
         ? "Your request is being processed in Slack."
         : undefined;
   const accountMessage = account?.label

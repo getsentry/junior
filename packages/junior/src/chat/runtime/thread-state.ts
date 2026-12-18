@@ -6,11 +6,10 @@ import { createDurableLocationConfigurationService } from "@/chat/configuration/
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { buildThreadStatePatch } from "@/chat/state/thread";
 import type { ThreadState } from "@/chat/state/thread";
-import { persistThreadMessages } from "@/threads/messages";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
-export interface ThreadStatePatch {
+interface ThreadStatePatch {
   conversation?: ThreadState;
   sandboxRef?: SandboxRef | null | undefined;
 }
@@ -106,36 +105,6 @@ export async function getPersistedThreadState(
     (await stateAdapter.get<Record<string, unknown>>(
       threadStateKey(threadId),
     )) ?? {}
-  );
-}
-
-export async function persistThreadStateById(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
-  threadId: string,
-  patch: ThreadStatePatch,
-): Promise<void> {
-  if (patch.conversation) {
-    await persistThreadMessages(app, {
-      conversation: patch.conversation,
-      threadId,
-    });
-  }
-
-  await mergePersistedState(
-    app,
-    threadStateKey(threadId),
-    buildThreadStatePayload(patch),
   );
 }
 

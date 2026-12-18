@@ -127,11 +127,7 @@ describe("tool wait cache warming", () => {
 
   it("warms while recorded tool waits say the tool returns soon", async () => {
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await elapse(30 * MINUTE);
@@ -153,11 +149,7 @@ describe("tool wait cache warming", () => {
 
   it("warms for tools that return a few TTLs later", async () => {
     await seedToolWaits(10 * MINUTE);
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await elapse(30 * MINUTE);
@@ -167,11 +159,7 @@ describe("tool wait cache warming", () => {
   });
 
   it("does not warm without recorded tool waits or for a small prefix", async () => {
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     await elapse(10 * MINUTE);
     await seedToolWaits(8 * MINUTE);
@@ -184,11 +172,7 @@ describe("tool wait cache warming", () => {
 
   it("does not warm after a request that outlived its cache", async () => {
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(
       { ...request(), startedAtMs: Date.now() - 6 * MINUTE },
       message("toolUse"),
@@ -203,11 +187,7 @@ describe("tool wait cache warming", () => {
     await seedToolWaits(8 * MINUTE);
     const warmupAnswered = deferred();
     const warmupRequested = answerWarmups(warmupAnswered.promise);
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
 
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
@@ -222,11 +202,7 @@ describe("tool wait cache warming", () => {
   it("counts the warmup cost and the savings of a warmed tool wait", async () => {
     vi.setSystemTime(new Date("2031-04-01T12:00:00.000Z"));
     await seedToolWaits(8 * MINUTE);
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     await elapse(7 * MINUTE);
     expect(warmups).toHaveLength(1);
@@ -256,21 +232,13 @@ describe("tool wait cache warming", () => {
 
   it("counts the savings of a tool wait that a slice yield cut off", async () => {
     vi.setSystemTime(new Date("2031-04-02T12:00:00.000Z"));
-    const yielded = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const yielded = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await yielded.record(request(), message("toolUse"));
     vi.advanceTimersByTime(6 * MINUTE);
     yielded.toolsReturned();
     await yielded.end();
     vi.advanceTimersByTime(MINUTE);
-    const resumed = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const resumed = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await resumed.record(request(), message("stop"));
 
     const response = await (
@@ -290,20 +258,12 @@ describe("tool wait cache warming", () => {
 
   it("leaves a wait that an answer tool ended to the idle period", async () => {
     vi.setSystemTime(new Date("2031-04-03T12:00:00.000Z"));
-    const answered = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const answered = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await answered.record(request(), message("toolUse"));
     answered.toolsReturned();
     await answered.end(true);
     vi.advanceTimersByTime(7 * MINUTE);
-    const next = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const next = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await next.record(request(), message("stop"));
 
     const response = await (
@@ -316,11 +276,7 @@ describe("tool wait cache warming", () => {
   });
 
   it("records only tool waits that can change a decision", async () => {
-    const warmer = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const warmer = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await warmer.record(request(), message("toolUse"));
     vi.advanceTimersByTime(30_000);
     await warmer.record(request(), message("toolUse"));
@@ -334,28 +290,16 @@ describe("tool wait cache warming", () => {
   });
 
   it("records a wait that the run end cut off as no return, and one whose tools returned as its wait", async () => {
-    const short = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const short = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await short.record(request(), message("toolUse"));
     vi.advanceTimersByTime(30_000);
     await short.end();
-    const long = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const long = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await long.record(request(), message("toolUse"));
     vi.advanceTimersByTime(3 * MINUTE);
     await long.end();
 
-    const yielded = createToolWaitWarmer(
-      testApp(),
-      "local:test:tool-wait",
-      "main",
-    );
+    const yielded = createToolWaitWarmer(testApp(), "local:test:tool-wait");
     await yielded.record(request(), message("toolUse"));
     vi.advanceTimersByTime(6 * MINUTE);
     yielded.toolsReturned();

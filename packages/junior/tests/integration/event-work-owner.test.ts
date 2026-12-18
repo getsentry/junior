@@ -39,6 +39,9 @@ const changePlugin = defineJuniorPlugin({
     events: { "change.comment.created": { reach: "resource" } },
   },
   hooks: {
+    commandEnv: async (ctx) => {
+      owners.push({ task: "command", owner: await ctx.resolveWorkOwner() });
+    },
     beforeMcpTool: async (ctx) => {
       owners.push({ task: "mcp", owner: await ctx.resolveWorkOwner() });
     },
@@ -115,11 +118,10 @@ function serveDemoMcp() {
 }
 
 describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
-  it("is the Trusted author of the Event, in its MCP calls and in a child agent that it starts", async () => {
+  it("is the Trusted author of the Event, in its MCP calls, its commands, and a child agent that it starts", async () => {
     owners.length = 0;
     serveDemoMcp();
     const fixture = await createEngineFixture({
-      engine: "core",
       plugins: [changePlugin],
     });
     await seedLinkedPerson(testApp(), {
@@ -141,6 +143,7 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
           arguments: { provider: "demo", intent: "ping" },
         },
       ),
+      calls({ name: "bash", arguments: { command: "true" } }),
       calls(
         {
           name: "callMcpTool",
@@ -176,6 +179,7 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
       })),
     ).toEqual([
       { task: "event", email: "reviewer@example.com" },
+      { task: "command", email: "reviewer@example.com" },
       { task: "mcp", email: "reviewer@example.com" },
       { task: "child", email: "reviewer@example.com" },
     ]);

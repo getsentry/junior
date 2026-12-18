@@ -170,6 +170,7 @@ describe("service accounts API", () => {
         displayName: "Docs",
         userOAuth: true,
         tools: ["search"],
+        readOnlyTools: false,
         operations: [],
         provider: "docs-mcp",
       },
@@ -262,6 +263,7 @@ describe("service accounts API", () => {
       operations: ["clips.upload"],
       provider: "clips",
       tools: [],
+      readOnlyTools: false,
       userOAuth: false,
     });
 

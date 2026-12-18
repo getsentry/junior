@@ -1,8 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
-import { readAgentConfig } from "@/threads/agent-config";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
 import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
@@ -51,43 +48,6 @@ export async function recordSubagentStartedMarker(
 
 export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
 
-export async function recordChildAgentEnded(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
-  childThreadId: string,
-  outcome: SubagentOutcome,
-  options: {
-    includeWaiting?: boolean;
-    nowMs?: number;
-    state?: StateAdapter | undefined;
-  } = {},
-): Promise<void> {
-  if (!(await readAgentConfig(app, childThreadId))) {
-    return;
-  }
-  const work = await getThreadWorkState({
-    threadId: childThreadId,
-    state: options.state ?? app.state,
-  });
-  const running = new Set(work?.runningInboundMessageIds);
-  const waiting = new Set(
-    options.includeWaiting
-      ? []
-      : (work?.messages ?? [])
-          .map((message) => message.inboundMessageId)
-          .filter((id) => !running.has(id)),
-  );
-  const taken = (work?.execution.inboundMessageIds ?? []).filter(
-    (id) => !waiting.has(id),
-  );
-  await endTakenMarkers(
-    app,
-    childThreadId,
-    taken,
-    outcome,
-    options.nowMs ?? Date.now(),
-  );
-}
-
 export async function recordCoreChildAgentEnded(
   app: Pick<AppContext, "sql" | "stores">,
   childThreadId: string,
@@ -107,13 +67,8 @@ export async function recordCoreChildAgentEnded(
 export async function recordStoppedChildAgentEnded(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   childThreadId: string,
-  options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
+  options: { nowMs?: number | undefined },
 ): Promise<void> {
-  await recordChildAgentEnded(app, childThreadId, "aborted", {
-    includeWaiting: true,
-    nowMs: options.nowMs,
-    state: options.state,
-  });
   await endTakenMarkers(
     app,
     childThreadId,
