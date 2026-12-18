@@ -710,6 +710,7 @@ export function buildPluginSystemPromptContributions(
 }
 
 type TurnContextPromptInput = {
+  requests?: string | undefined;
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   threadNotes?: string[];
@@ -783,6 +784,7 @@ export function buildTurnContextPrompt(
     !threadNotes &&
     !userCustomization &&
     !askerTimezone &&
+    !params.requests &&
     !turnInput
   ) {
     return null;
@@ -794,6 +796,7 @@ export function buildTurnContextPrompt(
     userCustomization,
     askerTimezone,
     turnInput,
+    params.requests,
     includeSessionContext
       ? buildContextSection({
           actor: params.actor,

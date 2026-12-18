@@ -57,12 +57,12 @@ export interface AppContext {
   stepToolPlans: WeakMap<
     ClaimedTurn,
     ToolPlan & {
+      lead: boolean;
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
       repliesOnWeb: boolean;
-      sandbox: Pick<
-        AgentSandbox,
-        "captureRepositoryInstructions" | "sandboxRef"
-      >;
+      sandbox:
+        | Pick<AgentSandbox, "captureRepositoryInstructions" | "sandboxRef">
+        | undefined;
       switchedEvents: ReadonlyMap<string, EventTaskFacts>;
     }
   >;

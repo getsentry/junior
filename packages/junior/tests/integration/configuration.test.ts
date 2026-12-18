@@ -19,7 +19,7 @@ function call(name: string, args: Record<string, unknown>) {
   };
 }
 
-function setConfiguration(key: string, value: string) {
+function setConfiguration(key: string, value: string | boolean) {
   return call("setConfiguration", { key, value });
 }
 
@@ -35,7 +35,7 @@ function channelResult(key: string, value: string) {
   return expect.objectContaining({
     content: JSON.stringify({
       channel: { entries: [{ key, value }] },
-      warning: `No installed plugin reads "${key}".`,
+      warning: `No installed plugin reads "${key}". Known keys: thread.kind`,
     }),
     is_error: false,
   });
@@ -43,6 +43,61 @@ function channelResult(key: string, value: string) {
 
 describe("configuration", { timeout: 30_000 }, () => {
   describe("tools-guardian:set-configuration-in-slack", () => {
+    it("sets the Lead for new Slack Threads and can turn it off in the original Thread", async () => {
+      const fixture = await createEngineFixture();
+      const original = "1712345.050001";
+      const optedIn = "1712345.050002";
+      const optedOut = "1712345.050004";
+      fixture.model.reply(
+        setConfiguration("thread.kind", "yes"),
+        setConfiguration("thread.kind", "lead"),
+        "Enabled for new threads.",
+        {
+          text: "",
+          toolCalls: [
+            { name: "reply", arguments: { text: "The build passed." } },
+          ],
+        },
+        setConfiguration("thread.kind", "thread"),
+        "Disabled for new threads.",
+        "Ordinary answer.",
+      );
+      await fixture.mention({ text: "Enable the Lead here.", ts: original });
+      await fixture.drain();
+      const prompts = fixture.model.agentPrompts();
+      expect(toolResults(prompts[1]!)[0]).toMatchObject({
+        is_error: true,
+        content: expect.stringContaining(
+          'Configuration key "thread.kind" takes one of: thread, lead',
+        ),
+      });
+      expect(toolResults(prompts[2]!)[0]).toMatchObject({
+        is_error: false,
+        content: JSON.stringify({
+          channel: { entries: [{ key: "thread.kind", value: "lead" }] },
+        }),
+      });
+      await fixture.mention({ text: "Did the build pass?", ts: optedIn });
+      await fixture.drain();
+      expect(fixture.slackPosts(optedIn)).toEqual(["The build passed."]);
+      await fixture.mention({
+        text: "Disable the Lead here.",
+        ts: "1712345.050003",
+        threadTs: original,
+      });
+      await fixture.drain();
+      expect(fixture.slackPosts(original)).toEqual([
+        "Enabled for new threads.",
+        "Disabled for new threads.",
+      ]);
+      await fixture.mention({
+        text: "Tell me about the deploy.",
+        ts: optedOut,
+      });
+      await fixture.drain();
+      expect(fixture.slackPosts(optedOut)).toEqual(["Ordinary answer."]);
+    });
+
     it("sets a channel's and a DM's configuration", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply(
@@ -126,14 +181,22 @@ describe("configuration", { timeout: 30_000 }, () => {
         setConfiguration("github.repo", "getsentry/junior"),
         "Done.",
         "It is getsentry/junior.",
+        setConfiguration("thread.kind", "lead"),
+        "Choose Coordinator when creating a Space.",
       );
 
       await startInSpace("Set the repo.");
       await fixture.drain();
       await startInSpace("Which repo do you use?");
       await fixture.drain();
+      await startInSpace("Enable the Lead here.");
+      await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
+      expect(toolResults(prompts[4]!)[0]).toMatchObject({
+        is_error: true,
+        content: expect.stringContaining("Select Coordinator"),
+      });
       expect(toolResults(prompts[1]!)).toEqual([
         expect.objectContaining({
           content: expect.stringContaining(

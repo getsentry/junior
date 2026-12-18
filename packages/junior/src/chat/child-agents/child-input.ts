@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { isLead } from "@/threads/kind-behavior";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { eq } from "drizzle-orm";
@@ -59,6 +60,7 @@ export async function readChildThreadSender(
       agentName: juniorAgentBindings.name,
       parentThreadId: parent.threadId,
       grandparentThreadId: parent.parentThreadId,
+      parentKind: parent.kind,
       title: juniorThreads.title,
     })
     .from(juniorThreads)
@@ -74,6 +76,7 @@ export async function readChildThreadSender(
         childThreadId,
         parentThreadId: row.parentThreadId,
         ...(row.grandparentThreadId ? undefined : { parentIsRoot: true }),
+        ...(isLead(row.parentKind) ? { parentIsLead: true } : undefined),
         ...(row.title ? { title: row.title } : undefined),
       }
     : undefined;

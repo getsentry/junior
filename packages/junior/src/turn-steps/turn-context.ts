@@ -1,3 +1,4 @@
+import { leadContext } from "@/lead/context";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -214,6 +215,7 @@ async function loadTurnContext(
     configuration,
     dispatch,
     space,
+    requests,
   ] = await Promise.all([
     getPluginUserPromptContributions(deps.app, {
       context,
@@ -237,8 +239,12 @@ async function loadTurnContext(
     includeSessionContext
       ? readThreadSpace(deps.app, ctx.turn.threadId)
       : undefined,
+    behavior.promptMode === "lead"
+      ? leadContext(deps.app.sql.db(), ctx.turn.threadId)
+      : undefined,
   ]);
   const text = buildTurnContextPrompt({
+    requests,
     askerTimezone,
     configuration,
     threadNotes,
@@ -297,9 +303,19 @@ async function stepTurnContext(
   deps: TurnContextDeps,
   ctx: PromptBuildContext,
 ): Promise<{ text: string | null; contexts: PluginTurnContext[] }> {
-  return (await readsSteeredInputs(deps, ctx))
-    ? { text: null, contexts: [] }
-    : await loadTurnContext(deps, ctx);
+  if (!(await readsSteeredInputs(deps, ctx)))
+    return await loadTurnContext(deps, ctx);
+  const requester = await findTurnRequester(deps, ctx.turn);
+  const { behavior } = await readTurnThread(
+    deps,
+    ctx.turn,
+    requester.requester,
+  );
+  const text =
+    behavior.promptMode === "lead"
+      ? await leadContext(deps.app.sql.db(), ctx.turn.threadId)
+      : null;
+  return { text, contexts: [] };
 }
 
 export const TURN_CONTEXT_FRAGMENT = "turn-context";

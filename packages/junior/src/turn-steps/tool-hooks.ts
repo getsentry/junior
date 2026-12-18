@@ -45,7 +45,7 @@ export function turnToolHooks(options: {
   tools: Map<string, AnyToolDefinition>;
   prepareCall(call: ToolCall, tool: AnyToolDefinition): Promise<PreparedCall>;
   routes: ToolCallRoutes;
-  workspace: Pick<SandboxWorkspace, "writeFiles">;
+  workspace: Pick<SandboxWorkspace, "writeFiles"> | undefined;
   recordStart(call: ToolCall): Promise<void>;
 }): ToolExecutionHooks {
   let answerCallsPastLimit = new Set<string>();

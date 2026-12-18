@@ -116,6 +116,7 @@ export interface ThreadStore {
   }): Promise<void>;
   claimProviderThreadOwner(args: {
     atMs: number;
+    kind?: TopLevelThreadKind;
     threadId: string;
     provider: string;
     providerDestinationId: string;

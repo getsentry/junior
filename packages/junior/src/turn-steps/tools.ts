@@ -278,7 +278,7 @@ async function turnTools(
   client: ModelClient,
   sandboxes: WakeSandboxes,
   afterScriptCall: ScriptCallObserver = async () => {},
-): Promise<StepTools> {
+): Promise<StepTools & { lead?: boolean }> {
   const [toolState, facts, { requester, review, skills, place }] =
     await Promise.all([
       loadTurnToolState(deps.app, turn.turnId),
@@ -409,15 +409,14 @@ async function turnTools(
     }),
   });
   const toolContext = { ...turnContext, mcpToolManager: mcp.manager };
-  const activeMcpCatalogs = await withSpan(
-    "mcp.restore",
-    "mcp.restore",
-    {},
-    () => mcp.restore(),
-  ).catch(async (error: unknown) => {
-    await mcp.close();
-    throw error;
-  });
+  const activeMcpCatalogs = toolContext.lead
+    ? []
+    : await withSpan("mcp.restore", "mcp.restore", {}, () =>
+        mcp.restore(),
+      ).catch(async (error: unknown) => {
+        await mcp.close();
+        throw error;
+      });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
   const tools = createTools(
@@ -446,10 +445,12 @@ async function turnTools(
     inputs,
     sandbox.switchWorkspace,
   );
+  const instructionsSandbox = toolContext.lead ? undefined : sandbox;
   const plan = planStepTools(deps.app, turn, tools, {
+    lead: Boolean(toolContext.lead),
     activeMcpCatalogs,
     repliesOnWeb: Boolean(toolContext.forkPromptLocation),
-    sandbox,
+    sandbox: instructionsSandbox,
     switchedEvents: pendingSwitches.facts,
   });
   if (
@@ -600,7 +601,9 @@ async function turnTools(
   );
   const modelTools = new Map<string, AnyToolDefinition>([
     ...catalogModelTools,
-    [CODEMODE_TOOL_NAME, listedCodeMode],
+    ...(!toolContext.lead
+      ? [[CODEMODE_TOOL_NAME, listedCodeMode] as const]
+      : []),
   ]);
   const failedScripts = new Map<string, TurnFailedError>();
   const hooks = turnToolHooks({
@@ -616,7 +619,7 @@ async function turnTools(
       modelToolNames: new Set(modelTools.keys()),
       scriptTools: plan.scriptTools,
     },
-    workspace: sandbox.workspace,
+    workspace: toolContext.lead ? undefined : sandbox.workspace,
     recordStart: (call) => recordToolStart(deps.app, turn, call),
   });
   return {
@@ -643,32 +646,36 @@ async function turnTools(
             .get(pluginHooks.prepared(context.callId).toolName)!
             .execute(args, context),
       },
-      {
-        ...codeMode,
-        async execute(args, context) {
-          try {
-            return await codeMode.execute(args, context);
-          } catch (error) {
-            if (error instanceof ScriptCallWait) {
-              return {
-                ...error.result,
-                details: withScriptToolCalls(
-                  error.result.details,
-                  error.charged,
-                ),
-              };
-            }
-            if (error instanceof TurnFailedError) {
-              failedScripts.set(context.callId, error);
-              return {
-                content: [{ type: "text", text: error.message }],
-                isError: true,
-              };
-            }
-            throw error;
-          }
-        },
-      },
+      ...(toolContext.lead
+        ? []
+        : [
+            {
+              ...codeMode,
+              async execute(args, context) {
+                try {
+                  return await codeMode.execute(args, context);
+                } catch (error) {
+                  if (error instanceof ScriptCallWait) {
+                    return {
+                      ...error.result,
+                      details: withScriptToolCalls(
+                        error.result.details,
+                        error.charged,
+                      ),
+                    };
+                  }
+                  if (error instanceof TurnFailedError) {
+                    failedScripts.set(context.callId, error);
+                    return {
+                      content: [{ type: "text", text: error.message }],
+                      isError: true,
+                    };
+                  }
+                  throw error;
+                }
+              },
+            } satisfies ToolDefinition,
+          ]),
     ],
     hooks: {
       ...hooks,
@@ -678,8 +685,10 @@ async function turnTools(
         return hooks.afterCall!(input);
       },
     },
+    lead: behavior.promptMode === "lead",
+    acceptsEmptyStop: behavior.promptMode === "lead",
     ...(behavior.gated
-      ? { onTextStop: answerTextStop(deps, turn.turnId) }
+      ? { onTextStop: answerTextStop(deps, turn.turnId, behavior) }
       : undefined),
     onSilentEnd: silentEndContinuation,
     waitBeforeRequest: async (signal) => {
@@ -687,13 +696,13 @@ async function turnTools(
       return undefined;
     },
     afterReply: async (messages) => {
-      if (messages.at(-1)?.role === "assistant") {
+      if (instructionsSandbox && messages.at(-1)?.role === "assistant") {
         await saveArtifactDrafts(deps.app, turn.threadId, sandbox);
       }
       return await agentsInstructionsAfterReply(
         deps.app,
         turn,
-        sandbox,
+        instructionsSandbox,
         messages,
       );
     },

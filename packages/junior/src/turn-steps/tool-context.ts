@@ -153,6 +153,7 @@ export async function buildTurnToolContext(
             requester.actorIdentityId,
           )
         : undefined,
+    lead: behavior.promptMode === "lead",
     turnTools: {
       ...behavior.tools,
       ...(postsNothing(requester) ? { reply: false } : undefined),

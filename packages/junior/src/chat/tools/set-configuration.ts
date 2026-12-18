@@ -2,6 +2,7 @@ import * as z from "zod";
 import { isUserActor } from "@/chat/actor";
 import { configValueSchema } from "@/chat/configuration/types";
 import {
+  THREAD_KIND_KEY,
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
@@ -50,7 +51,9 @@ export const setConfigurationToolDefinition = zodToolDefinition({
         .trim()
         .min(1)
         .max(200)
-        .describe("The configuration key, such as `github.repo`."),
+        .describe(
+          "The configuration key, such as `github.repo`. Set `thread.kind` to `lead` or `thread` for new Slack threads in this channel.",
+        ),
       value: configValueSchema
         .nullable()
         .describe("The new value. null removes the key, so a default applies."),
@@ -90,8 +93,15 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      const spaceId = (await readThreadSpace(context.app, context.threadId))
-        ?.id;
+      const spaceId =
+        key === THREAD_KIND_KEY
+          ? undefined
+          : (await readThreadSpace(context.app, context.threadId))?.id;
+      if (key === THREAD_KIND_KEY && !location) {
+        throw new ToolInputError(
+          "thread.kind applies to new Slack threads. Select Coordinator when you create a Space.",
+        );
+      }
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -99,7 +109,7 @@ export function createSetConfigurationTool(
       }
       const error =
         validateConfigKey(key) ??
-        (value === null ? undefined : validateConfigValue(value));
+        (value === null ? undefined : validateConfigValue(key, value));
       if (error) throw new ToolInputError(error);
       const space = spaceId
         ? await readMemberSpace(context, spaceId)
@@ -169,9 +179,12 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  const knownKeys = app.catalog
-    .getProviders()
-    .flatMap((plugin) => [...plugin.manifest.configKeys]);
+  const knownKeys = [
+    THREAD_KIND_KEY,
+    ...app.catalog
+      .getProviders()
+      .flatMap((plugin) => [...plugin.manifest.configKeys]),
+  ];
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
   const suggestions = prefix

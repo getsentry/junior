@@ -11,7 +11,10 @@ export async function actOnWebInboxItem(
   input: InboxItemActionInput,
   conversation: { threadId: string; viewerEmail: string },
 ): Promise<void> {
-  const { id } = await insertWebInboxItem(app, { ...input, ...conversation });
+  const { id } =
+    "id" in input.item
+      ? input.item
+      : await insertWebInboxItem(app, { item: input.item, ...conversation });
   await actOnInboxItem(api, {
     ...input,
     id,

@@ -137,16 +137,32 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
 
 const LEAD: TurnBehavior = {
   ...ROOT,
+  delivery: "conversation",
+  gated: true,
   promptMode: "lead",
+  sender: "person",
   sessionTasks: false,
   threadMetadata: false,
-  tools: { ...ROOT.tools, joinLeave: false },
+  tools: {
+    ...ROOT.tools,
+    joinLeave: false,
+    settings: false,
+    userCustomization: false,
+    postsToLocation: false,
+    reply: true,
+    noReply: false,
+  },
 };
 
 const LEAD_RUNTIME_TURN: TurnBehavior = {
   ...LEAD,
-  tools: { ...LEAD.tools, settings: false },
+  sender: "agent",
+  relatedThreads: false,
 };
+
+export function isLead(kind: string | null | undefined): boolean {
+  return kind === "lead";
+}
 
 export function turnBehavior(args: {
   kind: ThreadKind;

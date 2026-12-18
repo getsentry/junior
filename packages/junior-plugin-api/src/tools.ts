@@ -340,6 +340,7 @@ export interface PluginToolDefinition<
   TContext = ToolRegistrationHookContext,
 > {
   annotations?: ToolAnnotations;
+  requiresSandbox?: true;
   approvalMode?: "approve";
   description: string;
   executionMode?: unknown;

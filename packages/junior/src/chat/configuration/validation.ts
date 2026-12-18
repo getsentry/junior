@@ -1,3 +1,19 @@
+import * as z from "zod";
+
+export const THREAD_KIND_KEY = "thread.kind";
+export const newThreadKindSchema = z.enum(["thread", "lead"]);
+
+export function newThreadKind(
+  channelValue: unknown,
+  configDefaults: Record<string, unknown>,
+): z.output<typeof newThreadKindSchema> {
+  for (const value of [channelValue, configDefaults[THREAD_KIND_KEY]]) {
+    const parsed = newThreadKindSchema.safeParse(value);
+    if (parsed.success) return parsed.data;
+  }
+  return "thread";
+}
+
 const CONFIG_KEY_RE = /^[a-z0-9]+(?:\.[a-z0-9-]+)+$/;
 const SECRET_KEY_RE =
   /(?:^|[_.-])(token|secret|password|passphrase|api[-_]?key|private[-_]?key|credential|auth)(?:$|[_.-])/i;
@@ -54,7 +70,16 @@ function collectStringValues(
   }
 }
 
-export function validateConfigValue(value: unknown): string | undefined {
+export function validateConfigValue(
+  key: string,
+  value: unknown,
+): string | undefined {
+  if (
+    key.trim() === THREAD_KIND_KEY &&
+    !newThreadKindSchema.safeParse(value).success
+  ) {
+    return `Configuration key "${key}" takes one of: ${newThreadKindSchema.options.join(", ")}`;
+  }
   const stringValues: string[] = [];
   collectStringValues(value, stringValues);
   for (const text of stringValues) {

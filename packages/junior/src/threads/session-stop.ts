@@ -4,7 +4,9 @@ import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import type { ThreadStore } from "@/threads/store";
-import { isPersonInput } from "@/threads/kind-behavior";
+import { isLead, isPersonInput } from "@/threads/kind-behavior";
+import { stopRequests } from "@/lead/requests";
+import { syncLeadSignals } from "@/chat/providers/slack/lead-signals";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
@@ -92,7 +94,7 @@ export async function stopThreadTree(
   const engine = createEngineContext(app);
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
-  const reported = await app.sql.transaction(async () => {
+  const { reported, stoppedLeads } = await app.sql.transaction(async () => {
     const tx = app.sql.db();
     for (const threadId of [...threadIds].sort()) {
       // oxlint-disable-next-line no-await-in-loop -- Locks go in id order.
@@ -100,6 +102,7 @@ export async function stopThreadTree(
     }
     const locked = await tx
       .select({
+        kind: juniorThreads.kind,
         threadId: juniorThreads.threadId,
         stoppedAt: juniorThreads.stoppedAt,
       })
@@ -120,6 +123,11 @@ export async function stopThreadTree(
         ),
       );
     await setThreadStatus(tx, threadIds, { status: "stopped" });
+    const stoppedLeads = await stopRequests(
+      tx,
+      locked.filter((row) => isLead(row.kind)).map((row) => row.threadId),
+      options.sentAtOrBeforeMs,
+    );
     for (const threadId of threadIds) {
       coreStops.set(
         threadId,
@@ -134,11 +142,12 @@ export async function stopThreadTree(
     for (const row of locked) {
       priorStoppedAt.set(row.threadId, row.stoppedAt?.getTime());
     }
-    return locked.flatMap((row) =>
+    const reported = locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
         ? [row.threadId]
         : [],
     );
+    return { reported, stoppedLeads };
   });
   const state = options.state ?? app.state;
   const onStopSaved = once(options.onStopSaved);
@@ -180,6 +189,7 @@ export async function stopThreadTree(
         ] as const,
     ),
   );
+  await mapBounded(stoppedLeads, (lead) => syncLeadSignals(app, lead));
   await mapBounded(reported, (threadId) =>
     publishAgentUpdate(
       app,

@@ -1,3 +1,5 @@
+import { openLeadRequests } from "@/lead/turn-requests";
+import { compat__personMessageId } from "./compat__message-id";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
@@ -174,14 +176,21 @@ export async function turnWakeConsumer(
               await receipts.afterScriptCall(call, result);
             },
           );
-          status = await showStepStatus(app, engineCtx, {
-            turnId: turn.turnId,
-            threadId: turn.threadId,
-            inputs,
-            loadingMessages: bot.loadingMessages,
-          });
+          status = built.lead
+            ? undefined
+            : await showStepStatus(app, engineCtx, {
+                turnId: turn.turnId,
+                threadId: turn.threadId,
+                inputs,
+                loadingMessages: bot.loadingMessages,
+              });
           if (status) statuses.set(turn, status);
-          receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          receipts = await showStepReceipts(
+            app,
+            engineCtx,
+            turn,
+            built.lead ? [] : inputs,
+          );
           const { onTextStop } = built;
           return receipts.watch({
             ...built,
@@ -254,6 +263,11 @@ export async function turnWakeConsumer(
             inputs,
           );
           await compat__writeTurnStarted(engineCtx, turn, inputs);
+          await openLeadRequests(
+            engineCtx.executor.db(),
+            turn,
+            inputs.map(compat__personMessageId),
+          );
         },
         ...telemetry,
         withStepContext: deliverAfterStep(
@@ -309,4 +323,6 @@ export type TurnToolsBuilder = (
     sandboxes: WakeSandboxes,
     afterScriptCall?: ScriptCallObserver,
   ]
-) => ReturnType<AdvanceTurnOptions["tools"]>;
+) => Promise<
+  Awaited<ReturnType<AdvanceTurnOptions["tools"]>> & { lead?: boolean }
+>;

@@ -1,3 +1,4 @@
+import { syncLeadSignals } from "./lead-signals";
 import type { JsonObject, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -60,7 +61,11 @@ export function slackReceiptTurnEndedConsumer(
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnSettledMessages(engineCtx, async ({ threadId, turnId }) => {
-      await settleTurnReceipts(app, engineCtx, turnId);
+      const lead = await syncLeadSignals(
+        { ...app, sql: engineCtx.executor },
+        { threadId, turnId },
+      );
+      if (!lead) await settleTurnReceipts(app, engineCtx, turnId);
       await routeHeldSlackMessages(app, engineCtx, threadId);
     }),
   );

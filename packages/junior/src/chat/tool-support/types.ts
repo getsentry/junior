@@ -80,6 +80,7 @@ interface BaseToolRuntimeContext {
   turnId?: string;
   requesterMessageId?: string | undefined;
   turnTools: TurnBehavior["tools"];
+  lead?: boolean;
   listedTools?: TurnBehavior["tools"];
   parentThreadId?: string;
   location?: Location;

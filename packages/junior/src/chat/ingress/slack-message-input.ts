@@ -1,3 +1,12 @@
+import {
+  leadSession,
+  setLeadStatus,
+} from "@/chat/providers/slack/lead-signals";
+import { readLocationConfigurationValues } from "@/chat/configuration/sql";
+import {
+  newThreadKind,
+  THREAD_KIND_KEY,
+} from "@/chat/configuration/validation";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -15,10 +24,7 @@ import {
   normalizeIncomingSlackThreadId,
   withNormalizedSlackThreadId,
 } from "@/chat/ingress/message-router";
-import {
-  startProcessingReaction,
-  type ProcessingReaction,
-} from "@/chat/providers/slack/processing-reaction";
+import { startProcessingReaction } from "@/chat/providers/slack/processing-reaction";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
@@ -98,7 +104,16 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
+  const settings = await readLocationConfigurationValues({
+    db: app.sql.db(),
+    destination: {
+      platform: "slack",
+      teamId: args.installation.teamId,
+      channelId: providerSlackThread.channelId,
+    },
+  });
   return await threadStore.claimProviderThreadOwner({
+    kind: newThreadKind(settings[THREAD_KIND_KEY], app.config.configDefaults),
     atMs: args.claimAtMs,
     threadId: args.canonicalSlackThreadId,
     provider: "slack",
@@ -182,14 +197,26 @@ export async function persistSlackMessage(
       inboundMessageId: inbound.inboundMessageId,
       messageId: args.message.id,
     });
-  let receipt: ProcessingReaction | undefined;
-  if ((args.route === "mention" || coreSubscribed) && !(await isSaved())) {
-    receipt = await startProcessingReaction(app, {
-      message: args.message,
-      slackThread: thread,
-      timeoutMs: 1_000,
-    });
-  }
+  const newInput =
+    (args.route === "mention" || coreSubscribed) && !(await isSaved());
+  const session = newInput
+    ? await leadSession(app, threadId, args.message)
+    : undefined;
+  const react =
+    newInput &&
+    !(session && (args.facts?.reviewItemChange || args.message.author.isBot));
+  const [receipt] = await Promise.all([
+    react
+      ? startProcessingReaction(app, {
+          message: args.message,
+          slackThread: thread,
+          timeoutMs: 1_000,
+        })
+      : undefined,
+    session && !args.message.author.isBot
+      ? setLeadStatus(app, session, "processing")
+      : undefined,
+  ]);
   const appended = await appendAndEnqueueInboundMessage(app, {
     message: inbound,
     threadStore: args.threadStore,
@@ -199,6 +226,7 @@ export async function persistSlackMessage(
     const kept = await isSaved();
     if (!kept) {
       await receipt?.stop();
+      if (session) await setLeadStatus(app, session, "active");
     }
     throw new SlackEventPersistenceError(error, kept);
   });

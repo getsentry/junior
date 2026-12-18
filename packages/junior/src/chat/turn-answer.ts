@@ -1,5 +1,12 @@
 import * as z from "zod";
 import {
+  leadReaction,
+  requestOutcomes,
+  type RequestOutcomes,
+  type LeadReaction,
+} from "@/lead/decision";
+import type { TurnBehavior } from "@/threads/kind-behavior";
+import {
   REPORT_BLOCKED_TOOL_NAME,
   type BlockedReport,
 } from "@/chat/child-agents/blocked-report";
@@ -22,7 +29,11 @@ export function isAnswerToolName(name: string): boolean {
   );
 }
 
-export type Reply = { text: string; toolCallId: string };
+export type Reply = {
+  text: string;
+  toolCallId: string;
+  requests?: RequestOutcomes | undefined;
+};
 
 export type TurnAnswer =
   | { reply: Reply }
@@ -34,7 +45,10 @@ export const replyTextSchema = z
   .transform(sanitizeAssistantText)
   .pipe(z.string().min(1));
 
-const replySchema = z.object({ text: replyTextSchema });
+const replySchema = z.object({
+  text: replyTextSchema,
+  requests: requestOutcomes.optional(),
+});
 const noReplySchema = z.object({ note: z.string().trim().min(1).optional() });
 const blockedSchema = z.object({ missing: z.string().trim().min(1) });
 
@@ -58,7 +72,7 @@ function parseAnswer(
     case REPLY_TOOL_NAME: {
       const parsed = replySchema.safeParse(details);
       return parsed.success
-        ? { reply: { text: parsed.data.text, toolCallId } }
+        ? { reply: { ...parsed.data, toolCallId } }
         : undefined;
     }
     case NO_REPLY_TOOL_NAME: {
@@ -106,12 +120,69 @@ export function readTurnAnswer(
 
 export const MISSING_ANSWER_REMINDER = `This Turn has not ended. Your text was not delivered. Call \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\` now.`;
 
-export function isMissingAnswerReminder(message: PiMessage): boolean {
-  if (message.role !== "user") return false;
-  const { content } = message;
-  return typeof content === "string"
-    ? content === MISSING_ANSWER_REMINDER
-    : content.length === 1 &&
-        content[0]?.type === "text" &&
-        content[0].text === MISSING_ANSWER_REMINDER;
+const LEAD_REMINDER =
+  "Your text was private. The person got no reply, reaction, question, or started work. Answer now with reply, react, askUserQuestion, startAgent, or messageAgent.";
+
+const started = z.object({
+  thread_id: z.string(),
+  delivery: z.enum(["started", "queued"]).optional(),
+});
+const asked = z.object({ awaits_answer: z.literal(true) });
+
+function askedQuestion(message: PiMessage): boolean {
+  return (
+    isToolResultMessage(message) &&
+    !isToolResultError(message) &&
+    normalizeToolNameFromResult(message) === "askUserQuestion" &&
+    asked.safeParse(message.details).success
+  );
+}
+
+export function leadReactions(messages: readonly PiMessage[]): LeadReaction[] {
+  return messages.flatMap((message) => {
+    if (
+      !isToolResultMessage(message) ||
+      isToolResultError(message) ||
+      normalizeToolNameFromResult(message) !== "react"
+    )
+      return [];
+    const result = leadReaction.safeParse(message.details);
+    return result.success ? [result.data] : [];
+  });
+}
+
+function acknowledged(message: PiMessage): boolean {
+  if (!isToolResultMessage(message) || isToolResultError(message)) return false;
+  switch (normalizeToolNameFromResult(message)) {
+    case "startAgent":
+    case "messageAgent":
+      return started.safeParse(message.details).success;
+    case "askUserQuestion":
+      return askedQuestion(message);
+    case "react":
+      return leadReaction.safeParse(message.details).success;
+    default:
+      return false;
+  }
+}
+
+export function answerReminder(
+  messages: readonly PiMessage[],
+  behavior?: Pick<TurnBehavior, "promptMode" | "sender">,
+): string | undefined {
+  const lead = behavior?.promptMode === "lead";
+  if (lead && (behavior.sender !== "person" || messages.some(acknowledged)))
+    return undefined;
+  if (readTurnAnswer(messages)) return undefined;
+  const reminder = lead ? LEAD_REMINDER : MISSING_ANSWER_REMINDER;
+  const reminded = messages.some((message) => {
+    if (message.role !== "user") return false;
+    const { content } = message;
+    return typeof content === "string"
+      ? content === reminder
+      : content.length === 1 &&
+          content[0]?.type === "text" &&
+          content[0].text === reminder;
+  });
+  return reminded ? undefined : reminder;
 }

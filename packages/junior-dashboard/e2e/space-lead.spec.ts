@@ -9,7 +9,7 @@ const BILLING = `/spaces/${BILLING_ID}`;
 const MOBILE_APP = "/spaces/6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a22";
 
 const LEAD_REPLY =
-  "Started both and watching them. I'll report back here when one needs you or finishes.";
+  "The checkout spike came from a cache eviction. I couldn’t verify the deploy failure because GoCD denied access.";
 const LATENCY_FINISHED = '"Investigate checkout latency" finished a Turn.';
 const SENTAUR_WAITING =
   '"Triage Sentaur GoCD deployment failures" waits on the person.';
@@ -34,8 +34,23 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     transcript.getByRole("separator", { name: "Today" }),
   ).toBeVisible();
 
+  await expect(transcript.getByLabel("Junior reacted with ❌")).toBeVisible();
+  await expect(transcript.getByLabel("Junior reacted with 👀")).toBeVisible();
+  await expect(
+    transcript.getByRole("status").filter({ hasText: "Needs your input" }),
+  ).toBeVisible();
+  await expect(transcript.getByText(/Started both/)).toHaveCount(0);
+
+  const fold = transcript.getByText("4 child agents", { exact: true });
   const child = (title: string) =>
-    transcript.getByRole("link", { name: `Open Thread ${title}` });
+    transcript.getByRole("link", { name: title, exact: true });
+  await expect(child("Investigate checkout latency")).toBeHidden();
+  const card = transcript.getByRole("region", {
+    name: /Asked Restart the stuck canary agents/,
+  });
+  await expect(card.getByRole("button", { name: "Leave them" })).toBeVisible();
+  await screenshot(page, "space-lead");
+  await fold.click();
   const working = child("Investigate checkout latency");
   await expect(child("Triage Sentaur GoCD deployment failures")).toBeVisible();
   await expect(child("Deployment investigation failed")).toBeVisible();
@@ -64,13 +79,21 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     details.getByRole("link", { name: /Plan the billing migration/ }),
   ).toBeVisible();
   await screenshot(page, "space-lead-reports");
-  await working.scrollIntoViewIfNeeded();
-  await screenshot(page, "space-lead");
+  await fold.click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Open activity").click();
+  await expect(page.getByLabel("Thread event log")).toBeVisible();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Back to thread").click();
+  await expect(transcript.getByText(LEAD_REPLY)).toBeVisible();
 
-  await transcript.getByRole("button", { name: /^3 events/ }).click();
-  await expect(transcript.getByText(LATENCY_FINISHED)).toHaveCount(2);
-  await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeVisible();
-  await expect(transcript.getByText(SENTAUR_WAITING)).toBeVisible();
+  await card.getByRole("button", { name: "Leave them" }).click();
+  await card.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(card).toContainText("Answered");
+  await expect(card).toContainText("Leave them");
+  await expect(transcript.getByRole("status")).toContainText(
+    "Checking results",
+  );
 
   const sends: string[] = [];
   page.on("request", (request) => {
@@ -82,12 +105,13 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   });
   const reply = page.getByLabel("Continue this thread");
   await reply.fill("Check the deploy");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await reply.press("Enter");
   await expect(transcript.getByText("Check the deploy")).toBeVisible();
   expect(sends).toEqual([
     expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
+  await fold.click();
   await working.click();
   await expect(
     page.getByRole("heading", { name: "Investigate checkout latency" }),

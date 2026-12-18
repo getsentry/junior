@@ -110,7 +110,7 @@ export async function logMissingAnswer(
     return;
   }
   const { behavior } = await readTurnThread(deps, report, requester.requester);
-  if (!behavior.gated) {
+  if (!behavior.gated || behavior.promptMode === "lead") {
     return;
   }
   const messages = await history();

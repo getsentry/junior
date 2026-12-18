@@ -1,6 +1,9 @@
 import { markdownPlainText } from "@sentry/junior-plugin-api";
-import type * as z from "zod";
+import * as z from "zod";
 import {
+  buttonUserInputField,
+  inboxItemQuestion,
+  inboxItemSchema,
   threadDetailReportSchema,
   threadPendingMessagesReportSchema,
   threadWatchesReportSchema,
@@ -134,6 +137,18 @@ export function toolOutput(call: ToolCall): unknown {
   } catch {
     return call.output;
   }
+}
+
+export function questionButtons(call: ToolCall) {
+  const { item } = z
+    .object({
+      item: inboxItemSchema.pick({ id: true, request: true }).strip(),
+    })
+    .parse(toolOutput(call));
+  const question = inboxItemQuestion(item.request);
+  const field = question && buttonUserInputField(question);
+  if (!field) throw new Error("Expected a question with buttons.");
+  return { id: item.id, field };
 }
 
 export type TurnStatus =

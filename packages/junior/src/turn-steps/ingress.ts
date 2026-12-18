@@ -6,7 +6,6 @@ import {
   createEventSource,
   createSlackSource,
   createWebSource,
-  exactDestinationKey,
   type Actor,
   type Source,
 } from "@sentry/junior-plugin-api";
@@ -30,6 +29,7 @@ import {
   isTopLevel,
   showsWorkingWhenAccepted,
   steersOnlyOwnTurn,
+  isLead,
   turnBehavior,
 } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
@@ -153,12 +153,10 @@ async function slackFacts(
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
-  assertThreadTakesDestination(
-    await app.stores.threads.get({
-      threadId: message.threadId,
-    }),
-    destination,
-  );
+  const thread = await app.stores.threads.get({
+    threadId: message.threadId,
+  });
+  assertThreadTakesDestination(thread, destination);
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
@@ -204,8 +202,12 @@ async function slackFacts(
     actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: slackThreadDestination,
-    destinationKey: exactDestinationKey(slackThreadDestination),
+    ...(isLead(thread?.kind)
+      ? {
+          ...withDestinationKey(null),
+          answerDestinations: keyedDestinations([slackThreadDestination]),
+        }
+      : withDestinationKey(slackThreadDestination)),
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
@@ -222,6 +224,10 @@ async function slackFacts(
     },
     ...((saved.route === "mention" || context.slackReceipt) &&
     !slackMessage.author.isMe &&
+    !(
+      isLead(thread?.kind) &&
+      (message.input.reviewItemChange || slackMessage.author.isBot)
+    ) &&
     raw?.messageTs
       ? { slackReceipt: true }
       : undefined),

@@ -19,7 +19,7 @@ import {
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
-import { loadTurnAgentHistory } from "@/core/history/read";
+import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { asksPerson } from "@/chat/services/turn-result";
@@ -404,6 +404,12 @@ export async function compat__writeTurnEnded(
   );
   const unrouted =
     (await findTurnDestination({ executor }, turn.turnId)) === null;
+  const entries =
+    turn.state === "completed"
+      ? await loadTurnAgentHistoryEntries({ executor }, turn.turnId)
+      : undefined;
+  const history = entries?.map((entry) => entry.message);
+  const answer = history && readTurnAnswer(history);
   const undeliveredRows = [
     ...(unrouted
       ? replies
@@ -416,14 +422,28 @@ export async function compat__writeTurnEnded(
       ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
   });
+  if (
+    behavior.promptMode === "lead" &&
+    !settled.length &&
+    answer &&
+    "reply" in answer
+  ) {
+    const call = entries?.find(
+      ({ message }) =>
+        message.role === "toolResult" &&
+        message.toolCallId === answer.reply.toolCallId,
+    );
+    if (call)
+      undelivered.push({
+        eventSeq: call.seq,
+        text: answer.reply.text,
+        createdAtMs: endedAt.getTime(),
+      });
+  }
   const replied =
     replies.length > 0 ||
+    undelivered.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
-  const history =
-    turn.state === "completed"
-      ? await loadTurnAgentHistory({ executor }, turn.turnId)
-      : undefined;
-  const answer = history && readTurnAnswer(history);
   const blocked = answer !== undefined && "blocked" in answer;
   const replyFailure = await findReplyFailure({ executor }, turn);
   const liveWatch =

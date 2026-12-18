@@ -433,6 +433,7 @@ async function runClaimedStep(
                 }),
               tools: stepTools.definitions,
               hooks: stepTools.hooks,
+              acceptsEmptyStop: stepTools.acceptsEmptyStop,
               onTextStop: stepTools.onTextStop,
               onSilentEnd: stepTools.onSilentEnd,
               afterReply: stepTools.afterReply,

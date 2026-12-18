@@ -50,6 +50,7 @@ export type ChildAgentSender = {
   childThreadId: string;
   parentThreadId: string;
   parentIsRoot?: true;
+  parentIsLead?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;

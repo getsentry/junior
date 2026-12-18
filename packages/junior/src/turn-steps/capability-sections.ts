@@ -18,14 +18,17 @@ export function capabilitySectionsFragment(
       "capability-sections",
       async (ctx) => {
         const plan = findStepToolPlan(app, ctx.turn);
-        const [availableSkills, workspaces] = await Promise.all([
-          discoverRunSkills(app, {}),
-          listWorkspaces(app.sql.db()),
-        ]);
+        const lead = plan?.lead;
+        const [availableSkills, workspaces] = lead
+          ? [[], []]
+          : await Promise.all([
+              discoverRunSkills(app, {}),
+              listWorkspaces(app.sql.db()),
+            ]);
         return buildCapabilitySections({
           availableSkills,
           activeMcpCatalogs: plan?.activeMcpCatalogs ?? [],
-          scriptTools: renderScriptTools(plan?.scriptTools ?? {}),
+          scriptTools: lead ? "" : renderScriptTools(plan?.scriptTools ?? {}),
           toolGuidance: plan?.toolGuidance ?? [],
           workspaces,
           repliesOnWeb: plan?.repliesOnWeb ?? false,

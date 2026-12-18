@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { isLead } from "@/threads/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -79,6 +80,10 @@ export async function handleSlackStop(
       skippedReason: `${SubscribedReplyReason.ThreadOptOut}:${args.stopMessage.stopReason}`,
     });
   }
+  const thread = await (args.threadStore ?? app.stores.threads).get({
+    threadId: args.threadId,
+  });
+  const lead = isLead(thread?.kind);
   let duplicate = false;
   let stopped: StopThreadResult;
   try {
@@ -90,7 +95,7 @@ export async function handleSlackStop(
     });
     duplicate = stopped.status === "duplicate";
   } finally {
-    if (!duplicate) {
+    if (!duplicate && !lead) {
       await createSlackWebApiStatusSender(app, {
         channelId: args.slackThread?.channelId,
         threadTs: args.slackThread?.threadTs,
@@ -108,7 +113,7 @@ export async function handleSlackStop(
     });
   }
 
-  if (!args.stopMessage && stopped.status !== "requested") {
+  if (lead || (!args.stopMessage && stopped.status !== "requested")) {
     return;
   }
 

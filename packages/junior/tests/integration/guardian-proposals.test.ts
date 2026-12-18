@@ -6,6 +6,7 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { SPARE_STEPS, calls, startAgent } from "../fixtures/agent-teams";
@@ -233,6 +234,28 @@ describe("Guardian proposals", { timeout: 60_000 }, () => {
       expect(reviews.map((review) => review.messages)).toEqual([
         expect.arrayContaining(["[context] [This Run is a Space's Lead.]"]),
       ]);
+    });
+
+    it("does not give a Slack channel the policy of a Space's Lead", async () => {
+      const reviews = mockGuardianModel(["allow"]);
+      const fixture = await createEngineFixture();
+      await getLocationConfigurationService(testApp(), {
+        platform: "slack",
+        teamId: TEAM_ID,
+        channelId: TEST_CHANNEL_ID,
+      }).set({ key: "thread.kind", value: "lead" });
+      fixture.model.replyIn("TASK-LEAD", "WORKER-DONE", ...SPARE_STEPS);
+      fixture.model.reply(
+        calls(startAgent({ task: "TASK-LEAD: check the deploy." })),
+        "Handed off.",
+        ...SPARE_STEPS,
+      );
+      await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+      await fixture.drain();
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]!.messages).not.toContain(
+        "[context] [This Run is a Space's Lead.]",
+      );
     });
 
     it("gives a plugin the channel of a thread reply as its Destination", async () => {

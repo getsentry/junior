@@ -18,7 +18,7 @@ export interface ProcessingReaction {
   stop: () => Promise<void>;
 }
 
-const noProcessingReaction: ProcessingReaction = {
+export const noProcessingReaction: ProcessingReaction = {
   complete: async () => undefined,
   keep: () => undefined,
   stop: async () => undefined,
@@ -149,6 +149,7 @@ export async function settleProcessingReaction(
     channelId: string;
     timestamp: SlackMessageTs;
     outcome: ProcessingReactionOutcome;
+    completedEmoji?: string | undefined;
   },
 ): Promise<void> {
   try {
@@ -174,7 +175,7 @@ export async function settleProcessingReaction(
     await addReactionToMessage(app, {
       channelId: args.channelId,
       timestamp: args.timestamp,
-      emoji: app.config.slack.completedReactionEmoji,
+      emoji: args.completedEmoji ?? app.config.slack.completedReactionEmoji,
     });
   } catch (error) {
     logProcessingReactionFailure(

@@ -131,12 +131,16 @@ export async function postWebMessage(
 export async function createSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
-  name: string,
-  instructions?: string,
+  space: {
+    name: string;
+    kind: "thread" | "lead";
+    instructions?: string;
+    visibility?: WebMessageInput["spaceVisibility"];
+  },
 ): Promise<{ id: string; rootThreadId: string }> {
   const created = await api.request(
     "/api/spaces",
-    jsonRequest(viewerEmail, { name, instructions }),
+    jsonRequest(viewerEmail, space),
   );
   if (created.status !== 201) {
     throw new Error(
@@ -161,15 +165,6 @@ export async function readThreadSpace(
     );
   }
   return threadDetailReportSchema.parse(await response.json()).space ?? null;
-}
-
-export async function createLeadThread(
-  api: Hono<JuniorApiEnv>,
-  viewerEmail: string,
-  instructions?: string,
-): Promise<string> {
-  return (await createSpace(api, viewerEmail, "Eval work", instructions))
-    .rootThreadId;
 }
 
 export async function actOnInboxItem(

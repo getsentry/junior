@@ -17,7 +17,6 @@ import {
   jsonRequest,
   postWebMessage,
   readThreadSpace,
-  createLeadThread,
 } from "./dashboard-requests";
 import { fixtureId } from "./ids";
 import { actOnWebInboxItem } from "./inbox";
@@ -392,12 +391,14 @@ export async function createFixtureAgent(
     history: CallOptions["history"],
   ): Promise<ThreadRecord> => {
     if (first.kind === "web_message" && first.lead) {
+      const space = await createSpace(api, WEB_VIEWER_EMAIL, {
+        name: "Eval work",
+        kind: "lead",
+        instructions: first.spaceInstructions,
+        visibility: first.spaceVisibility,
+      });
       return newRecord({
-        threadId: await createLeadThread(
-          api,
-          WEB_VIEWER_EMAIL,
-          first.spaceInstructions,
-        ),
+        threadId: space.rootThreadId,
         idempotencyKey: fixtureId("web-conversation", 32),
         surface: "web",
       });
@@ -820,7 +821,7 @@ export async function createFixtureAgent(
   };
 
   const createOtherSpace = (name: string) =>
-    createSpace(api, OTHER_WEB_VIEWER_EMAIL, name);
+    createSpace(api, OTHER_WEB_VIEWER_EMAIL, { name, kind: "thread" });
 
   return {
     run,

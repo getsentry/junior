@@ -78,6 +78,7 @@ export type PromptHookContext = Parameters<
 >[1]["context"];
 
 export interface PromptTurnContext {
+  requests?: string | undefined;
   threadNotes?: Awaited<ReturnType<typeof loadTurnThreadNotes>>;
   pluginUserPromptContributions: Awaited<
     ReturnType<typeof getPluginUserPromptContributions>
@@ -439,7 +440,8 @@ export async function assemblePrompt(
     ? systemSectionsUpdate(
         promptHistoryMessages,
         buildCapabilitySections({
-          availableSkills: args.availableSkills,
+          availableSkills:
+            args.promptMode === "lead" ? [] : args.availableSkills,
           activeMcpCatalogs: args.activeMcpCatalogs,
           scriptTools: args.scriptTools,
           toolGuidance: args.toolGuidance,
@@ -451,6 +453,7 @@ export async function assemblePrompt(
     : undefined;
   const turnContextPrompt = loadsTurnContext
     ? buildTurnContextPrompt({
+        requests: args.turnContext.requests,
         askerTimezone,
         threadNotes,
         includeSessionContext: needsBootstrapContextForPrompt,

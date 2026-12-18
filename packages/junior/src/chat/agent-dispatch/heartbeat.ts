@@ -5,6 +5,7 @@ import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { refreshLeadStatuses } from "@/chat/providers/slack/lead-signals";
 import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
@@ -207,6 +208,11 @@ export async function runHeartbeat(args: {
     await runTimerWatchHeartbeat(args.app, { nowMs: args.nowMs });
   } catch (error) {
     logException(error, "watches.timer.heartbeat.failed");
+  }
+  try {
+    await refreshLeadStatuses(args.app);
+  } catch (error) {
+    logException(error, "slack.lead.status.refresh.failed");
   }
   await runPluginHeartbeats({
     app: args.app,

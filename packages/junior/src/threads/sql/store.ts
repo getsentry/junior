@@ -232,12 +232,13 @@ export class SqlStore implements ThreadStore {
   }
 
   async claimProviderThreadOwner(
-    args: ProviderThreadBinding & { atMs: number },
+    args: ProviderThreadBinding & { atMs: number; kind?: TopLevelThreadKind },
   ): Promise<string> {
-    const { atMs, ...binding } = args;
+    const { atMs, kind, ...binding } = args;
     return await this.executor.transaction(async () => {
       await ensureThreadRow(this.executor, binding.threadId, atMs, {
         activity: "preserve",
+        kind,
       });
       return await claimProviderThreadOwner(this.executor, binding);
     });

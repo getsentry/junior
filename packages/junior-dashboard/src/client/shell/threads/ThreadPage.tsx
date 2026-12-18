@@ -108,6 +108,7 @@ import {
 } from "../../threads/ChatLayout";
 import type { ThreadComposerHandle } from "../../threads/ThreadComposer";
 import { ThreadOutline, useThreadOutline } from "../../threads/ThreadOutline";
+import { useThreadQuestions } from "../../threads/threadQuestions";
 import {
   QuickQuestionPanel,
   QuickQuestionSelectionButton,
@@ -251,6 +252,10 @@ export function ThreadPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useThreadMemories(threadId).data;
+  useThreadQuestions(
+    threadId,
+    view === "rich" && detail.data?.lead ? detail.data.events : undefined,
+  );
   useThreadOutline(
     threadId,
     view === "rich" &&

@@ -76,6 +76,8 @@ export function createMockThread(args: {
   return threadId;
 }
 
+export const BILLING_SPACE_ID = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
+
 export function mockLeadId(spaceId: string): string {
   return mockThreadId("lead", spaceId);
 }

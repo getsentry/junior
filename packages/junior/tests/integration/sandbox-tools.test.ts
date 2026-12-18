@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { makeSpaceRoot } from "@/spaces/space-root";
+import { useAppContext } from "../fixtures/app-context";
+import { signedInViewer } from "../fixtures/user";
 import {
   messageTexts,
   type AgentPrompt,
@@ -6,6 +9,7 @@ import {
 } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 
+const testApp = useAppContext();
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
 const LATER_TS = "1712345.000300";
@@ -130,6 +134,40 @@ describe("sandbox tools", { timeout: 60_000 }, () => {
       expect(toolResults(fixture.model.agentPrompts()).at(-1)).toMatchObject({
         content: "kept\n",
       });
+    });
+
+    it("does not open a saved Sandbox when the Thread becomes a Lead", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(
+        call("writeFile", { path: NOTES, content: "kept\n" }),
+        "Wrote it.",
+        call("reply", { text: "Good morning." }),
+      );
+      await fixture.mention({ text: "Write the notes.", ts: THREAD_TS });
+      await fixture.drain();
+      expect(fixture.sandbox.created()).toBe(1);
+      const resumed = fixture.sandbox.resumed();
+      const creator = await signedInViewer(testApp(), "ada@example.com");
+      expect(
+        await makeSpaceRoot(testApp(), {
+          threadId: fixture.threadId(THREAD_TS),
+          creatorUserId: creator.id,
+          name: "Notes",
+          kind: "lead",
+        }),
+      ).toBeDefined();
+      await fixture.mention({
+        text: "Good morning.",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "Wrote it.",
+        "Good morning.",
+      ]);
+      expect(fixture.sandbox.created()).toBe(1);
+      expect(fixture.sandbox.resumed()).toBe(resumed);
     });
 
     it("keeps the Sandbox of a Turn that fails after its first sandbox call", async () => {

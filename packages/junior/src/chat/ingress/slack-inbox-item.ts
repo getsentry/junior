@@ -2,6 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
+import { createSlackActor } from "@/chat/actor";
 import { logException } from "@/chat/logging";
 import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox/access";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/inbox/changes";
 import {
   renderInboxItemMessage,
+  sendChildAnswer,
   inboxItemChangeRecord,
 } from "@/inbox/messages";
 import type { InboxItem } from "@/inbox/store";
@@ -191,6 +193,19 @@ async function act(
   }
   if (recordOnly || !item.threadIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
+  const text = renderInboxItemMessage(app, item, change);
+  if (
+    change.kind === "submitted" &&
+    (await sendChildAnswer(app, {
+      actor: createSlackActor(actor.teamId, actor.slackUserId, undefined),
+      change,
+      threadId,
+      item,
+      nowMs: Date.now(),
+      text,
+    }))
+  )
+    return;
   try {
     await services.persistMessage(
       buildSlackInteractionInput({
@@ -200,7 +215,7 @@ async function act(
         messageId: args.messageId,
         messageTs: target.messageTs,
         payload: args.payload,
-        text: renderInboxItemMessage(app, item, change),
+        text,
         threadTs: target.threadTs,
         userId: actor.slackUserId,
       }),

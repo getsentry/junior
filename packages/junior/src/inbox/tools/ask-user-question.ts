@@ -1,9 +1,12 @@
+import { findChildAgentThreadId } from "@/chat/child-agents/bindings";
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
+import { openRequests } from "@/lead/requests";
+import { requestId } from "@/lead/decision";
 import { askQuestionId } from "@/inbox/request";
 import {
   questionSubject,
@@ -68,13 +71,64 @@ export const askUserQuestionToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
+export const leadAskUserQuestionToolDefinition = zodToolDefinition({
+  ...askUserQuestionToolDefinition,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: false,
+  },
+  inputSchema: askUserQuestionToolDefinition.inputSchema.extend({
+    request: requestId
+      .optional()
+      .describe(
+        "Open Request id for this decision. Omit for the single current Request.",
+      ),
+    questions: questionsSchema
+      .max(1)
+      .describe("One decision only the person can make."),
+    child: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        "For a child agent’s decision, its name or thread_id. The answer goes straight to that child. Omit for your own question.",
+      ),
+  }),
+});
+
 export function createAskUserQuestionTool(
   context: InboxItemToolContext,
   services: InboxItemToolServices,
 ) {
   return zodTool({
-    ...askUserQuestionToolDefinition,
+    ...(context.lead
+      ? leadAskUserQuestionToolDefinition
+      : askUserQuestionToolDefinition),
     execute: async (input, options) => {
+      const child =
+        "child" in input && typeof input.child === "string"
+          ? input.child
+          : undefined;
+      const answerToChildId = child
+        ? await findChildAgentThreadId(context.app, {
+            parentThreadId: context.threadId,
+            target: child,
+          })
+        : undefined;
+      if (child && !answerToChildId)
+        throw new ToolInputError(
+          "Choose a child of this Lead from listAgents.",
+        );
+      const leadRequestSeq = context.lead
+        ? (await openRequests(context)).select(
+            "request" in input && typeof input.request === "string"
+              ? input.request
+              : undefined,
+          )
+        : undefined;
       const content = questionContent(input.questions);
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
@@ -113,7 +167,11 @@ export function createAskUserQuestionTool(
           kind: "action",
           subject,
           title: content.title,
-          request: content.request,
+          request: {
+            ...content.request,
+            ...(answerToChildId ? { answerToChildId } : undefined),
+            ...(leadRequestSeq !== undefined ? { leadRequestSeq } : undefined),
+          },
           owner: { id: context.threadId, kind: "conversation" },
           ...(context.turnId ? { addedByTurnId: context.turnId } : undefined),
           nowMs: Date.now(),
@@ -132,7 +190,9 @@ export function createAskUserQuestionTool(
       return {
         awaits_answer: true as const,
         item: itemResult(context.app, item),
-        next_step: ASKED_NEXT_STEP,
+        next_step: context.lead
+          ? "The card is visible. End without reply while waiting for the answer."
+          : ASKED_NEXT_STEP,
       };
     },
   });

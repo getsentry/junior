@@ -18,6 +18,7 @@ import {
 import { juniorCodeChanges, juniorCodeRepositories } from "./schema/code";
 import { juniorThreadAnnotations } from "./schema/thread-annotations";
 import { juniorApiTokens } from "./schema/api-tokens";
+import { juniorLeadRequests, juniorLeadWork } from "./schema/lead-requests";
 import { juniorThreadEvents } from "./schema/thread-events";
 import { juniorThreadMetrics } from "./schema/thread-metrics";
 import { juniorThreadEmbeddings } from "./schema/thread-embeddings";
@@ -73,6 +74,8 @@ export {
   juniorThreadAnnotations,
   juniorApiTokens,
   juniorAgentBindings,
+  juniorLeadRequests,
+  juniorLeadWork,
   juniorThreadEvents,
   juniorThreadMetrics,
   juniorThreadEmbeddings,
@@ -130,6 +133,8 @@ export const juniorSqlSchema = {
   juniorConversationAnnotations: juniorThreadAnnotations,
   juniorApiTokens,
   juniorAgentBindings,
+  juniorLeadRequests,
+  juniorLeadWork,
   juniorConversationEvents: juniorThreadEvents,
   juniorConversationMetrics: juniorThreadMetrics,
   juniorConversationEmbeddings: juniorThreadEmbeddings,

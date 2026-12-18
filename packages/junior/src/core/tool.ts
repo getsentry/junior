@@ -45,6 +45,7 @@ export type StepTools = {
   definitions: ToolDefinition[];
   client: ModelClient;
   hooks?: ToolExecutionHooks;
+  acceptsEmptyStop?: boolean;
   onTextStop?(
     reply: AssistantMessage,
     signal: AbortSignal,

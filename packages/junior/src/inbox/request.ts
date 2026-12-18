@@ -16,6 +16,8 @@ export const inboxItemRelatedLinkSchema = z
 
 export const inboxItemRequestSchema = savedUserInputRequestSchema.safeExtend({
   related: z.array(inboxItemRelatedLinkSchema).optional(),
+  answerToChildId: z.string().min(1).optional(),
+  leadRequestSeq: z.number().int().nonnegative().optional(),
 });
 
 export type InboxItemRequest = z.output<typeof inboxItemRequestSchema>;

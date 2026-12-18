@@ -52,6 +52,7 @@ export type ThreadMenu = {
         | "isParticipant"
         | "leaveEndsAccess"
         | "agentTree"
+        | "lead"
         | "sentryConversationUrl"
         | "joined"
         | "turnActive"
@@ -219,7 +220,11 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
     {
       icon: menu.eventLogOpen ? MessagesSquare : ScrollText,
       key: "event-log",
-      label: menu.eventLogOpen ? "Back to thread" : "Open event log",
+      label: menu.eventLogOpen
+        ? "Back to thread"
+        : detail?.lead
+          ? "Open activity"
+          : "Open event log",
       onClick: actions.eventLog,
     },
     {

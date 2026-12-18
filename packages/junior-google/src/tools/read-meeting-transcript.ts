@@ -255,6 +255,7 @@ async function readInvitedEvent(
 }
 
 export const readMeetingTranscriptTool = definePluginTool({
+  requiresSandbox: true,
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

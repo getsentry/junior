@@ -1,7 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { inboxItemQuestion } from "@/inbox/request";
+import { setLeadStatus } from "@/chat/providers/slack/lead-signals";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { runBestEffort } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
@@ -28,7 +30,7 @@ import {
 } from "@/chat/slack/inbox-item-card";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import { juniorInboxItemSlackCards } from "@/db/schema";
+import { juniorInboxItemSlackCards, juniorLeadRequests } from "@/db/schema";
 
 type CardRow = typeof juniorInboxItemSlackCards.$inferSelect;
 
@@ -58,11 +60,11 @@ async function inWorkspace(
 }
 
 async function updateCard(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state" | "sql">,
   item: InboxItem,
   subjectUrl: string | undefined,
   row: CardRow,
-  shown: boolean,
+  shown: CardSlackThread | undefined,
   getSlackAdapter: (() => SlackAdapter) | undefined,
 ): Promise<void> {
   const timestamp = parseSlackMessageTs(row.messageTs);
@@ -70,9 +72,32 @@ async function updateCard(
   const card = shown
     ? buildSlackInboxItemCard(app, item, subjectUrl)
     : buildHiddenSlackInboxItemCard(app, item);
-  await inWorkspace(app, row.teamId, getSlackAdapter, () =>
-    updateSlackMessage(app, { ...card, channelId: row.channelId, timestamp }),
-  );
+  await inWorkspace(app, row.teamId, getSlackAdapter, async () => {
+    await updateSlackMessage(app, {
+      ...card,
+      channelId: row.channelId,
+      timestamp,
+    });
+    if (
+      shown &&
+      item.answer &&
+      inboxItemQuestion(item.request)?.answerToChildId &&
+      shown.threadId === item.owner.id
+    ) {
+      const [request] = await app.sql
+        .db()
+        .select({ id: juniorLeadRequests.messageSeq })
+        .from(juniorLeadRequests)
+        .where(
+          and(
+            eq(juniorLeadRequests.leadId, shown.threadId),
+            eq(juniorLeadRequests.status, "open"),
+          ),
+        )
+        .limit(1);
+      if (request) await setLeadStatus(app, shown, "processing");
+    }
+  });
 }
 
 async function resolveCardSlackThread(
@@ -220,7 +245,7 @@ export async function syncInboxItemSlackCards(
                 item,
                 subjectUrl,
                 row,
-                shown,
+                shown ? slackThread : undefined,
                 getSlackAdapter,
               );
             }),

@@ -55,7 +55,10 @@ describe("Turn origin", { timeout: 60_000 }, () => {
   describe("model-prompt:space-details-block", () => {
     it("names the Conversation's Space as data", async () => {
       const fixture = await createEngineFixture();
-      fixture.model.reply("Hi.");
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "reply", arguments: { text: "Hi." } }],
+      });
 
       const { leadId, spaceId } = await fixture.createLead({
         name: "Deploys",

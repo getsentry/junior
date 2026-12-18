@@ -37,7 +37,9 @@ function renderResultInput(
     source: "child_agent",
     title: sender.title,
     update: { status: result.status, text: result.output },
-    use: resultUse(result.status, openSiblings.length > 0),
+    use: sender.parentIsLead
+      ? "Check the source before replying if this completes a Request. Answer a child directly when you can. Ask a person only for their decision. End without reply for progress, duplicates, superseded results or a failure that was fixed."
+      : resultUse(result.status, openSiblings.length > 0),
     waitingOn: openSiblings.length
       ? openSiblings.map(siblingLabel).join(", ")
       : undefined,
@@ -76,6 +78,7 @@ function resultUse(status: AgentUpdateStatus, waiting: boolean): string {
 const NO_REPLY_REMINDER = `If this is only a status update with no news for people, end with \`${NO_REPLY_TOOL_NAME}\`. A done signal that is now true is news.`;
 
 function withNoReplyReminder(sender: ChildAgentSender, input: string): string {
+  if (sender.parentIsLead) return input;
   return sender.parentIsRoot ? `${input}\n${NO_REPLY_REMINDER}` : input;
 }
 

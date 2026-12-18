@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind, TopLevelThreadKind } from "@/threads/store";
 import { juniorThreads } from "@/db/schema";
 import {
   lastSearchableSeq,
@@ -16,6 +16,7 @@ export async function ensureThreadRow(
   atMs: number,
   options: {
     activity?: "preserve";
+    kind?: TopLevelThreadKind | undefined;
     events?: WrittenEvents;
   } = {},
 ): Promise<void> {
@@ -30,7 +31,7 @@ export async function ensureThreadRow(
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
-      kind: "thread",
+      kind: options.kind ?? "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });
   if (options.activity === "preserve") {

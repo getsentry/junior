@@ -199,8 +199,8 @@ export function SpaceFormDialog(props: {
                   Coordinator <Badge variant="outline">Experimental</Badge>
                 </FieldLabel>
                 <FieldDescription id={leadHelpId}>
-                  {getDashboardAgentName()} splits the work into Threads and
-                  checks each result, instead of doing it here.
+                  {getDashboardAgentName()} delegates work and posts only
+                  questions and results here.
                 </FieldDescription>
               </FieldContent>
             </Field>

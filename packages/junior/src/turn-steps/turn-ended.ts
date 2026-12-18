@@ -16,6 +16,7 @@ import {
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
 import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
+import { settleLeadRequests } from "@/lead/turn-requests";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { recordRunBlock } from "@/turn-steps/run-answer";
@@ -127,6 +128,7 @@ export function turnEndedConsumer(
           bot.name,
           finalAttempt ? "fail" : "retry",
         );
+        await settleLeadRequests(engineCtx, message.turnId);
         await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         await runDeferredThreadMove(app, message.threadId);

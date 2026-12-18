@@ -59,10 +59,14 @@ export function assistantVisibleText(message: AssistantMessage): string {
   ).trim();
 }
 
+export function hasToolCall(message: AssistantMessage): boolean {
+  return message.content.some((block) => block.type === "toolCall");
+}
+
 export function assistantReplyText(
   message: AssistantMessage,
 ): string | undefined {
-  if (message.content.some((part) => part.type === "toolCall")) {
+  if (hasToolCall(message)) {
     return undefined;
   }
   const text = assistantVisibleText(message);

@@ -301,6 +301,8 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
   await lead.click();
   await expect(lead).toBeChecked();
   await screenshot(page, "space-create", { view: "desktop" });
+  await dialog.getByRole("radio", { name: /^Private/ }).click();
+  await expect(lead).toBeChecked();
   await create.click();
   await expect(page).toHaveURL(/\/spaces\/[0-9a-f-]{36}$/);
   await expect(
@@ -311,6 +313,13 @@ test("creating a Space opens it", async ({ dashboard, page }) => {
       name: "Checkout reliability",
     }),
   ).toHaveAttribute("aria-current", "page");
+  const composer = page.getByLabel("Continue this thread");
+  await composer.fill("Check the deploy");
+  await composer.press("Enter");
+  const transcript = page.getByLabel("Thread transcript");
+  await expect(transcript.getByLabel("Junior reacted with 👀")).toBeVisible();
+  await expect(transcript.getByLabel("Junior reacted with ✅")).toBeVisible();
+  await expect(transcript.getByRole("status")).toHaveCount(0);
 });
 
 test("a member edits a Space from its Lead and from the pane", async ({

@@ -137,6 +137,7 @@ async function removePartialClone(
 }
 
 export const gitHubCloneRepositoryTool = definePluginTool({
+  requiresSandbox: true,
   annotations: {
     destructiveHint: false,
     idempotentHint: false,
