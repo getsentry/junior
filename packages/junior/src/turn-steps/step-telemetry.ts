@@ -44,7 +44,7 @@ import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { isTopLevel } from "@/threads/kind-behavior";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { turnFailureLabels } from "./turn-failure";
 import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-spans";
 import { findTurnRequester, type TurnRequester } from "./requester";
@@ -303,7 +303,7 @@ export function reportStepFailure(
       );
     }
     case "host_failed": {
-      const failure = compat__turnFailureLabels(report.error.failure);
+      const failure = turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,
         ...(failure.failureReason

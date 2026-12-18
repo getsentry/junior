@@ -149,6 +149,9 @@ export async function seedPeople(
     source: "slack",
     updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
   });
+  await setThreadStatus(fixture.sql.db(), ["slack:C1:123"], {
+    status: "working",
+  });
   await setThreadStatus(fixture.sql.db(), ["slack:C4:456"], {
     status: "failed",
   });

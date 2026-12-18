@@ -1,4 +1,5 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -169,6 +170,7 @@ export async function startTurnEngine(
     owner: "worker-a",
     leaseMs: LEASE_MS,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },

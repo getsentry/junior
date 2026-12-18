@@ -1409,39 +1409,6 @@ ORDER BY metric
     }
   });
 
-  it("reports stale running SQL execution status as working", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      vi.useFakeTimers({ now: 302_000 });
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: SLACK_DESTINATION,
-        execution: { status: "running", updatedAtMs: 1_500 },
-        metrics: null,
-        lastActivityAtMs: 1_500,
-        updatedAtMs: 1_500,
-      });
-
-      await expect(
-        readThreadFeedFromSql(testApp(), { limit: 1 }),
-      ).resolves.toMatchObject({
-        threads: [
-          expect.objectContaining({
-            threadId: THREAD_ID,
-            status: "working",
-          }),
-        ],
-      });
-    } finally {
-      vi.useRealTimers();
-      await fixture.close();
-    }
-  });
-
   it("reads an idle SQL execution with no Turn as idle", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 

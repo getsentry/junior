@@ -30,7 +30,7 @@ import {
   type WrapModelSend,
 } from "./compat__cache-warming";
 import { turnCompaction } from "./compaction";
-import { compat__touchDetailAfterStep } from "./compat__detail-version";
+import { touchDetailAfterStep } from "./detail-touch";
 import { deliverAfterStep } from "./step-delivery";
 import {
   compat__writeInputMessages,
@@ -261,7 +261,7 @@ export async function turnWakeConsumer(
           app,
           engineCtx,
           { delivery, botName: bot.name },
-          compat__touchDetailAfterStep(engineCtx, (turn, run) => {
+          touchDetailAfterStep(engineCtx, (turn, run) => {
             claimedTurnId = turn.turnId;
             setSpanAttributes({ "app.turn.id": turn.turnId });
             return telemetry.withStepContext(turn, async () =>

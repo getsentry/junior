@@ -19,7 +19,7 @@ import {
 } from "@/threads/provenance";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { turnStartedKey } from "@/threads/turn-keys";
-import { turnEndStatus } from "@/threads/sql/stored-status";
+import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
 import type { WebActor } from "@/chat/actor";
@@ -635,17 +635,16 @@ export async function loadHistory(
     }
     const outcome = turn.replies.length > 0 ? "success" : "no_reply";
     const status = turnEndStatus({ outcome });
-    await events.append(
-      threadId,
-      [
-        {
-          idempotencyKey: turnTerminalKey(turnId),
-          createdAtMs: tick(),
-          data: { type: "turn_completed", turnId, outcome },
-        },
-      ],
-      status ? { status: { status, endedTurnId: turnId } } : {},
-    );
+    await events.append(threadId, [
+      {
+        idempotencyKey: turnTerminalKey(turnId),
+        createdAtMs: tick(),
+        data: { type: "turn_completed", turnId, outcome },
+      },
+    ]);
+    if (status) {
+      await setThreadStatus(appContext.sql.db(), [threadId], { status });
+    }
   }
   /* oxlint-enable no-await-in-loop */
 
