@@ -18,7 +18,7 @@ import {
 } from "@/chat/plugins/viewer";
 import { startConnection } from "@/connections/accounts";
 import { handleGatewayRequest } from "@/mcp-gateway/route";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
 import { patchConfig } from "../fixtures/config";
 import {
