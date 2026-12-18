@@ -4,9 +4,9 @@ import webPush, { WebPushError } from "web-push";
 import type { JuniorDatabase } from "@/db/db";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
 import {
-  deletePushSubscriptionsById,
-  listPushSubscriptions,
-  type StoredPushSubscription,
+  deletePushTokensById,
+  listPushTokens,
+  type StoredWebPushToken,
 } from "./store";
 import type { AppContext } from "@/app/context-types";
 
@@ -72,7 +72,7 @@ function pushErrorType(error: unknown): string {
 }
 
 async function sendToDevice(
-  subscription: StoredPushSubscription,
+  subscription: StoredWebPushToken,
   body: string,
   config: WebPushConfig,
 ): Promise<PushOutcome> {
@@ -122,7 +122,9 @@ export async function sendPushNotificationToUser(args: {
   payload: PushNotificationPayload;
   userId: string;
 }): Promise<PushNotificationResult> {
-  const subscriptions = await listPushSubscriptions(args.db, args.userId);
+  const subscriptions = (
+    await listPushTokens(args.db, args.userId, ["web"])
+  ).filter((token): token is StoredWebPushToken => token.kind === "web");
   const close = await listClearedInboxItemPushes(
     args.db,
     args.userId,
@@ -137,7 +139,7 @@ export async function sendPushNotificationToUser(args: {
   const gone = subscriptions
     .filter((_, index) => outcomes[index] === "gone")
     .map((subscription) => subscription.id);
-  await deletePushSubscriptionsById(args.db, gone);
+  await deletePushTokensById(args.db, gone);
   const result: PushNotificationResult = {
     delivered: outcomes.filter((outcome) => outcome === "delivered").length,
     devices: subscriptions.length,

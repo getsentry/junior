@@ -49,6 +49,22 @@ export const pushSubscriptionDeleteBodySchema = z
   .object({ endpoint: z.string().url().max(2048) })
   .strict();
 
+export const apnsTokenBodySchema = z
+  .object({
+    kind: z
+      .enum(["apns", "apns_widget", "apns_live_activity_start"])
+      .default("apns"),
+    bundleId: z.string().regex(/^[A-Za-z0-9.-]{1,155}$/, "Invalid bundle ID."),
+    environment: z.enum(["development", "production"]),
+    token: z.string().regex(/^[0-9a-f]{64,200}$/i, "Invalid device token."),
+  })
+  .strict();
+
+export const apnsTokenDeleteBodySchema = apnsTokenBodySchema.pick({
+  kind: true,
+  token: true,
+});
+
 export const testNotificationResponseSchema = z
   .object({ delivered: z.number().int().nonnegative() })
   .strict();
