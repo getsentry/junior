@@ -307,7 +307,14 @@ async function withPluginTaskLock<T>(
 async function loadPluginRun(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
@@ -442,7 +449,13 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 function findPluginTask(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: SessionPluginTaskMessage,
 ) {
@@ -459,7 +472,13 @@ function findPluginTask(
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   params: PluginTaskParams,
   send: SendPluginTask,

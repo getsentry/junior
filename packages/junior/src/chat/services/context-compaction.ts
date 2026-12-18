@@ -73,7 +73,13 @@ const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 export interface ActiveContextCompactionArgs {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >;
   appendedLater?: PiMessage[] | undefined;
   threadId: string;

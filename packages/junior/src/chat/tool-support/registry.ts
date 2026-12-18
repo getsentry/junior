@@ -93,7 +93,13 @@ export interface ToolDefinitionsKey {
 export interface ToolRegistryScope {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >;
   platform: Platform;
   listedTools: TurnBehavior["tools"];
@@ -389,7 +395,13 @@ function modelFacing(definition: StaticZodToolDefinition) {
 export function staticToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   key: ToolDefinitionsKey,
 ): ToolRegistry {

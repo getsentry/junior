@@ -36,7 +36,13 @@ const AFTER_MESSAGE_LIMIT = 20;
 async function readMessagesAfter(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   afterSeq: number,

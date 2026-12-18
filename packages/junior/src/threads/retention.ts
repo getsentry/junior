@@ -26,7 +26,13 @@ export interface RetentionPurgeResult {
 export async function runRetentionPurge(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     attachmentStorage?: AttachmentStorage;
@@ -108,7 +114,13 @@ export async function runRetentionPurge(
 export async function purgeThread(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   opts: { nowMs?: number } = {},

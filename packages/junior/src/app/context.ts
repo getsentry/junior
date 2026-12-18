@@ -5,6 +5,7 @@ import { createAttachmentStorage } from "@/chat/attachments/storage";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
@@ -47,7 +48,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     sql,
     state,
   });
-  return {
+  const app: Omit<AppContext, "coreRegistrations"> = {
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
     paths: input.paths,
@@ -74,4 +75,5 @@ export function createAppContext(input: AppContextInput): AppContext {
       await Promise.all([state.close(), sql.close()]);
     },
   };
+  return { ...app, coreRegistrations: coreRegistrations(app) };
 }

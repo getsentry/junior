@@ -31,6 +31,7 @@ const JOB_STOP_BUFFER_MS = 40_000;
 async function publishFinishedEvent(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
@@ -49,6 +50,7 @@ async function publishFinishedEvent(
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
@@ -93,6 +95,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
