@@ -40,7 +40,7 @@ function McpGatewaySettings(props: { agents: readonly string[] }) {
   const url = new URL("/api/mcp-gateway", window.location.origin).toString();
   const name = `${mcpServerName()}-tools`;
   return (
-    <div className="grid gap-5">
+    <div className="mt-4 grid gap-5">
       <div>
         <AnchorHeading
           anchor="mcp-gateway"
