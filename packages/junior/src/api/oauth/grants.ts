@@ -252,7 +252,11 @@ export async function refreshGrant(args: {
   return await issueTokens(args.state, token.grantId, grant);
 }
 
-export type McpAccessGrant = { email: string; scopes: McpScope[] };
+export type McpAccessGrant = {
+  clientId: string;
+  email: string;
+  scopes: McpScope[];
+};
 
 async function readAccessGrant(args: {
   resource: string;
@@ -277,7 +281,11 @@ export async function authenticateMcpAccessToken(args: {
 }): Promise<McpAccessGrant | undefined> {
   const grant = await readAccessGrant(args);
   return (
-    grant && { email: grant.email, scopes: parseMcpScopes(grant.scope) ?? [] }
+    grant && {
+      clientId: grant.clientId,
+      email: grant.email,
+      scopes: parseMcpScopes(grant.scope) ?? [],
+    }
   );
 }
 

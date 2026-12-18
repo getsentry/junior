@@ -54,8 +54,8 @@ export interface McpGateway {
     read(name: string, file?: string): Promise<string | undefined>;
   };
   toolLists: {
-    get(provider: string): Promise<unknown>;
-    set(provider: string, tools: ProviderTool[]): Promise<void>;
+    readAll(): Promise<Record<string, unknown>>;
+    save(provider: string, tools: ProviderTool[]): Promise<void>;
   };
   version: string;
 }

@@ -38,6 +38,7 @@ import {
   killSwitchFields,
   readKillSwitchesEnv,
 } from "@/config/kill-switches";
+import { mcpGatewaySchema } from "@/config/mcp-gateway";
 import { memorySchema, readMemoryEnv } from "@/config/memory";
 import { pluginEnvSchema, readPluginEnv } from "@/config/plugin-env";
 import { queueEnvNames, queueSchema, readQueueEnv } from "@/config/queue";
@@ -69,6 +70,7 @@ const configObjectSchema = z.strictObject({
   development: developmentSchema,
   eventEmbeddings: eventEmbeddingsSchema,
   experimental: experimentalSchema,
+  mcpGateway: mcpGatewaySchema,
   memory: memorySchema,
   pluginEnv: pluginEnvSchema,
   queue: queueSchema,
