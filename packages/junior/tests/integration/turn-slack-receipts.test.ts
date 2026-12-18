@@ -17,7 +17,6 @@ import {
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
-import { patchConfig } from "../fixtures/config";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 
 const testApp = useAppContext();
@@ -347,9 +346,7 @@ describe("Slack receipts of core Turns", () => {
   });
 
   function stopThread(stoppedAtMs: number) {
-    const app = harness.withAppQueue(
-      patchConfig(testApp(), { turnEngine: "core" }),
-    );
+    const app = harness.withAppQueue(testApp());
     return stopThreadTree(app, [harness.threadId], {
       stoppedAtMs,
     });
@@ -371,7 +368,7 @@ describe("Slack receipts of core Turns", () => {
   it("stops and clears the other dropped receipts when one cannot be cleared", async () => {
     await harness.append({ text: "First", slackReceiptTs: "1712345.0001" });
     await harness.append({ text: "Second", slackReceiptTs: MESSAGE_TS });
-    const configured = patchConfig(testApp(), { turnEngine: "core" });
+    const configured = testApp();
     let setups = 0;
     const app = harness.withAppQueue({
       ...configured,

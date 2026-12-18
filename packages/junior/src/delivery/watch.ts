@@ -6,7 +6,6 @@ import { updateEventKey } from "@/threads/watch-events";
 import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import { watchDestinationSchema } from "@/delivery/destination";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
@@ -60,7 +59,6 @@ export async function deliverToWatch(
             turnId: row.turnId,
           }),
           nowMs: event.createdAt.getTime(),
-          queue: createVercelThreadWorkQueue(app),
           state,
           update: { status: update.status, text: update.text },
           watches: [

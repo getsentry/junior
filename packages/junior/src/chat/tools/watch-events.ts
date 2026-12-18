@@ -158,7 +158,7 @@ async function findStarterWatch(
       `Thread is not accessible: ${threadId}. Check identifier, or search Threads to find one that you can read.`,
     );
   }
-  const target = await app.stores.conversations.get({
+  const target = await app.stores.threads.get({
     threadId,
   });
   return target && watcherStartedThread(target, watcherThreadId)

@@ -17,10 +17,8 @@ if (env.SENTRY_SPOTLIGHT?.trim()) {
 } else {
   const openLocalUi = env.OPEN_SPOTLIGHT_WEB?.trim() === "1";
   const wrapper = spawn(
-    "pnpm",
+    path.join(workspaceRoot, "node_modules", ".bin", "sentry"),
     [
-      "exec",
-      "sentry",
       "local",
       "run",
       ...(openLocalUi ? ["--open"] : []),

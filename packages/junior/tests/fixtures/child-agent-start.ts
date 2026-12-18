@@ -6,8 +6,8 @@ import { buildParentMessage } from "@/chat/child-agents/parent-message";
 import type { AgentConfig } from "@/threads/agent-config";
 import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { coreTurnInbox } from "@/turn-steps/ingress";
 
 export async function sendParentMessage(
   app: AppContext,
@@ -20,8 +20,6 @@ export async function sendParentMessage(
     from?: string;
     idempotencyKey: string;
     parentThreadId: string;
-    queue: ThreadWorkQueue;
-    state?: StateAdapter;
     text?: string | undefined;
   },
 ): Promise<string> {
@@ -39,11 +37,7 @@ export async function sendParentMessage(
   if (args.authorId) {
     message.input.authorId = args.authorId;
   }
-  await appendAndEnqueueInboundMessage(app, {
-    message,
-    queue: args.queue,
-    state: args.state ?? app.state,
-  });
+  await appendAndEnqueueInboundMessage(app, { message });
   return message.inboundMessageId;
 }
 
@@ -53,13 +47,12 @@ export async function startChildAgent(
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ThreadStore;
+    threadStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
     nowMs?: number;
     parentThreadId: string;
-    queue: ThreadWorkQueue;
     state?: StateAdapter;
     task?: string;
     title?: string;
@@ -83,9 +76,9 @@ export async function startChildAgent(
       ...(args.title ? { title: args.title } : undefined),
     },
     {
-      conversationStore: args.conversationStore,
-      queue: args.queue,
+      threadStore: args.threadStore,
       state: args.state,
+      turnInbox: coreTurnInbox(app),
     },
     args.nowMs,
   );

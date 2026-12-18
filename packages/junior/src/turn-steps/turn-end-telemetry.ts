@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
-import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import type { PiMessage } from "@/core/model/pi-messages";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
@@ -47,7 +47,6 @@ export function turnEndTelemetry(
       const base = {
         "gen_ai.conversation.id": report.threadId,
         "app.turn.id": report.turnId,
-        "app.turn.engine": "core",
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);

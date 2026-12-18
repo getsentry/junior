@@ -43,7 +43,6 @@ import {
 } from "@/db/schema";
 import { patchConfig, useConfig } from "../fixtures/config";
 import { createThreadFixture } from "../fixtures/thread";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useGitHubEvents } from "../fixtures/event-automations";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
 import {
@@ -80,20 +79,13 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
 };
 
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
-const queue = createThreadWorkQueueTestAdapter();
-const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, () => queue);
+const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 const heartbeat = (context: AppContext) =>
   runHeartbeat({
     app: context,
     sendPluginTask: createVercelPluginTaskSender(context),
-    conversationWorkQueue: queue,
-    dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => queue,
-    }),
-    events: createEventAppPublisher(context, {
-      conversationWork: () => ({ queue }),
-    }),
+    dispatchForIdentity: createIdentityDispatcher(context),
+    events: createEventAppPublisher(context),
     nowMs: Date.now(),
     showInboxItem: services(context).show,
   });
@@ -155,7 +147,7 @@ async function turnTools(
 ) {
   const threadId =
     where === "slack" ? `slack:C1:${threadTs}` : `local:web:${randomUUID()}`;
-  await ctx.stores.conversations.recordActivity({
+  await ctx.stores.threads.recordActivity({
     actor: { email: "ana@example.com" },
     threadId,
     destination:
@@ -582,7 +574,7 @@ describe("inbox item push", () => {
     });
     await actOnInboxItem(appContext, {
       action: "dismiss",
-      delivery: { queue, show: services(appContext).show },
+      delivery: { show: services(appContext).show },
       id: dismissed.item.id,
       user: ana,
     });
@@ -639,22 +631,17 @@ describe("inbox item push", () => {
         baseURL: "https://junior.example.com",
       },
     });
-    const fixture = await createThreadFixture(appContext2);
+    await createThreadFixture(appContext2);
     const ana = await user(appContext2, "ana@example.com");
     await addPhone(appContext2, ana);
     await thread(appContext2, ROOT, "public");
-    const asAna = api(appContext2, fixture, ana);
-    const publisher = createEventAppPublisher(appContext2, {
-      conversationWork: () => ({ queue: fixture.queue }),
-    });
+    const asAna = api(appContext2, ana);
+    const publisher = createEventAppPublisher(appContext2);
     const heartbeat = (nowMs: number) =>
       runHeartbeat({
         app: appContext2,
         sendPluginTask: createVercelPluginTaskSender(appContext2),
-        conversationWorkQueue: fixture.queue,
-        dispatchForIdentity: createIdentityDispatcher(appContext2, {
-          conversationWorkQueue: () => fixture.queue,
-        }),
+        dispatchForIdentity: createIdentityDispatcher(appContext2),
         events: publisher,
         nowMs,
       });

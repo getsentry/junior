@@ -34,7 +34,7 @@ async function storeThread(args: {
   nowMs: number;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId: args.threadId,
     destination: { platform: "local", threadId: args.threadId },
     nowMs: args.nowMs,
@@ -128,7 +128,7 @@ describe("conversation pin API", () => {
       { threadId: older, pinned: false },
     ]);
     const child = "agent:pin-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: child,
       kind: "task",
       parentThreadId: newer,
@@ -305,7 +305,7 @@ describe("conversation pin API", () => {
       visibility: "private",
     });
     const hiddenChild = "agent:pin-private-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: hiddenChild,
       kind: "task",
       parentThreadId: hidden,

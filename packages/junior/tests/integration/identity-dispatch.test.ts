@@ -1,276 +1,64 @@
-import type { AppContext } from "@/app/context";
 import {
   defineJuniorPlugin,
-  type HeartbeatHookContext,
   type RouteRegistrationHookContext,
 } from "@sentry/junior-plugin-api";
-import { beforeEach, describe, expect, it } from "vitest";
-import { createApp, defineJuniorPlugins } from "@/app";
-import { readThreadAccessFromSql } from "@/threads/access";
-import { getThreadWorkState } from "@/chat/task-execution/store";
-import { usersInfoOk } from "../fixtures/slack/factories/api";
-import { seedLinkedPerson } from "../fixtures/slack-user";
-import { createWaitUntilCollector } from "../fixtures/wait-until";
-import {
-  createThreadWorkQueueTestAdapter,
-  type ThreadWorkQueueTestAdapter,
-} from "../fixtures/thread-work";
-import {
-  getCapturedSlackApiCalls,
-  queueSlackApiResponse,
-} from "../msw/handlers/slack-api";
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { useAppContext } from "../fixtures/app-context";
-import { createTestApp } from "../fixtures/test-app";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { createEngineFixture } from "../fixtures/engine";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 
 const testApp = useAppContext();
 
-async function readStartedThread(app: AppContext, threadId: string) {
-  const thread = await app.stores.conversations.get({
-    threadId,
-  });
-  const work = await getThreadWorkState({
-    state: app.state,
-    threadId,
-  });
-  return {
-    actor: thread?.actor,
-    destination: thread?.destination,
-    message: work?.execution.pendingMessages[0]?.input,
-    visibility: thread?.visibility,
-  };
-}
-
-describe("plugin Identity dispatch", () => {
-  let agent: RouteRegistrationHookContext["agent"];
-  let googleAgent: RouteRegistrationHookContext["agent"];
-  let onGoogleHeartbeat: (
-    agent: HeartbeatHookContext["agent"],
-  ) => Promise<void> = async () => {};
-  let app: Awaited<ReturnType<typeof createApp>>["app"];
-  let appContext: AppContext;
-  let queue: ThreadWorkQueueTestAdapter;
-  const waitUntil = createWaitUntilCollector();
-
-  async function startApp(
-    context: AppContext,
-    allowedDomains?: string[],
-  ): Promise<void> {
-    await context.state.close();
-    queue = createThreadWorkQueueTestAdapter();
-    ({ app, context: appContext } = await createTestApp({
-      ...(allowedDomains ? { allowedDomains } : undefined),
-      conversationWorkQueue: () => queue,
-      waitUntil: waitUntil.fn,
-      plugins: defineJuniorPlugins([
-        defineJuniorPlugin({
-          manifest: { name: "demo", displayName: "Demo", description: "Demo" },
-          hooks: {
-            routes(ctx) {
-              agent = ctx.agent;
-              return [];
-            },
+describe("Identity dispatch", { timeout: 60_000 }, () => {
+  describe("intake:plugin-identity-dispatch", () => {
+    it("starts one public Conversation for a linked Slack member, once", async () => {
+      let agent!: RouteRegistrationHookContext["agent"];
+      const demo = defineJuniorPlugin({
+        manifest: { name: "demo", displayName: "Demo", description: "Demo" },
+        hooks: {
+          routes(ctx) {
+            agent = ctx.agent;
+            return [];
           },
-        }),
-        defineJuniorPlugin({
-          manifest: {
-            name: "google",
-            displayName: "Google",
-            description: "Google",
-          },
-          hooks: {
-            async heartbeat(ctx) {
-              await onGoogleHeartbeat(ctx.agent);
-            },
-            routes(ctx) {
-              googleAgent = ctx.agent;
-              return [];
-            },
-          },
-        }),
-      ]),
-    }));
-  }
-
-  beforeEach(async () => {
-    process.env["JUNIOR_SCHEDULER_SECRET"] = "heartbeat-secret";
-    await startApp(testApp());
-  });
-
-  it("starts one public Conversation for a linked current Slack member", async () => {
-    const userId = await seedLinkedPerson(appContext, {
-      email: "requester@example.com",
-      linked: { provider: "demo", subjectId: "1001" },
-      slackUserId: "U123",
-    });
-    const request = {
-      idempotencyKey: "delivery-1",
-      input: "Look at demo issue 7.",
-      subjectId: "1001",
-    };
-
-    const result = await agent.dispatchForIdentity(request);
-
-    expect(result).toEqual({
-      threadId: expect.stringMatching(/^local:web:/),
-      status: "created",
-    });
-    if (result.status !== "created") throw new Error("Expected a dispatch");
-    expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
-    expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ threadId: result.threadId }),
-    ]);
-    await expect(
-      readStartedThread(appContext, result.threadId),
-    ).resolves.toMatchObject({
-      actor: { email: "requester@example.com" },
-      destination: { platform: "local" },
-      message: { authorId: userId, text: "Look at demo issue 7." },
-      visibility: "public",
-    });
-    const access = await readThreadAccessFromSql(
-      appContext.sql.db(),
-      [result.threadId],
-      { id: userId, email: "requester@example.com", identities: [] },
-    );
-    expect(access.get(result.threadId)).toMatchObject({
-      isParticipant: true,
-      visibility: "public",
-    });
-
-    await expect(agent.dispatchForIdentity(request)).resolves.toEqual({
-      threadId: result.threadId,
-      status: "already_exists",
-    });
-  });
-
-  it("drops identities without exactly one current linked Slack member", async () => {
-    await seedLinkedPerson(appContext, {
-      email: "requester@example.com",
-      linked: { handle: "octocat", provider: "demo", subjectId: "1001" },
-      slackUserId: "U123",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "other@example.com",
-      linked: { provider: "github", subjectId: "2001" },
-      slackUserId: "U222",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "former@example.com",
-      linked: { provider: "demo", subjectId: "1003" },
-      slackUserId: "U456",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "twice@example.com",
-      slackUserId: "U777",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "twice@example.com",
-      linked: { provider: "demo", subjectId: "1004" },
-      slackUserId: "U778",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "signed-in@example.com",
-      linked: { provider: "google", subjectId: "google-sub-1" },
-      slackUserId: "U333",
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U456", deleted: true }),
-    });
-
-    await expect(
-      googleAgent.dispatchForIdentity({
-        idempotencyKey: "delivery-google",
+        },
+      });
+      const fixture = await createEngineFixture({ plugins: [demo] });
+      fixture.model.reply("Issue 7 looks fine.");
+      await seedLinkedPerson(testApp(), {
+        email: "requester@example.com",
+        linked: { provider: "demo", subjectId: "1001" },
+        slackUserId: "U123",
+      });
+      const request = {
+        idempotencyKey: "delivery-1",
         input: "Look at demo issue 7.",
-        subjectId: "google-sub-1",
-      }),
-    ).resolves.toEqual({ status: "not_linked" });
-    for (const subjectId of ["2001", "octocat", "1003", "1004"]) {
-      await expect(
-        agent.dispatchForIdentity({
-          idempotencyKey: `delivery-${subjectId}`,
-          input: "Look at demo issue 7.",
-          subjectId,
-        }),
-      ).resolves.toEqual({ status: "not_linked" });
-    }
+        subjectId: "1001",
+      };
 
-    expect(
-      getCapturedSlackApiCalls("users.info").map((call) => call.params["user"]),
-    ).toEqual(["U456"]);
-    expect(queue.sentRecords()).toEqual([]);
-  });
+      const result = await agent.dispatchForIdentity(request);
+      await fixture.drain();
+      const again = await agent.dispatchForIdentity(request);
+      await fixture.drain();
 
-  it("drops a linked member whose Slack email is not on the allowed domains", async () => {
-    await startApp(testApp(), ["example.com"]);
-    await seedLinkedPerson(appContext, {
-      email: "someone@contractor.dev",
-      linked: { provider: "demo", subjectId: "1005" },
-      slackUserId: "U555",
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U555", email: "someone@contractor.dev" }),
-    });
-
-    await expect(
-      agent.dispatchForIdentity({
-        idempotencyKey: "delivery-1005",
-        input: "Look at demo issue 7.",
-        subjectId: "1005",
-      }),
-    ).resolves.toEqual({ status: "not_linked" });
-    expect(queue.sentRecords()).toEqual([]);
-  });
-
-  it("starts work from a heartbeat for a verified email of a current member", async () => {
-    const mayaUserId = await seedLinkedPerson(appContext, {
-      email: "maya@example.com",
-      slackUserId: "U900",
-    });
-    await seedLinkedPerson(appContext, {
-      email: "stale@example.com",
-      slackUserId: "U901",
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U900", email: "Maya@Example.com" }),
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U901", email: "new@example.com" }),
-    });
-    const results: unknown[] = [];
-    onGoogleHeartbeat = async (heartbeatAgent) => {
-      for (const verifiedEmail of [
-        "MAYA@example.com",
-        "nobody@example.com",
-        "stale@example.com",
-      ]) {
-        results.push(
-          await heartbeatAgent.dispatchForIdentity({
-            idempotencyKey: `email-${verifiedEmail}`,
-            input: "Find us 30 minutes next week.",
-            verifiedEmail,
-          }),
-        );
-      }
-    };
-
-    const response = await app.request("/api/internal/heartbeat", {
-      headers: { authorization: "Bearer heartbeat-secret" },
-    });
-    expect(response.status).toBe(202);
-    await waitUntil.flush();
-
-    expect(results).toEqual([
-      { threadId: expect.any(String), status: "created" },
-      { status: "not_linked" },
-      { status: "not_linked" },
-    ]);
-    const [created] = results as { threadId: string }[];
-    await expect(
-      readStartedThread(appContext, created!.threadId),
-    ).resolves.toMatchObject({
-      actor: { email: "maya@example.com" },
-      message: { authorId: mayaUserId, text: "Find us 30 minutes next week." },
-      visibility: "public",
+      expect(result).toEqual({
+        threadId: expect.stringMatching(/^local:web:/),
+        status: "created",
+      });
+      expect(again).toEqual({ ...result, status: "already_exists" });
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(1);
+      expect(messageTexts(prompts[0]!).join("\n")).toContain(
+        "Look at demo issue 7.",
+      );
+      const { threadId } = z.object({ threadId: z.string() }).parse(result);
+      const replies = (await fixture.events(threadId)).flatMap((event) =>
+        event.type === "message" && event.payload["role"] === "assistant"
+          ? [event.payload["text"]]
+          : [],
+      );
+      expect(replies).toEqual(["Issue 7 looks fine."]);
     });
   });
 });

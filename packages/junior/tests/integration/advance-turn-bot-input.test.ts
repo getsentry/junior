@@ -4,8 +4,8 @@ import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
 import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { eq } from "drizzle-orm";
 import { juniorTurnInbox } from "@/db/schema";
 import {
@@ -111,7 +111,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     };
 
     await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-      conversationStore: testApp().stores.conversations,
+      threadStore: testApp().stores.threads,
     });
     await harness.runUntilIdle();
 
@@ -148,7 +148,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     await appendCoreInboundMessages(
       harness.withAppQueue(testApp()),
       [botMention(threadTs, "Run the check."), botMention(later, "And this.")],
-      { conversationStore: testApp().stores.conversations },
+      { threadStore: testApp().stores.threads },
     );
     await harness.runUntilIdle();
 

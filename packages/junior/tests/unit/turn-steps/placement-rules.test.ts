@@ -1,6 +1,6 @@
 import { createEventSource, type Source } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
-import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-steps/mailbox-turn";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { WaitingInput } from "@/core/turn/place";
 import { decidePlacement } from "@/turn-steps/placement-rules";

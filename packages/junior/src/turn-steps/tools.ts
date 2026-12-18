@@ -406,7 +406,7 @@ async function turnTools(
   const { destination } = place;
   const mcp = openTurnMcp(deps, turn, requester, {
     pluginHooks: pluginHookRunner,
-    conversationPrivacy: turnContext.conversationPrivacy,
+    threadPrivacy: turnContext.threadPrivacy,
     signIn: await openMcpSignIn(deps, turn, requester, {
       waitsForSignIn: behavior.waitsForSignIn,
       destination,
@@ -523,7 +523,7 @@ async function turnTools(
                       tool.execute!(input, {
                         signal,
                         toolCallId: callId,
-                        conversationPrivacy: toolContext.conversationPrivacy,
+                        threadPrivacy: toolContext.threadPrivacy,
                       }),
                     ),
                   ),

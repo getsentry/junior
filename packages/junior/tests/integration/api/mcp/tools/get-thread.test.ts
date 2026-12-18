@@ -203,7 +203,7 @@ describe("getThread MCP tool", () => {
       title: "Viewer incident",
     });
     const childThreadId = "agent:mcp-asking-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId,
       kind: "task",
       parentThreadId: THREAD_ID,

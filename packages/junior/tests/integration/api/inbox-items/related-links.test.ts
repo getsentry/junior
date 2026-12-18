@@ -15,11 +15,7 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import { actorAs, ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
-import {
-  createThreadFixture,
-  type ThreadFixture,
-} from "../../../fixtures/thread";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
+import { createThreadFixture } from "../../../fixtures/thread";
 import { useAppContext } from "../../../fixtures/app-context";
 import { createTestApp } from "../../../fixtures/test-app";
 
@@ -54,7 +50,7 @@ async function slackConversation(
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -63,8 +59,7 @@ async function slackConversation(
   });
 }
 
-const services = () =>
-  createSlackInboxItemToolServices(testApp(), createThreadWorkQueueTestAdapter);
+const services = () => createSlackInboxItemToolServices(testApp());
 
 function context(threadId: string) {
   return {
@@ -133,7 +128,7 @@ async function legacyItem(
   }))!;
 }
 
-function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
+function api(app: AppContext, viewer: User) {
   const api = new Hono<{ Variables: JuniorApiVariables }>();
   api.use("*", async (request, next) => {
     request.set("viewer", viewer);
@@ -143,7 +138,6 @@ function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: app,
-      conversationWorkQueue: fixture.queue,
     }),
   );
   return (path: string) =>
@@ -152,7 +146,7 @@ function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
 
 describe("inbox item related links", () => {
   it("shows a question's related links and the open work it links", async () => {
-    const fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     for (const id of [
       ROLLOUT_ID,
       LATENCY_ID,
@@ -213,13 +207,10 @@ describe("inbox item related links", () => {
     });
 
     const list = await (
-      await expectSqlBudget(
-        () => api(testApp(), fixture, ana)("?sort=waiting"),
-        {
-          statements: 9,
-          serialRounds: 6,
-        },
-      )
+      await expectSqlBudget(() => api(testApp(), ana)("?sort=waiting"), {
+        statements: 9,
+        serialRounds: 6,
+      })
     ).json();
     const rollout = list.items.find(
       (item: { id: string }) => item.id === added.item.id,
@@ -234,7 +225,7 @@ describe("inbox item related links", () => {
       items: [{ id: hold.item.id, title: "Hold the payments-v42 deploy" }],
     });
     const single = await (
-      await api(testApp(), fixture, ana)(`/${added.item.id}`)
+      await api(testApp(), ana)(`/${added.item.id}`)
     ).json();
     expect(single.related).toEqual(rollout.related);
 
@@ -257,7 +248,7 @@ describe("inbox item related links", () => {
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const fixture = await createThreadFixture(created.context);
+    await createThreadFixture(created.context);
     await slackConversation(created.context, ROLLOUT_ID, "CPUB", "public");
     const ana = await user(created.context, "ana@example.com");
     const links = [{ label: "The pull request", url: PR_URL }];
@@ -272,7 +263,7 @@ describe("inbox item related links", () => {
       title: "Roll out payments-v42?",
     });
 
-    const list = await (await api(created.context, fixture, ana)("")).json();
+    const list = await (await api(created.context, ana)("")).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);
     expect(listed(merged.id)).toMatchObject({ kind: "notice" });
@@ -281,7 +272,7 @@ describe("inbox item related links", () => {
     expect(listed(rollout.id).related).toBeUndefined();
     expect(listed(merged.id).related).toBeUndefined();
     expect(
-      await (await api(created.context, fixture, ana)("/count")).json(),
+      await (await api(created.context, ana)("/count")).json(),
     ).toMatchObject({
       decisions: 1,
       codeChanges: 0,
@@ -293,7 +284,7 @@ describe("inbox item related links", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const app = created.context;
-    const fixture = await createThreadFixture(app);
+    await createThreadFixture(app);
     await slackConversation(app, ROLLOUT_ID, "CPUB", "public");
     const ana = await user(app, "ana@example.com");
     const now = Date.parse("2026-10-01T12:00:00.000Z");
@@ -327,7 +318,7 @@ describe("inbox item related links", () => {
     const review = await add("github:pull_request", now);
     const conflict = await add("github:merge_conflict", now + 1_000);
 
-    const list = await (await api(app, fixture, ana)("")).json();
+    const list = await (await api(app, ana)("")).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);
     expect(listed(review.id).related.items).toEqual([
@@ -345,7 +336,7 @@ describe("inbox item related links", () => {
   });
 
   it("keeps a quiet Conversation's related work next to a busy one on the page", async () => {
-    const fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     for (const id of [ROLLOUT_ID, LATENCY_ID, BUSY_ID]) {
       await slackConversation(testApp(), id, "CPUB", "public");
     }
@@ -378,13 +369,10 @@ describe("inbox item related links", () => {
     });
 
     const list = await (
-      await expectSqlBudget(
-        () => api(testApp(), fixture, ana)("?sort=waiting"),
-        {
-          statements: 9,
-          serialRounds: 6,
-        },
-      )
+      await expectSqlBudget(() => api(testApp(), ana)("?sort=waiting"), {
+        statements: 9,
+        serialRounds: 6,
+      })
     ).json();
     const listed = (id: string) =>
       list.items.find((item: { id: string }) => item.id === id);

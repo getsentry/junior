@@ -1,16 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
-  getDispatchRecord,
-  markDispatchRunning,
-} from "@/chat/agent-dispatch/store";
-import {
   createTimerWatch,
   createWatch,
   listWatches,
 } from "@/chat/events/store";
 import { createPluginState } from "@/chat/plugins/state";
-import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -62,25 +57,6 @@ describe("Redis lock contention", () => {
     ]);
 
     await expect(listWatches(testApp(), { threadId })).resolves.toHaveLength(7);
-  });
-
-  it("applies parallel dispatch transitions", async () => {
-    const dispatch = await createAgentDispatchTestRecord(
-      testApp(),
-      `lock-contention-${randomUUID()}`,
-    );
-
-    await Promise.all(
-      Array.from({ length: 6 }, () =>
-        markDispatchRunning(testApp(), dispatch.id),
-      ),
-    );
-
-    await expect(
-      getDispatchRecord(testApp(), dispatch.id),
-    ).resolves.toMatchObject({
-      status: "running",
-    });
   });
 
   it("reports a held plugin state lock as not acquired", async () => {

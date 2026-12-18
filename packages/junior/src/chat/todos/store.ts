@@ -9,9 +9,6 @@ import {
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
-import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
@@ -371,7 +368,7 @@ async function readChildStops(
   app: Pick<AppContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<ChildWorkEnd[]> {
-  const core = (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
+  return (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
     update.stopped
       ? [
           {
@@ -382,26 +379,6 @@ async function readChildStops(
         ]
       : [],
   );
-  const work = await getThreadWorkState({
-    state: app.state,
-    threadId,
-  });
-  const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
-    const sender = readInboundMessageSender(message);
-    const metadata = message.input.metadata;
-    const stopped =
-      isEventMailboxMetadata(metadata) && metadata.event.status === "stopped";
-    return sender && stopped
-      ? [
-          {
-            atMs: message.createdAtMs,
-            childThreadId: sender.threadId,
-            status: "dropped" as const,
-          },
-        ]
-      : [];
-  });
-  return [...main, ...core];
 }
 
 async function readChildArchives(

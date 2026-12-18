@@ -1,0 +1,2 @@
+-- Retention deletes the events of expired Threads once a day, and later runs read the index entries that point at them. Vacuum after 20,000 dead rows, not after a fifth of the table, so it removes them before the next run. Clean the indexes also when the dead rows are on few pages, or the index entries stay.
+ALTER TABLE "junior_thread_events" SET (autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 20000, vacuum_index_cleanup = on);

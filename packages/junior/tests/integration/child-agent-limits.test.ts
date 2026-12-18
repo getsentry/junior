@@ -1,25 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentNameInUseError } from "@/chat/child-agents/errors";
+import { spawnChildAgent } from "@/chat/child-agents/create";
+import type { ThreadStore } from "@/threads/store";
 import {
-  ChildAgentLimitError,
-  AgentNameInUseError,
-} from "@/chat/child-agents/errors";
-import {
-  MAX_ACTIVE_CHILD_AGENTS,
-  messageChildAgent,
-  spawnChildAgent,
-} from "@/chat/child-agents/create";
-import { slackSpawnInput, slackParentThreadId } from "../fixtures/child-agents";
-import {
-  createHarness,
-  finishRun,
-  type Harness,
-} from "../fixtures/thread-input";
+  prepareSlackParentThread,
+  slackSpawnInput,
+} from "../fixtures/child-agents";
+import { coreTurnInbox } from "@/turn-steps/ingress";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function spawn(
-  harness: Harness,
+  threadStore: ThreadStore,
   idempotencyKey: string,
   input: { agentName?: string; parentThreadId?: string } = {},
 ) {
@@ -34,68 +31,32 @@ async function spawn(
       parentTurnId: idempotencyKey,
     },
     {
-      conversationStore: harness.conversationStore,
-      queue: harness.queue,
-      state: harness.state,
+      threadStore,
+      state: testApp().state,
+      turnInbox: coreTurnInbox(testApp()),
     },
   );
   return childThreadId;
 }
 
-async function message(
-  harness: Harness,
-  childThreadId: string,
-  idempotencyKey: string,
-) {
-  return await messageChildAgent(
-    testApp(),
-    {
-      actor: slackSpawnInput.actor,
-      childThreadId,
-      idempotencyKey,
-      input: "More work.",
-      parentThreadId: slackParentThreadId,
-      parentToolCallId: idempotencyKey,
-      parentTurnId: idempotencyKey,
-    },
-    { queue: harness.queue, state: harness.state },
-  );
-}
-
-async function spawnFullCap(
-  harness: Harness,
-  prefix: string,
-  parentThreadId?: string,
-) {
-  return await Promise.all(
-    Array.from({ length: MAX_ACTIVE_CHILD_AGENTS }, (_, index) =>
-      spawn(
-        harness,
-        `${prefix}-${index}`,
-        parentThreadId ? { parentThreadId } : {},
-      ),
-    ),
-  );
-}
-
-describe("child agent names and limits", () => {
+describe("child agent names", () => {
   afterEach(async () => {
     vi.useRealTimers();
   });
 
   it("coalesces a concurrent spawn replay and refuses a second child with the same name", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     try {
       const [first, replay] = await Promise.all([
-        spawn(harness, "same-call", { agentName: "replayed" }),
-        spawn(harness, "same-call", { agentName: "replayed" }),
+        spawn(threadStore, "same-call", { agentName: "replayed" }),
+        spawn(threadStore, "same-call", { agentName: "replayed" }),
       ]);
       expect(replay).toBe(first);
 
       const contention = await Promise.allSettled([
-        spawn(harness, "taken-1", { agentName: "taken" }),
-        spawn(harness, "taken-2", { agentName: "taken" }),
+        spawn(threadStore, "taken-1", { agentName: "taken" }),
+        spawn(threadStore, "taken-2", { agentName: "taken" }),
       ]);
       const spawned = contention.flatMap((result) =>
         result.status === "fulfilled" ? [result.value] : [],
@@ -104,52 +65,8 @@ describe("child agent names and limits", () => {
       expect(
         contention.find((result) => result.status === "rejected"),
       ).toMatchObject({ reason: expect.any(AgentNameInUseError) });
-
-      harness.onRun((run) => finishRun(testApp(), run));
-      await harness.drain(first);
-      await harness.drain(spawned[0]!);
-      expect(harness.runs.map((run) => run.threadId)).toEqual([
-        first,
-        spawned[0],
-      ]);
     } finally {
-      await harness.close();
-    }
-  });
-
-  it("refuses new work for an idle child once the parent has the cap of active children", async () => {
-    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
-    const harness = await createHarness(testApp());
-    harness.onRun((run) => finishRun(testApp(), run));
-    try {
-      const idle = await spawn(harness, "limit-idle");
-      await harness.drain(idle);
-      const active = await spawnFullCap(harness, "limit");
-
-      await expect(spawn(harness, "limit-overflow")).rejects.toBeInstanceOf(
-        ChildAgentLimitError,
-      );
-      await expect(spawn(harness, "limit-0")).resolves.toBe(active[0]);
-      await expect(
-        message(harness, idle, "limit-idle-message"),
-      ).rejects.toBeInstanceOf(ChildAgentLimitError);
-      await expect(
-        message(harness, active[0]!, "limit-busy-message"),
-      ).resolves.toEqual({ delivery: "queued" });
-
-      for (const childId of active) {
-        await harness.drain(childId);
-      }
-      const coordinator = await spawn(harness, "limit-coordinator");
-
-      await spawnFullCap(harness, "limit-nested", coordinator);
-      await expect(
-        spawn(harness, "limit-nested-overflow", {
-          parentThreadId: coordinator,
-        }),
-      ).rejects.toBeInstanceOf(ChildAgentLimitError);
-    } finally {
-      await harness.close();
+      await fixture.close();
     }
   });
 });

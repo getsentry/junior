@@ -166,7 +166,7 @@ function signedStorage() {
 }
 
 async function recordThread(threadId: string): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
     nowMs: 1,
@@ -370,7 +370,7 @@ describe("transcribeAudio tool", () => {
   });
 
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: OTHER_THREAD_ID,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },
       nowMs: 1,

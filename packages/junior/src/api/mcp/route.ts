@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import type { User } from "@sentry/junior-plugin-api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
 import { authenticateMcpAccessToken } from "@/api/oauth/grants";
 import {
@@ -23,7 +22,6 @@ type McpHttpHandlerOptions = {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
   baseURL?: string | undefined;
-  queue: ThreadWorkQueue;
   state: OAuthState;
 };
 
@@ -90,7 +88,6 @@ export function createMcpHttpHandler(
     return await handleMcpServerRequest(c.req.raw, {
       app: options.app,
       attachmentStorage: options.attachmentStorage,
-      queue: options.queue,
       scopes: viewer.scopes,
       user: viewer.user,
     });

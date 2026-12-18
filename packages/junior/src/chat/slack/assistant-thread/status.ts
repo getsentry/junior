@@ -4,11 +4,7 @@ import {
   type AssistantStatusSession,
   type TimerHandle,
 } from "@/chat/slack/assistant-thread/status-scheduler";
-import {
-  createSlackAdapterStatusSender,
-  createSlackWebApiStatusSender,
-} from "@/chat/slack/assistant-thread/status-send";
-import type { AppContext } from "@/app/context-types";
+import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
 export {
   makeAssistantStatus,
   type AssistantStatusSpec,
@@ -30,31 +26,6 @@ export function createSlackAdapterAssistantStatusSession(args: {
       channelId: args.channelId,
       threadTs: args.threadTs,
       getSlackAdapter: args.getSlackAdapter,
-    }),
-    loadingMessages: args.loadingMessages,
-    now: args.now,
-    setTimer: args.setTimer,
-    clearTimer: args.clearTimer,
-    random: args.random,
-  });
-}
-
-export function createSlackWebApiAssistantStatusSession(
-  app: Pick<AppContext, "config">,
-  args: {
-    channelId?: string;
-    threadTs?: string | undefined;
-    loadingMessages: string[];
-    now?: () => number;
-    setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
-    clearTimer?: (timer: TimerHandle) => void;
-    random?: () => number;
-  },
-): AssistantStatusSession {
-  return createAssistantStatusScheduler({
-    sendStatus: createSlackWebApiStatusSender(app, {
-      channelId: args.channelId,
-      threadTs: args.threadTs,
     }),
     loadingMessages: args.loadingMessages,
     now: args.now,

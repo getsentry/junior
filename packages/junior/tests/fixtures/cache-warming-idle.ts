@@ -10,6 +10,7 @@ import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
+import { coreTurnInbox } from "@/turn-steps/ingress";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
@@ -114,7 +115,7 @@ export async function startChildAgent(app: AppContext) {
     platform: "local",
     threadId: parentThreadId,
   } as const;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: parentThreadId,
     destination: parentDestination,
     source: "internal",
@@ -130,7 +131,7 @@ export async function startChildAgent(app: AppContext) {
       parentTurnId: "cache-warming-child",
       reasoningLevel: "medium",
     },
-    { queue: { send: async () => undefined } },
+    { turnInbox: { ...coreTurnInbox(app), wake: async () => undefined } },
   );
 }
 

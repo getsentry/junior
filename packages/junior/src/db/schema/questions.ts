@@ -1,6 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
-import { index, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
+import {
+  index,
+  jsonb,
+  pgTable,
+  text,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import type { UserInputAnswer } from "@/inbox/user-input-request";
 import { juniorThreads } from "./threads";

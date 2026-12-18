@@ -61,7 +61,7 @@ describe("web fetch tool", () => {
 
     const tool = createWebFetchTool(
       { writeGeneratedFiles },
-      { canSendFilesToActiveConversation: true, lookup },
+      { canSendFilesToActiveThread: true, lookup },
     );
     const execute = tool.execute!;
     const result = await execute({ url: "https://example.com/logo.png" }, {});

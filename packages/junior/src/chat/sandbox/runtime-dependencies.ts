@@ -16,6 +16,7 @@ export const GLOBAL_RUNTIME_DEPENDENCIES: PluginRuntimeDependency[] = [
   { type: "system", package: "docker-compose-v2" },
   { type: "system", package: "ripgrep" },
   { type: "system", package: "unzip" },
+  { type: "system", package: "make" },
 ];
 
 export const CURL_DOWNLOAD_ARGS = [

@@ -28,7 +28,7 @@ describe("reporting support", () => {
     const { readThreadFeed } = await import("@/threads/list");
     const threadId = "slack:C-reporting-support:plugin-feed";
 
-    await app.stores.conversations.recordActivity({
+    await app.stores.threads.recordActivity({
       threadId,
       channelName: "reporting-support-incidents",
       destination: {
@@ -52,26 +52,6 @@ describe("reporting support", () => {
       surface: "slack",
       status: "idle",
     });
-  });
-
-  it("mirrors local turn sessions into the SQL conversation store", async () => {
-    const { recordTurnSummary } =
-      await import("@/chat/task-execution/turn-cursor");
-    const threadId = "local:reporting-support:run";
-
-    await recordTurnSummary(app, {
-      threadId,
-      destination: { platform: "local", threadId },
-      turnId: "reporting-support-local-turn",
-      sliceId: 1,
-      state: "completed",
-      surface: "internal",
-      ttlMs: 60_000,
-    });
-
-    await expect(
-      app.stores.conversations.get({ threadId }),
-    ).resolves.toMatchObject({ threadId, source: "local" });
   });
 
   it.each([
@@ -102,7 +82,7 @@ describe("reporting support", () => {
   ])("redacts $name", async (testCase) => {
     const { readThreadFeed } = await import("@/threads/list");
 
-    await app.stores.conversations.recordActivity({
+    await app.stores.threads.recordActivity({
       threadId: testCase.threadId,
       channelName: testCase.channelName,
       destination: {

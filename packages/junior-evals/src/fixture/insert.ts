@@ -117,7 +117,7 @@ async function insertCreationThread(
   destination: SlackChannel,
 ): Promise<string> {
   const threadId = `slack:${destination.channelId}:${FIXTURE_MESSAGE_TS}`;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination,
     sessionSource: createSlackSource({
@@ -407,7 +407,7 @@ export async function insertMemory(
   };
   const { memory } =
     args.subjectType === "conversation"
-      ? await store.createConversationMemory(input)
+      ? await store.createThreadMemory(input)
       : await store.createMemory(input);
   return { id: memory.id };
 }

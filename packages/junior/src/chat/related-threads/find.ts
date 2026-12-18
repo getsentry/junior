@@ -18,7 +18,7 @@ async function isFirstRequest(
   ctx: UserPromptContext,
   threadId: string,
 ): Promise<boolean> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (
@@ -27,7 +27,7 @@ async function isFirstRequest(
       kind: thread.kind,
       hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
-    }).relatedConversations
+    }).relatedThreads
   ) {
     return false;
   }

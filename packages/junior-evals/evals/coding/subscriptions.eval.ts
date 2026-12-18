@@ -396,6 +396,7 @@ describe("Watches", () => {
       rubric({
         pass: [
           "After the merge, the agent starts step 2: the rename of the cache TTL constant.",
+          "The agent replies in the thread with the result of step 2.",
         ],
         fail: [
           "Do not ask the person whether to start step 2.",

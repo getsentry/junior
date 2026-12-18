@@ -26,7 +26,7 @@ describe("operator SQL tool", () => {
     const configured = patchConfig(testApp(), {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
     });
-    await configured.stores.conversations.recordActivity({
+    await configured.stores.threads.recordActivity({
       threadId: THREAD_ID,
       destination: { platform: "local", threadId: THREAD_ID },
       nowMs: 1_000,

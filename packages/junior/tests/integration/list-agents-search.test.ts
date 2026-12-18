@@ -16,11 +16,13 @@ import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
-import { slackSpawnInput } from "../fixtures/child-agents";
+import {
+  prepareSlackParentThread,
+  slackSpawnInput,
+} from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
 import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
-import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
 import {
@@ -29,10 +31,14 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { createTestApp } from "../fixtures/test-app";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 function pluginRetrievalModels() {
   return {
@@ -58,7 +64,7 @@ describe("listAgents query", () => {
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -75,7 +81,7 @@ describe("listAgents query", () => {
       summary,
       throughSeq: 1,
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:CPRIVATE:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -84,22 +90,21 @@ describe("listAgents query", () => {
       visibility: "private",
     });
     const requester = await recordPublic("CREQUEST", "Planning");
-    const harness = await createHarness(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     let child: string;
     try {
       child = await startChildAgent(testApp(), {
         actor: slackSpawnInput.actor,
-        conversationStore: harness.conversationStore,
+        threadStore,
         idempotencyKey: "launch-child",
         kind: "thread",
         nowMs: Date.parse("2026-06-01T12:00:00.000Z"),
         parentThreadId: requester,
-        queue: harness.queue,
-        state: harness.state,
+        state: testApp().state,
         title: "Launch decision follow-up",
       });
     } finally {
-      await harness.close();
+      await fixture.close();
     }
     const person = await signedInViewer(
       testApp(),
@@ -178,7 +183,7 @@ describe("listAgents query", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const threadId = "slack:CARCHIVE:1700000000.100000";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       threadId,
       channelName: "archive",
       destination: {
@@ -279,7 +284,7 @@ describe("listAgents query", () => {
     expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
 
     const childId = "agent:launch-child";
-    await withoutDashboard.stores.conversations.createChild({
+    await withoutDashboard.stores.threads.createChild({
       childThreadId: childId,
       kind: "thread",
       parentThreadId: threadId,
@@ -337,7 +342,7 @@ describe("listAgents query", () => {
     const db = testApp().sql.db();
     const record = async (channelId: string, summary: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -430,7 +435,7 @@ describe("listAgents query", () => {
       visibility?: "private" | "public";
     }) => {
       const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: {
           platform: "slack",
@@ -513,7 +518,7 @@ describe("listAgents query", () => {
     });
     const db = appContext.sql.db();
     const threadId = "slack:CRENAME:1700000000.100000";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
@@ -594,7 +599,7 @@ describe("listAgents query", () => {
       visibility: "private" | "public";
     }) => {
       const threadId = `slack:${args.channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: {
           platform: "slack",
@@ -629,7 +634,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const ownChild = "agent:own-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: ownChild,
       kind: "task",
       parentThreadId: requester,
@@ -657,7 +662,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const otherChild = "agent:other-child";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: otherChild,
       kind: "task",
       parentThreadId: parent,
@@ -731,7 +736,7 @@ describe("listAgents query", () => {
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.now(),
@@ -778,7 +783,7 @@ describe("listAgents query", () => {
       title: string;
     }) => {
       const threadId = `slack:${input.channelId}:1700000000.100000`;
-      await app.stores.conversations.recordActivity({
+      await app.stores.threads.recordActivity({
         threadId,
         destination: {
           platform: "slack",

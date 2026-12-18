@@ -77,7 +77,7 @@ async function useSchedulerSqlPlugin(app: AppContext) {
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
-    await app.stores.conversations.recordActivity({
+    await app.stores.threads.recordActivity({
       threadId,
       destination: { platform: "local", threadId },
       source: "local",
@@ -1065,7 +1065,7 @@ describe("Scheduled automation tools", () => {
       automation: { id: string };
     };
     const automationId = created.automation.id;
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C123:schedule-public",
       destination: {
         platform: "slack",

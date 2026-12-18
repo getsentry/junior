@@ -239,7 +239,6 @@ export async function swapPreparedCompactionOnIdle(args: {
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
-  beforeReplace: () => Promise<void>;
   threadId: string;
   modelId: string;
   contextWindowTokens: number;
@@ -281,7 +280,6 @@ export async function swapPreparedCompactionOnIdle(args: {
       },
       prepared,
       {
-        beforeReplace: args.beforeReplace,
         shouldReplace: args.shouldReplace,
         estimatedTokens: estimateHistoryTokens(
           projection.messages,
@@ -301,7 +299,6 @@ export async function swapPreparedCompactionOnIdle(args: {
 }
 
 interface SwapBudget {
-  beforeReplace?: () => Promise<void>;
   estimatedTokens: number;
   historyVersion: number;
   projection: CommittedHistory;
@@ -318,7 +315,6 @@ async function applyPreparedSummary(
   const plan = await planPreparedSwap(args, prepared, budget);
   if (!("replacement" in plan)) return plan;
   args.signal?.throwIfAborted();
-  await budget.beforeReplace?.();
   const result = await write(args.app, args.threadId, plan, "swap");
   if (result.reason === "history_conflict") {
     return { ...discard("conflict"), reason: "history_conflict" };

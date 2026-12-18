@@ -69,7 +69,7 @@ const MAX_VISION_SUMMARY_CHARS = 500;
 
 type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
 
-export interface VisionContextDeps {
+interface VisionContextDeps {
   attachmentStorage?: AttachmentStorage;
   bot: VisionBotConfig;
   completeText: typeof completeText;
@@ -84,7 +84,7 @@ export interface VisionContextDeps {
 }
 
 export interface VisionContextService {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: {
       threadId?: string;
@@ -910,7 +910,7 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (thread, context) =>
+    hydrateThreadVisionContext: async (thread, context) =>
       await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

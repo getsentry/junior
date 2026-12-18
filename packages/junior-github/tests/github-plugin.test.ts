@@ -21,6 +21,7 @@ import {
   vi,
 } from "vitest";
 import { githubPlugin } from "../src/index";
+import { GITHUB_WAIT_REDIRECT } from "../src/wait-command";
 import {
   gitHooksPath,
   REPOSITORY_HOOK_NAMES,
@@ -151,6 +152,10 @@ function beforeToolContext(
       db,
       actor,
       ...(actors ? { actors } : undefined),
+      resolveWorkOwner: async () =>
+        actor.platform === "system"
+          ? undefined
+          : { kind: "person", actor, ...(await resolveActor?.()) },
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
@@ -4864,6 +4869,53 @@ via **Pat Requester**.
     },
   );
 
+  it.each([
+    ["gh run watch 123 -R getsentry/junior --exit-status", "gh_run_watch"],
+    ["timeout 900 gh run watch 123", "gh_run_watch"],
+    ["gh pr checks 12 --repo getsentry/junior --watch", "gh_pr_checks_watch"],
+    [
+      "while gh run view 1 --json status --jq .status | grep -v completed; do sleep 15; done",
+      "gh_poll_loop",
+    ],
+    [
+      "for i in 1 2 3; do gh api repos/getsentry/junior/actions/runs/1; sleep 20; done",
+      "gh_poll_loop",
+    ],
+    ["gh run view 123 --log-failed", undefined],
+    ["gh pr checks 12 --repo getsentry/junior", undefined],
+    ["for f in a b; do gh pr view $f; done", undefined],
+    ["echo 'gh run watch 1'", undefined],
+  ])(
+    "refuses a bash command that waits on GitHub: %s",
+    async (command, reason) => {
+      process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+      process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+      const before = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      before.ctx.tool.input.command = command;
+
+      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+      expect(before.blocked).toEqual(
+        reason
+          ? { kind: "redirect", message: GITHUB_WAIT_REDIRECT, reason }
+          : undefined,
+      );
+
+      const allowed = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      Object.assign(allowed.ctx.tool.input, { command, allow_wait: true });
+      await githubPlugin().hooks?.beforeToolExecute?.(allowed.ctx as never);
+      expect(allowed.blocked).toBeUndefined();
+    },
+  );
+
   it("names github_cloneRepository when the Workspace lookup fails", async () => {
     process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
     process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
@@ -4923,6 +4975,40 @@ via **Pat Requester**.
     );
 
     await plugin.hooks?.commandEnv?.(before.ctx as never);
+
+    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
+      "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",
+    );
+  });
+
+  it("credits the Work owner when an Event starts the Turn", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+
+    const before = beforeToolContext({ platform: "system", name: "event" });
+    before.ctx.resolveWorkOwner = async () => ({
+      kind: "person",
+      identity: {
+        id: "slack-id",
+        provider: "slack",
+        providerSubjectId: "U039RR91S",
+      },
+      user: {
+        id: "user-1",
+        email: "david@example.com",
+        displayName: "David Cramer",
+        identities: [
+          {
+            id: "gh-id",
+            provider: "github",
+            providerSubjectId: "1473041",
+            handle: "dcramer",
+          },
+        ],
+      },
+    });
+
+    await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",

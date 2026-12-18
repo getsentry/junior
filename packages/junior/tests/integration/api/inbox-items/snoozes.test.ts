@@ -13,10 +13,7 @@ import {
   juniorInboxSnoozes,
   juniorInboxSnoozeTriggers,
 } from "@/db/schema";
-import {
-  createThreadFixture,
-  type ThreadFixture,
-} from "../../../fixtures/thread";
+import { createThreadFixture } from "../../../fixtures/thread";
 import { useGitHubEvents } from "../../../fixtures/event-automations";
 import {
   addEveryoneItem,
@@ -38,8 +35,12 @@ import {
 } from "../../../fixtures/snoozes";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -67,19 +68,13 @@ function pullRequestEvent(
 }
 
 describe("snoozes", () => {
-  let fixture: ThreadFixture;
   const publisher = (appContext: AppContext) =>
-    createEventAppPublisher(appContext, {
-      conversationWork: () => ({ queue: fixture.queue }),
-    });
+    createEventAppPublisher(appContext);
   const heartbeat = (appContext: AppContext) =>
     runHeartbeat({
       app: appContext,
       sendPluginTask: createVercelPluginTaskSender(appContext),
-      conversationWorkQueue: fixture.queue,
-      dispatchForIdentity: createIdentityDispatcher(appContext, {
-        conversationWorkQueue: () => fixture.queue,
-      }),
+      dispatchForIdentity: createIdentityDispatcher(appContext),
       events: publisher(appContext),
       nowMs: Date.now(),
     });
@@ -87,7 +82,7 @@ describe("snoozes", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     await thread(testApp(), ROOT, "public");
   });
 
@@ -107,8 +102,8 @@ describe("snoozes", () => {
     );
     vi.setSystemTime(NOW_MS + 1);
     await addItem(testApp(), ROOT, [ana, bob], "Review globex entry");
-    const asAna = api(testApp(), fixture, ana);
-    const asBob = api(testApp(), fixture, bob);
+    const asAna = api(testApp(), ana);
+    const asBob = api(testApp(), bob);
     const awake = {
       count: 2,
       inbox: ["Review acme entry", "Review globex entry"],
@@ -186,8 +181,8 @@ describe("snoozes", () => {
       ROOT,
       "Review globex entry",
     );
-    const asAna = api(testApp(), fixture, ana);
-    const asBob = api(testApp(), fixture, bob);
+    const asAna = api(testApp(), ana);
+    const asBob = api(testApp(), bob);
 
     for (const id of [shared, everyone]) {
       const snoozed = await asAna.postSnooze({
@@ -260,13 +255,9 @@ describe("snoozes", () => {
         wakeAt: new Date(NOW_MS + HOUR_MS).toISOString(),
       },
     ]) {
-      expect((await api(testApp(), fixture, ana).postSnooze(body)).status).toBe(
-        400,
-      );
+      expect((await api(testApp(), ana).postSnooze(body)).status).toBe(400);
     }
-    expect(await api(testApp(), fixture, ana).snoozed()).toEqual(
-      NOTHING_SNOOZED,
-    );
+    expect(await api(testApp(), ana).snoozed()).toEqual(NOTHING_SNOOZED);
   });
 
   it("counts each item that one snooze on their root hides", async () => {
@@ -275,7 +266,7 @@ describe("snoozes", () => {
     await thread(testApp(), other, "public");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
     await addItem(testApp(), ROOT, [ana], "Review beta entry", other);
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     await asAna.snooze({ threadId: ROOT }, NOW_MS + 3 * HOUR_MS);
 
     const snoozed = await asAna.snoozed();
@@ -289,7 +280,7 @@ describe("snoozes", () => {
   it("wakes when its timer fires", async () => {
     const ana = await user(testApp(), "ana@example.com");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     expect(
       (await asAna.snooze({ threadId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -336,7 +327,7 @@ describe("snoozes", () => {
   it("shows a new item in a snoozed row alone, and the rest stay snoozed", async () => {
     const ana = await user(testApp(), "ana@example.com");
     await addNotice(testApp(), ROOT, [ana], "Acme entry merged");
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     expect(
       (await asAna.snooze({ threadId: ROOT }, NOW_MS + HOUR_MS)).status,
     ).toBe(201);
@@ -351,7 +342,7 @@ describe("snoozes", () => {
     const appContext = await useGitHubEvents();
     const ana = await user(appContext, "ana@example.com");
     await addPullRequestItem(appContext, ROOT, [ana], "Review acme entry");
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     const [subject] = (await asAna.subjects()) as {
       resource: { events: string[] };
     }[];
@@ -392,7 +383,7 @@ describe("snoozes", () => {
     const appContext = await useGitHubEvents();
     const ana = await user(appContext, "ana@example.com");
     await addPullRequestItem(appContext, ROOT, [ana], "Review acme entry");
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     const [subject] = (await asAna.subjects()) as {
       resource: { events: string[] };
     }[];
@@ -417,7 +408,7 @@ describe("snoozes", () => {
     );
     await addPullRequestItem(appContext, ROOT, [ana], "Review acme entry");
     await addItem(appContext, ROOT, [ana], "Review globex entry");
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     const resource = await asAna.resource(OTHER_PULL_REQUEST.url);
     expect(resource.status).toBe(200);
     expect(await resource.json()).toMatchObject({
@@ -492,8 +483,8 @@ describe("snoozes", () => {
       "Review initech entry",
     );
     const hooli = await addItem(testApp(), ROOT, [ana], "Review hooli entry");
-    const asAna = api(testApp(), fixture, ana);
-    const asBob = api(testApp(), fixture, bob);
+    const asAna = api(testApp(), ana);
+    const asBob = api(testApp(), bob);
     expect(
       (await asAna.snooze({ threadId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -567,7 +558,7 @@ describe("snoozes", () => {
       },
     ];
     for (const viewer of [bob, carol]) {
-      const asViewer = api(appContext, fixture, viewer);
+      const asViewer = api(appContext, viewer);
       expect((await asViewer.resource(OTHER_PULL_REQUEST.url)).status).toBe(
         404,
       );
@@ -580,11 +571,11 @@ describe("snoozes", () => {
         ).status,
       ).toBe(400);
     }
-    const asBob = api(appContext, fixture, bob);
+    const asBob = api(appContext, bob);
     expect((await asBob.resource("https://github.com/getsentry")).status).toBe(
       404,
     );
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     expect((await asAna.resource(MISSING_PULL_REQUEST_URL)).status).toBe(404);
     expect(
       (
@@ -598,7 +589,7 @@ describe("snoozes", () => {
     expect((await asBob.inbox()).count).toBe(1);
     expect(
       (
-        await api(appContext, fixture, ana).snoozeOn(
+        await api(appContext, ana).snoozeOn(
           { threadId: ROOT },
           merged(OTHER_PULL_REQUEST.url),
         )
@@ -609,7 +600,7 @@ describe("snoozes", () => {
   it("lets the first trigger win when resolve races wake", async () => {
     const appContext = await useGitHubEvents();
     const ana = await user(appContext, "ana@example.com");
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     const merged = pullRequestEvent("pull_request.merged");
     const resolveOnMerge = (wakeAtMs: number) =>
       asAna.snoozeOn(
@@ -661,7 +652,7 @@ describe("snoozes", () => {
       [ana],
       "Review acme entry",
     );
-    const asAna = api(appContext, fixture, ana);
+    const asAna = api(appContext, ana);
     const merged = {
       eventType: "pull_request.merged",
       outcome: "wake" as const,
@@ -702,7 +693,7 @@ describe("snoozes", () => {
   it("keeps one snooze per item: a second one replaces the first", async () => {
     const ana = await user(testApp(), "ana@example.com");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     const snooze = (wakeAtMs: number) =>
       asAna.snooze({ threadId: ROOT }, wakeAtMs);
 
@@ -753,7 +744,7 @@ describe("snoozes", () => {
       [ana],
       "Review private entry",
     );
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     const subject = { threadId: PRIVATE_ROOT, inboxItemId: itemId };
     expect((await asAna.snooze(subject, NOW_MS + HOUR_MS)).status).toBe(201);
     expect(await asAna.snoozed()).toEqual({
@@ -771,7 +762,7 @@ describe("snoozes", () => {
   it("keeps the earlier snooze when the new timer cannot be added", async () => {
     const ana = await user(testApp(), "ana@example.com");
     await addItem(testApp(), ROOT, [ana], "Review acme entry");
-    const asAna = api(testApp(), fixture, ana);
+    const asAna = api(testApp(), ana);
     expect(
       (await asAna.snooze({ threadId: ROOT }, NOW_MS + 60_000)).status,
     ).toBe(201);
@@ -800,7 +791,7 @@ describe("snoozes", () => {
       [ana],
       "Review private entry",
     );
-    const asBob = api(testApp(), fixture, bob);
+    const asBob = api(testApp(), bob);
 
     for (const subject of [
       { threadId: PRIVATE_ROOT },

@@ -7,6 +7,7 @@ import {
 import { githubGraphqlRequest } from "./graphql-request.js";
 import {
   type GitHubInstallationEnv,
+  PULL_REQUEST_READ_PERMISSIONS,
   splitRepository,
 } from "./installation-requests.js";
 
@@ -172,7 +173,7 @@ export async function loadPullRequestMergeState(
   );
   const token = await issueInstallationToken({
     ...env,
-    permissions: { pull_requests: "read" },
+    permissions: PULL_REQUEST_READ_PERMISSIONS,
     repositories: [name],
   });
   const variables = { name, number: pullRequest.number, owner };
@@ -333,4 +334,32 @@ export async function loadPullRequestMergeState(
     state.reviewOutcome = "approved";
   }
   return state;
+}
+
+export function withRequestedReview(
+  state: GitHubPullRequestMergeState,
+  request: {
+    at: Date;
+    login: string;
+    requestedReviewers: string[];
+    updatedAt: string;
+  },
+): GitHubPullRequestMergeState | undefined {
+  const lower = request.login.toLowerCase();
+  const has = (logins: string[]) =>
+    logins.some((login) => login.toLowerCase() === lower);
+  if (!has(request.requestedReviewers)) return undefined;
+  const add = (logins: string[]) =>
+    has(logins) ? logins : [...logins, request.login];
+  return {
+    ...state,
+    activity: [
+      ...state.activity,
+      { at: request.at, kind: "reviewRequest", login: request.login },
+    ],
+    requestedReviewers: add(state.requestedReviewers),
+    reviewPending: true,
+    reviewRequestLogins: add(state.reviewRequestLogins),
+    updatedAt: request.updatedAt,
+  };
 }

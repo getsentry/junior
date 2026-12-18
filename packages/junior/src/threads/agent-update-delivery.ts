@@ -21,7 +21,6 @@ import {
 } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { renderTaskInput } from "@/chat/task-input";
 import {
   isAgentResourceType,
@@ -46,13 +45,12 @@ export async function deliverAgentUpdate(
     threadId: string;
     eventKey: string;
     nowMs: number;
-    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
     update: AgentUpdate;
     watches: readonly MatchedWatch[];
   },
 ): Promise<void> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId: args.threadId,
   });
   const agentResult = renderAgentResult({
@@ -124,9 +122,6 @@ export async function deliverAgentUpdate(
                 instructions: current.intent,
               }),
             }),
-            queue: args.queue,
-            queueDelayMs: app.config.bot.eventWaitMs,
-            state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
           turnThreads.add(current.threadId);
@@ -165,7 +160,6 @@ export async function deliverToStarter(
     threadId: string;
     key: UpdateKey;
     nowMs: number;
-    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
     update: () => Promise<AgentUpdate | undefined>;
   },
@@ -186,9 +180,7 @@ export async function deliverToStarter(
     actor: args.actor ?? EVENT_SYSTEM_ACTOR,
     messageKey,
     nowMs: args.nowMs,
-    queue: args.queue,
     sender,
-    state: args.state,
     turnId: messageKey,
     update: { status, text: update.text },
   });

@@ -21,7 +21,7 @@ import type { GitHubDb } from "../src/db/database";
 import { githubPlugin } from "../src/index";
 import { createGitHubWebhookRoute } from "../src/webhooks/handler";
 import { recordJuniorPullRequest } from "./code-index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
@@ -317,7 +317,7 @@ function webhookRoute(
     botEmail,
     classifyPullRequestCommits,
     codeChanges: fixture.codeIndex.codeChanges,
-    threadChanges: conversationChangesThrough({}),
+    threadChanges: threadChangesThrough({}),
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
@@ -3200,7 +3200,7 @@ describe("GitHub-owned pull request outcomes", () => {
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
       expect((await route.handler(signedRequest(opened))).status).toBe(202);
 
-      const associatedConversation = pullRequestPayload({
+      const associatedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3209,10 +3209,10 @@ describe("GitHub-owned pull request outcomes", () => {
         },
       });
       expect(
-        (await route.handler(signedRequest(associatedConversation))).status,
+        (await route.handler(signedRequest(associatedThread))).status,
       ).toBe(202);
 
-      const humanEditedConversation = pullRequestPayload({
+      const humanEditedThread = pullRequestPayload({
         action: "edited",
         pull_request: {
           ...(opened.pull_request as Record<string, unknown>),
@@ -3222,7 +3222,7 @@ describe("GitHub-owned pull request outcomes", () => {
         sender: { login: "human" },
       });
       expect(
-        (await route.handler(signedRequest(humanEditedConversation))).status,
+        (await route.handler(signedRequest(humanEditedThread))).status,
       ).toBe(202);
 
       const merged = pullRequestPayload({
@@ -3381,7 +3381,7 @@ describe("GitHub-owned pull request outcomes", () => {
         cache: objectCache,
         botEmail: () => "264270552+sentry-junior[bot]@users.noreply.github.com",
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,
@@ -3451,7 +3451,7 @@ describe("GitHub-owned pull request outcomes", () => {
           },
         },
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,

@@ -11,7 +11,6 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertWatch } from "@junior-evals/fixture/insert";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import {
@@ -160,7 +159,7 @@ describe("MCP Authorization", () => {
 
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
-    expect(late.replies).toHaveLength(evalTurnEngine() === "core" ? 0 : 1);
+    expect(late.replies).toHaveLength(0);
   });
 
   test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({

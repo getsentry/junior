@@ -2,32 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import {
-  continueThreadInSlackResponseSchema,
-  threadDetailReportSchema,
-} from "@/api/schema";
-import type { ThreadStore } from "@/threads/store";
-import {
-  appendAndEnqueueWebMessage,
-  createAndEnqueueThread,
-} from "@/threads/web-input";
-import {
-  getThreadWorkState,
-  startThreadWork,
-} from "@/chat/task-execution/store";
+import { threadDetailReportSchema } from "@/api/schema";
+import { createAndEnqueueThread } from "@/threads/web-input";
 import { juniorThreads, juniorDestinations } from "@/db/schema";
 import {
   createThreadFixture,
   type ThreadFixture,
 } from "../../../fixtures/thread";
-import {
-  SLACK_BOT_USER_ID,
-  createNoopSlackWebhookRuntime,
-  createSlackAdapterFixture,
-  handleSlackWebhookAndFlush,
-  slackEnvelope,
-  slackWebhookRequest,
-} from "../../../fixtures/thread-work";
 import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
 import {
   chatGetPermalinkOk,
@@ -37,8 +18,14 @@ import {
 import { signedInViewer } from "../../../fixtures/user";
 import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
+import { heldReply } from "../../../fixtures/ai-gateway";
+import { createEngineFixture } from "../../../fixtures/engine";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const THREAD_TS = "1712345.0100";
 const THREAD_URL = "https://example.slack.com/archives/C123/p17123450100";
@@ -58,7 +45,6 @@ function viewerApp(fixture: ThreadFixture) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
     }),
   );
   return app;
@@ -89,7 +75,7 @@ async function readDetail(app: ReturnType<typeof viewerApp>, threadId: string) {
 async function publicChannelLocationId(
   fixture: ThreadFixture,
 ): Promise<string> {
-  await fixture.conversationStore.recordDestinationVisibility({
+  await fixture.threadStore.recordDestinationVisibility({
     channelName: "proj-junior",
     destination: SLACK_DESTINATION,
     visibility: "public",
@@ -125,99 +111,6 @@ function queueSlackMove() {
 }
 
 describe("continue a dashboard conversation in Slack", () => {
-  it("starts a thread that Slack replies and dashboard messages share", async () => {
-    const fixture = await createThreadFixture(testApp());
-    const { threadId } = await createAndEnqueueThread(
-      testApp(),
-      {
-        actor: fixture.actor,
-        idempotencyKey: "continue-in-slack",
-        message: "Draft the rollout plan.",
-      },
-      fixture,
-    );
-    const locationId = await publicChannelLocationId(fixture);
-    const app = viewerApp(fixture);
-    expect((await readDetail(app, threadId)).canContinueInSlack).toBe(true);
-
-    queueSlackMove();
-    const response = await continueInSlack(app, threadId, locationId);
-    expect(response.status).toBe(200);
-    expect(
-      continueThreadInSlackResponseSchema.parse(await response.json()),
-    ).toEqual({
-      channelName: "proj-junior",
-      threadId,
-      locationUrl: THREAD_URL,
-    });
-    expect(slackApiOutbox.calls("conversations.join")).toHaveLength(1);
-    expect(slackApiOutbox.messages()).toHaveLength(1);
-    expect(slackApiOutbox.messages()[0]?.params).toMatchObject({
-      channel: "C123",
-      text: expect.stringContaining(
-        "moved this conversation here from the dashboard",
-      ),
-    });
-    expect(slackApiOutbox.messages()[0]?.params["thread_ts"]).toBeUndefined();
-
-    const detail = await readDetail(app, threadId);
-    expect(detail.canContinueInSlack).toBeUndefined();
-    expect(detail.channelName).toBe("proj-junior");
-    expect(detail.visibility).toBe("public");
-    expect(
-      (await fixture.conversationStore.get({ threadId }))?.location,
-    ).toMatchObject({ channelId: "C123", threadTs: THREAD_TS });
-
-    const again = await continueInSlack(app, threadId, locationId);
-    expect(again.status).toBe(409);
-    expect(slackApiOutbox.messages()).toHaveLength(1);
-
-    await appendAndEnqueueWebMessage(
-      testApp(),
-      {
-        actor: fixture.actor,
-        threadId,
-        idempotencyKey: "after-move",
-        message: "Add a rollback step.",
-      },
-      fixture,
-    );
-    const work = await getThreadWorkState({
-      threadId,
-      state: fixture.state,
-    });
-    expect(work?.messages.map((message) => message.destination)).toEqual([
-      SLACK_DESTINATION,
-      SLACK_DESTINATION,
-    ]);
-
-    const slackAdapter = createSlackAdapterFixture();
-    const before = fixture.queue.queuedMessages().length;
-    const webhook = await handleSlackWebhookAndFlush({
-      request: slackWebhookRequest(
-        slackEnvelope({
-          text: `<@${SLACK_BOT_USER_ID}> ship it`,
-          threadTs: THREAD_TS,
-          ts: "1712345.0200",
-        }),
-      ),
-      services: {
-        app: testApp(),
-        getSlackAdapter: () => slackAdapter,
-        queue: fixture.queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state: fixture.state,
-      },
-    });
-    expect(webhook.status).toBe(200);
-    expect(
-      fixture.queue
-        .queuedMessages()
-        .slice(before)
-        .map((message) => message.threadId),
-    ).toEqual([threadId]);
-  });
-
   it("gives an earlier child the Slack Destination of its root", async () => {
     const fixture = await createThreadFixture(testApp());
     const { threadId } = await createAndEnqueueThread(
@@ -230,7 +123,7 @@ describe("continue a dashboard conversation in Slack", () => {
       fixture,
     );
     const childThreadId = `${threadId}:child`;
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "task",
       parentThreadId: threadId,
@@ -268,78 +161,30 @@ describe("continue a dashboard conversation in Slack", () => {
     );
   });
 
-  it("sends a dashboard message that races the move to Slack", async () => {
-    const fixture = await createThreadFixture(testApp());
-    const { threadId } = await createAndEnqueueThread(
-      testApp(),
-      {
-        actor: fixture.actor,
-        idempotencyKey: "race-root",
-        message: "Draft the rollout plan.",
-      },
-      fixture,
-    );
-    const locationId = await publicChannelLocationId(fixture);
-    const app = viewerApp(fixture);
-    queueSlackMove();
-    let move: Response | undefined;
-    const store = fixture.conversationStore;
-    const threadStore: ThreadStore = Object.create(store);
-    threadStore.get = async (args) => {
-      const snapshot = await store.get(args);
-      move ??= await continueInSlack(app, threadId, locationId);
-      return snapshot;
-    };
-
-    const sent = await appendAndEnqueueWebMessage(
-      testApp(),
-      {
-        actor: fixture.actor,
-        threadId,
-        idempotencyKey: "during-move",
-        message: "Add a rollback step.",
-      },
-      { ...fixture, conversationStore: threadStore },
-    );
-    expect(move?.status).toBe(200);
-    expect(sent.status).toBe("accepted");
-    const work = await getThreadWorkState({
-      threadId,
-      state: fixture.state,
-    });
-    expect(work?.messages.map((message) => message.destination)).toEqual([
-      SLACK_DESTINATION,
-      SLACK_DESTINATION,
-    ]);
-  });
-
   it("waits for a running Turn", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId } = await createAndEnqueueThread(
-      testApp(),
-      {
-        actor: fixture.actor,
-        idempotencyKey: "busy-root",
-        message: "Start a long Turn.",
-      },
-      fixture,
-    );
-    const lease = await startThreadWork(testApp(), {
-      threadId,
-      conversationStore: fixture.conversationStore,
-      state: fixture.state,
-    });
-    if (lease.status !== "acquired") throw new Error("Expected work lease");
+    const engine = await createEngineFixture();
+    const held = heldReply("Done.");
+    engine.model.reply(held.step);
+    const threadId = await engine.webMessage({ text: "Start a long Turn." });
+    await held.requested;
     const locationId = await publicChannelLocationId(fixture);
 
-    const response = await continueInSlack(
-      viewerApp(fixture),
-      threadId,
-      locationId,
-    );
-    expect(response.status).toBe(409);
+    await expect(
+      engine.webRequest(
+        `/api/threads/${encodeURIComponent(threadId)}/continue-in-slack`,
+        {
+          body: JSON.stringify({ locationId }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        },
+      ),
+    ).rejects.toThrow(/returned 409/);
+    held.release();
+    await engine.drain();
+
     expect(
-      (await fixture.conversationStore.get({ threadId }))?.location,
+      (await fixture.threadStore.get({ threadId }))?.location,
     ).toBeUndefined();
     expect(slackApiOutbox.messages()).toHaveLength(0);
   });

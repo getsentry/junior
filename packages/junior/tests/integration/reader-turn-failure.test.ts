@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
+import { createEngineFixture } from "../fixtures/engine";
+
+const ALICE = "alice@example.com";
+const POST_JSON = {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+};
+
+const eventPageSchema = z.object({
+  events: z.array(z.object({ data: z.looseObject({ type: z.string() }) })),
+});
+const detailSchema = z.object({ status: z.string() });
+
+describe("a failed Turn's report", { timeout: 60_000 }, () => {
+  describe("delivery:reader-api-turn-failed-sentry-link", () => {
+    it("shows the failed Turn's failure code and Sentry event id, and the Conversation as failed", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply({
+        text: "",
+        error: { status: 400, message: "MODEL-REFUSED" },
+      });
+      const accepted = acceptedThreadMessageSchema.parse(
+        await (
+          await fixture.dashboardRequest(ALICE, "/api/threads", {
+            ...POST_JSON,
+            body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
+          })
+        ).json(),
+      );
+      await fixture.drain();
+
+      const path = `/api/threads/${accepted.threadId}`;
+      const page = eventPageSchema.parse(
+        await (
+          await fixture.dashboardRequest(
+            ALICE,
+            `${path}/events?event=0&limit=50`,
+          )
+        ).json(),
+      );
+      const lifecycle = page.events
+        .map(({ data }) => data)
+        .filter(({ type }) => type === "turn_lifecycle");
+      expect(lifecycle).toEqual([
+        expect.objectContaining({ state: "started" }),
+        expect.objectContaining({
+          state: "failed",
+          failureCode: "model_execution_failed",
+          failureReason: "invalid_request",
+          eventId: expect.stringMatching(/^[0-9a-f]{32}$/),
+        }),
+      ]);
+      expect(
+        detailSchema.parse(
+          await (await fixture.dashboardRequest(ALICE, path)).json(),
+        ).status,
+      ).toBe("failed");
+    });
+  });
+
+  describe("delivery:reader-status-failed-turn-needs-input", () => {
+    it("reads working while a web message waits, failed after its Turn fails, and done after a later Turn", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply({
+        text: "",
+        error: { status: 400, message: "MODEL-REFUSED" },
+      });
+      fixture.model.reply("Hello.");
+      const status = async (threadId: string) =>
+        detailSchema.parse(
+          await (
+            await fixture.dashboardRequest(ALICE, `/api/threads/${threadId}`)
+          ).json(),
+        ).status;
+      const post = async (path: string, body: Record<string, string>) =>
+        acceptedThreadMessageSchema.parse(
+          await (
+            await fixture.dashboardRequest(ALICE, path, {
+              ...POST_JSON,
+              body: JSON.stringify(body),
+            })
+          ).json(),
+        );
+      let threadId = "";
+      await fixture.together(async () => {
+        ({ threadId } = await post("/api/threads", {
+          idempotencyKey: "web-1",
+          message: "Hi.",
+        }));
+        expect(await status(threadId)).toBe("working");
+      });
+      await fixture.drain();
+      expect(await status(threadId)).toBe("failed");
+
+      await post(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
+        idempotencyKey: "web-2",
+        message: "Again.",
+      });
+      await fixture.drain();
+      expect(await status(threadId)).toBe("done");
+    });
+  });
+});

@@ -8,6 +8,7 @@ export type AcpState = Pick<
   | "appendToList"
   | "delete"
   | "extendLock"
+  | "forceReleaseLock"
   | "get"
   | "getList"
   | "releaseLock"

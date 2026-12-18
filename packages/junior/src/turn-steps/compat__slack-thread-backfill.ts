@@ -82,7 +82,7 @@ export async function compat__seedSlackThreadMessages(
 ): Promise<void> {
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   const { threadId } = turn;
-  const record = await app.stores.conversations.get({ threadId });
+  const record = await app.stores.threads.get({ threadId });
   const location = record?.location;
   const teamId =
     record?.destination?.platform === "slack"

@@ -160,7 +160,7 @@ type ThreadComposerProps = {
   stopPending?: boolean;
 };
 
-export const ThreadComposer = memo(function ConversationComposer(
+export const ThreadComposer = memo(function ThreadComposer(
   props: ThreadComposerProps,
 ) {
   const storageKey = draftStorageKey(props.draftId);

@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { logException } from "@/chat/logging";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
@@ -11,7 +10,6 @@ import type { WaitUntilFn } from "@/handlers/types";
 
 export interface HeartbeatHandlerOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
@@ -32,7 +30,6 @@ export async function GET(
   waitUntil(() =>
     runHeartbeat({
       app: options.app,
-      conversationWorkQueue: options.conversationWorkQueue,
       dispatchForIdentity: options.dispatchForIdentity,
       events: options.events,
       nowMs,

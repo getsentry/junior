@@ -2,27 +2,18 @@ import { type AppContext } from "@/app/context";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import { type Identity, type User } from "@sentry/junior-plugin-api";
-import { Hono } from "hono";
 import { expect, vi } from "vitest";
-import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
-import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { patchConfig } from "../config";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { resetSlackApiMockState } from "../../msw/handlers/slack-api";
 import {
-  SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
 } from "../thread-work";
-import { slackEventsApiEnvelope } from "./factories/events";
 import { createSlackWebhookTestClient } from "./webhook-client";
 import { resetTestEnv } from "../stub-env";
 export const THREAD = "slack:C123:1712345.0001";
-export const OTHER_THREAD = "slack:C456:1712345.0009";
 export const CARD_TS = "1700000000.100";
 
 export const SHIP_QUESTION = {
@@ -34,25 +25,13 @@ export const SHIP_QUESTION = {
   ],
 };
 
-export function shipQuestions(labels: string[]) {
-  return [
-    {
-      ...SHIP_QUESTION,
-      options: labels.map((label) => ({
-        label,
-        description: `Pick ${label}.`,
-      })),
-    },
-  ];
-}
-
 export async function slackThread(
   app: AppContext,
   threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
   const [, channelId, threadTs] = threadId.split(":");
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     actor: {
       email: "ana@example.com",
       platform: "slack",
@@ -91,7 +70,7 @@ export async function addItem(
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(app),
   );
   const added = (await (tool as any).execute(
     (tool as any).prepareArguments(input),
@@ -105,7 +84,7 @@ export async function addItem(
   return added;
 }
 
-export async function updateItem(
+async function updateItem(
   app: AppContext,
   user: User | undefined,
   input: Record<string, unknown>,
@@ -118,7 +97,7 @@ export async function updateItem(
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
-    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(app),
   );
   return (await (tool as any).execute(input, {})) as {
     item: { assignees: string[]; thread_ids: string[]; id: string };
@@ -174,7 +153,6 @@ export function inboxItemCardHarness(
     },
   });
   const state = appContext.state;
-  const queue = createThreadWorkQueueTestAdapter();
   const slackAdapter = createSlackAdapterFixture();
   const client = createSlackWebhookTestClient({
     signingSecret: SLACK_SIGNING_SECRET,
@@ -189,8 +167,6 @@ export function inboxItemCardHarness(
       services: {
         app: appContext,
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
       },
     });
@@ -220,62 +196,5 @@ export function inboxItemCardHarness(
         },
       ],
     });
-  async function reply(userId: string, ts: string, { mention = true } = {}) {
-    const waitUntil = client.waitUntil();
-    const response = await handleSlackWebhook({
-      request: client.event({
-        ...slackEventsApiEnvelope({
-          eventType: mention ? "app_mention" : "message",
-          channel: "C123",
-          text: mention
-            ? `<@${SLACK_BOT_USER_ID}> Hold, the tests are red`
-            : "Hold, the tests are red",
-          threadTs: "1712345.0001",
-          ts,
-          user: userId,
-        }),
-        event_id: `Ev_${ts}`,
-      }),
-      waitUntil: waitUntil.fn,
-      services: {
-        app: appContext,
-        getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state,
-      },
-    });
-    expect(response.status).toBe(200);
-    await waitUntil.flush();
-  }
-  async function postInDashboard(viewer: User) {
-    const app = new Hono<JuniorApiEnv>();
-    app.use("*", async (context, next) => {
-      context.set("viewer", viewer);
-      await next();
-    });
-    app.route(
-      "/",
-      createJuniorApi({
-        app: {
-          ...appContext,
-          attachmentStorage: createMemoryAttachmentStorage(),
-        },
-        conversationWorkQueue: queue,
-        waitUntil: () => undefined,
-      }),
-    );
-    return await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(THREAD)}/messages`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey: "dashboard-reply",
-          message: "Hold, the tests are red.",
-        }),
-      },
-    );
-  }
-  return { click, interact, postInDashboard, queue, reply, state };
+  return { click, interact };
 }

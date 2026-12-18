@@ -12,7 +12,8 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openThreadProjection } from "@/threads/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/threads/provenance";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -78,7 +79,7 @@ async function storeAnsweredTurn(
     signedInProvider?: string;
   },
 ): Promise<string> {
-  const store = testApp().stores.conversations;
+  const store = testApp().stores.threads;
   if (!(await store.get({ threadId }))) {
     await store.recordActivity({
       threadId,
@@ -89,7 +90,6 @@ async function storeAnsweredTurn(
     });
   }
   const events = testApp().stores.events;
-  const lifecycle = createTurnLifecycle(testApp());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
   await events.append(threadId, [
@@ -103,13 +103,18 @@ async function storeAnsweredTurn(
       },
     },
   ]);
-  await lifecycle.start({
-    threadId,
-    createdAtMs: Date.now(),
-    inputMessageIds: [`${args.turn}-question`],
-    surface: "api",
-    turnId,
-  });
+  await events.append(threadId, [
+    {
+      idempotencyKey: turnStartedKey(turnId),
+      createdAtMs: Date.now(),
+      data: {
+        type: "turn_started",
+        turnId,
+        inputMessageIds: [`${args.turn}-question`],
+        surface: "api",
+      },
+    },
+  ]);
   if (args.recalledMemoryId) {
     await events.append(threadId, [
       {
@@ -168,12 +173,13 @@ async function storeAnsweredTurn(
       },
     },
   ]);
-  await lifecycle.complete({
-    threadId,
-    createdAtMs: Date.now(),
-    outcome: "success",
-    turnId,
-  });
+  await events.append(threadId, [
+    {
+      idempotencyKey: turnTerminalKey(turnId),
+      createdAtMs: Date.now(),
+      data: { type: "turn_completed", turnId, outcome: "success" },
+    },
+  ]);
   return replyId;
 }
 
@@ -424,7 +430,7 @@ describe("Quick questions", () => {
   });
 
   it("keeps private forks private and rejects inaccessible or unfinished cutoffs without creating roots", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     const events = testApp().stores.events;
     const source = "local:web:private-source";
     await store.recordActivity({
@@ -562,9 +568,7 @@ describe("Quick questions", () => {
     const { threadId } = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    expect(
-      await testApp().stores.conversations.get({ threadId }),
-    ).toMatchObject({
+    expect(await testApp().stores.threads.get({ threadId })).toMatchObject({
       kind: "quick_question",
       visibility: "private",
     });

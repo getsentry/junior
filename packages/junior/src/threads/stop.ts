@@ -6,20 +6,21 @@ import {
   reportPersonStopToParent,
   stopChildAgentsBelow,
 } from "@/chat/child-agents/stop";
-import { stopThreadTree } from "@/threads/session-stop";
-import type { ThreadStore } from "@/threads/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { InboundMessageClaim } from "@/chat/task-execution/state";
 import {
-  claimInboundMessage,
-  ensureThreadWake,
-  releaseInboundMessage,
+  stopThreadTree,
   type StopThreadWorkResult,
-} from "@/chat/task-execution/store";
+} from "@/threads/session-stop";
+import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
+import type { ThreadStore } from "@/threads/store";
+import type { InboundMessageClaim } from "@/turn-steps/inbound-message";
 
 export type StopRequest = InboundMessageClaim & { createdAtMs: number };
 
 export type StopThreadResult = StopThreadWorkResult | { status: "duplicate" };
+
+function stopClaimKey(message: StopRequest): string {
+  return `junior:stop-claim:${message.threadId}:${message.inboundMessageId}`;
+}
 
 export async function stopThread(
   app: Pick<
@@ -27,7 +28,7 @@ export async function stopThread(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -39,22 +40,20 @@ export async function stopThread(
   >,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     message?: StopRequest | undefined;
-    queue: ThreadWorkQueue;
     sentAtMs?: number | undefined;
     state?: StateAdapter;
   },
 ): Promise<StopThreadResult> {
+  const state = args.state ?? app.state;
   if (
     args.message &&
-    (
-      await claimInboundMessage(app, {
-        conversationStore: args.conversationStore,
-        message: args.message,
-        state: args.state ?? app.state,
-      })
-    ).status === "duplicate"
+    !(await state.setIfNotExists(
+      stopClaimKey(args.message),
+      true,
+      JUNIOR_THREAD_STATE_TTL_MS,
+    ))
   ) {
     return { status: "duplicate" };
   }
@@ -63,41 +62,22 @@ export async function stopThread(
     const nowMs = Date.now();
     const sentAtMs = args.message?.createdAtMs ?? args.sentAtMs;
     const stoppedAtMs = sentAtMs ?? nowMs;
-    await reportPersonStopToParent(app, args.threadId, {
-      queue: args.queue,
-      state: args.state ?? app.state,
-      stoppedAtMs,
-    });
+    await reportPersonStopToParent(app, args.threadId, { stoppedAtMs });
     const result = await stopThreadAndChildAgents(app, {
       threadId: args.threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       nowMs,
       onStopSaved: () => {
         stopSaved = true;
       },
-      queue: args.queue,
       sentAtOrBeforeMs: sentAtMs,
       state: args.state,
       stoppedAtMs,
     });
-    if (result.status === "requested") {
-      await ensureThreadWake(app, {
-        threadId: args.threadId,
-        conversationStore: args.conversationStore,
-        idempotencyKey: `conversation-stop:${args.threadId}:${result.runId}`,
-        nowMs,
-        queue: args.queue,
-        replaceExistingWake: true,
-        state: args.state ?? app.state,
-      });
-    }
     return result;
   } catch (error) {
     if (args.message && !stopSaved) {
-      await releaseInboundMessage({
-        message: args.message,
-        state: args.state ?? app.state,
-      });
+      await state.delete(stopClaimKey(args.message));
     }
     throw error;
   }
@@ -109,7 +89,7 @@ export async function stopThreadAndChildAgents(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -127,7 +107,6 @@ export async function stopThreadAndChildAgents(
   const { threadId, ...options } = args;
   await stopChildAgentsBelow(app, threadId, {
     nowMs: options.nowMs,
-    queue: options.queue,
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     stoppedAtMs: options.stoppedAtMs,
     state: options.state,
@@ -138,6 +117,6 @@ export async function stopThreadAndChildAgents(
   });
   const [result] = await stopThreadTree(app, [threadId], options);
   if (!result) throw new Error("Stop returned no result");
-  await dropOwnUnreadLoopReplies(app, threadId, options.state);
+  await dropOwnUnreadLoopReplies(app, threadId);
   return result;
 }

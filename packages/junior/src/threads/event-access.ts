@@ -12,7 +12,7 @@ export async function assertCanReadThreadEvents(
   );
   const [readable, target] = await Promise.all([
     canReadThread(context.app.sql.db(), context.threadId, threadId),
-    context.app.stores.conversations.get({ threadId }),
+    context.app.stores.threads.get({ threadId }),
   ]);
   if (!readable || !target) {
     throw notAccessible;

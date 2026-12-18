@@ -139,7 +139,7 @@ describe("dashboard shell routes", () => {
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
-      mockConversations: true,
+      mockThreads: true,
     });
     const threadId = encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID);
     const path = `/api/threads/${threadId}?unreadPage=true&mailbox=true`;
@@ -185,7 +185,7 @@ describe("dashboard shell routes", () => {
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
       auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const html = await (

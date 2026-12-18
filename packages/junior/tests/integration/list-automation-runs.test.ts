@@ -28,7 +28,7 @@ describe("listAutomationRuns", () => {
       visibility?: "private" | "public";
     }) => {
       const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         threadId,
         destination: {
           platform: "slack",
@@ -89,7 +89,7 @@ describe("listAutomationRuns", () => {
       minutesAgo: 0,
     });
     const child = "agent:digest-child";
-    await app.stores.conversations.createChild({
+    await app.stores.threads.createChild({
       childThreadId: child,
       kind: "task",
       parentThreadId: currentRun,

@@ -18,7 +18,7 @@ import { readsFirstTurnInputs } from "./requester";
 interface TurnVisionContextDeps extends Pick<EngineContext, "executor"> {
   app: AppContext;
   bot: Pick<BotConfig, "visionModelId">;
-  vision: Pick<VisionContextService, "hydrateConversationVisionContext">;
+  vision: Pick<VisionContextService, "hydrateThreadVisionContext">;
 }
 
 export async function hydrateTurnVisionContext(
@@ -29,7 +29,7 @@ export async function hydrateTurnVisionContext(
   if (!bot.visionModelId) return;
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   const { threadId } = turn;
-  const location = (await app.stores.conversations.get({ threadId }))?.location;
+  const location = (await app.stores.threads.get({ threadId }))?.location;
   if (location?.provider !== "slack" || !location.threadTs) return;
 
   const thread = coerceThreadState(undefined);
@@ -44,7 +44,7 @@ export async function hydrateTurnVisionContext(
   ) {
     return;
   }
-  await vision.hydrateConversationVisionContext(thread, {
+  await vision.hydrateThreadVisionContext(thread, {
     threadId,
     channelId: location.channelId,
     runId: turn.turnId,

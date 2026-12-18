@@ -14,7 +14,7 @@ import { vi } from "vitest";
 import { juniorGitHubPullRequestRequesters } from "../src/db/schema";
 import { githubPlugin } from "../src/index";
 import { recordJuniorPullRequest } from "./code-index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
@@ -152,7 +152,22 @@ function reviewAgainPull(github: GitHubState, reviewer: string) {
     submittedAt: review.submitted_at ?? null,
   });
   return {
-    baseRef: { refUpdateRule: null },
+    baseRef: {
+      refUpdateRule: null,
+      rules: {
+        nodes: github.requiredChecks
+          ? [
+              {
+                parameters: {
+                  requiredStatusChecks: github.requiredChecks.map(
+                    (context) => ({ context }),
+                  ),
+                },
+              },
+            ]
+          : [],
+      },
+    },
     baseRefName: "main",
     commits: {
       nodes: [
@@ -304,26 +319,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         return HttpResponse.json({ permission, role_name: permission });
       },
     ),
-    http.get(
-      "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-      () => {
-        requests.push("rules");
-        return HttpResponse.json(
-          github.requiredChecks
-            ? [
-                {
-                  parameters: {
-                    required_status_checks: github.requiredChecks.map(
-                      (context) => ({ context }),
-                    ),
-                  },
-                  type: "required_status_checks",
-                },
-              ]
-            : [],
-        );
-      },
-    ),
     http.post("https://api.github.com/graphql", async ({ request }) => {
       const { operationName, variables } = (await request.json()) as {
         operationName: string;
@@ -346,6 +341,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestRequiredChecks") {
+        requests.push("required checks");
         return HttpResponse.json({
           data: { repository: { pullRequest: reviewAgainPull(github, "") } },
         });
@@ -453,7 +449,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestDraftReadiness") {
+        requests.push("draft readiness");
         const files = github.files === undefined ? [] : github.files;
+        const { baseRef, baseRefName, commits } = reviewAgainPull(github, "");
         return HttpResponse.json({
           data: {
             repository: {
@@ -463,6 +461,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
               agents: github.agentsMd ? { text: github.agentsMd } : null,
               pullRequest: {
                 id: "PR_946",
+                baseRef,
+                baseRefName,
+                commits,
                 files: files && {
                   nodes: files.map((path) => ({ path })),
                   pageInfo: { endCursor: null, hasNextPage: false },
@@ -506,7 +507,15 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
           ...(github.requestedReviewers ?? []),
           ...reviewers,
         ];
-        return HttpResponse.json({}, { status: 201 });
+        return HttpResponse.json(
+          {
+            requested_reviewers: github.requestedReviewers.map((login) => ({
+              login,
+            })),
+            updated_at: new Date().toISOString(),
+          },
+          { status: 201 },
+        );
       },
     ),
   );
@@ -664,7 +673,7 @@ export function route(
   const deps = {
     annotations,
     codeChanges: fixture.codeIndex.codeChanges,
-    threadChanges: conversationChangesThrough({
+    threadChanges: threadChangesThrough({
       inboxItems,
     }),
     db: fixture.db(),

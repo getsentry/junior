@@ -6,7 +6,11 @@ import {
   githubInboxSubjectKinds,
 } from "./inbox-subjects.js";
 import { githubIssueLinks, githubPullRequestLinks } from "./issue-links.js";
-import { linkedGitHubLogin } from "./tool-support/attribution.js";
+import {
+  linkedGitHubLogin,
+  requesterPerson,
+  resolveGitHubRequester,
+} from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 import {
   defineJuniorPlugin,
@@ -118,7 +122,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -126,10 +130,11 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_REDIRECT, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -366,7 +371,7 @@ export function githubPlugin(
     hooks: {
       guardian: { context: githubGuardianContext },
       async threadTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,
@@ -521,7 +526,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {
@@ -611,6 +616,14 @@ export function githubPlugin(
         if (typeof command !== "string") {
           return;
         }
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
+        if (waitReason) {
+          ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
+          return;
+        }
         const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
         if (cloneRedirect) {
           ctx.decision.redirect(cloneRedirect, {
@@ -635,18 +648,10 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_NAME", botName);
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
-        let currentUser;
-        if (ctx.actor) {
-          try {
-            currentUser = (await ctx.users.resolveActor())?.user;
-          } catch {
-            currentUser = undefined;
-          }
-        }
         const actorTrailers = additionalActorCoauthorTrailers({
-          actors: [...(ctx.actor ? [ctx.actor] : []), ...(ctx.actors ?? [])],
+          actors: ctx.actors ?? [],
           botEmail,
-          currentUser,
+          owner: requesterPerson(await resolveGitHubRequester(ctx)),
         });
         ctx.env.set(
           "JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS",

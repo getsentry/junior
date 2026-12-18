@@ -18,8 +18,6 @@ import {
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
@@ -32,7 +30,7 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 async function fireTimer(harness: TurnHarness, intent: string) {
-  const app = patchConfig(testApp(), { turnEngine: "core" });
+  const app = testApp();
   await createTimerWatch(app, {
     threadId: harness.threadId,
     creator: { actor: ACTOR },
@@ -42,7 +40,6 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createThreadWorkQueueTestAdapter(),
   });
   await harness.engineCtx.executor
     .db()

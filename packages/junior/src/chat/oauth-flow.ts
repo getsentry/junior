@@ -30,7 +30,7 @@ import * as z from "zod";
 
 type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 
-export type OAuthStatePayload = {
+type OAuthStatePayload = {
   userId: string;
   provider: string;
   actor: Actor;

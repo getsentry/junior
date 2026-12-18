@@ -6,7 +6,7 @@ import {
 } from "@/chat/services/subscribed-decision";
 import type { AppContext } from "@/app/context-types";
 
-export interface SubscribedReplyPolicyDeps {
+interface SubscribedReplyPolicyDeps {
   bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
   completeDecision: Parameters<
     typeof decideSubscribedSlackThreadReply
@@ -20,7 +20,7 @@ export interface SubscribedReplyDecision {
   shouldUnsubscribe?: boolean;
 }
 
-export type SubscribedReplyPolicy = (
+type SubscribedReplyPolicy = (
   args: SubscribedDecisionInput,
 ) => Promise<SubscribedReplyDecision>;
 
