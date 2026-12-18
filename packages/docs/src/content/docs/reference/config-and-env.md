@@ -374,6 +374,24 @@ new stream.
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
 
+## MCP gateway
+
+`createApp({ mcpGateway: { agents } })` turns on the
+[MCP gateway](/operate/mcp-gateway/) at `/api/mcp-gateway`. Each entry of
+`agents` is the name of an agent and its client ID, which must be an `https`
+URL. Only these agents can sign in. The gateway is off when the option is
+unset, and there is no environment variable for it.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  mcpGateway: {
+    agents: {
+      "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+    },
+  },
+});
+```
+
 ## Allowed domains
 
 `createApp({ allowedDomains })` is one list of domains for Slack and the

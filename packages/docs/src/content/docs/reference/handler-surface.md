@@ -20,7 +20,7 @@ Handled `GET` routes:
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 
-When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/threads`, `/api/threads/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route.
+When `createApp({ dashboard })` mounts `@sentry/junior-dashboard`, the dashboard package owns `/`, `/conversations`, `/conversations/*`, `/locations`, `/locations/*`, `/people`, `/people/*`, `/system`, `/system/*`, `/_junior/dashboard/assets/*`, `/auth/login`, `/api/auth/*`, and the authenticated product API routes `/api/health`, `/api/runtime`, `/api/plugins`, `/api/plugins/*`, `/api/plugin-reports`, `/api/openapi.json`, `/api/skills`, `/api/skills/*`, `/api/threads`, `/api/threads/*`, `/api/locations`, `/api/locations/*`, `/api/people`, `/api/people/*`, `/api/config`, and `/api/me`; use `/health` for unauthenticated health checks. Plugin API routes are mounted under `/api/plugins/:plugin/*` and inherit auth. The dashboard also authenticates the ACP browser confirmation route and `/_junior/connections/:provider/callback`, where a person returns after they connect an MCP account in **Settings**.
 
 Handled `POST` routes:
 
@@ -52,6 +52,18 @@ routes:
 - `GET` and `POST /_junior/mcp/authorize/:authorizationId` (dashboard consent page)
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
+
+When the app also sets `mcpGateway`, Junior exposes a second MCP server at
+`POST /api/mcp-gateway`, with its own OAuth routes:
+
+- `GET /.well-known/oauth-protected-resource/api/mcp-gateway`
+- `GET /.well-known/oauth-authorization-server/api/mcp-gateway/oauth`
+- `GET /api/mcp-gateway/oauth/authorize`
+- `POST /api/mcp-gateway/oauth/token`
+- `GET` and `POST /_junior/mcp-gateway/authorize/:authorizationId` (dashboard consent page)
+
+Only the agents in `mcpGateway.agents` can sign in, and a token of one MCP
+server does not work on the other. See [MCP Gateway](/operate/mcp-gateway/).
 
 A separate OAuth server signs in Junior's iOS app for the REST API
 (`/api/*`). Its issuer is `<origin>/api/oauth`, with these routes:

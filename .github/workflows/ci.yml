@@ -67,11 +67,13 @@ jobs:
               - .github/actions/**
             core:
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
               - packages/junior-testing/**
             dashboard:
               - packages/junior-dashboard/**
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
               - scripts/check-dashboard-bundle-size*.mjs
               - scripts/dashboard-bundle-size-baseline.json
@@ -84,6 +86,7 @@ jobs:
             example:
               - apps/example/**
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
             ios:
               - apps/ios/**

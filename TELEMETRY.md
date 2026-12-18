@@ -62,6 +62,7 @@ attributes. Nested logs and spans inherit them.
   `app.github.repository`.
 - `mcp.tool_call.completed` (audit) is each successful MCP tool call.
   `app.credential.account` is `service_account` or `actor`.
+  `app.mcp.client_id` is the agent that made the call through the MCP gateway.
 - `oauth.callback.completed` and `mcp.oauth_callback.completed` (audit): a
   person connected an account, and Junior now holds their token. The plugin
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
@@ -115,6 +116,7 @@ attributes. Nested logs and spans inherit them.
 | Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugins/prompt-history.ts`                                |
 | MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`) | `chat/tools/skill/call-mcp-tool.ts` |
+| Call or tool list of the MCP gateway failed | `mcp_gateway.request.failed` (exception; `app.mcp.client_id`) | `mcp-gateway/route.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `conversation.image.*`, `gen_ai.execute_tool` (`webSearch`)    | `chat/slack/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |
