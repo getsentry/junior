@@ -3,6 +3,8 @@ import * as z from "zod";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { juniorTurnInbox } from "@/db/schema";
+import { HELD_INPUT_SKIP_REASONS } from "@/threads/held-input";
+import type { HoldReason } from "./held-input-notes";
 import { turnInputPayloadSchema } from "./input-payload";
 import { compat__personMessageId } from "./compat__message-id";
 import type { HostEngineContext } from "./engine-context";
@@ -14,7 +16,7 @@ const KEPT_AS_NOTE = "compat__keptAsNote";
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
-  inputIds: readonly string[],
+  { inputIds, reason }: { inputIds: readonly string[]; reason: HoldReason },
 ): Promise<void> {
   if (inputIds.length === 0) {
     return;
@@ -54,6 +56,7 @@ export async function compat__writeHeldInputs(
           ...(authorIdentityId ? { authorIdentityId } : undefined),
           meta: {
             ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
+            skippedReason: HELD_INPUT_SKIP_REASONS[reason],
             [KEPT_AS_NOTE]: true,
           },
         },

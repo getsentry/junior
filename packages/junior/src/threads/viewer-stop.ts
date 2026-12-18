@@ -47,6 +47,7 @@ export async function stopThreadTurnForViewer(
     const result = await stopThread(app, {
       threadId,
       threadStore,
+      returnedToUserIds: webActorUserIds(viewer),
     });
     if (result.status !== "requested") {
       return {

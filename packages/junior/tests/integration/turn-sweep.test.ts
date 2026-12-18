@@ -275,6 +275,30 @@ describe("Turn sweep", () => {
     ]);
   });
 
+  it("records the inputs of a Turn whose workers all died before they read them", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await db()
+      .update(juniorTurns)
+      .set({ attempts: 5 })
+      .where(eq(juniorTurns.id, turnId));
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "attempts_exhausted",
+    });
+    expect(
+      (await harness.events()).flatMap(({ data }) =>
+        data.type === "turn_started" || data.type === "turn_failed"
+          ? [data.type]
+          : data.type === "message" && data.role === "user"
+            ? [data.text]
+            : [],
+      ),
+    ).toEqual(["How many Turns?", "turn_started", "turn_failed"]);
+  });
+
   it("takes over a running Turn whose worker died and whose redelivery was lost", async () => {
     const turnId = await claimWithoutMessage();
     await age(turnId, 10);

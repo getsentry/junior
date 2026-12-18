@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import * as z from "zod";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
@@ -31,11 +31,19 @@ import {
   turnEventKeyPrefix,
 } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
+import {
+  juniorThreadEvents,
+  juniorTurnInbox,
+  juniorTurnOutbox,
+} from "@/db/schema";
 import {
   threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
+import {
+  compat__hasWrittenTurnStart,
+  compat__unwrittenInputEvents,
+} from "@/turn-steps/compat__inputs-read";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import {
@@ -305,7 +313,23 @@ export async function compat__writeTurnEnded(
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
-  if (!turn || !endedAt || !turn.startedAt) {
+  if (!turn || !endedAt) {
+    return;
+  }
+  const opening = (await compat__hasWrittenTurnStart({ executor }, turn))
+    ? []
+    : (
+        await compat__unwrittenInputEvents(
+          { executor },
+          () => turn.turnId,
+          and(
+            eq(juniorTurnInbox.turnId, turn.turnId),
+            isNotNull(juniorTurnInbox.attemptedAt),
+          ),
+          turn.state === "cancelled" ? "turn cancelled" : undefined,
+        )
+      )?.events;
+  if (!opening) {
     return;
   }
   const [pending] = await executor
@@ -390,6 +414,7 @@ export async function compat__writeTurnEnded(
     await createSqlThreadEventStore(executor, state).append(
       turn.threadId,
       [
+        ...opening,
         ...(await compatReplyEvents(
           { executor, state },
           turn.threadId,

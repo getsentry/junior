@@ -1,7 +1,11 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
-import { juniorThreads } from "@/db/schema";
+import {
+  juniorThreadEvents,
+  juniorThreads,
+  juniorTurnInbox,
+} from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { turnStartedKey } from "@/threads/turn-keys";
@@ -188,6 +192,84 @@ async function threadContextCursor(
     ),
   });
   return seq === undefined ? {} : { threadContextThroughSeq: seq };
+}
+
+export async function compat__unwrittenInputEvents(
+  { executor }: Pick<EngineContext, "executor">,
+  turnIdOf: (firstInputId: string) => string,
+  where: SQL | undefined,
+  skippedReason: string | undefined,
+) {
+  const rows = await executor
+    .db()
+    .select({
+      inputId: juniorTurnInbox.id,
+      actorIdentityId: juniorTurnInbox.actorIdentityId,
+      payload: juniorTurnInbox.payload,
+      sentAt: juniorTurnInbox.sentAt,
+      source: juniorTurnInbox.source,
+    })
+    .from(juniorTurnInbox)
+    .where(where)
+    .orderBy(
+      asc(juniorTurnInbox.sentAt),
+      asc(juniorTurnInbox.createdAt),
+      asc(juniorTurnInbox.idempotencyKey),
+    );
+  const [first] = rows;
+  if (!first) {
+    return undefined;
+  }
+  const turnId = turnIdOf(first.inputId);
+  const messages = rows.map((row, index) => {
+    const message = compat__inputMessageEvent(row, index === 0);
+    return skippedReason
+      ? {
+          ...message,
+          data: {
+            ...message.data,
+            meta: { ...message.data.meta, replied: false, skippedReason },
+          },
+        }
+      : message;
+  });
+  return {
+    turnId,
+    events: [
+      ...messages,
+      {
+        idempotencyKey: turnStartedKey(turnId),
+        createdAtMs: Date.now(),
+        data: {
+          type: "turn_started" as const,
+          turnId,
+          inputMessageIds: rows.map(compat__personMessageId),
+          surface:
+            inputSource(first.source).kind === "slack"
+              ? ("slack" as const)
+              : ("api" as const),
+        },
+      },
+    ],
+  };
+}
+
+export async function compat__hasWrittenTurnStart(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: { threadId: string; turnId: string },
+): Promise<boolean> {
+  const [row] = await executor
+    .db()
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, turn.threadId),
+        eq(juniorThreadEvents.idempotencyKey, turnStartedKey(turn.turnId)),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 async function turnSurface(

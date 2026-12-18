@@ -90,7 +90,18 @@ describe("Automated-Turn limit holds", { timeout: 120_000 }, () => {
         stoppedAt: null,
         automatedTurnLimitAt: expect.any(Date),
       });
-      expect(limitNotices(await fixture.events(childId))).toHaveLength(1);
+      const events = await fixture.events(childId);
+      expect(limitNotices(events)).toHaveLength(1);
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "message",
+          payload: expect.objectContaining({
+            meta: expect.objectContaining({
+              skippedReason: "automated turn limit",
+            }),
+          }),
+        }),
+      );
     });
 
     it("ends a child's hold when its parent sends new work", async () => {
