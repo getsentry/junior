@@ -15,7 +15,9 @@ import {
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
 } from "@/inbox/deliveries";
+import { inboxItemQuestion } from "@/inbox/request";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import { buttonUserInputField } from "@/inbox/user-input-request";
 import { cutInboxItemTitle } from "@/inbox/tool-support";
 import { getInboxItem, isInboxItemOpen, type InboxItem } from "@/inbox/store";
 import {
@@ -34,11 +36,12 @@ import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { isActiveInSlack } from "./slack";
 import {
-  readWebPushConfig,
+  readPushConfig,
   sendPushNotificationToUser,
+  type PushConfig,
   type PushNotificationKind,
-  type WebPushConfig,
-} from "./web-push";
+  type PushNotificationQuestion,
+} from "./push";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 
 const SLACK_CARD_PUSH_DELAY_MS = 5 * 60_000;
@@ -124,7 +127,7 @@ async function deliverPush(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   args: {
     afterSlackCard?: boolean;
-    config: WebPushConfig;
+    config: PushConfig;
     db: JuniorDatabase;
     item: InboxItem;
     kind: PushNotificationKind;
@@ -164,18 +167,30 @@ async function deliverPush(
   }
   const title = inboxItemHeadline(item);
   const repeatsTitle = title === cutInboxItemTitle(item.body);
+  const question = pushQuestion(item);
   await sendPushNotificationToUser({
     config: args.config,
     db,
     kind: args.kind,
     payload: {
       body: repeatsTitle ? "" : notificationPreview(item.body),
+      ...(question ? { question } : undefined),
       tag: item.id,
       title,
       url: args.url,
     },
     userId,
   });
+}
+
+function pushQuestion(item: InboxItem): PushNotificationQuestion | undefined {
+  const request = inboxItemQuestion(item.request);
+  const field = request && buttonUserInputField(request);
+  if (!field) return undefined;
+  return {
+    fieldId: field.id,
+    options: field.options.map((option) => option.label),
+  };
 }
 
 function pushesToAssignees(item: InboxItem) {
@@ -187,11 +202,14 @@ function pushesToAssignees(item: InboxItem) {
 }
 
 export async function syncInboxItemPush(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   itemId: string,
   options: { item?: InboxItem | undefined; slackWaited?: boolean } = {},
 ): Promise<void> {
-  const config = readWebPushConfig(app);
+  const config = readPushConfig(app);
   if (!config) return;
   await runBestEffort(
     async () => {
@@ -256,10 +274,13 @@ function wakePushUrl(
 }
 
 export async function pushInboxSnoozeWakes(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
-  const config = readWebPushConfig(app);
+  const config = readPushConfig(app);
   if (!config) return;
   await mapBounded(wakes, (wake) =>
     runBestEffort(
@@ -298,10 +319,13 @@ export async function pushInboxSnoozeWakes(
 }
 
 export async function pushThreadInboxItemsNow(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   rootThreadId: string,
 ): Promise<void> {
-  if (!readWebPushConfig(app)) return;
+  if (!readPushConfig(app)) return;
   await runBestEffort(
     async () => {
       const rows = await app.sql
@@ -337,7 +361,7 @@ export async function pushThreadInboxItemsNow(
 async function pushAfterSlackCard(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,
-  config: WebPushConfig,
+  config: PushConfig,
   timerId: string,
   unassigned: Set<string>,
 ): Promise<void> {
@@ -376,7 +400,7 @@ async function pushAfterSlackCard(
 }
 
 export async function runInboxItemPushTimers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {
@@ -387,7 +411,7 @@ export async function runInboxItemPushTimers(
     nowMs,
   });
   if (timerIds.length === 0) return;
-  const config = readWebPushConfig(app);
+  const config = readPushConfig(app);
   const unassigned = new Set<string>();
   if (config) {
     await mapBounded(timerIds, (id) =>

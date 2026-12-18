@@ -11,11 +11,12 @@ import {
   saveNotificationSchedule,
   savePushToken,
 } from "@/chat/notifications/store";
-import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
 import {
-  readWebPushConfig,
+  readPushConfig,
   sendPushNotificationToUser,
-} from "@/chat/notifications/web-push";
+} from "@/chat/notifications/push";
+import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
+import { readWebPushConfig } from "@/chat/notifications/web-push";
 import { throwApiError } from "../http";
 import {
   defineOperation,
@@ -191,7 +192,7 @@ export const sendTestNotificationOperation = defineOperation({
   output: testNotificationResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
   run: async (viewer, _input, { app }) => {
-    const config = readWebPushConfig(app);
+    const config = readPushConfig(app);
     if (!config) throwApiError(503, "Push notifications are not configured.");
     const result = await sendPushNotificationToUser({
       config,

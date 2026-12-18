@@ -355,7 +355,7 @@ const TURN_COMPLETED_STATES = {
 function reportEventData(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     canExposePayload: boolean;
@@ -587,7 +587,7 @@ function childKind(
 export function projectThreadReportEventPage(args: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   canExposePayload: boolean;
   threadIds?: ReadonlySet<string>;

@@ -70,7 +70,7 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
 export function getRegistrations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): PluginRegistration[] {
   return [...app.plugins, ...coreRegistrations(app)];

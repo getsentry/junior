@@ -23,7 +23,7 @@ import {
   NOTIFICATIONS_REGISTRATION_NAME,
   notificationsTaskRegistration,
 } from "@/chat/notifications/task";
-import { readWebPushConfig } from "@/chat/notifications/web-push";
+import { readPushConfig } from "@/chat/notifications/push";
 import {
   RELATED_THREADS_REGISTRATION_NAME,
   relatedThreadsRegistration,
@@ -62,7 +62,7 @@ export function apiRoutePrefix(name: string): string {
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): PluginRegistration[] {
   return [
@@ -75,6 +75,6 @@ export function coreRegistrations(
     relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
   ];
 }
