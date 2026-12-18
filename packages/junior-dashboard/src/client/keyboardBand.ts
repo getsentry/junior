@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
-import { DESKTOP_LAYOUT_QUERY } from "./layoutMedia";
+import { isMobileLayout } from "./layoutMedia";
 import {
   isEditableElement,
   mobileViewportMetrics,
@@ -35,7 +35,6 @@ export function useKeyboardBand(): MobileViewportMetrics | undefined {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const desktop = window.matchMedia(DESKTOP_LAYOUT_QUERY);
     let restingLayoutHeight = Math.round(
       Math.max(window.innerHeight, document.documentElement.clientHeight),
     );
@@ -50,7 +49,7 @@ export function useKeyboardBand(): MobileViewportMetrics | undefined {
             document.documentElement.clientHeight || layoutHeight,
           editableFocused: isEditableElement(document.activeElement),
           layoutHeight,
-          mobile: !desktop.matches,
+          mobile: isMobileLayout(),
           restingLayoutHeight,
           visualHeight: viewport.height,
           visualOffsetTop: viewport.offsetTop,

@@ -24,7 +24,7 @@ import {
   useSidebarFits,
 } from "../../threads/threadSidebarLayout";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
-import { DESKTOP_LAYOUT_QUERY } from "../../layoutMedia";
+import { isDesktopLayout } from "../../layoutMedia";
 import { FOCUS_REPLY_STATE, COMPOSER_PATH } from "../../threads/threadRoutes";
 import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
 import { paneRowLinkState } from "../../inbox/threadOrigin";
@@ -152,7 +152,7 @@ export function PaneNavProvider(props: {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (!window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) return;
+      if (!isDesktopLayout()) return;
       if (isPlatformShortcut(event, "y", { alt: true })) {
         if (!zenAvailable) return;
         event.preventDefault();
