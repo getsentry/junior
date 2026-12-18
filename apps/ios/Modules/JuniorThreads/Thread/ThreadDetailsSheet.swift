@@ -45,6 +45,7 @@ struct ThreadDetailsSheet: View {
             linkedWorkSection(linkedWork)
           }
           stats
+          liveActivitySection
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -136,6 +137,26 @@ struct ThreadDetailsSheet: View {
           } else {
             stat("Location", location)
           }
+        }
+      }
+    }
+  }
+
+  /// A pinned Thread that Settings tracks stays on while it is pinned.
+  private var liveActivitySection: some View {
+    let pinnedTracked = app.tracksPinnedThreads && thread.pinnedAt != nil
+    return section("Live Activity") {
+      VStack(alignment: .leading, spacing: 4) {
+        Toggle(
+          isOn: Binding(
+            get: { app.tracksLiveActivity(thread) },
+            set: { app.setTracksLiveActivity(thread, $0, working: state.isWorking) })
+        ) {
+          Text("Track with a Live Activity").type(.xs).foregroundStyle(Tokens.text)
+        }
+        .disabled(pinnedTracked)
+        if pinnedTracked {
+          Text("Settings tracks pinned threads.").type(.xs).foregroundStyle(Tokens.textMuted)
         }
       }
     }
