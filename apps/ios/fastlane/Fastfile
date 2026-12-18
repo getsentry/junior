@@ -15,14 +15,16 @@ TEAM_ID = "97JCY7859U"
 STICKERS_BUNDLE_ID = "#{BUNDLE_ID}.stickers"
 SHARE_BUNDLE_ID = "#{BUNDLE_ID}.share"
 WIDGETS_BUNDLE_ID = "#{BUNDLE_ID}.widgets"
+NOTIFICATIONS_BUNDLE_ID = "#{BUNDLE_ID}.notifications"
 # Each target that a beta signs, and its bundle ID.
 TARGETS = {
   "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID, "JuniorShare" => SHARE_BUNDLE_ID,
-  "JuniorWidgets" => WIDGETS_BUNDLE_ID
+  "JuniorWidgets" => WIDGETS_BUNDLE_ID, "JuniorNotifications" => NOTIFICATIONS_BUNDLE_ID
 }.freeze
 # The extensions' bundle IDs, which create_signing registers, and their names.
 EXTENSIONS = {
-  STICKERS_BUNDLE_ID => "Junior Stickers", SHARE_BUNDLE_ID => "Junior Share", WIDGETS_BUNDLE_ID => "Junior Widgets"
+  STICKERS_BUNDLE_ID => "Junior Stickers", SHARE_BUNDLE_ID => "Junior Share", WIDGETS_BUNDLE_ID => "Junior Widgets",
+  NOTIFICATIONS_BUNDLE_ID => "Junior Notifications"
 }.freeze
 
 def profile(bundle_id) = "match AppStore #{bundle_id}"
