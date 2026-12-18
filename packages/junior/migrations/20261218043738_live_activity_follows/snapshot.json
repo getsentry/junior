@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "50edef38-a78a-4bd2-83a1-7f95c3f27ee1",
+  "id": "4da4d76a-c7ac-4dbf-8d25-8acf71ae624e",
   "prevIds": ["28b18836-82d8-4ed4-9134-49f21dbe8cca"],
   "footprints": [
     {
@@ -29,6 +29,21 @@
         "s|col|public.junior_users.live_activity_pinned_threads",
         "n|col|public.junior_users.live_activity_pinned_threads",
         "e|col|public.junior_users.live_activity_pinned_threads"
+      ],
+      "reads": ["n|tbl|public.junior_users", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_users",
+        "live_activity_stale_minutes"
+      ],
+      "writes": [
+        "s|col|public.junior_users.live_activity_stale_minutes",
+        "n|col|public.junior_users.live_activity_stale_minutes",
+        "e|col|public.junior_users.live_activity_stale_minutes"
       ],
       "reads": ["n|tbl|public.junior_users", "n|sch|public"]
     },
@@ -257,6 +272,22 @@
         "notNull": true,
         "dimensions": 0,
         "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_users",
+        "name": "live_activity_stale_minutes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "60",
         "generated": null,
         "identity": null,
         "entityType": "columns"

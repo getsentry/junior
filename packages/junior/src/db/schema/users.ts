@@ -10,6 +10,7 @@ import type { NotificationSchedule } from "@/chat/notifications/schedule";
 import { timestamptz } from "./timestamps";
 
 export const AUTO_ARCHIVE_DEFAULT_GRACE_HOURS = 24;
+export const LIVE_ACTIVITY_DEFAULT_STALE_MINUTES = 60;
 
 export const juniorUsers = pgTable(
   "junior_users",
@@ -33,6 +34,9 @@ export const juniorUsers = pgTable(
     liveActivityPinnedThreads: boolean("live_activity_pinned_threads")
       .notNull()
       .default(false),
+    liveActivityStaleMinutes: integer("live_activity_stale_minutes")
+      .notNull()
+      .default(LIVE_ACTIVITY_DEFAULT_STALE_MINUTES),
     preferences: jsonb("preferences")
       .$type<Record<string, unknown>>()
       .notNull()

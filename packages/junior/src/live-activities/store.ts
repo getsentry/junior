@@ -8,11 +8,14 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import type { ApnsEnvironment } from "@/chat/notifications/store";
+import { LIVE_ACTIVITY_DEFAULT_STALE_MINUTES } from "@/db/schema/users";
+import type { LiveActivitySettings } from "./schema";
 
 export interface StoredLiveActivity {
   bundleId: string;
   environment: ApnsEnvironment;
   id: string;
+  staleMinutes: number;
   token: string;
   userId: string;
 }
@@ -30,10 +33,12 @@ async function listApnsTokens(
       bundleId: juniorPushTokens.bundleId,
       environment: juniorPushTokens.environment,
       id: juniorPushTokens.id,
+      staleMinutes: juniorUsers.liveActivityStaleMinutes,
       token: juniorPushTokens.address,
       userId: juniorPushTokens.userId,
     })
     .from(juniorPushTokens)
+    .innerJoin(juniorUsers, eq(juniorUsers.id, juniorPushTokens.userId))
     .where(where);
   return rows.flatMap(({ bundleId, environment, ...row }) =>
     bundleId && environment ? [{ ...row, bundleId, environment }] : [],
@@ -110,28 +115,41 @@ export async function setFollow(
     .onConflictDoNothing();
 }
 
-export async function readPinnedThreadsSetting(
+export async function readLiveActivitySettings(
   db: JuniorDatabase,
   userId: string,
-): Promise<boolean> {
+): Promise<LiveActivitySettings> {
   const [row] = await db
-    .select({ pinnedThreads: juniorUsers.liveActivityPinnedThreads })
+    .select({
+      pinnedThreads: juniorUsers.liveActivityPinnedThreads,
+      staleMinutes: juniorUsers.liveActivityStaleMinutes,
+    })
     .from(juniorUsers)
     .where(eq(juniorUsers.id, userId))
     .limit(1);
-  return row?.pinnedThreads ?? false;
+  return (
+    row ?? {
+      pinnedThreads: false,
+      staleMinutes: LIVE_ACTIVITY_DEFAULT_STALE_MINUTES,
+    }
+  );
 }
 
-export async function savePinnedThreadsSetting(
+export async function saveLiveActivitySettings(
   db: JuniorDatabase,
   userId: string,
-  pinnedThreads: boolean,
+  settings: Partial<LiveActivitySettings>,
   nowMs: number,
 ): Promise<void> {
   await db
     .update(juniorUsers)
     .set({
-      liveActivityPinnedThreads: pinnedThreads,
+      ...(settings.pinnedThreads === undefined
+        ? undefined
+        : { liveActivityPinnedThreads: settings.pinnedThreads }),
+      ...(settings.staleMinutes === undefined
+        ? undefined
+        : { liveActivityStaleMinutes: settings.staleMinutes }),
       updatedAt: new Date(nowMs),
     })
     .where(eq(juniorUsers.id, userId));

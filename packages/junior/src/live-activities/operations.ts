@@ -18,15 +18,16 @@ import { resolveViewerTaskCandidate } from "@/automations/read";
 import { pushLiveActivityState, startLiveActivities } from "./push";
 import {
   automationLiveActivitySchema,
+  liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
   type ThreadLiveActivity,
 } from "./schema";
 import {
   readFollow,
-  readPinnedThreadsSetting,
+  readLiveActivitySettings,
   readPinnedTracking,
-  savePinnedThreadsSetting,
+  saveLiveActivitySettings,
   setFollow,
 } from "./store";
 
@@ -172,31 +173,26 @@ export const setAutomationLiveActivityOperation = defineOperation({
 export const getLiveActivitySettingsOperation = defineOperation({
   name: "getLiveActivitySettings",
   description:
-    "Read whether Live Activities on your Apple devices show the work of your pinned Threads.",
+    "Read your Live Activity settings: whether they show your pinned Threads, and after how many minutes with no update they show as stale.",
   input: z.object({}),
   output: liveActivitySettingsSchema,
   annotations: readAnnotations,
-  run: async (viewer, _input, { app }) => ({
-    pinnedThreads: await readPinnedThreadsSetting(app.sql.db(), viewer.id),
-  }),
+  run: async (viewer, _input, { app }) =>
+    await readLiveActivitySettings(app.sql.db(), viewer.id),
   api: { method: "GET", path: "/api/live-activities/settings" },
 });
 
 export const saveLiveActivitySettingsOperation = defineOperation({
   name: "saveLiveActivitySettings",
   description:
-    "Choose whether Live Activities on your Apple devices show the work of your pinned Threads.",
-  input: liveActivitySettingsSchema,
+    "Change your Live Activity settings: whether they show your pinned Threads, and after how many minutes with no update they show as stale.",
+  input: liveActivitySettingsBodySchema,
   output: liveActivitySettingsSchema,
   annotations: writeAnnotations,
-  run: async (viewer, { pinnedThreads }, { app }) => {
-    await savePinnedThreadsSetting(
-      app.sql.db(),
-      viewer.id,
-      pinnedThreads,
-      Date.now(),
-    );
-    return { pinnedThreads };
+  run: async (viewer, settings, { app }) => {
+    const db = app.sql.db();
+    await saveLiveActivitySettings(db, viewer.id, settings, Date.now());
+    return await readLiveActivitySettings(db, viewer.id);
   },
   api: { method: "PUT", path: "/api/live-activities/settings" },
 });
