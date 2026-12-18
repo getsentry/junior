@@ -7,7 +7,7 @@ import type { TurnContextDeps } from "./turn-context";
 
 const SLOT_KEEPING_ENDS = new Set(["wait_expired", "superseded"]);
 
-export async function staleMcpSignInProvider(
+export async function compat__staleMcpSignInProvider(
   { app, executor }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: readonly unknown[],

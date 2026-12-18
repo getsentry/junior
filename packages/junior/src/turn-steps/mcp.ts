@@ -28,7 +28,7 @@ import {
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
-import { staleMcpSignInProvider } from "./stale-mcp-sign-in";
+import { compat__staleMcpSignInProvider } from "./compat__stale-mcp-sign-in";
 import { providersAwaitingSignIn, type McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
@@ -109,7 +109,7 @@ export function openTurnMcp(
       const [awaiting, stale] = connected.length
         ? await Promise.all([
             providersAwaitingSignIn(deps, turn),
-            staleMcpSignInProvider(deps, turn, inputs),
+            compat__staleMcpSignInProvider(deps, turn, inputs),
           ])
         : [new Set<string>(), undefined];
       /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
