@@ -47,5 +47,8 @@ struct JuniorApp: App {
           if phase == .active { app.startTicking() } else { app.stopTicking() }
         }
     }
+    .backgroundTask(.appRefresh(AppModel.liveActivityCheckTask)) { [app = app] in
+      await app.checkLiveActivities()
+    }
   }
 }

@@ -1,6 +1,8 @@
 import ActivityKit
+import BackgroundTasks
 import Foundation
 import JuniorKit
+import UserNotifications
 
 /// A Live Activity shows the work of each Thread that you follow: one that
 /// you turned on in Thread details, each run of an Automation that you
@@ -8,8 +10,16 @@ import JuniorKit
 /// choices live on Junior, so the web dashboard sets them too. Junior starts
 /// the Live Activity with a push when the work starts, and pushes its status
 /// when a Turn ends; while the app is in front, each read of the Thread or
-/// the home list updates it.
+/// the home list updates it. When no push comes, for example because Junior
+/// is down, a background refresh at the stale date reads the Thread, and
+/// ends the Live Activity when Junior cannot be reached.
 extension AppModel {
+  /// The background refresh task of `checkLiveActivities`, which Info.plist
+  /// permits (`BGTaskSchedulerPermittedIdentifiers`).
+  public static var liveActivityCheckTask: String {
+    "\(Bundle.main.bundleIdentifier ?? "io.sentry.junior").live-activities"
+  }
+
   /// The APNs environment of this build's push tokens.
   private static var apnsEnvironment: String {
     #if DEBUG
@@ -42,13 +52,17 @@ extension AppModel {
   /// Show what a read of the Thread found: update its Live Activity while
   /// it works, or end it.
   public func followLiveActivity(_ thread: MCPThread, working: Bool) {
+    Task { await showLiveActivity(thread, working: working) }
+  }
+
+  private func showLiveActivity(_ thread: MCPThread, working: Bool) async {
     guard liveActivity(thread.threadId) != nil else { return }
+    if working { scheduleLiveActivityCheck() }
     let state = ThreadActivityAttributes.ContentState(
       status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title)
     let staleDate = working ? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60)) : nil
     let content = ActivityContent(state: state, staleDate: staleDate)
-    let threadId = thread.threadId.rawValue
-    Task { await Self.show(content, threadId: threadId, ending: !working) }
+    await Self.show(content, threadId: thread.threadId.rawValue, ending: !working)
   }
 
   /// Off the main actor, since an `Activity` is not `Sendable`: it looks the
@@ -78,11 +92,73 @@ extension AppModel {
 
   private func sendPushTokens(of activity: Activity<ThreadActivityAttributes>) {
     let threadId = activity.attributes.threadId
+    scheduleLiveActivityCheck()
     Task { [weak self] in
       for await token in activity.pushTokenUpdates {
         await self?.sendToken(.startLiveActivity, token, ["threadId": .string(threadId)])
       }
     }
+  }
+
+  /// iOS picks when the refresh runs, at the earliest `date`, or when work
+  /// that updates now goes stale. A new request replaces the one before.
+  private func scheduleLiveActivityCheck(at date: Date? = nil) {
+    let request = BGAppRefreshTaskRequest(identifier: Self.liveActivityCheckTask)
+    request.earliestBeginDate = date ?? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60))
+    try? BGTaskScheduler.shared.submit(request)
+  }
+
+  /// The background refresh: for each Live Activity that still shows work
+  /// past its stale date, read its Thread to update or end it. When Junior
+  /// cannot be reached, no push will end it either, so it ends as
+  /// unreachable and, when notifications are on, a notification says so.
+  public func checkLiveActivities() async {
+    let now = Date()
+    var nextCheck: Date?
+    for activity in Self.workingLiveActivities() {
+      if let staleDate = activity.staleDate, staleDate > now {
+        nextCheck = min(nextCheck ?? staleDate, staleDate)
+        continue
+      }
+      do {
+        let state = try await call(.getThread, ["threadId": .string(activity.threadId)], as: ThreadState.self)
+        await showLiveActivity(state.thread, working: state.isWorking)
+      } catch is JuniorAPIError {
+        let content = ActivityContent(
+          state: ThreadActivityAttributes.ContentState(status: Self.unreachableStatus, title: activity.title),
+          staleDate: nil)
+        await Self.show(content, threadId: activity.threadId, ending: true)
+        await Self.notifyUnreachable(activity.threadId)
+      } catch {}
+    }
+    if let nextCheck { scheduleLiveActivityCheck(at: nextCheck) }
+  }
+
+  /// The status that the widget shows as "Couldn't reach Junior".
+  private static let unreachableStatus = "unreachable"
+
+  /// A stale Live Activity counts as past its stale date.
+  nonisolated private static func workingLiveActivities() -> [(threadId: String, title: String?, staleDate: Date?)] {
+    Activity<ThreadActivityAttributes>.activities.compactMap { activity in
+      let content = activity.content
+      guard [.active, .stale].contains(activity.activityState), content.state.status == ThreadStatus.working.rawValue
+      else { return nil }
+      let staleDate = activity.activityState == .stale ? Date.distantPast : content.staleDate
+      return (threadId: activity.attributes.threadId, title: content.state.title, staleDate: staleDate)
+    }
+  }
+
+  /// No Thread title, since a locked device shows no message content.
+  nonisolated private static func notifyUnreachable(_ threadId: String) async {
+    let center = UNUserNotificationCenter.current()
+    let status = await center.notificationSettings().authorizationStatus
+    guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
+    let content = UNMutableNotificationContent()
+    content.title = "Couldn't reach Junior"
+    content.body = "A thread that you follow may have stopped. Open Junior to check."
+    content.threadIdentifier = threadId
+    try? await center.add(
+      UNNotificationRequest(identifier: "live-activity-unreachable:\(threadId)", content: content, trigger: nil))
   }
 
   /// A failed send is ignored: the app still updates the Live Activity while

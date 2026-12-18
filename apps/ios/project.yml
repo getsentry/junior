@@ -190,6 +190,10 @@ targets:
     sources:
       - path: JuniorWidgets
       - path: Modules/JuniorState/ThreadActivityAttributes.swift
+    dependencies:
+      - package: JuniorKit
+      - package: Sentry
+        product: Sentry
     configFiles:
       Debug: Config/JuniorWidgets.xcconfig
       Test: Config/JuniorWidgets.xcconfig
