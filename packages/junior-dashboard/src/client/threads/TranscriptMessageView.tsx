@@ -109,6 +109,7 @@ export const TranscriptMessageView = memo(
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
+            pages={roleKind === "assistant"}
             threadId={props.conversation.threadId}
           />
         ) : null}

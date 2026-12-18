@@ -186,3 +186,45 @@ test("previews conversation images and pages through them", async ({
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
 });
+
+test("renders an HTML page that Junior sends inline", async ({
+  page,
+  dashboard,
+}) => {
+  await page.goto(
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
+  );
+  const frame = page.getByTitle("Empty state options");
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    frame,
+    "up",
+  );
+  await frame.scrollIntoViewIfNeeded();
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  const content = frame.contentFrame();
+  await expect(
+    content.getByRole("heading", { name: "No automations yet" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await content.getByRole("tab", { name: "B · Guided" }).click();
+  await expect(
+    content.getByRole("heading", { name: "Set up your first automation" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await screenshot(page, "conversation-html-page");
+
+  await page
+    .getByRole("button", { name: "View source of empty-state-options.html" })
+    .click();
+  const source = page.getByRole("dialog", {
+    name: "empty-state-options.html",
+  });
+  await expect(source.getByText("Read about automations")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+});
