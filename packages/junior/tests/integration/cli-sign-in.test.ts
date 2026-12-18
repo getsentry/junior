@@ -107,6 +107,7 @@ async function devServerCallback(
   };
   const options = {
     botName: devServer.config.bot.name,
+    callback: "gateway" as const,
     engineCtx: createEngineContext(devServer),
   };
   return signIn.kind === "mcp"

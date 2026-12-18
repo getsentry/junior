@@ -285,17 +285,19 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       const clientId =
         "https://junior.example.test/api/oauth/client-metadata/mcp/eval-auth";
       useEvalMcpClientMetadataDocument(clientId);
-      const { fixture, links, approveLatest } = await budgetFixture();
+      const { fixture, links } = await budgetFixture();
       mockGuardianModel(["allow"]);
       fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
 
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
       expect(links()).toHaveLength(1);
-      const authorization = new URL(links()[0]!);
+      const opened = await fixture.openLink(links()[0]!);
+      const authorization = new URL(opened.providerUrl);
       expect(authorization.searchParams.get("client_id")).toBe(clientId);
 
-      await approveLatest();
+      await fixture.finishSignIn(opened);
+      await fixture.drain();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
 
       const document = await fixture.request(new URL(clientId).pathname);
@@ -354,8 +356,9 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
           }
           await fixture.drain();
 
-          const approval = await fetch(links()[0]!, { redirect: "manual" });
-          const page = await fixture.request(approval.headers.get("location")!);
+          const page = await fixture.finishSignIn(
+            await fixture.openLink(links()[0]!),
+          );
           await fixture.drain();
 
           expect(await page.text()).toContain("no longer waits");
@@ -462,7 +465,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         method: call.method,
         to: call.params["users"] ?? call.params["channel"],
         inThread: call.params["thread_ts"] !== undefined,
-        link: hasAuthorizeLink(String(call.params["text"])),
+        link: hasSignInLink(String(call.params["text"])),
       }));
 
     it("shows a channel's link to the requester only, ephemerally", async () => {
@@ -722,8 +725,9 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.drain();
       expect(links()).toHaveLength(2);
 
-      const approval = await fetch(links()[0]!, { redirect: "manual" });
-      const page = await fixture.request(approval.headers.get("location")!);
+      const page = await fixture.finishSignIn(
+        await fixture.openLink(links()[0]!),
+      );
       await fixture.drain();
 
       expect(page.status).toBe(400);
@@ -857,21 +861,23 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await approveLatest();
 
       expect(links()).toHaveLength(2);
+      const opened = await fixture.openLink(links()[1]!);
       expect(
-        new URL(links()[1]!).searchParams.get("scope")?.split(" "),
+        new URL(opened.providerUrl).searchParams.get("scope")?.split(" "),
       ).toContain("mcp:write");
-      await approveLatest();
+      await fixture.finishSignIn(opened);
+      await fixture.drain();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 });
 
-function hasAuthorizeLink(text: string): boolean {
+function hasSignInLink(text: string): boolean {
   return (text.match(/https:\/\/[^\s|>)]+/g) ?? []).some((link) => {
     const url = new URL(link);
     return (
-      url.origin === "https://eval-auth.example.test" &&
-      url.pathname === "/oauth/authorize"
+      url.origin === "https://junior.example.test" &&
+      url.pathname.startsWith("/_junior/connect/")
     );
   });
 }

@@ -13,10 +13,14 @@ import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
 import { logAudit, logException } from "@/chat/logging";
 
 import { recordAuthenticationLinked } from "@/threads/projection";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthCallbackRoute,
+} from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
@@ -69,6 +73,7 @@ function callbackPages(botName: string) {
 
 interface McpOAuthCallbackOptions {
   botName: string;
+  callback: OAuthCallbackRoute;
   engineCtx: HostEngineContext;
 }
 
@@ -236,6 +241,17 @@ export async function GET(
 
   try {
     const pendingSession = await getMcpAuthSession(app, state);
+    const rejected = pendingSession
+      ? await rejectCallbackFromOtherBrowser(app, request, {
+          botName: options.botName,
+          callback: options.callback,
+          provider,
+          state,
+        })
+      : undefined;
+    if (rejected) {
+      return rejected;
+    }
     const attempt =
       pendingSession?.provider === provider
         ? await readMcpAuthorizationAttempt(

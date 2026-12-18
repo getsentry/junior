@@ -17,6 +17,7 @@ Handled `GET` routes:
 - `/`
 - `/health`
 - `/api/internal/heartbeat`
+- `/_junior/connect/:linkId` (opens a personal sign-in link; the provider callback must finish in the same browser)
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 

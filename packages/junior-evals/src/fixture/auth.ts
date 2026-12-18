@@ -17,7 +17,13 @@ export async function completeAuthorization(args: {
   if (!link) {
     throw new Error(`The agent gave ${args.userId} no authorization link`);
   }
-  const approval = await fetch(link, { redirect: "manual" });
+  const opened = await args.app.request(link);
+  const providerUrl = opened.headers.get("location");
+  const cookie = opened.headers.get("set-cookie")?.split(";")[0];
+  if (!providerUrl || !cookie) {
+    throw new Error(`The sign-in link returned ${opened.status}`);
+  }
+  const approval = await fetch(providerUrl, { redirect: "manual" });
   const location = approval.headers.get("location");
   if (!location) {
     throw new Error(`The authorization link returned ${approval.status}`);
@@ -30,6 +36,7 @@ export async function completeAuthorization(args: {
   }
   const response = await args.app.request(
     `${callback.pathname}${callback.search}`,
+    { headers: { cookie } },
   );
   if (response.status !== 200) {
     throw new Error(

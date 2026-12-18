@@ -24,6 +24,7 @@ import type {
   OAuthAuthorization,
   OAuthAuthorizationRequest,
 } from "@/chat/oauth-authorization";
+import { createOAuthGatewayLink } from "@/chat/oauth-gateway";
 import { buildSlackOAuthAuthorizationMessage } from "@/chat/slack/oauth-authorization-message";
 import type { KnownBlock } from "@slack/types";
 import * as z from "zod";
@@ -181,15 +182,28 @@ export async function deliverPrivateMessage(
 }
 
 export async function deliverOAuthAuthorization(
-  app: Pick<AppContext, "config">,
-  request: OAuthAuthorizationRequest,
+  app: Pick<AppContext, "config" | "state">,
+  providerRequest: OAuthAuthorizationRequest,
   input: {
     authorization?: OAuthAuthorization | undefined;
     channelId?: string | undefined;
+    state: string;
     threadTs?: string | undefined;
     userId: string;
   },
 ): Promise<PrivateDeliveryResult> {
+  const request =
+    input.authorization?.callback === "loopback"
+      ? providerRequest
+      : {
+          ...providerRequest,
+          authorizationUrl: await createOAuthGatewayLink(app, {
+            authorizationUrl: providerRequest.authorizationUrl,
+            credentialUserId: input.userId,
+            expiresInMs: providerRequest.expiresInMs,
+            state: input.state,
+          }),
+        };
   if (input.authorization) {
     await input.authorization.deliver(request);
     return "in_context";
@@ -298,6 +312,7 @@ export async function startOAuthFlow(
     delivery: await deliverOAuthAuthorization(app, authorizationRequest, {
       authorization: input.authorization,
       channelId: input.channelId,
+      state,
       threadTs: input.threadTs,
       userId: input.actorId,
     }),

@@ -1,5 +1,8 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthCallbackRoute,
+} from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 
 import { formatProviderLabel, parseOAuthStatePayload } from "@/chat/oauth-flow";
@@ -8,6 +11,7 @@ import { formatProviderLabel, parseOAuthStatePayload } from "@/chat/oauth-flow";
 import { postSlackMessage } from "@/chat/slack/outbound";
 
 import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
+import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 
 import type { AppContext } from "@/app/context-types";
@@ -47,6 +51,7 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
   botName: string;
+  callback: OAuthCallbackRoute;
   catalog: AppContext["catalog"];
   engineCtx: HostEngineContext;
 }
@@ -228,6 +233,16 @@ export async function GET(
       "This authorization link does not match the expected provider.",
       400,
     );
+  }
+
+  const rejected = await rejectCallbackFromOtherBrowser(app, request, {
+    botName: options.botName,
+    callback: options.callback,
+    provider,
+    state,
+  });
+  if (rejected) {
+    return rejected;
   }
 
   await stateAdapter.delete(stateKey);
