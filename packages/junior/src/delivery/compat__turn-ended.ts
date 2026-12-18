@@ -7,7 +7,6 @@ import { toStoredThreadMessage } from "@/threads/messages";
 import { selectMessageCardRefs } from "@/threads/pending-cards";
 import { threadTakesDestination } from "@/threads/destination-rule";
 import { claimProviderThread } from "@/threads/sql/bindings";
-import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createSqlStore } from "@/threads/sql/store";
 import { startLocationSlackThread } from "@/threads/sql/location";
@@ -462,11 +461,6 @@ export async function compat__writeTurnEnded(
           !blocked && history !== undefined && asksPerson(history),
         liveWatch,
       }),
-    );
-    await compat__recordCoreProgress(
-      executor.db(),
-      turn.threadId,
-      endedAt.getTime(),
     );
   });
 }

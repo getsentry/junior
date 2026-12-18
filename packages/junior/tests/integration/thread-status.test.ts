@@ -1,17 +1,10 @@
 import { eq } from "drizzle-orm";
 import { http } from "msw";
-import { describe, expect, it, vi } from "vitest";
-import {
-  acceptedThreadMessageSchema,
-  archiveThreadsResponseSchema,
-} from "@/api/schema";
-import {
-  threadExecutionStatusSql,
-  threadIsActiveSql,
-} from "@/threads/sql/status";
+import { describe, expect, it } from "vitest";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import { settleStaleWorkingThreads } from "@/threads/sql/stored-status";
 import { juniorThreads } from "@/db/schema";
-import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 import { heldReply, type AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { mswServer } from "../msw/server";
@@ -62,7 +55,6 @@ async function readerStatus(threadId: string) {
     .sql.db()
     .select({
       active: threadIsActiveSql(juniorThreads),
-      execution: threadExecutionStatusSql(juniorThreads),
       status: juniorThreads.status,
     })
     .from(juniorThreads)
@@ -263,38 +255,6 @@ describe("Conversation status", { timeout: 60_000 }, () => {
       const last = Date.parse((await detail(fixture, threadId)).lastProgressAt);
       expect(last).toBeGreaterThan(first);
       expect(last).toBeGreaterThanOrEqual(sentAt);
-    });
-  });
-
-  describe("turn-lifecycle:status-failed-execution-reset", () => {
-    it("archives as done after a later Turn ends a failed execution", async () => {
-      const { threadId, fixture } = await webThread();
-      await testApp()
-        .sql.db()
-        .update(juniorThreads)
-        .set({ executionStatus: "failed" })
-        .where(eq(juniorThreads.threadId, threadId));
-      fixture.model.reply("SECOND-DONE");
-      await sendSecondMessage(fixture, threadId);
-
-      vi.useFakeTimers({
-        toFake: ["Date"],
-        now: Date.now() + (AUTO_ARCHIVE_DEFAULT_GRACE_HOURS + 1) * 3_600_000,
-      });
-      const archived = await fixture
-        .webRequest("/api/threads/archive", {
-          body: JSON.stringify({ filter: "done" }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        })
-        .finally(() => {
-          vi.useRealTimers();
-        });
-      expect(archiveThreadsResponseSchema.parse(await archived.json())).toEqual(
-        {
-          threads: [{ threadId, archivedAt: expect.any(String) }],
-        },
-      );
     });
   });
 

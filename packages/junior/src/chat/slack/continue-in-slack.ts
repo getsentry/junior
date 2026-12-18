@@ -182,11 +182,7 @@ export async function continueThreadInSlack(
 ): Promise<ContinueInSlackResult> {
   const { channel, conversation } = args;
   const threadId = conversation.threadId;
-  if (
-    conversation.execution.status === "running" ||
-    conversation.execution.status === "paused" ||
-    (await isCoreTurnOpen(app, threadId))
-  ) {
+  if (await isCoreTurnOpen(app, threadId)) {
     return { status: "busy" };
   }
   const executor = app.sql;

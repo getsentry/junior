@@ -116,7 +116,6 @@ describe("conversation child agents API", () => {
       .update(juniorThreads)
       .set({
         archivedAt: new Date(3_500),
-        executionUpdatedAt: new Date(3_000),
         status: "stopped",
         stoppedAt: new Date(3_000),
       })
@@ -205,7 +204,7 @@ describe("conversation child agents API", () => {
           status: "working",
           title: "Plan review",
           treeState: "working",
-          updatedAt: new Date(1_000).toISOString(),
+          updatedAt: new Date(1_500).toISOString(),
           watching: false,
           workingSince: new Date(1_200).toISOString(),
         },

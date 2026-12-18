@@ -26,13 +26,6 @@ export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
 
 export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;
 
-export type ThreadExecutionStatus =
-  | "pending"
-  | "running"
-  | "paused"
-  | "idle"
-  | "failed";
-
 export interface ThreadRunMetrics {
   durationMs: number;
   usage?: AgentTurnUsage;
@@ -42,8 +35,6 @@ export interface ThreadExecution {
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   runId?: string | undefined;
-  status: ThreadExecutionStatus;
-  updatedAtMs?: number | undefined;
 }
 
 export interface Thread {

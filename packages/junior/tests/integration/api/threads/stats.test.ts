@@ -62,11 +62,7 @@ describe("conversation stats API", () => {
         }),
         threadId: "slack:C1:recent",
         createdAtMs: Date.parse("2026-06-15T11:50:00.000Z"),
-        execution: {
-          runId: "turn-recent",
-          status: "idle",
-          updatedAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
-        },
+        execution: { runId: "turn-recent" },
         lastActivityAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
         metrics: {
           durationMs: 1_500,
@@ -96,11 +92,7 @@ describe("conversation stats API", () => {
           teamId: "T1",
           channelId: "D1",
         },
-        execution: {
-          runId: "turn-failed",
-          status: "failed",
-          updatedAtMs: Date.parse("2026-06-15T11:01:00.000Z"),
-        },
+        execution: { runId: "turn-failed" },
         lastActivityAtMs: Date.parse("2026-06-15T11:01:00.000Z"),
         metrics: {
           durationMs: 500,
@@ -129,11 +121,7 @@ describe("conversation stats API", () => {
       await store.recordExecution({
         threadId: "local:test:scheduler-daily",
         createdAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
-        execution: {
-          runId: "turn-scheduler",
-          status: "running",
-          updatedAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
-        },
+        execution: { runId: "turn-scheduler" },
         metrics: null,
         lastActivityAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
         source: "scheduler",
@@ -178,11 +166,7 @@ describe("conversation stats API", () => {
       await store.recordExecution({
         threadId: "advisor:child",
         createdAtMs: childAt.getTime(),
-        execution: {
-          runId: "turn-child",
-          status: "idle",
-          updatedAtMs: childAt.getTime(),
-        },
+        execution: { runId: "turn-child" },
         lastActivityAtMs: childAt.getTime(),
         metrics: { durationMs: 4, usage: { totalTokens: 7 } },
         source: "internal",
@@ -261,7 +245,7 @@ describe("conversation stats API", () => {
           createdAtMs: atMs,
           lastActivityAtMs: atMs,
           updatedAtMs: atMs,
-          execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
+          execution: { runId: turnId },
           metrics: {
             durationMs: 100,
             usage: { totalTokens: 10, cost: { total: 0.001 } },
@@ -344,11 +328,7 @@ describe("conversation stats API", () => {
         await store.recordExecution({
           threadId,
           createdAtMs: overheadAt.getTime(),
-          execution: {
-            runId: `turn-overhead-${threadId}`,
-            status: "idle",
-            updatedAtMs: overheadAt.getTime(),
-          },
+          execution: { runId: `turn-overhead-${threadId}` },
           lastActivityAtMs: overheadAt.getTime(),
           metrics: { durationMs: 10, usage: { cost: { total: costUsd } } },
           updatedAtMs: overheadAt.getTime(),

@@ -9,10 +9,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import {
-  threadExecutionStatusSql,
-  threadIsActiveSql,
-} from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import type { ThreadMetric } from "@/db/schema/thread-metrics";
 import { microUsdSql } from "@/db/micro-usd";
@@ -260,8 +257,8 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
       email: juniorUsers.primaryEmailNormalized,
-      executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      turnActive: threadIsActiveSql(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
       parentThreadId: juniorThreads.parentThreadId,
