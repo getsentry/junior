@@ -300,10 +300,8 @@ describe("Conversation status", { timeout: 60_000 }, () => {
 
   describe("turn-lifecycle:status-stale-working-settles", () => {
     it("settles a working Thread once no work is open, but not while a message waits", async () => {
-      const { threadId, fixture } = await webThread(
-        "FIRST-DONE",
-        "SECOND-DONE",
-      );
+      const { threadId, fixture } = await webThread();
+      fixture.model.reply("SECOND-DONE");
       const db = testApp().sql.db();
       await postSecondMessage(fixture, threadId);
       expect(await settleStaleWorkingThreads(db, 10)).toBe(0);
