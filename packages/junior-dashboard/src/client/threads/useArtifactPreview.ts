@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router";
 import { hasPanelSpace } from "../components/DetailsPanel";
 import {
   isArtifactPreviewCard,
+  isPublishedArtifactCard,
   type ArtifactPreviewCard,
 } from "./ArtifactPreviewPanel";
 import { useArtifactCommentsStore } from "./artifactComments";
@@ -21,18 +22,19 @@ export function useArtifactPreview(
   const [searchParams, setSearchParams] = useSearchParams();
   const slug = searchParams.get(THREAD_PREVIEW_PARAM);
   const annotations = detail?.annotations;
-  const preview = useMemo(() => {
-    if (!slug) return undefined;
+  const [preview, published] = useMemo(() => {
+    let previewCard: ArtifactPreviewCard | undefined;
+    let publishedCard: ArtifactPreviewCard | undefined;
+    if (!slug) return [previewCard, publishedCard];
     for (const annotation of annotations ?? []) {
-      if (
-        annotation.kind === "object" &&
-        isArtifactPreviewCard(annotation) &&
-        annotation.subject?.id === slug
-      ) {
-        return annotation;
+      if (annotation.kind !== "object" || annotation.subject?.id !== slug) {
+        continue;
       }
+      if (isArtifactPreviewCard(annotation)) previewCard ??= annotation;
+      else if (isPublishedArtifactCard(annotation))
+        publishedCard ??= annotation;
     }
-    return undefined;
+    return [previewCard, previewCard ? undefined : publishedCard];
   }, [annotations, slug]);
   const editing = searchParams.get(THREAD_PREVIEW_EDIT_PARAM) === "1";
   const setPreview = useCallback(
@@ -57,7 +59,14 @@ export function useArtifactPreview(
   );
   const comments = useArtifactCommentsStore(preview, threadId);
   useAutoOpenArtifactPreview({ threadId, detail, open: setPreview });
-  return [preview, setPreview, comments, editing, setEditing] as const;
+  return [
+    preview,
+    setPreview,
+    comments,
+    editing,
+    setEditing,
+    published,
+  ] as const;
 }
 
 function useAutoOpenArtifactPreview(props: {

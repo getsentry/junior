@@ -5,6 +5,7 @@ import { ObjectIcon } from "../components/ObjectIcon";
 import {
   type ArtifactPreviewCard,
   isArtifactPreviewCard,
+  isPublishedArtifactCard,
   OpenArtifactPreviewContext,
 } from "./ArtifactPreviewPanel";
 import { DetailsRow, DetailsSection } from "./DetailsList";
@@ -12,7 +13,7 @@ import { DetailsRow, DetailsSection } from "./DetailsList";
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
 
 type ThreadArtifact = {
-  preview?: ArtifactPreviewCard;
+  card?: ArtifactPreviewCard;
   slug: string;
   title: string;
   url: string;
@@ -42,32 +43,42 @@ export function threadArtifacts(
       title: annotation.title,
       url: annotation.url,
     };
-    if (isArtifactPreviewCard(annotation)) artifact.preview ??= annotation;
+    if (isArtifactPreviewCard(annotation)) artifact.card = annotation;
+    else if (isPublishedArtifactCard(annotation)) artifact.card ??= annotation;
     bySlug.set(slug, artifact);
   }
   return [...bySlug.values()];
 }
 
 export function ThreadArtifacts(props: {
+  all?: boolean;
   artifacts: readonly ThreadArtifact[];
+  onShowAll?: () => void;
 }) {
   const openPreview = use(OpenArtifactPreviewContext);
+  const rows = props.artifacts.map((artifact) => {
+    const { card } = artifact;
+    return (
+      <DetailsRow
+        key={artifact.slug}
+        icon={<ObjectIcon decorative objectType="web_page" size={16} />}
+        title={artifact.title}
+        {...(card && openPreview
+          ? { onClick: () => openPreview(card) }
+          : { href: artifact.url })}
+      />
+    );
+  });
+  if (props.all) {
+    return (
+      <ul aria-label="Artifacts" className="-mx-1.5 my-0 grid list-none p-0">
+        {rows.map((row) => (
+          <li key={row.key}>{row}</li>
+        ))}
+      </ul>
+    );
+  }
   return (
-    <DetailsSection
-      rows={props.artifacts.map((artifact) => {
-        const { preview } = artifact;
-        return (
-          <DetailsRow
-            key={artifact.slug}
-            icon={<ObjectIcon decorative objectType="web_page" size={16} />}
-            title={artifact.title}
-            {...(preview && openPreview
-              ? { onClick: () => openPreview(preview) }
-              : { href: artifact.url })}
-          />
-        );
-      })}
-      title="Artifacts"
-    />
+    <DetailsSection onShowAll={props.onShowAll} rows={rows} title="Artifacts" />
   );
 }
