@@ -27,18 +27,14 @@ export async function showCodeChannelStatus(
   channelId: string,
   status: CodeChannelStatus,
 ): Promise<void> {
-  await bestEffort("agents.sessions.setStatus", () =>
-    setCodeChannelStatus(app, channelId, status),
-  );
+  await bestEffort(() => setCodeChannelStatus(app, channelId, status));
 }
 
 export async function endCodeChannelTurn(
   app: SessionApp,
   args: { channelId: string; threadId: string },
 ): Promise<void> {
-  await bestEffort("agents.conversations.setView", () =>
-    syncCodeChanges(app, args),
-  );
+  await bestEffort(() => syncCodeChanges(app, args));
   await showCodeChannelStatus(
     app,
     args.channelId,
@@ -102,10 +98,7 @@ function pullRequestStatus(
   return states.includes("merged") ? "merged" : "closed";
 }
 
-async function bestEffort(
-  method: string,
-  task: () => Promise<void>,
-): Promise<void> {
+async function bestEffort(task: () => Promise<void>): Promise<void> {
   try {
     await task();
   } catch (error) {
@@ -114,7 +107,7 @@ async function bestEffort(
       return;
     }
     logWarn("slack.code_channel.sync_failed", {
-      "app.slack.method": method,
+      "exception.message": error.message,
       ...(error.apiError
         ? { "app.slack.api_error_code": error.apiError }
         : undefined),

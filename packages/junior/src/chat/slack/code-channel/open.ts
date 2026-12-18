@@ -43,12 +43,9 @@ type OpenCodeChannelResult =
   | { status: "opened"; channelId: string; threadId: string }
   | { status: "refused"; error: string };
 
-function codeChannelThreadId(
-  originThreadId: string,
-  idempotencyKey: string,
-): string {
+function codeChannelThreadId(...parts: string[]): string {
   const digest = createHash("sha256")
-    .update(`${originThreadId}\0${idempotencyKey}`)
+    .update(parts.join("\0"))
     .digest("hex")
     .slice(0, 32);
   return `code-channel:${digest}`;
@@ -96,7 +93,7 @@ async function bindCodeChannelThread(
     threadId: string;
     title: string;
   },
-): Promise<string> {
+): Promise<void> {
   const destination = {
     platform: "slack" as const,
     teamId: args.teamId,
@@ -127,7 +124,6 @@ async function bindCodeChannelThread(
       `Code channel ${args.channelId} is bound to another Thread`,
     );
   }
-  return args.threadId;
 }
 
 export async function adoptCodeChannel(
@@ -147,14 +143,12 @@ export async function adoptCodeChannel(
     throw error;
   });
   if (!info?.codeChannel || !isPublicSlackChannel(info)) return undefined;
-  const digest = createHash("sha256")
-    .update(`${args.teamId}\0${channelId}`)
-    .digest("hex")
-    .slice(0, 32);
-  return await bindCodeChannelThread(app, {
+  const threadId = codeChannelThreadId(args.teamId, channelId);
+  await bindCodeChannelThread(app, {
     channelId,
     teamId: args.teamId,
-    threadId: `code-channel:${digest}`,
+    threadId,
     title: info.codeChannel.title ?? info.name ?? channelId,
   });
+  return threadId;
 }

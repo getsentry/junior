@@ -1,10 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { archiveCodeChannel } from "@/chat/slack/code-channel/api";
-import {
-  closeThreadCodeChannel,
-  readThreadCodeChannel,
-} from "@/chat/slack/code-channel/thread";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
+import { unbindWholeChannel } from "@/threads/sql/bindings";
 import { sendSlackReply } from "@/chat/slack/reply";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -61,7 +59,10 @@ export function createCloseCodeChannelTool(
         threadId: context.threadId,
       });
       await archiveCodeChannel(app, channel.channelId, summaryTs);
-      await closeThreadCodeChannel(app, context.threadId);
+      await unbindWholeChannel(app.sql, {
+        provider: "slack",
+        threadId: context.threadId,
+      });
       return { channel_id: channel.channelId };
     },
   });

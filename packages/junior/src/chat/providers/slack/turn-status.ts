@@ -185,19 +185,17 @@ export async function settleCodeChannelTurn(
   app: StepStatusApp,
   engineCtx: Pick<EngineContext, "executor">,
   turn: { turnId: string; threadId: string; state: string },
-): Promise<boolean> {
-  const channel = await readThreadCodeChannel(app, turn.threadId);
-  if (!channel) return false;
-  if (turn.state !== "completed" && turn.state !== "failed") return true;
+  channel: { channelId: string; teamId: string },
+): Promise<void> {
+  if (turn.state !== "completed" && turn.state !== "failed") return;
   const next = await findOpenTurn(engineCtx, turn.threadId);
-  if (next && next.turnId !== turn.turnId) return true;
+  if (next && next.turnId !== turn.turnId) return;
   await inWorkspace(app, channel, () =>
     endCodeChannelTurn(app, {
       channelId: channel.channelId,
       threadId: turn.threadId,
     }),
   );
-  return true;
 }
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {

@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import {
   getThreadIdByWholeChannel,
   getWholeChannelOfThread,
-  unbindWholeChannel,
 } from "@/threads/sql/bindings";
 
 export async function readCodeChannelThreadId(
@@ -31,11 +30,4 @@ export async function readThreadCodeChannel(
         teamId: binding.providerTenantId,
       }
     : undefined;
-}
-
-export async function closeThreadCodeChannel(
-  app: Pick<AppContext, "sql">,
-  threadId: string,
-): Promise<void> {
-  await unbindWholeChannel(app.sql, { provider: "slack", threadId });
 }

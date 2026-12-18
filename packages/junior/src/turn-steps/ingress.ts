@@ -164,15 +164,16 @@ async function slackFacts(
   const slackMessage = Message.fromJSON(saved.message);
   const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
-  const threadTs = (await ownsWholeChannel(app.sql, {
+  const inCodeChannel = await ownsWholeChannel(app.sql, {
     provider: "slack",
     providerDestinationId: destination.channelId,
     providerTenantId: destination.teamId,
     threadId: message.threadId,
-  }))
-    ? raw?.threadTs !== raw?.messageTs
-      ? raw?.threadTs
-      : undefined
+  });
+  const repliedTs =
+    raw?.threadTs !== raw?.messageTs ? raw?.threadTs : undefined;
+  const threadTs = inCodeChannel
+    ? repliedTs
     : (raw?.threadTs ?? raw?.messageTs);
   const channelFacts = await resolveSlackChannelFacts(
     app,

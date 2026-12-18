@@ -23,6 +23,7 @@ import {
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
@@ -76,8 +77,8 @@ async function settleTurnReceipts(
   if (!turn) {
     return;
   }
-  const inCodeChannel = await settleCodeChannelTurn(app, engineCtx, turn);
-  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
+  const codeChannel = await readThreadCodeChannel(app, turn.threadId);
+  if (receipts.length === 0 && !slackStatusTarget(inputs) && !codeChannel) {
     return;
   }
   if (turn.state === "completed") {
@@ -91,7 +92,11 @@ async function settleTurnReceipts(
     }
     await settledTurnReplies(engineCtx, turnId);
   }
-  if (!inCodeChannel) await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (codeChannel) {
+    await settleCodeChannelTurn(app, engineCtx, turn, codeChannel);
+  } else {
+    await clearTurnStatus(app, engineCtx, turn, inputs);
+  }
   if (receipts.length === 0) {
     return;
   }

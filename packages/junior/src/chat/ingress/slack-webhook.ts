@@ -499,7 +499,6 @@ async function handleSlackEvent(args: {
             channelId,
             teamId: installation.teamId,
           });
-          if (!threadId && !event.thread_ts) return;
           if (threadId) {
             if (
               !(await isSlackWorkspaceMember(args.services.app, event, state))

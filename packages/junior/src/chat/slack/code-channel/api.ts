@@ -122,7 +122,7 @@ export async function setCodeChannelProperties(
   channelId: string,
   codeChannel: {
     context_bar_items: ContextBarItem[];
-    pr_status?: PullRequestStatus;
+    pr_status: PullRequestStatus;
   },
 ): Promise<void> {
   await callAgentsMethod(app, "agents.conversations.setProperties", {
