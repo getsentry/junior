@@ -65,11 +65,10 @@ For Claude Code, add the gateway, start `claude`, and run `/mcp`. Select `junior
 claude mcp add --transport http junior-tools https://<your-domain>/api/mcp-gateway
 ```
 
-For Codex, add the gateway, then sign in:
+For Codex, add the gateway. Codex starts the sign-in at once:
 
 ```bash
 codex mcp add junior-tools --url https://<your-domain>/api/mcp-gateway
-codex mcp login junior-tools
 ```
 
 The agent opens your browser. Sign in with Google if the dashboard asks you to. Select **Allow** only if you started this connection.
@@ -137,7 +136,7 @@ The first request returns `401` with a `WWW-Authenticate` header. The second req
 | "No Linear account is connected"                | Connect the account in **Settings**, under **Identities**. Then ask the agent to try again.                                                                                                                   |
 | A provider has no tools                         | Nobody has connected an account of this provider. Connect one, then reconnect the MCP server in the agent.                                                                                                    |
 | A new tool of a provider is missing             | The gateway keeps the tool list of a provider for up to 30 days, and reads it again on each call to that provider. Call another tool of the same provider, then reconnect the MCP server in the agent.        |
-| The agent asks you to connect again             | The connection is 30 days old, or an admin removed the agent from the list.                                                                                                                                   |
+| The agent asks you to connect again             | The connection is 30 days old, or the agent is not on the list anymore. In Claude Code, run `/mcp`. For Codex, run `codex mcp login junior-tools`.                                                             |
 
 ## Next step
 

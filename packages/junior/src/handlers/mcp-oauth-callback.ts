@@ -176,7 +176,7 @@ export async function GET(
     return htmlResponse(options.botName, "missing_state");
   }
   const signIn = await getMcpAuthSession(app, state);
-  if (signIn && !signIn.coreTurn) {
+  if (signIn && !signIn.threadId) {
     return mcpConnectionCallback(app, provider, url.search);
   }
   if (error) {

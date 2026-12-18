@@ -94,7 +94,7 @@ async function finishMcpSignIn(
   const session = await getMcpAuthSession(app, state);
   if (
     !session ||
-    session.coreTurn ||
+    session.threadId ||
     session.provider !== provider ||
     session.userId !== user.id
   ) {
