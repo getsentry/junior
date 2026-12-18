@@ -8,6 +8,7 @@ import {
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomationRuns } from "./automation-runs";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";

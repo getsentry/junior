@@ -1,0 +1,34 @@
+# Only the composition root (`app.ts`, `app/`, `cli/`) builds the engine
+# context. The composition root marks its import with an inline
+# `ast-grep-ignore`. `ignores` lists the files that import createEngineContext
+# today, and `metadata.baseline` gives the number of imports that each file may
+# keep.
+id: no-engine-context-outside-root
+language: TypeScript
+severity: error
+message: Only the composition root (app.ts, app/, cli/) builds the engine context. Take it from the app context.
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/chat/ingress/slack-passive-route.ts
+  - packages/junior/src/threads/cancel-inputs.ts
+  - packages/junior/src/threads/session-stop.ts
+  - packages/junior/src/threads/steer-pending-messages.ts
+  - packages/junior/src/turn-steps/inbound-append.ts
+  - packages/junior/src/turn-steps/ingress.ts
+metadata:
+  baseline:
+    packages/junior/src/chat/ingress/slack-passive-route.ts: 1
+    packages/junior/src/threads/cancel-inputs.ts: 1
+    packages/junior/src/threads/session-stop.ts: 1
+    packages/junior/src/threads/steer-pending-messages.ts: 1
+    packages/junior/src/turn-steps/inbound-append.ts: 1
+    packages/junior/src/turn-steps/ingress.ts: 1
+rule:
+  kind: import_statement
+  not:
+    regex: ^import\s+type\b
+  has:
+    kind: import_specifier
+    regex: ^createEngineContext\b
+    stopBy: end

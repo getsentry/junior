@@ -6,6 +6,7 @@ import {
   SUPERSEDED_END,
   TURN_PRIORITY,
   type TurnLease,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
 import { juniorTurns } from "@/db/schema/turns";

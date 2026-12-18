@@ -17,6 +17,7 @@ import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 import { turnFailureLabels } from "./turn-failure";

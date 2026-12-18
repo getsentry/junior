@@ -14,11 +14,13 @@ import {
 import {
   escapeSlackMrkdwnText,
   normalizeSlackReplyMarkdown,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/mrkdwn";
 import {
   buildSlackUserInputForm,
   slackUserInputAnswerNote,
   slackUserInputText,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/user-input";
 import { buttonUserInputField } from "@/inbox/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";

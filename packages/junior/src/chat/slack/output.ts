@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/hooks/prompt";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { isTableRow, normalizeSlackReplyMarkdown } from "@/chat/slack/mrkdwn";
 
 const MAX_INLINE_CHARS = 4000;

@@ -1,5 +1,6 @@
 import { del, get, issueSignedToken, presignUrl, put } from "@vercel/blob";
 import * as z from "zod";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { rangeHeader, type AttachmentStorage } from "./storage";
 
 const BLOB_API_VERSION = "12";

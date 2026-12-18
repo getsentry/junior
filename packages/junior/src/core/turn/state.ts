@@ -37,6 +37,7 @@ import {
 import type { StepResult } from "@/core/turn/step";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";

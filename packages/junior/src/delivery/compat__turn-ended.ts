@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { selectMessageCardRefs } from "@/threads/pending-cards";
 import { threadTakesDestination } from "@/threads/destination-rule";
 import { claimProviderThread } from "@/threads/sql/bindings";

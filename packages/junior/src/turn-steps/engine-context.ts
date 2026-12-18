@@ -16,6 +16,7 @@ import {
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
 import { recordCreatedObjectNote } from "./created-object-note";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { recordFailureNotice } from "./failure-notice";
 import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
