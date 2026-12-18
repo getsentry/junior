@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { juniorThreads, juniorIdentities } from "@/db/schema";
+import { juniorThreads, juniorIdentities, juniorTurns } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
 
 export async function turnActorIdentityId(
@@ -37,7 +38,7 @@ export async function recordTurn(
     actorIdentityId: await turnActorIdentityId(app, fixture, args.actor),
     threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
+    execution: { runId: args.runId },
     lastActivityAtMs: args.atMs,
     metrics: {
       durationMs: args.durationMs ?? 0,
@@ -88,11 +89,7 @@ export async function seedPeople(
     actorIdentityId: await turnActorIdentityId(app, fixture, alice),
     threadId: "slack:C1:123",
     createdAtMs: Date.parse("2026-06-10T10:03:00.000Z"),
-    execution: {
-      runId: "turn-1",
-      status: "running",
-      updatedAtMs: Date.parse("2026-06-10T10:04:00.000Z"),
-    },
+    execution: { runId: "turn-1" },
     lastActivityAtMs: Date.parse("2026-06-10T10:04:00.000Z"),
     metrics: {
       durationMs: 1_000,
@@ -129,11 +126,7 @@ export async function seedPeople(
       teamId: "T1",
       channelId: "C4",
     },
-    execution: {
-      runId: "turn-2",
-      status: "failed",
-      updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
-    },
+    execution: { runId: "turn-2" },
     lastActivityAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
     metrics: {
       durationMs: 500,
@@ -148,6 +141,12 @@ export async function seedPeople(
     },
     source: "slack",
     updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
+  });
+  await fixture.sql.db().insert(juniorTurns).values({
+    id: randomUUID(),
+    threadId: "slack:C1:123",
+    state: "queued",
+    priority: 0,
   });
   await setThreadStatus(fixture.sql.db(), ["slack:C1:123"], {
     status: "working",

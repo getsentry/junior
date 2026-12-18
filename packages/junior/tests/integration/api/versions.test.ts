@@ -1,4 +1,5 @@
-import { and, eq, max } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, isNull, max } from "drizzle-orm";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -15,7 +16,7 @@ import { setThreadArchive } from "@/threads/archive";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { setThreadTitle } from "@/threads/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { juniorThreadEvents, juniorThreads } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads, juniorTurns } from "@/db/schema";
 import { insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";
 import {
@@ -61,16 +62,39 @@ async function childAgentTurn(threadId: string, atMs: number) {
   await testApp().stores.threads.recordExecution({
     threadId,
     createdAtMs: atMs,
-    execution: {
-      runId: `${threadId}:run`,
-      status: "running",
-      updatedAtMs: atMs,
-    },
+    execution: { runId: `${threadId}:run` },
     lastActivityAtMs: atMs,
     metrics: { durationMs: 50 },
     source: "slack",
     updatedAtMs: atMs,
   });
+}
+
+async function setTurnState(
+  threadId: string,
+  status: "idle" | "running",
+  atMs: number,
+) {
+  const db = testApp().sql.db();
+  if (status === "idle") {
+    await db
+      .update(juniorTurns)
+      .set({ state: "completed", endedAt: new Date(atMs) })
+      .where(
+        and(eq(juniorTurns.threadId, threadId), isNull(juniorTurns.endedAt)),
+      );
+    return;
+  }
+  const [open] = await db
+    .select({ id: juniorTurns.id })
+    .from(juniorTurns)
+    .where(
+      and(eq(juniorTurns.threadId, threadId), isNull(juniorTurns.endedAt)),
+    );
+  if (open) return;
+  await db
+    .insert(juniorTurns)
+    .values({ id: randomUUID(), threadId, state: "queued", priority: 0 });
 }
 
 async function readVersions(
@@ -222,7 +246,7 @@ describe("versions API", () => {
       actorIdentityId,
       threadId: OWN,
       createdAtMs: nowMs,
-      execution: { runId: "turn-1", status: "idle", updatedAtMs: nowMs },
+      execution: { runId: "turn-1" },
       lastActivityAtMs: nowMs,
       metrics: { durationMs: 100, usage: { cost: { total: 0.5 } } },
       source: "slack",
@@ -239,7 +263,7 @@ describe("versions API", () => {
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
-      execution: { runId: "task-turn", status: "idle", updatedAtMs: nowMs },
+      execution: { runId: "task-turn" },
       lastActivityAtMs: nowMs,
       metrics: { durationMs: 100, usage: { cost: { total: 0.25 } } },
       source: "slack",
@@ -257,7 +281,7 @@ describe("versions API", () => {
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
-      execution: { runId: "task-turn", status: "idle", updatedAtMs: nowMs + 1 },
+      execution: { runId: "task-turn" },
       lastActivityAtMs: nowMs,
       metrics: {
         durationMs: 400,
@@ -299,15 +323,7 @@ describe("versions API", () => {
     expect(feedMoved(withRootTool, nextMinute)).toEqual(["activity", "status"]);
 
     const rootTurn = async (status: "idle" | "running", atMs: number) => {
-      await testApp().stores.threads.recordExecution({
-        threadId: OWN,
-        createdAtMs: atMs,
-        execution: { runId: "turn-2", status, updatedAtMs: atMs },
-        lastActivityAtMs: atMs,
-        metrics: { durationMs: 50 },
-        source: "slack",
-        updatedAtMs: atMs,
-      });
+      await setTurnState(OWN, status, atMs);
       return await read();
     };
     const running = await rootTurn("running", nowMs + 60_000);
@@ -335,10 +351,11 @@ describe("versions API", () => {
           createdAtMs: atMs,
         },
       ]);
+      await setTurnState(threadId, status, atMs);
       await testApp().stores.threads.recordExecution({
         threadId,
         createdAtMs: atMs,
-        execution: { runId: "thread-turn", status, updatedAtMs: atMs },
+        execution: { runId: "thread-turn" },
         lastActivityAtMs: atMs,
         metrics: { durationMs: 50 },
         source: "slack",
@@ -367,10 +384,11 @@ describe("versions API", () => {
     expect(feedMoved(threadRestarted, await read())).toEqual(["threads"]);
 
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
+      await setTurnState(`${OWN}:child`, status, atMs);
       await testApp().stores.threads.recordExecution({
         threadId: `${OWN}:child`,
         createdAtMs: atMs,
-        execution: { runId: "task-turn-2", status, updatedAtMs: atMs },
+        execution: { runId: "task-turn-2" },
         lastActivityAtMs: atMs,
         metrics: { durationMs: 50 },
         source: "slack",

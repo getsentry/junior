@@ -1,0 +1,34 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0fca14fb-7292-46e2-8dc6-65bccc1e0a64",
+  "prevIds": ["83ef3588-6f3c-4936-8fc6-72ca4ed9eef0"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "execution_status"
+      ],
+      "writes": ["s|colprop|public.junior_threads.execution_status.default"],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_threads.execution_status"
+      ],
+      "sqlHash": "312467ebdb6f895e"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"execution_status\"]",
+      "set": {
+        "default": "'idle'"
+      }
+    }
+  ]
+}

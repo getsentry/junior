@@ -76,11 +76,7 @@ describe("money totals in micro-USD", () => {
           actorIdentityId,
           threadId,
           createdAtMs: atMs,
-          execution: {
-            runId: `turn-${index}`,
-            status: "idle",
-            updatedAtMs: atMs,
-          },
+          execution: { runId: `turn-${index}` },
           lastActivityAtMs: atMs,
           metrics: { durationMs: 100, usage: { cost: { total: costUsd } } },
           source: "slack",

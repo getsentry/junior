@@ -100,7 +100,7 @@ describe("Automation run cost", () => {
         await threadStore.recordExecution({
           threadId: runThreadId,
           createdAtMs: runAtMs,
-          execution: { runId, status: "idle", updatedAtMs: Date.now() },
+          execution: { runId },
           lastActivityAtMs: Date.now(),
           metrics: {
             durationMs: 1_000,

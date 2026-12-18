@@ -55,7 +55,7 @@ async function anaTurn(
     }),
     threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
+    execution: { runId: args.runId },
     lastActivityAtMs: args.atMs,
     metrics: { durationMs: 1_000 },
     updatedAtMs: args.atMs,

@@ -279,7 +279,7 @@ describe("people list API", () => {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
           threadId,
           createdAtMs: atMs,
-          execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
+          execution: { runId: turnId },
           lastActivityAtMs: atMs,
           metrics: { durationMs: 1_000, usage: { cost: { total: costUsd } } },
           updatedAtMs: atMs,
@@ -297,16 +297,16 @@ describe("people list API", () => {
         lastSeenAt: "2026-06-14T11:00:00.000Z",
         windows: { 7: { threads: 1, costUsd: 0.3, durationMs: 1_000 } },
       });
-      for (const [turnId, at, status] of [
-        ["ana-own-1", "2026-06-13T10:00:00.000Z", "idle"],
-        ["ana-own-2", "2026-06-14T10:30:00.000Z", "failed"],
+      for (const [turnId, at] of [
+        ["ana-own-1", "2026-06-13T10:00:00.000Z"],
+        ["ana-own-2", "2026-06-14T10:30:00.000Z"],
       ] as const) {
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, ana),
           threadId: "slack:C1:ana-own",
           createdAtMs: Date.parse(at),
           destination: { channelId: "C1", platform: "slack", teamId: "T1" },
-          execution: { runId: turnId, status, updatedAtMs: Date.parse(at) },
+          execution: { runId: turnId },
           lastActivityAtMs: Date.parse(at),
           metrics: { durationMs: 0 },
           updatedAtMs: Date.parse(at),

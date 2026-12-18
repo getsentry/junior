@@ -10,13 +10,8 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { readThreadFeedFromSql } from "@/threads/list";
 import { SLACK_DESTINATION, THREAD_ID } from "../fixtures/thread-work";
-import {
-  createConfiguredJuniorSqlFixture,
-  createJuniorSqlFixture,
-  useDatabase,
-} from "../fixtures/sql";
+import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 
 useDatabase();
@@ -300,7 +295,7 @@ describe("conversation SQL store", () => {
         threadId: THREAD_ID,
         createdAtMs: 2_000,
         destination,
-        execution: { status: "idle", updatedAtMs: 2_000 },
+        execution: {},
         lastActivityAtMs: 2_000,
         metrics: null,
         updatedAtMs: 2_000,
@@ -356,9 +351,7 @@ describe("conversation SQL store", () => {
             slackUserId: "U123",
           },
           title: "SQL conversation store",
-          execution: {
-            status: "idle",
-          },
+          execution: {},
         },
       ]);
       expect(threads[0]?.execution).not.toHaveProperty("pendingCount");
@@ -776,7 +769,7 @@ describe("conversation SQL store", () => {
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: { status: "idle", updatedAtMs: 3_000 },
+        execution: {},
         lastActivityAtMs: 3_000,
         metrics: null,
         source: "event",
@@ -1146,8 +1139,6 @@ INSERT INTO junior_threads (
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
           runId: "run-new",
-          status: "running",
-          updatedAtMs: 5_000,
         },
         metrics: null,
         lastActivityAtMs: 5_000,
@@ -1157,11 +1148,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-old",
-          status: "idle",
-          updatedAtMs: 4_000,
-        },
+        execution: { runId: "run-old" },
         metrics: null,
         lastActivityAtMs: 6_000,
         title: "Stale execution",
@@ -1174,8 +1161,6 @@ INSERT INTO junior_threads (
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
           runId: "run-new",
-          status: "running",
-          updatedAtMs: 5_000,
         },
       });
     } finally {
@@ -1193,11 +1178,7 @@ INSERT INTO junior_threads (
         threadId: THREAD_ID,
         createdAtMs: 500,
         destination: SLACK_DESTINATION,
-        execution: {
-          runId: "run-opaque",
-          status: "running",
-          updatedAtMs: 1_000,
-        },
+        execution: { runId: "run-opaque" },
         metrics: {
           durationMs: 100,
           usage: { totalTokens: 100, cost: { total: 0.01 } },
@@ -1208,11 +1189,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-1",
-          status: "running",
-          updatedAtMs: 2_000,
-        },
+        execution: { runId: "run-1" },
         metrics: {
           durationMs: 1_000,
           usage: {
@@ -1230,11 +1207,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-2",
-          status: "running",
-          updatedAtMs: 3_000,
-        },
+        execution: { runId: "run-2" },
         metrics: null,
         lastActivityAtMs: 3_000,
         updatedAtMs: 3_000,
@@ -1242,11 +1215,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-1",
-          status: "idle",
-          updatedAtMs: 4_000,
-        },
+        execution: { runId: "run-1" },
         metrics: {
           durationMs: 1_500,
           usage: {
@@ -1264,11 +1233,7 @@ INSERT INTO junior_threads (
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-1",
-          status: "running",
-          updatedAtMs: 3_500,
-        },
+        execution: { runId: "run-1" },
         metrics: { durationMs: 1, usage: { totalTokens: 1 } },
         lastActivityAtMs: 3_500,
         updatedAtMs: 3_500,
@@ -1341,8 +1306,6 @@ ORDER BY metric
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
           runId: "run-worker",
-          status: "running",
-          updatedAtMs: 5_000,
         },
         metrics: null,
         lastActivityAtMs: 5_000,
@@ -1351,11 +1314,7 @@ ORDER BY metric
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          runId: "run-summary",
-          status: "failed",
-          updatedAtMs: 6_000,
-        },
+        execution: { runId: "run-summary" },
         metrics: null,
         lastActivityAtMs: 6_000,
         updatedAtMs: 6_000,
@@ -1366,8 +1325,6 @@ ORDER BY metric
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
           runId: "run-summary",
-          status: "failed",
-          updatedAtMs: 6_000,
         },
       });
     } finally {
@@ -1390,10 +1347,7 @@ ORDER BY metric
       await store.recordExecution({
         threadId: THREAD_ID,
         createdAtMs: 1_000,
-        execution: {
-          status: "running",
-          updatedAtMs: 6_000,
-        },
+        execution: {},
         metrics: null,
         lastActivityAtMs: 6_000,
         updatedAtMs: 6_000,
@@ -1405,42 +1359,6 @@ ORDER BY metric
         updatedAtMs: 6_000,
       });
     } finally {
-      await fixture.close();
-    }
-  });
-
-  it("reads an idle SQL execution with no Turn as idle", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      vi.useFakeTimers({ now: 2_000 });
-      const store = createSqlStore(fixture.sql, testApp().state);
-      await migrateSchema(fixture.sql);
-      await store.recordExecution({
-        threadId: THREAD_ID,
-        createdAtMs: 1_000,
-        destination: SLACK_DESTINATION,
-        execution: {
-          runId: "run-completed",
-          status: "idle",
-          updatedAtMs: 2_000,
-        },
-        metrics: null,
-        lastActivityAtMs: 2_000,
-        updatedAtMs: 2_000,
-      });
-      await expect(
-        readThreadFeedFromSql(testApp(), { limit: 1 }),
-      ).resolves.toMatchObject({
-        threads: [
-          expect.objectContaining({
-            threadId: THREAD_ID,
-            status: "idle",
-          }),
-        ],
-      });
-    } finally {
-      vi.useRealTimers();
       await fixture.close();
     }
   });

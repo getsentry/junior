@@ -53,7 +53,6 @@ import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
 import {
   destinationFromRow,
-  executionStatusFromValue,
   msFromDate,
   requiredMsFromDate,
   sourceFromValue,
@@ -146,12 +145,9 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     throw new Error("Thread record session source is invalid");
   }
   const execution: ThreadExecution = {
-    status: executionStatusFromValue(row.executionStatus),
     lastCheckpointAtMs: msFromDate(row.lastCheckpointAt),
     lastEnqueuedAtMs: msFromDate(row.lastEnqueuedAt),
     ...(row.runId ? { runId: row.runId } : undefined),
-    updatedAtMs:
-      msFromDate(row.executionUpdatedAt) ?? requiredMsFromDate(row.updatedAt),
   };
   const location = locationFromRow(
     row.location,
@@ -220,10 +216,7 @@ function emptyThread(args: {
     ...(args.destination ? { destination: args.destination } : undefined),
     ...(args.source ? { source: args.source } : undefined),
     ...(args.sessionSource ? { sessionSource: args.sessionSource } : undefined),
-    execution: {
-      status: "idle",
-      updatedAtMs: args.nowMs,
-    },
+    execution: {},
   };
 }
 
@@ -369,10 +362,6 @@ export class SqlStore implements ThreadStore {
           title: current.title ?? args.title,
           lastActivityAtMs: Math.max(current.lastActivityAtMs, activityAtMs),
           updatedAtMs: nowMs,
-          execution: {
-            ...current.execution,
-            updatedAtMs: current.execution.updatedAtMs ?? nowMs,
-          },
           ...(args.visibility ? { visibility: args.visibility } : undefined),
         },
         stored,
@@ -403,18 +392,14 @@ export class SqlStore implements ThreadStore {
       if (!existing && !args.destination) {
         return;
       }
-      const incomingExecutionAt =
-        args.execution.updatedAtMs ?? args.updatedAtMs;
-      const existingExecutionAt =
-        existing?.execution.updatedAtMs ?? existing?.updatedAtMs ?? 0;
+      const incomingExecutionAt = args.updatedAtMs;
+      const existingExecutionAt = existing?.updatedAtMs ?? 0;
       const latestMetricRunId = existing?.executionMetrics?.runId;
       const olderRunFinished =
         args.metrics !== null &&
         args.execution.runId !== undefined &&
         latestMetricRunId !== undefined &&
         latestMetricRunId !== args.execution.runId &&
-        (args.execution.status === "idle" ||
-          args.execution.status === "failed") &&
         (await readThreadRunMetrics(this.executor, {
           threadId: args.threadId,
           runId: args.execution.runId,
@@ -647,9 +632,7 @@ export class SqlStore implements ThreadStore {
         );
       }
     }
-    const incomingExecutionVersion = sql`coalesce(excluded.execution_updated_at, excluded.updated_at)`;
-    const currentExecutionVersion = sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`;
-    const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
+    const incomingExecutionIsFresh = sql`excluded.updated_at >= ${juniorThreads.updatedAt}`;
     const upsertedDestination = await upsertDestination(
       this.executor.db(),
       destinationUpsertFromDestination({
@@ -729,11 +712,6 @@ export class SqlStore implements ThreadStore {
         createdAt: dateFromMs(conversation.createdAtMs),
         lastActivityAt: dateFromMs(conversation.lastActivityAtMs),
         updatedAt: dateFromMs(conversation.updatedAtMs),
-        executionUpdatedAt:
-          conversation.execution.updatedAtMs === undefined
-            ? null
-            : dateFromMs(conversation.execution.updatedAtMs),
-        executionStatus: conversation.execution.status,
         runId: conversation.execution.runId ?? null,
         lastCheckpointAt:
           conversation.execution.lastCheckpointAtMs === undefined
@@ -765,8 +743,6 @@ export class SqlStore implements ThreadStore {
           createdAt: sql`least(${juniorThreads.createdAt}, excluded.created_at)`,
           lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, excluded.last_activity_at)`,
           updatedAt: sql`greatest(${juniorThreads.updatedAt}, excluded.updated_at)`,
-          executionUpdatedAt: sql`case when ${incomingExecutionIsFresh} then excluded.execution_updated_at else ${juniorThreads.executionUpdatedAt} end`,
-          executionStatus: sql`case when ${incomingExecutionIsFresh} then excluded.execution_status else ${juniorThreads.executionStatus} end`,
           runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
