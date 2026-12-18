@@ -43,6 +43,7 @@ import {
   type PushNotificationQuestion,
 } from "./push";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
+import { reloadWidgets } from "./widget-push";
 
 const SLACK_CARD_PUSH_DELAY_MS = 5 * 60_000;
 
@@ -280,6 +281,10 @@ export async function pushInboxSnoozeWakes(
   >,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
+  await reloadWidgets(
+    app,
+    wakes.map((wake) => wake.userId),
+  );
   const config = readPushConfig(app);
   if (!config) return;
   await mapBounded(wakes, (wake) =>

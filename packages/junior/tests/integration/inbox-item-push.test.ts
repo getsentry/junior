@@ -390,7 +390,7 @@ describe("inbox item push", () => {
     expect(await kinds()).toEqual(["apns_widget"]);
   });
 
-  it("pushes a button ask to an Apple device with its choices, and forgets a device that APNs no longer knows", async () => {
+  it("pushes a button ask to an Apple device with its choices, reloads its widgets, and forgets devices that APNs no longer knows", async () => {
     const { privateKey, publicKey } = generateKeyPairSync("ec", {
       namedCurve: "prime256v1",
     });
@@ -412,6 +412,7 @@ describe("inbox item push", () => {
     });
     api.route("/", createJuniorApi({ app: apnsApp }));
     const token = "ab".repeat(32);
+    const widgetToken = "cd".repeat(32);
     const register = (body: Record<string, string>) =>
       api.request("http://localhost/api/notifications/apns-tokens", {
         body: JSON.stringify({ environment: "development", token, ...body }),
@@ -424,23 +425,24 @@ describe("inbox item push", () => {
     const widget = await register({
       bundleId: "io.sentry.junior",
       kind: "apns_widget",
-      token: "cd".repeat(32),
+      token: widgetToken,
     });
     expect(await widget.json()).toMatchObject({ deviceCount: 2 });
 
     const apple: { body: any; headers: Headers }[] = [];
+    const widgets: { body: any; headers: Headers }[] = [];
     let status = 200;
-    mswServer.use(
+    const appleDevice = (address: string, sent: typeof apple) =>
       http.post(
-        `https://api.sandbox.push.apple.com/3/device/${token}`,
+        `https://api.sandbox.push.apple.com/3/device/${address}`,
         async ({ request }) => {
-          apple.push({ body: await request.json(), headers: request.headers });
+          sent.push({ body: await request.json(), headers: request.headers });
           return status === 200
             ? new HttpResponse(null, { status })
             : HttpResponse.json({ reason: "Unregistered" }, { status });
         },
-      ),
-    );
+      );
+    mswServer.use(appleDevice(token, apple), appleDevice(widgetToken, widgets));
 
     const tools = await turnTools(apnsApp, ana);
     const single = await execute(tools.add, {
@@ -468,6 +470,12 @@ describe("inbox item push", () => {
       alg: "ES256",
       kid: "KEY1234567",
     });
+    expect(widgets).toHaveLength(1);
+    expect(widgets[0]!.body).toEqual({ aps: { "content-changed": true } });
+    expect(widgets[0]!.headers.get("apns-topic")).toBe(
+      "io.sentry.junior.push-type.widgets",
+    );
+    expect(widgets[0]!.headers.get("apns-push-type")).toBe("widgets");
 
     await execute(tools.add, ASK);
     expect(apple[1]!.body).not.toHaveProperty("question");
@@ -475,11 +483,22 @@ describe("inbox item push", () => {
       headers.get("authorization"),
     );
 
+    await execute(tools.update, {
+      id: single.item.id,
+      status: "dismissed",
+      reason: "Rolled back",
+    });
+    expect(widgets).toHaveLength(3);
+
     status = 410;
     await execute(tools.add, { questions: ask("Ship it?") });
     expect(apple).toHaveLength(3);
+    expect(widgets).toHaveLength(4);
     const settings = await api.request("http://localhost/api/notifications");
     expect(await settings.json()).toMatchObject({ deviceCount: 1 });
+    expect(
+      await listPushTokens(apnsApp.sql.db(), ana.id, ["apns_widget"]),
+    ).toEqual([]);
   });
 
   it("pushes a plugin item again on the same item when its ask changes", async () => {
