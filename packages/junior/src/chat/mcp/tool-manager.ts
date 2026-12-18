@@ -407,24 +407,24 @@ export class McpToolManager {
       await this.options.serviceAccountProviderFactory?.(plugin);
     if (serviceAccount) {
       this.serviceAccountProviders.add(plugin.manifest.name);
-    }
-    const client = await this.newClient(plugin, serviceAccount);
-    this.clientsByProvider.set(plugin.manifest.name, client);
-    return client;
-  }
-
-  private async newClient(
-    plugin: PluginDefinition,
-    serviceAccount?: OAuthClientProvider,
-  ): Promise<PluginMcpClient> {
-    if (!serviceAccount && serviceAccountOnly(plugin.manifest)) {
+    } else if (serviceAccountOnly(plugin.manifest)) {
       throw new McpServiceAccountRequiredError(
         plugin.manifest.name,
         plugin.manifest.displayName,
       );
     }
-    const authProvider =
-      serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
+    const client = this.newClient(
+      plugin,
+      serviceAccount ?? (await this.options.authProviderFactory?.(plugin)),
+    );
+    this.clientsByProvider.set(plugin.manifest.name, client);
+    return client;
+  }
+
+  private newClient(
+    plugin: PluginDefinition,
+    authProvider: OAuthClientProvider | undefined,
+  ): PluginMcpClient {
     return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
       ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
@@ -443,16 +443,19 @@ export class McpToolManager {
     ) {
       return client;
     }
-    if (serviceAccountOnly(plugin.manifest)) {
-      throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
-      );
-    }
     const existing = this.actorClientsByProvider.get(provider);
     if (existing) {
       return existing;
     }
-    const actorClient = await this.newClient(plugin);
+    const authProvider = serviceAccountOnly(plugin.manifest)
+      ? undefined
+      : await this.options.authProviderFactory?.(plugin);
+    if (!authProvider) {
+      throw new McpToolError(
+        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
+      );
+    }
+    const actorClient = this.newClient(plugin, authProvider);
     this.actorClientsByProvider.set(provider, actorClient);
     return actorClient;
   }
