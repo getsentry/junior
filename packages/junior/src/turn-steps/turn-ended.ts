@@ -22,8 +22,7 @@ import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { compat__afterCoreTurnEnds } from "./compat__main-exclusion";
+import { runDeferredThreadMove } from "@/chat/slack/deferred-thread-move";
 import { inThreadLogContext } from "./step-telemetry";
 import { publishTurnSettled } from "./turn-settled";
 
@@ -85,7 +84,6 @@ export function turnEndedConsumer(
     | "state"
     | "stores"
   >,
-  threadWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -102,7 +100,6 @@ export function turnEndedConsumer(
             message.threadId,
             delivery,
             bot.name,
-            threadWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
           noticed = true;
@@ -132,7 +129,7 @@ export function turnEndedConsumer(
         );
         await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
-        await compat__afterCoreTurnEnds(app, threadWorkQueue, message);
+        await runDeferredThreadMove(app, message.threadId);
         if (failed) {
           throw failed.error;
         }

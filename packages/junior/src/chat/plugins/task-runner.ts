@@ -311,11 +311,7 @@ async function loadPluginRun(
   >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
-  const record = await readCompletedTurn(
-    app,
-    params.threadId,
-    params.sessionId,
-  );
+  const record = await readCompletedTurn(app, params.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
@@ -477,11 +473,7 @@ export async function scheduleSessionCompletedPluginTasks(
     ),
     THREAD_METADATA_TASK,
   ];
-  const record = await readCompletedTurn(
-    app,
-    coreParams.threadId,
-    coreParams.sessionId,
-  );
+  const record = await readCompletedTurn(app, coreParams.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not ready");
   }

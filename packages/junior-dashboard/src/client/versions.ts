@@ -137,7 +137,7 @@ function refreshChangedReads(
     ) {
       continue;
     }
-    const token = detail.data.conversationVersion;
+    const token = detail.data.threadVersion;
     if (token !== undefined && token !== next.threadDetails[threadId]) {
       void client.invalidateQueries({ exact: true, queryKey: detailKey });
       cardsMoved = true;

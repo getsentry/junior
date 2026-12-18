@@ -18,12 +18,7 @@ import {
 } from "@/threads/structured-events";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import {
-  claimProviderThread,
-  type ProviderThreadReference,
-} from "@/threads/sql/bindings";
 import { withThreadEventLock } from "@/thread-events/lock";
-import { startLocationSlackThread } from "@/threads/sql/location";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
   projectThreadEvents,
@@ -31,9 +26,6 @@ import {
   type PiThreadProjection,
 } from "@/chat/pi/thread-events";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { ThreadState } from "@/chat/state/thread";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { appendThreadMessages } from "./messages";
 
 function connectedMcpProvidersFromEvents(
   events: ThreadEvent[],
@@ -55,7 +47,7 @@ function isUserMessage(message: PiMessage): boolean {
   return (message as { role?: unknown }).role === "user";
 }
 
-export class AgentHistoryBranchError extends Error {
+class AgentHistoryBranchError extends Error {
   constructor(threadId: string) {
     super(
       `Agent history for ${threadId} changed before its committed boundary`,
@@ -182,7 +174,7 @@ interface ScopedThread {
   threadId: string;
 }
 
-export interface StoredProjection extends PiThreadEventProjection {
+interface StoredProjection extends PiThreadEventProjection {
   historyVersion: number;
   throughSeq: number;
 }
@@ -281,55 +273,6 @@ export async function commitMessages(
     executor.transaction(
       async () => await commitMessagesLocked(args, executor, app.state),
     ),
-  );
-}
-
-export async function commitAcceptedReply(
-  app: Pick<AppContext, "sql" | "state">,
-  args: {
-    agentMessage?: AssistantMessage;
-    conversation: ThreadState;
-    conversationMessageId: string;
-    threadId: string;
-    providerConversationBindings?: ProviderThreadReference[] | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  const executor = app.sql;
-  await withThreadEventLock(executor, args.threadId, async () =>
-    executor.transaction(async () => {
-      if (args.agentMessage) {
-        const agentMessage = normalizeDurableMessage(args.agentMessage);
-        await createSqlThreadEventStore(executor, app.state).append(
-          args.threadId,
-          [
-            {
-              idempotencyKey: `message:${args.conversationMessageId}:agent`,
-              data: historyItemFromPiMessage(agentMessage, contextProvenance),
-              createdAtMs: messageTimestamp(agentMessage),
-            },
-          ],
-        );
-      }
-      await appendThreadMessages(
-        createSqlThreadEventStore(executor, app.state),
-        {
-          conversation: args.conversation,
-          threadId: args.threadId,
-          ...(args.repliedAtMs === undefined
-            ? undefined
-            : { repliedAtMs: args.repliedAtMs }),
-        },
-      );
-      /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
-      for (const reference of args.providerConversationBindings ?? []) {
-        const binding = { threadId: args.threadId, ...reference };
-        if (await claimProviderThread(executor, binding)) {
-          await startLocationSlackThread(executor, binding);
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
-    }),
   );
 }
 

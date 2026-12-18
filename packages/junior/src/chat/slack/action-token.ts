@@ -69,15 +69,6 @@ export function openSlackActionToken(
   }
 }
 
-export function withSlackActionToken<T extends { raw: unknown }>(
-  message: T,
-  token: SlackActionToken | undefined,
-): T {
-  const raw = rawMessageSchema.safeParse(message.raw);
-  if (!token || !raw.success) return message;
-  return { ...message, raw: { ...raw.data, action_token: token } };
-}
-
 export function withoutSlackActionToken<T extends { raw: unknown }>(
   message: T,
 ): T {

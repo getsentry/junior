@@ -127,7 +127,7 @@ export async function createTurnToolReview(
       evidence: () => buildToolActionEvidence(wake.history),
       ...(requesterActor?.platform !== "system" || watch
         ? {
-            rootConversation: () =>
+            rootThread: () =>
               readRootThread(app, {
                 actor:
                   requesterActor?.platform !== "system"

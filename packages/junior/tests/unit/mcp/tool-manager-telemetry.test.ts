@@ -75,7 +75,7 @@ describe("McpToolManager telemetry", () => {
     await manager.activateProvider("demo");
     const [tool] = manager.getResolvedActiveTools();
 
-    await tool!.execute({}, { conversationPrivacy: "private" });
+    await tool!.execute({}, { threadPrivacy: "private" });
 
     const result = spanWith("gen_ai.tool.call.result")?.[
       "gen_ai.tool.call.result"
@@ -96,9 +96,9 @@ describe("McpToolManager telemetry", () => {
       await manager.activateProvider("demo");
       const [tool] = manager.getResolvedActiveTools();
 
-      await expect(
-        tool!.execute({}, { conversationPrivacy: threadPrivacy }),
-      ).rejects.toThrow(providerText);
+      await expect(tool!.execute({}, { threadPrivacy })).rejects.toThrow(
+        providerText,
+      );
 
       expect(spanWith("exception.message")?.["exception.message"]).toBe(
         "MCP tool call failed",

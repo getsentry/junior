@@ -28,7 +28,7 @@ let app: AppContext;
 const testApp = () => app;
 
 let harness: TurnHarness;
-const { conversationStatus, sendFromWeb, webPrompt } = createSignInHelpers(
+const { threadStatus, sendFromWeb, webPrompt } = createSignInHelpers(
   testApp,
   () => harness,
 );
@@ -42,7 +42,7 @@ async function waitOnSignIn(): Promise<string> {
     state: "waiting",
   });
   await expect(webPrompt()).resolves.toBeDefined();
-  await expect(conversationStatus()).resolves.toBe("needs_input");
+  await expect(threadStatus()).resolves.toBe("needs_input");
   return turnId;
 }
 
@@ -160,7 +160,7 @@ describe("a Turn-ended message whose send fails", () => {
     await recover(turnId);
 
     await expectTurnEndedHandled(turnId);
-    await expect(conversationStatus()).resolves.toBe("idle");
+    await expect(threadStatus()).resolves.toBe("idle");
   });
 
   it("still runs the Turn-ended work of a wait that its wake expires", async () => {
@@ -180,6 +180,6 @@ describe("a Turn-ended message whose send fails", () => {
       endReason: "wait_expired",
     });
     await expectTurnEndedHandled(turnId);
-    await expect(conversationStatus()).resolves.toBe("idle");
+    await expect(threadStatus()).resolves.toBe("idle");
   });
 });

@@ -111,20 +111,20 @@ export interface ThreadStore {
     threadId: string;
     runId: string;
   }): Promise<ThreadRunMetrics | undefined>;
-  getConversationIdByProviderConversation(args: {
+  getThreadIdByProviderThread(args: {
     provider: string;
     providerDestinationId: string;
     providerTenantId: string;
     providerThreadId: string;
   }): Promise<string | undefined>;
-  bindProviderConversation(args: {
+  bindProviderThread(args: {
     threadId: string;
     provider: string;
     providerDestinationId: string;
     providerTenantId: string;
     providerThreadId: string;
   }): Promise<void>;
-  claimProviderConversation(args: {
+  claimProviderThreadOwner(args: {
     atMs: number;
     threadId: string;
     provider: string;

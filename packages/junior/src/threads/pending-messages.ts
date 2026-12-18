@@ -7,9 +7,10 @@ import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { slackDisplayText } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
-import type { InboundMessage } from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { throwApiError } from "@/api/http";
-import { compat__pendingInboundMessages } from "./compat__pending-input";
+import { findUnreadInputsWhere } from "@/core/turn/inbox";
+import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 import { resolveMentions } from "@/api/mentions";
 import { type ActorIdentity } from "./schema/thread";
 import {
@@ -229,7 +230,10 @@ export async function readThreadPendingMessages(
       ? await findViewerWebAuthorization(app, threadId, options.viewer)
       : undefined;
 
-  const pendingMessages = await compat__pendingInboundMessages(app, threadId);
+  const pendingMessages = compat__personInputMessages(
+    threadId,
+    await findUnreadInputsWhere({ executor: app.sql }, threadId),
+  );
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
     projectPendingMessage(app, message, canExposePayload),
   );

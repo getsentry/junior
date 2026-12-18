@@ -51,7 +51,7 @@ export async function findTurnSkills(
   turn: Pick<ClaimedTurn, "threadId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
-  const [available, conversationSkillNames] = await Promise.all([
+  const [available, threadSkillNames] = await Promise.all([
     discoverRunSkills(app, {}),
     loadThreadSkillNames(app, turn.threadId),
   ]);
@@ -67,7 +67,7 @@ export async function findTurnSkills(
     available,
     loadable: loadableSkills(available, [
       ...inputs.flatMap((input) => invokedSkillNames(input, available)),
-      ...conversationSkillNames,
+      ...threadSkillNames,
     ]),
   };
 }

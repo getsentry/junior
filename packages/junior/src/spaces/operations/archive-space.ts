@@ -15,7 +15,7 @@ export const archiveSpaceOperation = defineOperation({
   input: archiveSpaceBodySchema.safeExtend(spaceIdFields),
   output: spaceSchema,
   annotations: writeAnnotations,
-  run: async (viewer, { archived, spaceId }, { app, queue }) => {
+  run: async (viewer, { archived, spaceId }, { app }) => {
     const space = await requireMemberSpace(app, viewer.id, spaceId);
     const root = await getSpaceRoot(app, spaceId);
     if (archived !== (space.archivedAt !== null)) {
@@ -36,7 +36,7 @@ export const archiveSpaceOperation = defineOperation({
       );
     }
     if (archived) {
-      await stopArchivedWork(app, root.threadId, queue);
+      await stopArchivedWork(app, root.threadId);
     }
     return spaceReport(await requireSpace(app, viewer.id, spaceId));
   },

@@ -22,7 +22,6 @@ import { createAgentOperationTool } from "@/chat/tools/operation";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
 import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
@@ -173,7 +172,7 @@ interface ToolRun {
   slack: SlackToolContext | undefined;
   catalog: EventCatalog;
   modelCost: ModelCost;
-  canSendFilesToActiveConversation: boolean;
+  canSendFilesToActiveThread: boolean;
   automation: AutomationToolContext;
   automationDisabledReason: string | undefined;
   inboxItemServices: () => ReturnType<typeof createSlackInboxItemToolServices>;
@@ -223,7 +222,7 @@ function forkRunBuiltTool(
 }
 
 function postsNothingReason(post: SlackPostTarget): string | undefined {
-  return post.answersInConversation
+  return post.answersInThread
     ? "This Turn answers in its Thread and posts nothing to Slack."
     : undefined;
 }
@@ -248,7 +247,7 @@ function configuredMcpToolManager(run: ToolRun) {
 }
 
 function isPublic(run: ToolRun): boolean {
-  return run.context.conversationPrivacy === "public";
+  return run.context.threadPrivacy === "public";
 }
 
 const STATIC_TOOL_BINDERS = {
@@ -268,7 +267,7 @@ const STATIC_TOOL_BINDERS = {
     ),
   webFetch: (run) =>
     createWebFetchTool(run.hooks, {
-      canSendFilesToActiveConversation: run.canSendFilesToActiveConversation,
+      canSendFilesToActiveThread: run.canSendFilesToActiveThread,
       lookup: systemHostnameLookup,
     }),
   watchTimer: (run) => createWatchTimerTool(run.context),
@@ -650,8 +649,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           {
             enrichmentModelId: run.context.app.config.bot.fastModelId,
             modelId: run.context.app.config.bot.imageGenerationModelId,
-            canSendFilesToActiveConversation:
-              run.canSendFilesToActiveConversation,
+            canSendFilesToActiveThread: run.canSendFilesToActiveThread,
             modelCost: run.modelCost,
             sandbox: run.context.workspace,
           },
@@ -783,7 +781,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const renderer =
       post?.messageChannelId &&
       post.messageTs &&
-      !post.answersInConversation &&
+      !post.answersInThread &&
       resolveChannelCapabilities(post.locationChannelId).canAddReactions
         ? slackReactionRenderer(run.context.app, {
             channelId: post.messageChannelId,
@@ -827,7 +825,7 @@ export function createTools(
       threadId: context.threadId,
       ...(context.turnId ? { turnId: context.turnId } : undefined),
     },
-    canSendFilesToActiveConversation: Boolean(
+    canSendFilesToActiveThread: Boolean(
       slack?.post
         ? resolveChannelCapabilities(slack.post.locationChannelId).canSendFiles
         : context.attachmentStorage,
@@ -835,11 +833,7 @@ export function createTools(
     automation: automationToolContext(context),
     automationDisabledReason: automationToolsDisabledReason(context),
     inboxItemServices: once(() =>
-      createSlackInboxItemToolServices(
-        context.app,
-        () =>
-          context.threadWorkQueue ?? createVercelThreadWorkQueue(context.app),
-      ),
+      createSlackInboxItemToolServices(context.app),
     ),
     catalogTools: () => planToolExposure(tools).catalogTools,
   };

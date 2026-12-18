@@ -30,6 +30,7 @@ import type { AppContext } from "@/app/context-types";
 
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 const HEARTBEAT_REEMBED_BUDGET_MS = 15_000;
+const HEARTBEAT_REEMBED_DONE_TTL_MS = 60 * 60 * 1_000;
 const HEARTBEAT_EXPIRED_ARCHIVE_LIMIT = 100;
 
 export interface MemoryOptions {
@@ -103,12 +104,23 @@ export function createMemoryRegistration(
           limit: HEARTBEAT_EXPIRED_ARCHIVE_LIMIT,
           nowMs: ctx.nowMs,
         });
-        await reembedMemories({
+        const reembedDoneKey = `reembed:done:${ctx.embedder.provider}:${ctx.embedder.model}`;
+        if (await ctx.state.get(reembedDoneKey)) {
+          return;
+        }
+        const reembed = await reembedMemories({
           batchSize: HEARTBEAT_REEMBED_BATCH_SIZE,
           db,
           deadlineMs,
           embedder: ctx.embedder,
         });
+        if (reembed.done && reembed.embedded === 0) {
+          await ctx.state.set(
+            reembedDoneKey,
+            true,
+            HEARTBEAT_REEMBED_DONE_TTL_MS,
+          );
+        }
       },
       async operationalReport(ctx) {
         return await buildMemoryOperationalReport({

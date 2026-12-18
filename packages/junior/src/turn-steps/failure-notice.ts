@@ -44,7 +44,8 @@ export async function getsFailureNotice(
     return true;
   }
   const source = await findTurnSource(engineCtx, turn.turnId);
-  return source !== undefined && inputSource(source).kind === "slack";
+  const kind = source === undefined ? undefined : inputSource(source).kind;
+  return kind === "slack" || kind === "local";
 }
 
 export async function recordFailureNotice(

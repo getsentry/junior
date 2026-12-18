@@ -1,8 +1,4 @@
-import {
-  destinationSchema,
-  type Destination,
-  type SlackDestination,
-} from "@sentry/junior-plugin-api";
+import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import {
   parseSlackChannelReferenceId,
   parseSlackTeamId,
@@ -23,16 +19,6 @@ export function createSlackDestination(input: {
 export function parseDestination(value: unknown): Destination | undefined {
   const parsed = destinationSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
-}
-
-export function requireSlackDestination(
-  destination: Destination | undefined,
-  action: string,
-): SlackDestination {
-  if (destination?.platform === "slack") {
-    return destination;
-  }
-  throw new Error(`${action} requires a Slack destination`);
 }
 
 export function sameDestination(

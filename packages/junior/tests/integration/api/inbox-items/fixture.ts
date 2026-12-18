@@ -6,8 +6,6 @@ import type { AppContext } from "@/app/context";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { insertInboxItem } from "@/inbox/store";
 import type { UserInputRequest } from "@/inbox/user-input-request";
-import { getThread } from "@/chat/task-execution/store";
-import type { ThreadFixture } from "../../../fixtures/thread";
 import { user } from "../../../fixtures/slack-viewer";
 
 export const REQUEST: UserInputRequest = {
@@ -69,11 +67,7 @@ export async function addItem(
   return item!.id;
 }
 
-export function inboxItemsApi(
-  appContext: AppContext,
-  fixture: ThreadFixture,
-  viewer: User,
-) {
+export function inboxItemsApi(appContext: AppContext, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -83,7 +77,6 @@ export function inboxItemsApi(
     "/",
     createJuniorApi({
       app: appContext,
-      threadWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -96,17 +89,6 @@ export function inboxItemsApi(
     get: (path: string) =>
       app.request(`http://localhost/api/inbox-items${path}`),
   };
-}
-
-export async function pendingMessages(
-  appContext: AppContext,
-  threadId: string,
-) {
-  const thread = await getThread({
-    state: appContext.state,
-    threadId,
-  });
-  return thread?.execution.pendingMessages ?? [];
 }
 
 export async function savedChanges(

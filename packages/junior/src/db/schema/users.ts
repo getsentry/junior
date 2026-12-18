@@ -1,11 +1,11 @@
 import {
   boolean,
   integer,
+  jsonb,
   text,
   pgTable,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import type { NotificationSchedule } from "@/chat/notifications/schedule";
 import { timestamptz } from "./timestamps";
 

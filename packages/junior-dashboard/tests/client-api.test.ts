@@ -77,7 +77,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: auth({ user: { email: "dev@example.com", emailVerified: true } }),
     });
     const html = await (
@@ -224,7 +224,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: {
         ...sessionAuth,
         getSession: (request) =>

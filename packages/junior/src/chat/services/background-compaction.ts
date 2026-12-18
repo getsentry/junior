@@ -5,11 +5,7 @@ import {
   type AgentTool,
   type ThinkingLevel,
 } from "@earendil-works/pi-agent-core";
-import {
-  getInitialSystemMessage,
-  getSystemMessageText,
-  type Tool,
-} from "@earendil-works/pi-ai";
+import { type Tool } from "@earendil-works/pi-ai";
 import {
   buildAgentModelRequest,
   CONTEXT_COMPACTION_PROMPT_NAME,
@@ -57,7 +53,7 @@ export interface BackgroundRequestPrefix {
 }
 
 interface RequestSnapshot extends BackgroundRequestPrefix {
-  conversationPrivacy: ThreadPrivacy;
+  threadPrivacy: ThreadPrivacy;
   inputSize: number;
   modelId: string;
 }
@@ -66,9 +62,7 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-export function lastRequestInputSize(
-  messages: AgentMessage[],
-): number | undefined {
+function lastRequestInputSize(messages: AgentMessage[]): number | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "assistant") {
@@ -77,25 +71,6 @@ export function lastRequestInputSize(
     }
   }
   return undefined;
-}
-
-export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
-  const { messages, thinkingLevel, tools } = agent.state;
-  const leading = getInitialSystemMessage(messages);
-  return {
-    systemPrompt: leading ? getSystemMessageText(leading) : "",
-    thinkingLevel,
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      label: tool.label,
-      description: tool.description,
-      // oxlint-disable-next-line typescript/no-unsafe-assignment
-      parameters: tool.parameters,
-      ...(tool.constrainedSampling === undefined
-        ? undefined
-        : { constrainedSampling: tool.constrainedSampling }),
-    })),
-  };
 }
 
 function mayRequest(
@@ -164,7 +139,7 @@ export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     threadId: string;
-    conversationPrivacy: ThreadPrivacy | undefined;
+    threadPrivacy: ThreadPrivacy | undefined;
     modelId: string;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
@@ -199,7 +174,7 @@ async function requestAboveMark(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
     threadId: string;
-    conversationPrivacy: ThreadPrivacy | undefined;
+    threadPrivacy: ThreadPrivacy | undefined;
     inputSize: number;
     modelId: string;
     queue: BackgroundCompactionQueue;
@@ -247,7 +222,7 @@ async function requestAboveMark(
   if (prefix) {
     const snapshot: RequestSnapshot = {
       ...prefix,
-      conversationPrivacy: args.conversationPrivacy ?? "private",
+      threadPrivacy: args.threadPrivacy ?? "private",
       inputSize: args.inputSize,
       modelId: args.modelId,
     };
@@ -413,45 +388,42 @@ async function prepareSummary(
   const signal = AbortSignal.timeout(remainingMs);
   let summary: ContextSummary;
   try {
-    summary = await runWithThreadPrivacy(
-      snapshot.conversationPrivacy,
-      async () => {
-        const summaryStreamFn = withChatStreamTelemetry(
-          {
-            attributes: {
-              "gen_ai.agent.name": app.config.bot.name,
-              "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
-            },
+    summary = await runWithThreadPrivacy(snapshot.threadPrivacy, async () => {
+      const summaryStreamFn = withChatStreamTelemetry(
+        {
+          attributes: {
+            "gen_ai.agent.name": app.config.bot.name,
+            "gen_ai.prompt.name": CONTEXT_COMPACTION_PROMPT_NAME,
           },
-          streamFn ?? tracedModelStreamFor(app),
-        );
-        const tools = snapshot.tools.map((tool) => ({
-          ...tool,
-          execute: async () => {
-            throw new Error("Background compaction does not run tools");
-          },
-        }));
-        const agent = new Agent({
-          getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
-          sessionId: message.threadId,
-          transformContext: createContextImageFitter(),
-          streamFn: withAgentRequest(summaryStreamFn, {
-            systemPrompt: snapshot.systemPrompt,
-            tools,
-          }),
-          initialState: {
-            systemPrompt: snapshot.systemPrompt,
-            model: resolveGatewayModel(snapshot.modelId),
-            thinkingLevel: snapshot.thinkingLevel,
-            tools,
-          },
-        });
-        return await requestContextSummary(
-          await buildAgentModelRequest(agent, projection.messages, signal),
-          summaryStreamFn,
-        );
-      },
-    );
+        },
+        streamFn ?? tracedModelStreamFor(app),
+      );
+      const tools = snapshot.tools.map((tool) => ({
+        ...tool,
+        execute: async () => {
+          throw new Error("Background compaction does not run tools");
+        },
+      }));
+      const agent = new Agent({
+        getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
+        sessionId: message.threadId,
+        transformContext: createContextImageFitter(),
+        streamFn: withAgentRequest(summaryStreamFn, {
+          systemPrompt: snapshot.systemPrompt,
+          tools,
+        }),
+        initialState: {
+          systemPrompt: snapshot.systemPrompt,
+          model: resolveGatewayModel(snapshot.modelId),
+          thinkingLevel: snapshot.thinkingLevel,
+          tools,
+        },
+      });
+      return await requestContextSummary(
+        await buildAgentModelRequest(agent, projection.messages, signal),
+        summaryStreamFn,
+      );
+    });
   } catch (error) {
     return await writePrepared({
       outcome: "failed",

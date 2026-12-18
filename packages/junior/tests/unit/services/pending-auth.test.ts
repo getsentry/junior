@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createLocalSource } from "@sentry/junior-plugin-api";
-import {
-  abandonReplacedPendingAuth,
-  canReusePendingAuthLink,
-} from "@/chat/services/pending-auth";
+import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
-import {
-  getTurnRecord,
-  upsertTurnRecord,
-} from "@/chat/task-execution/turn-cursor";
-import { useAppContext } from "../../fixtures/app-context";
-import { useDatabase } from "../../fixtures/sql";
-
-useDatabase();
-
-const testApp = useAppContext();
-const THREAD_ID = "local:cli:conversation-1";
 
 const NOW = 1_700_000_000_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
@@ -40,16 +25,6 @@ function pendingAuth(
   return kind === "mcp"
     ? { ...value, authSessionId: "auth-session-1", kind }
     : { ...value, kind };
-}
-
-function pendingAuthState(sessionId: string): ThreadPendingAuthState {
-  return {
-    kind: "plugin",
-    provider: "eval-auth",
-    actorId: "U123",
-    sessionId,
-    linkSentAtMs: NOW,
-  };
 }
 
 describe("canReusePendingAuthLink", () => {
@@ -154,31 +129,5 @@ describe("canReusePendingAuthLink", () => {
         nowMs: NOW,
       }),
     ).toBe(false);
-  });
-});
-
-describe("abandonReplacedPendingAuth", () => {
-  it("abandons a prior blocked session after replacement succeeds", async () => {
-    await upsertTurnRecord(testApp(), {
-      threadId: THREAD_ID,
-      turnId: "run_old",
-      sliceId: 1,
-      source: createLocalSource(THREAD_ID),
-      state: "paused",
-      resumeReason: "auth",
-      piMessages: [],
-    });
-
-    await abandonReplacedPendingAuth(testApp(), {
-      threadId: THREAD_ID,
-      previousPendingAuth: pendingAuthState("run_old"),
-      nextPendingAuth: pendingAuthState("run_new"),
-    });
-
-    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
-      state: "abandoned",
-      errorMessage:
-        "Abandoned by a newer auth-blocked request in the same conversation.",
-    });
   });
 });

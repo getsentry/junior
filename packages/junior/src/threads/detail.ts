@@ -212,15 +212,15 @@ async function readThreadDetailFromSql(
   const [
     agentTree,
     annotations,
-    automationTitleByConversation,
-    auxiliaryCostsByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    auxiliaryCostsByThread,
+    firstHumanMessageTextByThread,
     modelUsage,
-    metricsByConversation,
+    metricsByThread,
     people,
     sourceTask,
     teamDomainByTeamId,
-    treeStateByConversation,
+    treeStateByThread,
     page,
   ] = await Promise.all([
     readThreadAgentTree(
@@ -313,8 +313,8 @@ async function readThreadDetailFromSql(
         : undefined,
     ]);
   const appendedAfterSeq = page.appended ? afterSeq : undefined;
-  const metrics = metricsByConversation.get(threadId);
-  const auxiliaryCosts = auxiliaryCostsByConversation.get(threadId);
+  const metrics = metricsByThread.get(threadId);
+  const auxiliaryCosts = auxiliaryCostsByThread.get(threadId);
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
   const detail: Parameters<typeof projectThreadDetail>[1] = {
     ...record,
@@ -331,7 +331,7 @@ async function readThreadDetailFromSql(
         }),
     ...state.viewerMarks,
     space: state.space,
-    automationTitle: automationTitleByConversation.get(threadId),
+    automationTitle: automationTitleByThread.get(threadId),
     annotations,
     sidebarAnnotations,
     auxiliaryCosts: auxiliaryCosts?.total,
@@ -339,7 +339,7 @@ async function readThreadDetailFromSql(
     ...(summaryMentions.length > 0 ? { summaryMentions } : undefined),
     durationMs: metrics?.durationMs ?? record.durationMs,
     events,
-    firstHumanMessageText: firstHumanMessageTextByConversation.get(threadId),
+    firstHumanMessageText: firstHumanMessageTextByThread.get(threadId),
     modelUsage,
     authors: people.authors,
     participants: people.participants,
@@ -362,7 +362,7 @@ async function readThreadDetailFromSql(
   return {
     ...report,
     ...state.forks,
-    ...treeStateByConversation.get(threadId),
+    ...treeStateByThread.get(threadId),
     ...(agentTree ? { agentTree } : undefined),
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }

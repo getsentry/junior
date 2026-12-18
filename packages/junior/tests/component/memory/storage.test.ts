@@ -107,6 +107,7 @@ function memoryHeartbeatContext(args: {
   embedder: HeartbeatHookContext["embedder"];
   fixture: MemoryFixture;
   nowMs: number;
+  state?: PluginState;
 }): HeartbeatHookContext {
   return {
     agent: {
@@ -138,7 +139,7 @@ function memoryHeartbeatContext(args: {
     nowMs: args.nowMs,
     plugin: { name: "memory" },
     inboxItems: { forThread: vi.fn() },
-    state: memoryState,
+    state: args.state ?? memoryState,
     tasks: { start: vi.fn() },
     users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
@@ -1585,7 +1586,7 @@ describe("memory plugin storage", () => {
       const store = createMemoryStore(memoryDb(fixture), slackContext(), {
         now: () => TEST_NOW_MS,
       });
-      await store.createConversationMemory({
+      await store.createThreadMemory({
         content: duplicateContent,
         idempotencyKey: "memory-test:existing-conversation-fact",
         kind: "knowledge",
@@ -2368,7 +2369,7 @@ describe("memory plugin storage", () => {
       const publicStore = createMemoryStore(memoryDb(fixture), slackContext(), {
         now: () => nowMs,
       });
-      const publicMemory = await publicStore.createConversationMemory({
+      const publicMemory = await publicStore.createThreadMemory({
         content: "Deploy runbooks live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:public",
@@ -2442,7 +2443,7 @@ describe("memory plugin storage", () => {
         "user:T999:U999",
       );
       const privateId = await insertLegacyPrivateMemory(fixture, "api-viewer");
-      const publicMemory = await firstStore.createConversationMemory({
+      const publicMemory = await firstStore.createThreadMemory({
         content: "Public workspace memory.",
         idempotencyKey: "session:api:public",
         kind: "knowledge",
@@ -2859,7 +2860,7 @@ describe("memory plugin storage", () => {
       }
 
       await expect(
-        firstStore.createConversationMemory({
+        firstStore.createThreadMemory({
           content: "Deploy runbooks live in Confluence.",
           idempotencyKey: "session:api:second",
           kind: "knowledge",
@@ -2868,7 +2869,7 @@ describe("memory plugin storage", () => {
         created: false,
         memory: { id: second.memory.id },
       });
-      const holder = await firstStore.createConversationMemory({
+      const holder = await firstStore.createThreadMemory({
         content: "Deploy runbooks live in Confluence.",
         idempotencyKey: "session:api:holder",
         kind: "knowledge",
@@ -3128,10 +3129,13 @@ WHERE id = '${expired.memory.id}'
         },
         { dimensions: 1024, model: "new-model" },
       );
+      const state = createMemoryState();
+      const setState = vi.spyOn(state, "set");
       const heartbeatContext = memoryHeartbeatContext({
         embedder: newEmbedder,
         fixture,
         nowMs: TEST_NOW_MS,
+        state,
       });
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.inputTypes).toEqual(["document"]);
@@ -3165,14 +3169,23 @@ WHERE id = '${expired.memory.id}'
       expect(top).toEqual(expect.objectContaining({ id: react.memory.id }));
       expect(newEmbedder.inputTypes.at(-1)).toBe("query");
 
+      expect(setState).not.toHaveBeenCalled();
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(2);
+      expect(setState).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        true,
+        60 * 60 * 1_000,
+      );
 
       await fixture.execute(`
 UPDATE junior_memory_embeddings
 SET content_hash = 'stale'
 WHERE memory_id = '${react.memory.id}' AND model = 'new-model'
 `);
+      await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
+      expect(newEmbedder.calls).toHaveLength(2);
+      await state.delete(setState.mock.calls[0]![0]);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls.at(-1)).toEqual([reactMemory]);
 
@@ -3662,7 +3675,7 @@ INSERT INTO junior_memory_memories (
         created: true,
         memory: { content: created.memory.content, kind: "knowledge" },
       });
-      const otherScope = await store.createConversationMemory({
+      const otherScope = await store.createThreadMemory({
         content: "Prefers release notes with risk callouts.",
         kind: "preference",
         idempotencyKey: "memory-test:exact-dedup-other-scope",
@@ -4267,7 +4280,7 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:recall-personal",
       });
       nowMs += 1;
-      const thread = await store.createConversationMemory({
+      const thread = await store.createThreadMemory({
         content: "Release notes live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-conversation",
@@ -4372,7 +4385,7 @@ INSERT INTO junior_memory_memories (
       const created = [];
       for (let index = 0; index < 6; index += 1) {
         created.push(
-          await store.createConversationMemory({
+          await store.createThreadMemory({
             content: `Deploy step ${index + 1} uses checklist item ${index + 1}.`,
             kind: "procedure",
             idempotencyKey: `memory-test:recall-budget-${index}`,
@@ -4437,7 +4450,7 @@ INSERT INTO junior_memory_memories (
       const context = slackContext();
       const thread = await createMemoryStore(memoryDb(fixture), context, {
         now: () => TEST_NOW_MS,
-      }).createConversationMemory({
+      }).createThreadMemory({
         content: "Release notes live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-conversation-context",
@@ -4510,29 +4523,29 @@ INSERT INTO junior_memory_memories (
         embedder,
         now: () => nowMs,
       });
-      const injected = await otherStore.createConversationMemory({
+      const injected = await otherStore.createThreadMemory({
         content: "Release notes live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:history-injected",
       });
-      const changed = await otherStore.createConversationMemory({
+      const changed = await otherStore.createThreadMemory({
         content: "Deploys go out on Tuesdays.",
         kind: "knowledge",
         idempotencyKey: "memory-test:history-changed",
       });
-      const fresh = await otherStore.createConversationMemory({
+      const fresh = await otherStore.createThreadMemory({
         content: "Runbooks live in the wiki.",
         kind: "knowledge",
         idempotencyKey: "memory-test:history-fresh",
       });
-      const beforeCompaction = await thisStore.createConversationMemory({
+      const beforeCompaction = await thisStore.createThreadMemory({
         content: "Staging resets every night.",
         kind: "knowledge",
         idempotencyKey: "memory-test:history-before-compaction",
       });
       const historyStartedAtMs = nowMs + 10;
       nowMs += 20;
-      const capturedHere = await thisStore.createConversationMemory({
+      const capturedHere = await thisStore.createThreadMemory({
         content: "The deploy freeze starts on Friday.",
         kind: "knowledge",
         idempotencyKey: "memory-test:history-captured-here",
@@ -4615,17 +4628,17 @@ INSERT INTO junior_memory_memories (
       const store = createMemoryStore(memoryDb(fixture), context, {
         now: () => TEST_NOW_MS,
       });
-      const relevant = await store.createConversationMemory({
+      const relevant = await store.createThreadMemory({
         content: "getsentry/junior CI runs package tests with pnpm.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-gate-relevant",
       });
-      const vocabulary = await store.createConversationMemory({
+      const vocabulary = await store.createThreadMemory({
         content: "getsentry/sentry autofix PR tests use a dashboard workflow.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-gate-vocabulary",
       });
-      await store.createConversationMemory({
+      await store.createThreadMemory({
         content:
           "Single-tenant repository access is configured in the admin dashboard.",
         kind: "knowledge",
@@ -4674,7 +4687,7 @@ INSERT INTO junior_memory_memories (
       const context = slackContext();
       await createMemoryStore(memoryDb(fixture), context, {
         now: () => TEST_NOW_MS,
-      }).createConversationMemory({
+      }).createThreadMemory({
         content: "getsentry/sentry autofix PR tests use a dashboard workflow.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-gate-empty",
@@ -4778,7 +4791,7 @@ INSERT INTO junior_memory_memories (
       const context = slackContext();
       await createMemoryStore(memoryDb(fixture), context, {
         now: () => TEST_NOW_MS,
-      }).createConversationMemory({
+      }).createThreadMemory({
         content: "Release notes live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-gate-failure",
@@ -4959,7 +4972,7 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:local-personal",
       });
       nowMs = TEST_NOW_MS + 1;
-      const thread = await store.createConversationMemory({
+      const thread = await store.createThreadMemory({
         content: "Memory plugin validation is tracked in this local session.",
         kind: "knowledge",
         idempotencyKey: "memory-test:local-conversation",
@@ -5427,14 +5440,14 @@ INSERT INTO junior_memory_memories (
         },
       });
 
-      const oldMemory = await store.createConversationMemory({
+      const oldMemory = await store.createThreadMemory({
         content: "Prefers Python for automation scripts.",
         kind: "preference",
         idempotencyKey: "memory-test:supersession-conversation-old",
       });
 
       nowMs = TEST_NOW_MS + 1;
-      const newMemory = await store.createConversationMemory({
+      const newMemory = await store.createThreadMemory({
         content: "Prefers TypeScript for automation scripts.",
         kind: "preference",
         idempotencyKey: "memory-test:supersession-conversation-new",
@@ -5632,7 +5645,7 @@ INSERT INTO junior_memory_memories (
       const store = createMemoryStore(memoryDb(fixture), slackContext(), {
         now: () => nowMs,
       });
-      const target = await store.createConversationMemory({
+      const target = await store.createThreadMemory({
         content: "Release cutover rehearsal is durable.",
         kind: "knowledge",
         idempotencyKey: "memory-test:search-target",
@@ -5640,7 +5653,7 @@ INSERT INTO junior_memory_memories (
 
       for (let index = 0; index < 205; index += 1) {
         nowMs = TEST_NOW_MS + index + 1;
-        await store.createConversationMemory({
+        await store.createThreadMemory({
           content: `Recent unrelated memory ${index}`,
           kind: "knowledge",
           idempotencyKey: `memory-test:search-recent-${index}`,
@@ -5667,7 +5680,7 @@ INSERT INTO junior_memory_memories (
       const ids: string[] = [];
       for (let index = 0; index < 55; index += 1) {
         nowMs = TEST_NOW_MS + index;
-        const created = await store.createConversationMemory({
+        const created = await store.createThreadMemory({
           content: `Deploy freeze checklist item ${index}`,
           kind: "knowledge",
           idempotencyKey: `memory-test:search-leg-fill-${index}`,

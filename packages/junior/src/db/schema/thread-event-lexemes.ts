@@ -29,10 +29,9 @@ export const juniorThreadEventLexemes = pgTable(
       columns: [table.threadId, table.seq],
       foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
-    index("junior_thread_event_lexemes_lexemes_idx").using(
-      "gin",
-      table.lexemes,
-    ),
+    index("junior_thread_event_lexemes_lexemes_idx")
+      .using("gin", table.lexemes)
+      .with({ fastupdate: false }),
     index("junior_thread_event_lexemes_text_idx")
       .on(table.threadId, table.seq)
       .where(sql`length(${table.lexemes}) > 0`),

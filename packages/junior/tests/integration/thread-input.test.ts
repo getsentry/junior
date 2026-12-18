@@ -1,415 +1,129 @@
-import { eq } from "drizzle-orm";
-import { createSlackSource } from "@sentry/junior-plugin-api";
-import { describe, expect, it } from "vitest";
-import { bindMessageAgent } from "@/chat/child-agents/message";
-import { buildPromptInput } from "@/chat/agent/prompt";
-import { type AgentRun } from "@/chat/agent/types";
-import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
-import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { coerceThreadState } from "@/chat/state/thread";
-import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import { recordTurnAuthorization } from "@/chat/task-execution/authorized-turn";
-import { getAuthPausedThreadTurnId } from "@/chat/task-execution/mailbox-turn";
-import { recoverThreadWork } from "@/chat/task-execution/heartbeat";
-import {
-  THREAD_WORK_LEASE_TTL_MS,
-  getThreadWorkState,
-  releaseThreadWork,
-  requestAnotherSlice,
-  requestThreadWork,
-  startThreadWork,
-} from "@/chat/task-execution/store";
-import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
-import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
-import { juniorThreads } from "@/db/schema";
-import {
-  slackDestination,
-  slackSpawnInput,
-  slackParentThreadId,
-} from "../fixtures/child-agents";
-import { webTestActor } from "../fixtures/thread";
-import {
-  createHarness,
-  finishRun,
-  sendPersonMessage,
-  savePersonTurn,
-  spawnThread,
-  startFinishedThread,
-  startThread,
-  type Harness,
-} from "../fixtures/thread-input";
-import { useAppContext } from "../fixtures/app-context";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
+import { mswServer } from "../msw/server";
 
-const testApp = useAppContext();
+const THREAD_TS = "1712345.000100";
+const MENTION_TS = "1712345.000200";
+const REPLY_TS = "1712345.000300";
+const APP_ALERT = "Deploy failed: OOM on pod-42. Service: checkout.";
+const CONTEXT_WINDOW = 40_000;
+const CHATTER_COUNT = 60;
+const CHATTER_CHARS = 2_500;
 
-async function sendParentMessage(harness: Harness, toolCallId: string) {
-  const parentRun: AgentRun = {
-    actor: slackSpawnInput.actor,
-    threadId: slackParentThreadId,
-    destination: slackDestination,
-    instruction: { text: "Coordinate the work." },
-    source: createSlackSource({
-      channelId: "C123",
-      teamId: "T123",
-      threadTs: "1712345.0001",
-      visibility: "public",
-    }),
-    turnId: "parent-turn",
-  };
-  await createMessageAgentTool(
-    bindMessageAgent(testApp(), parentRun, {
-      queue: harness.queue,
-      state: harness.state,
-    })!,
-  ).execute!(
-    { text: "Also check the retry path.", to: harness.agentName },
-    {
-      toolCallId,
-    },
-  );
-}
+const messageTextsOf = (events: ThreadEvent[]) =>
+  events
+    .filter((event) => event.type === "message")
+    .map((event) => String(event.payload["text"]));
 
-async function signInAndWake(
-  harness: Harness,
-  threadId: string,
-  turnId: string,
-) {
-  const request = await recordTurnAuthorization(testApp(), {
-    actorId: "U123",
-    authorizationId: "authorization-1",
-    threadId,
-    destination: slackDestination,
-    kind: "plugin",
-    provider: "github",
-    turnId,
-  });
-  if (!request) throw new Error("Expected a sign-in wake request");
-  await wakePausedTurn(testApp(), request, {
-    threadStore: harness.threadStore,
-    queue: harness.queue,
-    state: harness.state,
-  });
-}
-
-async function yieldThreadWork(harness: Harness, threadId: string) {
-  await requestThreadWork(testApp(), {
-    threadId,
-    destination: undefined,
-    state: harness.state,
-  });
-  const lease = await startThreadWork(testApp(), {
-    threadId,
-    state: harness.state,
-  });
-  if (lease.status !== "acquired") throw new Error("Expected a work lease");
-  const args = {
-    threadId,
-    destination: undefined,
-    leaseToken: lease.leaseToken,
-    state: harness.state,
-  };
-  await requestAnotherSlice(testApp(), args);
-  await releaseThreadWork(testApp(), args);
-}
-
-async function leaveExpiredLease(harness: Harness, threadId: string) {
-  const startedAtMs = Date.now() - THREAD_WORK_LEASE_TTL_MS - 1_000;
-  await requestThreadWork(testApp(), {
-    threadId,
-    destination: undefined,
-    nowMs: startedAtMs,
-    state: harness.state,
-  });
-  const lease = await startThreadWork(testApp(), {
-    threadId,
-    nowMs: startedAtMs,
-    state: harness.state,
-  });
-  if (lease.status !== "acquired") throw new Error("Expected a work lease");
-}
-
-async function expireLostWorker(harness: Harness, threadId: string) {
-  await leaveExpiredLease(harness, threadId);
-  await recoverThreadWork(
-    { ...testApp(), state: harness.state },
-    {
-      nowMs: Date.now(),
-      queue: harness.queue,
-    },
-  );
-}
-
-async function endBlocked(): Promise<never> {
-  throw new AuthorizationFlowDisabledError("plugin", "github");
-}
-
-describe("Thread input", () => {
-  it("runs a person's Turn in a Thread after its parent's task", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      await persistThreadStateById(testApp(), slackParentThreadId, {
-        conversation: {
-          ...coerceThreadState({}),
-          messages: [
-            {
-              author: { userName: "dana" },
-              createdAtMs: 1_000,
-              id: "root-message-1",
-              role: "user",
-              text: "Ship the migration before the backfill.",
-            },
-          ],
-        },
-      });
-      const threadId = await startFinishedThread(testApp(), harness);
-
-      await expect(
-        sendPersonMessage(testApp(), harness, threadId, "person-1"),
-      ).resolves.toMatchObject({ status: "accepted" });
-      await harness.process(threadId);
-
-      const [parentRun, personRun] = harness.runs;
-      expect(parentRun).toMatchObject({
-        actor: slackSpawnInput.actor,
-        source: { kind: "parent_message" },
-      });
-      expect(personRun).toMatchObject({
-        actor: webTestActor,
-        destination: slackDestination,
-        surface: "api",
-      });
-      const prompt = buildPromptInput({
-        instruction: personRun!.instruction,
-      });
-      expect(JSON.stringify([personRun!.instruction, prompt])).not.toContain(
-        "Ship the migration before the backfill.",
-      );
-      expect(personRun?.source.kind).toBe("web");
-      expect(personRun?.location).toEqual(parentRun?.location);
-
-      const thread = await harness.threadStore.get({
-        threadId,
-      });
-      expect(thread).toMatchObject({
-        destination: slackDestination,
-        kind: "thread",
-      });
-      const parentWork = await getThreadWorkState({
-        threadId: slackParentThreadId,
-        state: harness.state,
-      });
-      expect(
-        (parentWork?.messages ?? []).map((message) => message.input.text),
-      ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("runs a person's Turn in a Thread with no visibility as its root's, else private", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startFinishedThread(testApp(), harness);
-      await testApp().sql.db().update(juniorThreads).set({ visibility: null });
-
-      await expect(
-        sendPersonMessage(testApp(), harness, threadId, "person-1"),
-      ).resolves.toMatchObject({ status: "accepted" });
-      await harness.process(threadId);
-
-      expect(harness.runs.at(-1)).toMatchObject({
-        actor: webTestActor,
-        source: { kind: "web", visibility: "private" },
-      });
-
-      await sendPersonMessage(testApp(), harness, threadId, "person-2");
-      await testApp()
-        .sql.db()
-        .update(juniorThreads)
-        .set({ visibility: "public" })
-        .where(eq(juniorThreads.threadId, slackParentThreadId));
-      await harness.process(threadId);
-
-      expect(harness.runs.at(-1)).toMatchObject({
-        source: { kind: "web", visibility: "public" },
-      });
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("runs a person's Turn in a Thread under a private web root", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const viewer = await resolveViewerUser(testApp(), webTestActor.email);
-      if (!viewer) throw new Error("Expected a web test viewer");
-      const root = await createAndEnqueueThread(
-        testApp(),
-        {
-          actor: webActorFromUser(viewer),
-          idempotencyKey: "web-root",
-          message: "Start the work.",
-          visibility: "private",
-        },
-        {
-          threadStore: harness.threadStore,
-          queue: harness.queue,
-          state: harness.state,
-        },
-      );
-      const rootDestination = {
-        platform: "local",
-        threadId: root.threadId,
-      } as const;
-      const threadId = await startThread(testApp(), harness, "thread-spawn", {
-        parentThreadId: root.threadId,
-      });
-      harness.onRun((run) => finishRun(testApp(), run));
-      await harness.drain(threadId);
-
-      await sendPersonMessage(testApp(), harness, threadId, "person-1");
-      await harness.process(threadId);
-
-      expect(harness.runs.at(-1)).toMatchObject({
-        actor: webTestActor,
-        threadId,
-        destination: rootDestination,
-        source: {
-          threadId,
-          kind: "web",
-          visibility: "private",
-        },
-      });
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("resumes a person's Turn in a Thread after sign-in", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startFinishedThread(testApp(), harness);
-      const personTurnId = await savePersonTurn(testApp(), threadId);
-
-      await signInAndWake(harness, threadId, personTurnId);
-      const runCount = harness.runs.length;
-      await harness.processUntilRun(threadId);
-
-      expect(harness.runs[runCount]).toMatchObject({
-        actor: { platform: "web" },
-        destination: slackDestination,
-        turnId: personTurnId,
-      });
-      await expect(
-        getThreadWorkState({
-          threadId,
-          state: harness.state,
+describe("thread input", { timeout: 60_000 }, () => {
+  describe("delivery:reader-thread-seed-recent-messages", () => {
+    it("seeds the thread from its newest messages when the first read fails", async () => {
+      const fixture = await createEngineFixture();
+      let reads = 0;
+      mswServer.use(
+        http.post("https://slack.com/api/conversations.replies", () => {
+          reads += 1;
+          return reads === 1
+            ? HttpResponse.json({ ok: false, error: "internal_error" })
+            : undefined;
         }),
-      ).resolves.not.toHaveProperty("destination");
-      expect(harness.otherOpenTurns).toEqual([]);
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("runs the parent's input after the person's Turn it waits behind", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startFinishedThread(testApp(), harness);
-      const personTurnId = await savePersonTurn(testApp(), threadId, "yield");
-      await yieldThreadWork(harness, threadId);
-      await sendParentMessage(harness, "call-message");
-      const runCount = harness.runs.length;
-      await harness.drain(threadId);
-
-      const later = harness.runs.slice(runCount);
-      expect(later[0]).toMatchObject({
-        actor: { platform: "web" },
-        turnId: personTurnId,
-      });
-      expect(later.at(-1)?.source.kind).toBe("parent_message");
-      expect(harness.otherOpenTurns).toEqual([]);
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("runs the parent's input apart from a person's in a Thread", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await spawnThread(testApp(), harness, "call-spawn");
-      await sendParentMessage(harness, "call-message");
-      await sendPersonMessage(testApp(), harness, threadId, "person-1");
-      harness.onRun(endBlocked);
-      await harness.drain(threadId);
-
-      const turnIds = (platform: string) => [
-        ...new Set(
-          harness.runs
-            .filter((run) => run.actor?.platform === platform)
-            .map((run) => run.turnId),
-        ),
-      ];
-      expect(turnIds("slack")).toHaveLength(1);
-      expect(turnIds("web")).toHaveLength(1);
-      const parentRun = harness.runs.find(
-        (run) => run.actor?.platform === "slack",
-      )!;
-      expect(parentRun).toMatchObject({ actor: slackSpawnInput.actor });
-      expect(parentRun.instruction.text).toContain("Check the deploy.");
-      expect(parentRun.instruction.text).toContain(
-        "Also check the retry path.",
       );
-      expect(
-        harness.runs.find((run) => run.actor?.platform === "web")!.instruction
-          .text,
-      ).not.toContain("Check the deploy.");
-      expect(harness.otherOpenTurns).toEqual([]);
-    } finally {
-      await harness.close();
-    }
-  });
+      fixture.model.reply("It names checkout.");
 
-  it("ends a person's sign-in pause when the parent's input arrives", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startFinishedThread(testApp(), harness);
-      const personTurnId = await savePersonTurn(testApp(), threadId);
-
-      await sendParentMessage(harness, "call-message");
-      await harness.process(threadId);
-
-      expect(harness.runs.at(-1)?.source.kind).toBe("parent_message");
-      await expect(
-        getTurnRecord(testApp(), threadId, personTurnId),
-      ).resolves.toMatchObject({ state: "abandoned" });
-      await expect(
-        getAuthPausedThreadTurnId(testApp(), threadId),
-      ).resolves.toBeUndefined();
-      expect(harness.otherOpenTurns).toEqual([]);
-    } finally {
-      await harness.close();
-    }
-  });
-
-  it("recovers a person's Turn in a Thread that lost its worker", async () => {
-    const harness = await createHarness(testApp());
-    try {
-      const threadId = await startFinishedThread(testApp(), harness);
-      const personTurnId = await savePersonTurn(testApp(), threadId, "running");
-      await expireLostWorker(harness, threadId);
-      const runCount = harness.runs.length;
-      await harness.processUntilRun(threadId);
-
-      expect(harness.runs[runCount]).toMatchObject({
-        actor: { platform: "web" },
-        turnId: personTurnId,
+      fixture.appMessage({ text: APP_ALERT, ts: THREAD_TS });
+      await fixture.mention({
+        text: "Which service does this alert name?",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
       });
-      expect(harness.otherOpenTurns).toEqual([]);
-    } finally {
-      await harness.close();
-    }
+      await fixture.drain();
+
+      expect(
+        messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
+      ).toContain(APP_ALERT);
+      expect(
+        messageTextsOf(await fixture.events(fixture.threadId(THREAD_TS))),
+      ).toEqual([
+        `[attachment] ${APP_ALERT}`,
+        "Which service does this alert name?",
+        "It names checkout.",
+      ]);
+    });
+  });
+
+  describe("delivery:reader-person-message-text", () => {
+    it("saves a message with no text as a placeholder, and normalizes line ends", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("First.", "Second.");
+
+      await fixture.mention({ text: "", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "line one\r\nline two  ",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.threadMessage({
+        text: "",
+        ts: REPLY_TS,
+        threadTs: THREAD_TS,
+        files: [
+          {
+            id: "F1",
+            name: "notes.txt",
+            mimetype: "text/plain",
+            url_private: "https://files.slack.com/notes.txt",
+          },
+        ],
+      });
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["First.", "Second."]);
+      expect(
+        messageTextsOf(await fixture.events(fixture.threadId(THREAD_TS))),
+      ).toEqual([
+        "[non-text message]",
+        "First.",
+        "line one\nline two",
+        "Second.",
+        "[non-text message]",
+      ]);
+    });
+  });
+
+  describe("delivery:reader-thread-message-window", () => {
+    it("trims a large seeded thread's oldest Messages from the window", async () => {
+      vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
+      const fixture = await createEngineFixture();
+      fixture.model.reply("Done.");
+
+      fixture.appMessage({ text: APP_ALERT, ts: THREAD_TS });
+      for (let index = 0; index < CHATTER_COUNT; index++) {
+        await fixture.threadMessage({
+          text: `chatter-${index} ${"x".repeat(CHATTER_CHARS)}`,
+          ts: `1712345.0001${String(index).padStart(2, "0")}1`,
+          threadTs: THREAD_TS,
+        });
+      }
+      await fixture.mention({
+        text: "Summarize this thread.",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
+      const texts = messageTextsOf(events).map((text) => text.split(" ")[0]);
+      expect(texts.at(0)).toBe("[attachment]");
+      expect(texts.slice(-2)).toEqual(["Summarize", "Done."]);
+      expect(
+        events
+          .filter((event) => event.type === "messages_summarized")
+          .map((event) => event.payload),
+      ).toEqual([{ compactions: [], historyFromSeq: 16 }]);
+    });
   });
 });

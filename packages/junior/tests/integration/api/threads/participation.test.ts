@@ -16,10 +16,13 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { joinThreadOperation } from "@/threads/operations/join-thread";
 import { leaveThreadOperation } from "@/threads/operations/leave-thread";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 import { useAppContext } from "../../../fixtures/app-context";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -53,7 +56,6 @@ async function person(name: string, teamId = "T1") {
     "/",
     createJuniorApi({
       app: testApp(),
-      threadWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const api = (path: string, init?: RequestInit) =>

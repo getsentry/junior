@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildPromptInput,
-  buildUserTurnText,
-  instructionActorFor,
-} from "@/chat/agent/prompt";
+import { buildUserTurnText, instructionActorFor } from "@/chat/agent/prompt";
 import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 
 describe("buildUserTurnText", () => {
@@ -61,87 +57,5 @@ describe("buildUserTurnText", () => {
     });
 
     expect(unwrapCurrentInstruction(text)).toBe("hello");
-  });
-
-  it("keeps thread context separate from the current instruction", () => {
-    const input = buildPromptInput({
-      instruction: {
-        text: "what now?",
-        context: [
-          '<thread-context authority="evidence-only">',
-          '  <message index="1" sent_at="2026-08-14T21:00:00.000Z" role="user" author_id="U_DAVID" author_name="David" slack_ts="1712345.000200">',
-          "[user] David: add customer impact",
-          "  </message>",
-          "</thread-context>",
-        ].join("\n"),
-      },
-    });
-
-    expect(input.contextContentParts).toEqual([
-      {
-        type: "text",
-        text: [
-          '<thread-context authority="evidence-only">',
-          '  <message index="1" sent_at="2026-08-14T21:00:00.000Z" role="user" author_id="U_DAVID" author_name="David" slack_ts="1712345.000200">',
-          "[user] David: add customer impact",
-          "  </message>",
-          "</thread-context>",
-        ].join("\n"),
-      },
-    ]);
-    expect(input.userContentParts[0]).toEqual({
-      type: "text",
-      text: [
-        "<current-instruction>",
-        "what now?",
-        "</current-instruction>",
-      ].join("\n"),
-    });
-  });
-
-  it("gives each Turn input its own content part, in order", () => {
-    const input = buildPromptInput({
-      instruction: {
-        actor: { authorId: "U1", authorName: "Ada" },
-        text: "joined",
-        inputs: [
-          { kind: "runtime", text: "<task>\nwatch\n</task>" },
-          { kind: "person", text: "ship <it>" },
-          { kind: "person", text: "after lunch" },
-        ],
-      },
-    });
-
-    expect(input.userContentParts).toEqual([
-      { type: "text", text: "<task>\nwatch\n</task>" },
-      {
-        type: "text",
-        text: '<current-instruction author_id="U1" author_name="Ada">\nship &lt;it&gt;\n</current-instruction>',
-      },
-      {
-        type: "text",
-        text: '<current-instruction author_id="U1" author_name="Ada">\nafter lunch\n</current-instruction>',
-      },
-    ]);
-  });
-
-  it("marks unstructured thread background as untrusted", () => {
-    const input = buildPromptInput({
-      instruction: {
-        text: "summarize",
-        context: "earlier humans discussed filing a ticket",
-      },
-    });
-
-    expect(input.contextContentParts).toEqual([
-      {
-        type: "text",
-        text: [
-          '<thread-context authority="evidence-only">',
-          "earlier humans discussed filing a ticket",
-          "</thread-context>",
-        ].join("\n"),
-      },
-    ]);
   });
 });

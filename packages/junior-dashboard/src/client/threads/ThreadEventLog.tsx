@@ -14,7 +14,7 @@ import { useVirtualRows } from "./virtualRows";
 const rowClass =
   "grid grid-cols-[12ch_minmax(0,1fr)] items-baseline gap-x-3 px-4 @min-[32rem]:grid-cols-[12ch_17ch_minmax(0,1fr)]";
 
-export const ThreadEventLog = memo(function ConversationEventLog(props: {
+export const ThreadEventLog = memo(function ThreadEventLog(props: {
   conversation: ThreadTranscript;
   onSelectedSeqChange?(seq: number | undefined): void;
   scrollAnchorKey?: () => string | undefined;

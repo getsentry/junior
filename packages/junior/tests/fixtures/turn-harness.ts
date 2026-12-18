@@ -62,7 +62,6 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -77,7 +76,6 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
     {
       executor: appContext.sql,
       app,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     },
     app.config.bot,
   );
@@ -279,17 +277,11 @@ export async function createTurnHarness(
       ),
       attachmentStorage,
       delivery: recording.delivery,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(
-      engineCtx,
-      recording.delivery,
-      app,
-      createVercelThreadWorkQueue(app),
-    ),
+    turnEndedConsumer(engineCtx, recording.delivery, app),
   );
   queue.mount(
     TURN_SETTLED_TOPIC,
@@ -308,7 +300,6 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app.config.bot.name,
-      createVercelThreadWorkQueue(app),
     ),
   );
 

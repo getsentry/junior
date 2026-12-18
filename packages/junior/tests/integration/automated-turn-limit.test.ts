@@ -1,222 +1,125 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { readThreadDetail } from "@/threads/detail";
-import { holdAtAutomatedTurnLimit } from "@/threads/automated-turn-limit";
-import {
-  pauseThreadDelivery,
-  resumeThreadDelivery,
-} from "@/threads/delivery-pause";
-import { getThreadStoppedAtMs } from "@/threads/stop-state";
-import {
-  appendAndEnqueueWebMessage,
-  createAndEnqueueThread,
-} from "@/threads/web-input";
-import { setThreadStatus } from "@/threads/sql/stored-status";
-import { juniorThreads } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import {
-  countAutomatedTurn,
-  getAutomatedTurnLimitState,
-} from "@/chat/services/automated-turn-limit";
-import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
-import { createWatchTimerTool } from "@/chat/tools/watch-timer";
-import { spawnChildAgent } from "../fixtures/child-agents";
-import { stoppedThreadMessageTexts, webTestActor } from "../fixtures/thread";
-import { createHarness, finishRun } from "../fixtures/thread-input";
-import { context, execute } from "../fixtures/event-automations";
-import { signedInViewer } from "../fixtures/user";
-import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
-import { useAppContext } from "../fixtures/app-context";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 
-const testApp = useAppContext();
+const THREAD_TS = "1712345.000400";
+const MAX_TURNS = 2;
+const NOTICE =
+  `I paused automatic updates after ${MAX_TURNS} automated turns without a new message from you. ` +
+  `Turns with no reply also count. ` +
+  `Send a message or @mention me in this thread to continue.`;
 
-describe("automated-turn limit", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+const limitNotices = (events: ThreadEvent[]) =>
+  events.filter((event) => event.payload["name"] === "automated_turn_limit");
+
+async function reachLimit() {
+  const fixture = await createEngineFixture({
+    limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
   });
+  const timerFires = async (intent: string) => {
+    await fixture.timerFires({
+      threadId: fixture.threadId(THREAD_TS),
+      intent,
+    });
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+  };
+  fixture.model.reply("Watching the deploy.");
+  await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
+  await fixture.drain();
+  fixture.model.reply("Still running.", "Finished.");
+  await timerFires("Check the deploy.");
+  await timerFires("Check it again.");
+  return { fixture, timerFires };
+}
 
-  it("holds only the web root at the limit while its child keeps running", async () => {
-    const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-    const harness = await createHarness(testApp());
-    try {
-      const { threadStore, queue, runs, state } = harness;
-      const work = { threadStore, queue, state };
-      harness.onRun((run) => finishRun(testApp(), run));
-      const viewer = await signedInViewer(testApp(), webTestActor.email);
-      const actor = { ...webTestActor, userId: viewer.id };
-      const { threadId } = await createAndEnqueueThread(
-        testApp(),
-        {
-          actor,
-          idempotencyKey: `root-at-limit:${harness.agentName}`,
-          message: "Start a child.",
-        },
-        work,
-      );
-      await harness.drain(threadId);
-      const { childThreadId } = await spawnChildAgent(testApp(), {
-        ...work,
-        idempotencyKey: `child-of-root-at-limit:${harness.agentName}`,
-        parentThreadId: threadId,
-      });
-      await harness.drain(childThreadId);
-      await harness.drain(threadId);
-      const setTimer = async (id: string, afterMs: number, intent: string) =>
-        await execute(
-          createWatchTimerTool({ ...context(testApp()), threadId: id }),
-          { after_ms: afterMs, intent },
-          `${id}:${intent}`,
-        );
-      await setTimer(threadId, 60_000, "Check the root deploy.");
-      await setTimer(threadId, 180_000, "Check the root deploy again.");
-      await setTimer(childThreadId, 180_000, "Check the child deploy.");
-      const limit = testApp().config.bot.automatedTurnLimit;
-      while (
-        (
-          await countAutomatedTurn(testApp(), {
-            threadId,
-            limit,
-            state,
-          })
-        ).automatedTurns <
-        limit.maxTurns - 1
-      );
-      const readDetail = async (id: string) =>
-        (await readThreadDetail(testApp(), id, { viewer }))!;
+describe("Automated-Turn limit", { timeout: 60_000 }, () => {
+  describe("turn-lifecycle:automated-turn-limit-stop", () => {
+    it("holds the next Event after the limit, with one notice", async () => {
+      const { fixture, timerFires } = await reachLimit();
 
-      const runsBefore = runs.length;
-      clock.mockReturnValue(clock() + 60_000);
-      await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-      clock.mockReturnValue(clock() + 120_000);
-      await harness.drain(threadId);
-      expect(runs).toHaveLength(runsBefore + 1);
-      const detail = await readDetail(threadId);
-      expect(detail.status).toBe("needs_input");
-      await expect(
-        getThreadStoppedAtMs(testApp(), threadId),
-      ).resolves.toBeUndefined();
-      expect(detail.events.map((event) => event.data)).toContainEqual(
-        expect.objectContaining({
-          type: "structured_event",
-          presentation: expect.objectContaining({
-            title: "Automatic updates paused",
-            preview: `${limit.maxTurns} automated turns ran without a new message from you. Send a message to continue.`,
-          }),
-        }),
-      );
-      expect(
-        getCapturedSlackApiCalls("chat.postMessage").filter((call) =>
-          String(call.params["text"]).includes("paused automatic updates"),
-        ),
-      ).toEqual([]);
+      await timerFires("Check it once more.");
 
-      await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
-      clock.mockReturnValue(clock() + 120_000);
-      await harness.drain(threadId);
-      await harness.drain(childThreadId);
-      await harness.drain(threadId);
-      expect(runs.slice(runsBefore + 1).map((run) => run.threadId)).toEqual([
-        childThreadId,
+      expect(fixture.model.agentRequests()).toBe(3);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        "Watching the deploy.",
+        "Still running.",
+        "Finished.",
+        NOTICE,
       ]);
-      await expect(
-        getThreadStoppedAtMs(testApp(), childThreadId),
-      ).resolves.toBeUndefined();
-      expect((await readDetail(childThreadId)).status).not.toBe("stopped");
-      expect((await readDetail(threadId)).status).toBe("needs_input");
       expect(
-        (await stoppedThreadMessageTexts(testApp(), threadId)).join("\n"),
-      ).toContain("Check the root deploy again.");
+        limitNotices(await fixture.events(fixture.threadId(THREAD_TS))),
+      ).toHaveLength(1);
+    });
 
-      await appendAndEnqueueWebMessage(
-        testApp(),
-        {
-          actor,
-          threadId,
-          idempotencyKey: `after-limit:${harness.agentName}`,
-          message: "Keep watching.",
-        },
-        work,
+    it("counts an Event Turn whose model run failed, as main counts its returned run", async () => {
+      const fixture = await createEngineFixture({
+        limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
+      });
+      fixture.model.reply("Watching the deploy.");
+      await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      fixture.model.reply(
+        { text: "", error: { status: 400, message: "Invalid request" } },
+        "Finished.",
       );
-      await harness.drain(threadId);
-      const personRun = runs.at(-1)!;
-      expect(personRun.threadId).toBe(threadId);
-      expect(JSON.stringify(personRun.instruction.inputs)).toContain(
-        "Check the root deploy again.",
-      );
-      expect((await readDetail(threadId)).status).not.toBe("needs_input");
-      await expect(
-        getAutomatedTurnLimitState(testApp(), { threadId, state }),
-      ).resolves.toMatchObject({ automatedTurns: 0 });
-    } finally {
-      await harness.close();
-    }
+      for (const intent of ["Check the deploy.", "Check it again."]) {
+        await fixture.timerFires({
+          threadId: fixture.threadId(THREAD_TS),
+          intent,
+        });
+        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+        await fixture.drain();
+      }
+
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(NOTICE);
+    });
   });
 
-  it("renders the notice in the Slack thread unless the thread is detached", async () => {
-    const threadId = "slack:C123:1700000000.100";
-    await testApp().stores.threads.recordActivity({
-      threadId,
-      destination: {
-        channelId: "C123",
-        platform: "slack",
-        teamId: "T123",
-        threadTs: "1700000000.100",
-      },
-      nowMs: Date.parse("2026-08-12T17:00:00.000Z"),
-      source: "slack",
-      title: "Watched pull request",
-      visibility: "private",
-    });
-    await pauseThreadDelivery(testApp(), threadId);
+  describe("turn-lifecycle:automated-turn-limit-reset", () => {
+    it("ends the hold on a person's message, which reads the held Event and resets the count", async () => {
+      const { fixture, timerFires } = await reachLimit();
+      await timerFires("Check it once more.");
 
-    const { maxTurns } = testApp().config.bot.automatedTurnLimit;
-    const reached = { automatedTurns: maxTurns, reached: true };
-    const notice = await holdAtAutomatedTurnLimit({
-      app: testApp(),
-      threadId,
-      turnId: "turn-1",
-      update: reached,
-    });
-    expect(notice).toEqual({ childAgent: false, maxTurns });
-    const storedStatus = async () =>
-      (
-        await testApp()
-          .sql.db()
-          .select({ status: juniorThreads.status })
-          .from(juniorThreads)
-          .where(eq(juniorThreads.threadId, threadId))
-      )[0]?.status;
-    await expect(storedStatus()).resolves.toBe("needs_input");
-    await setThreadStatus(testApp().sql.db(), [threadId], {
-      status: "working",
-    });
-    await expect(storedStatus()).resolves.toBe("working");
-    await setThreadStatus(testApp().sql.db(), [threadId], {
-      status: "idle",
-    });
-    await expect(storedStatus()).resolves.toBe("needs_input");
-    await postAutomatedTurnLimitNotice(testApp(), {
-      threadId,
-      notice: notice!,
-    });
-    await expect(
-      getThreadStoppedAtMs(testApp(), threadId),
-    ).resolves.toBeUndefined();
-    expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
+      fixture.model.reply("It finished an hour ago.", "No change.");
+      await fixture.mention({
+        text: "is it done?",
+        ts: "1712345.000500",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await timerFires("Check after the reset.");
 
-    await resumeThreadDelivery(testApp(), threadId);
-    await postAutomatedTurnLimitNotice(testApp(), {
-      threadId,
-      notice: notice!,
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(5);
+      expect(messageTexts(prompts[3]!).join("\n")).toContain(
+        "Check it once more.",
+      );
+      expect(fixture.slackPosts(THREAD_TS).slice(4)).toEqual([
+        "It finished an hour ago.",
+        "No change.",
+      ]);
     });
-    expect(
-      getCapturedSlackApiCalls("chat.postMessage")[0]?.params,
-    ).toMatchObject({
-      channel: "C123",
-      text: expect.stringContaining(
-        `I paused automatic updates after ${maxTurns} automated turns without a new message from you.`,
-      ),
-      thread_ts: "1700000000.100",
+  });
+
+  describe("turn-lifecycle:held-input-bounded-as-notes", () => {
+    it("gives the next Turn a held Event as a note cut at its limit", async () => {
+      const { fixture, timerFires } = await reachLimit();
+      await timerFires(`Check the rollout. ${"step ".repeat(120)}LAST-STEP`);
+
+      fixture.model.reply("It rolled out.");
+      await fixture.mention({
+        text: "how did it go?",
+        ts: "1712345.000500",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const prompt = messageTexts(fixture.model.agentPrompts()[3]!).join("\n");
+      expect(prompt).toContain("Check the rollout.");
+      expect(prompt).not.toContain("LAST-STEP");
+      expect(prompt).toContain("Automatic updates were paused");
     });
   });
 });

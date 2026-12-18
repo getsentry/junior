@@ -26,7 +26,7 @@ import {
 } from "@/automations/schedules/tasks";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { measureSql } from "../../fixtures/sql-budget";
-import { createThreadFixture, type ThreadFixture } from "../../fixtures/thread";
+import { createThreadFixture } from "../../fixtures/thread";
 import {
   addItem,
   api,
@@ -95,7 +95,7 @@ function scheduled(
   };
 }
 
-function alertApi(app: AppContext, fixture: ThreadFixture, viewer: User) {
+function alertApi(app: AppContext, viewer: User) {
   const hono = new Hono<{ Variables: JuniorApiVariables }>();
   hono.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -105,11 +105,10 @@ function alertApi(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app,
-      threadWorkQueue: fixture.queue,
     }),
   );
   return {
-    ...api(app, fixture, viewer),
+    ...api(app, viewer),
     alerts: async (automationId: string) => {
       const response = await hono.request(
         "http://localhost/api/inbox-items?owner=automation",
@@ -157,25 +156,19 @@ function alertApi(app: AppContext, fixture: ThreadFixture, viewer: User) {
 }
 
 describe("Automation alerts", () => {
-  let fixture: ThreadFixture;
   const heartbeat = (app: AppContext) =>
     runHeartbeat({
       app: app,
       sendPluginTask: createVercelPluginTaskSender(app),
-      threadWorkQueue: fixture.queue,
-      dispatchForIdentity: createIdentityDispatcher(app, {
-        threadWorkQueue: () => fixture.queue,
-      }),
-      events: createEventAppPublisher(app, {
-        conversationWork: () => ({ queue: fixture.queue }),
-      }),
+      dispatchForIdentity: createIdentityDispatcher(app),
+      events: createEventAppPublisher(app),
       nowMs: Date.now(),
     });
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW_MS);
-    fixture = await createThreadFixture(testApp());
+    await createThreadFixture(testApp());
     await thread(testApp(), ROOT, "public");
   });
 
@@ -187,7 +180,7 @@ describe("Automation alerts", () => {
   it("puts an Automation that needs attention in its creator's Inbox as an item", async () => {
     const creator = await user(testApp(), "creator@example.com");
     const reader = await user(testApp(), "reader@example.com");
-    const asCreator = alertApi(testApp(), fixture, creator);
+    const asCreator = alertApi(testApp(), creator);
     const task = scheduled(creator, {
       status: "blocked",
       statusReason: "GitHub access expired.",
@@ -204,7 +197,7 @@ describe("Automation alerts", () => {
     });
     expect((await asCreator.inbox()).count).toBe(2);
     expect(await asCreator.todoAlerts()).toEqual(["Daily digest"]);
-    const asReader = alertApi(testApp(), fixture, reader);
+    const asReader = alertApi(testApp(), reader);
     expect((await asReader.item(blocked!.id)).status).toBe(200);
     expect((await asReader.inbox()).count).toBe(0);
 
@@ -304,7 +297,7 @@ describe("Automation alerts", () => {
 
   it("runs again or pauses an Automation from its failed-run alert", async () => {
     const creator = await user(testApp(), "creator@example.com");
-    const asCreator = alertApi(testApp(), fixture, creator);
+    const asCreator = alertApi(testApp(), creator);
     const task = scheduled(creator);
     await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
     const steps = (alert: Alert | undefined) =>
@@ -413,7 +406,7 @@ describe("Automation alerts", () => {
       status: "blocked",
       statusReason: "Missing credentials.",
     });
-    await fixture.threadStore.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:CPRIVATE:1.000001",
       destination: task.destination,
       nowMs: NOW_MS,
@@ -422,16 +415,16 @@ describe("Automation alerts", () => {
     });
     await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
 
-    const [alert] = await alertApi(testApp(), fixture, creator).alerts(task.id);
+    const [alert] = await alertApi(testApp(), creator).alerts(task.id);
     expect(alert).toMatchObject({ visibility: "private" });
-    expect(
-      (await alertApi(testApp(), fixture, reader).item(alert!.id)).status,
-    ).toBe(404);
+    expect((await alertApi(testApp(), reader).item(alert!.id)).status).toBe(
+      404,
+    );
   });
 
   it("adds the alert of an Automation that needed attention before alerts at the next heartbeat", async () => {
     const creator = await user(testApp(), "creator@example.com");
-    const asCreator = alertApi(testApp(), fixture, creator);
+    const asCreator = alertApi(testApp(), creator);
     const task = scheduled(creator, {
       status: "blocked",
       statusReason: "GitHub access expired.",
@@ -460,7 +453,7 @@ describe("Automation alerts", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const creator = await user(created.context, "creator@example.com");
-    const asCreator = alertApi(created.context, fixture, creator);
+    const asCreator = alertApi(created.context, creator);
     const unavailable = (id: string) =>
       createEventAutomation(created.context, created.context.sql.db(), {
         id,
@@ -503,7 +496,7 @@ describe("Automation alerts", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const creator = await user(created.context, "creator@example.com");
-    const asCreator = alertApi(created.context, fixture, creator);
+    const asCreator = alertApi(created.context, creator);
     await createEventAutomation(created.context, created.context.sql.db(), {
       id: "event_digest",
       createdAtMs: NOW_MS,

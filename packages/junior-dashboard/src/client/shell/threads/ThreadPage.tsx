@@ -259,7 +259,7 @@ export function ThreadPage(props: {
     if (archived) {
       void navigate(props.listPath ?? "/", {
         state: {
-          archivedConversation: conversation!,
+          archivedThread: conversation!,
         } satisfies ArchivedFromThreadState,
       });
     }
@@ -333,14 +333,14 @@ export function ThreadPage(props: {
     hasPreviousPage: history.hasPreviousPage,
     unread: holdShown ? undefined : readAtOpen.unread,
   });
-  const feedConversation = conversations.find((item) => item.id === threadId);
+  const feedThread = conversations.find((item) => item.id === threadId);
   const conversation = applyPendingArchiveUpdate(
-    threadFromDetail(detail.data) ?? feedConversation,
+    threadFromDetail(detail.data) ?? feedThread,
     props.pendingArchiveUpdate,
   );
-  const conversationDetail = detail.data;
+  const threadDetail = detail.data;
   const menuState = spaceRootMenuState(
-    { conversation, detail: conversationDetail },
+    { conversation, detail: threadDetail },
     spaceRoot ? rootSpace : undefined,
   );
   const archived = Boolean(menuState.conversation?.archivedAt);
@@ -352,7 +352,7 @@ export function ThreadPage(props: {
   const indicatorState = conversation
     ? statusIndicatorState(conversation)
     : undefined;
-  const links = threadLinks(conversationDetail);
+  const links = threadLinks(threadDetail);
   const title =
     (spaceRoot ? rootSpace?.name : undefined) ??
     threadDetailTitle(detail.data) ??
@@ -546,7 +546,7 @@ export function ThreadPage(props: {
           <ThreadDetailsPanel
             conversation={conversation}
             threadId={threadId}
-            detail={conversationDetail}
+            detail={threadDetail}
             highlightReview={reviewOpen}
             links={links}
             memoryList={memoryList}
@@ -615,7 +615,7 @@ export function ThreadPage(props: {
         <ChatLayout
           header={
             <ThreadHeader
-              agentTree={conversationDetail?.agentTree}
+              agentTree={threadDetail?.agentTree}
               archived={archived}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
@@ -682,7 +682,7 @@ export function ThreadPage(props: {
                 threadId,
                 detail: menuState.detail,
                 eventLogOpen: view === "raw",
-                getMarkdown: conversationDetail
+                getMarkdown: threadDetail
                   ? async () =>
                       buildThreadMarkdown(
                         await detail.loadCompleteTranscript(),
@@ -726,7 +726,7 @@ export function ThreadPage(props: {
           overlay={
             view === "rich" && !transcriptPending && outlineEvents ? (
               <ThreadOutline
-                conversation={conversationDetail}
+                conversation={threadDetail}
                 threadId={threadId}
                 events={outlineEvents}
                 onSelect={selectOutlineItem}

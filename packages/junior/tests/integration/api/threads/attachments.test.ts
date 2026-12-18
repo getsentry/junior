@@ -3,7 +3,6 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -41,7 +40,6 @@ function apiWithViewer(
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: storage },
-      threadWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );

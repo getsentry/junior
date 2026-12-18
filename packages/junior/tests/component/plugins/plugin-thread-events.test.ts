@@ -10,44 +10,10 @@ import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorThreads } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
-
-function completedMessages(): PiMessage[] {
-  return [
-    {
-      role: "user",
-      content: "Run the registered plugin event automation.",
-      timestamp: 1,
-    },
-    {
-      api: "openai-responses",
-      provider: "openai",
-      model: "test-model",
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          total: 0,
-        },
-      },
-      stopReason: "stop",
-      role: "assistant",
-      content: [{ type: "text", text: "Done." }],
-      timestamp: 2,
-    },
-  ];
-}
 
 async function recordCompletedSession(
   app: AppContext,
@@ -56,26 +22,11 @@ async function recordCompletedSession(
     sessionId: string;
   },
 ): Promise<void> {
-  const { upsertTurnRecord } =
-    await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord(app, {
-    actor: {
-      fullName: "Local CLI",
-      platform: "local",
-      userId: "local-cli",
-      userName: "local",
-    },
+  await app.stores.threads.recordActivity({
     threadId: args.threadId,
-    destination: {
-      platform: "local",
-      threadId: args.threadId,
-    },
-    piMessages: completedMessages(),
-    turnId: args.sessionId,
-    sliceId: 1,
-    source: createLocalSource(args.threadId),
-    state: "completed",
-    surface: "internal",
+    destination: { platform: "local", threadId: args.threadId },
+    nowMs: Date.now(),
+    source: "local",
   });
 }
 

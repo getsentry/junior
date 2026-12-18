@@ -29,20 +29,28 @@ type AnswerDestination = NonNullable<
   TurnInputPayload["answerDestinations"]
 >[number];
 
-function eventReply(row: AnswerRow) {
+function eventAnswer(row: AnswerRow) {
   if (row.type !== "tool_result") {
     return undefined;
   }
   const data = agentHistoryFromRow(row);
-  const answer =
-    data.type === "tool_result"
-      ? readTurnAnswer([piMessageFromHistoryItem(data)])
-      : undefined;
+  return data.type === "tool_result"
+    ? readTurnAnswer([piMessageFromHistoryItem(data)])
+    : undefined;
+}
+
+function eventReply(row: AnswerRow) {
+  const answer = eventAnswer(row);
   return answer && "reply" in answer ? answer.reply : undefined;
 }
 
+export function noReplyNoteText(row: AnswerRow): string | undefined {
+  const answer = eventAnswer(row);
+  return answer && "noReply" in answer ? answer.noReply.note : undefined;
+}
+
 export function runAnswerReplyText(row: AnswerRow): string | undefined {
-  return eventReply(row)?.text;
+  return eventReply(row)?.text ?? noReplyNoteText(row);
 }
 
 export async function findRunAnswerTurn(

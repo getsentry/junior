@@ -28,7 +28,7 @@ const linkedRoot = sql<string>`coalesce(${linked.rootThreadId}, ${linked.threadI
 export interface WindowRoot {
   lastActivityAt: Date;
   rootId: string;
-  treeConversations: number;
+  treeThreads: number;
   treeCostUsd: number;
 }
 
@@ -83,7 +83,7 @@ export async function readWindowRoots(
     .select({
       lastActivityAt: roots.lastActivityAt,
       rootId: roots.threadId,
-      treeConversations: sql<number>`count(${tree.threadId})::integer`,
+      treeThreads: sql<number>`count(${tree.threadId})::integer`,
       treeCostUsd: sql<number>`(
         coalesce(sum(${threadUsageCostExpr(tree.usage)}), 0)
           + ${unreferencedRootCost}
