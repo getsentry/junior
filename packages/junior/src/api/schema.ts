@@ -333,6 +333,7 @@ export {
 } from "../connections/schema/connection";
 export {
   automationLiveActivitySchema,
+  LIVE_ACTIVITY_STALE_MINUTES,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
 } from "../live-activities/schema";

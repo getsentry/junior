@@ -44,13 +44,19 @@ async function send(
   tokens: readonly StoredLiveActivity[],
   aps: Record<string, unknown>,
 ): Promise<PushOutcome[]> {
-  const body = JSON.stringify({
-    aps: { timestamp: Math.floor(Date.now() / 1000), ...aps },
-  });
+  const timestamp = Math.floor(Date.now() / 1000);
   return await withApnsSender(config, (sendRequest) =>
     mapBounded(tokens, (token) =>
       sendRequest({
-        body,
+        body: JSON.stringify({
+          aps: {
+            timestamp,
+            ...aps,
+            ...(aps["event"] === "end"
+              ? undefined
+              : { "stale-date": timestamp + token.staleMinutes * 60 }),
+          },
+        }),
         deviceToken: token.token,
         environment: token.environment,
         pushType: "liveactivity",

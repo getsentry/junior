@@ -142,7 +142,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     expect(apple).toHaveLength(6);
   });
 
-  it("starts Live Activities for pinned Threads and for followed automations", async () => {
+  it("starts Live Activities for pinned Threads and for followed automations, stale after the chosen minutes", async () => {
     const fixture = await createEngineFixture({});
     fixture.model.reply("Done.", "Done again.", "Checked.", "Posted.");
     await fixture.linkSlackUser();
@@ -150,8 +150,9 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     expect(
       await request(fixture, "PUT", "/api/live-activities/settings", {
         pinnedThreads: true,
+        staleMinutes: 15,
       }),
-    ).toEqual({ pinnedThreads: true });
+    ).toEqual({ pinnedThreads: true, staleMinutes: 15 });
     const threadId = await fixture.webMessage({ text: "watch this" });
     await fixture.drain();
     expect(apple).toEqual([]);
@@ -166,6 +167,9 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     expect(apple.map(({ body }) => body.aps.attributes)).toEqual([
       { threadId },
     ]);
+    expect(apple[0]!.body.aps["stale-date"]).toBe(
+      apple[0]!.body.aps.timestamp + 15 * 60,
+    );
 
     const automationId = await fixture.scheduledRunDue("check the deploy");
     expect(

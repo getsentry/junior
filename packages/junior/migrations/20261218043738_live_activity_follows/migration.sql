@@ -7,6 +7,7 @@ CREATE TABLE "junior_live_activity_follows" (
 );
 --> statement-breakpoint
 ALTER TABLE "junior_users" ADD COLUMN "live_activity_pinned_threads" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "junior_users" ADD COLUMN "live_activity_stale_minutes" integer DEFAULT 60 NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "junior_live_activity_follows_user_thread_uidx" ON "junior_live_activity_follows" ("user_id","thread_id") WHERE "thread_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "junior_live_activity_follows_user_automation_uidx" ON "junior_live_activity_follows" ("user_id","automation_id") WHERE "automation_id" is not null;--> statement-breakpoint
 CREATE INDEX "junior_live_activity_follows_thread_idx" ON "junior_live_activity_follows" ("thread_id") WHERE "thread_id" is not null;--> statement-breakpoint
