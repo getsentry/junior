@@ -710,6 +710,27 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
+    it("sends a new link when the person asks again after another browser opened the old one", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture();
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.openLink(links()[0]!);
+      await expect(fixture.openLink(links()[0]!)).rejects.toThrow("409");
+
+      await fixture.mention({
+        text: "Send me a new link.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(2);
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
     it("sends a new link once the old one is too old to reuse, and expires the old link's callback", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow"]);

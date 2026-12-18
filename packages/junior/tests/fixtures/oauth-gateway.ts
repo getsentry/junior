@@ -33,6 +33,7 @@ export async function signInBrowserCookie(
     authorizationUrl: "https://provider.example.com/authorize",
     credentialUserId: "U123",
     expiresInMs: 60_000,
+    provider: "provider",
     state,
   });
   return (await openSignInLink(app, link)).cookie;

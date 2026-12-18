@@ -183,17 +183,20 @@ export async function GET(
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
 
-  const rejectOtherBrowser = async (signInState: string) =>
+  const rejectOtherBrowser = async (signInState: string, userId: string) =>
     await rejectCallbackFromOtherBrowser(app, request, {
       botName: options.botName,
       callback: options.callback,
-      provider,
+      owner: { credentialUserId: userId, provider },
       state: signInState,
     });
 
   if (errorParam) {
-    if (state && (await app.state.get(`oauth-state:${state}`))) {
-      const rejected = await rejectOtherBrowser(state);
+    const pending = state
+      ? parseOAuthStatePayload(await app.state.get(`oauth-state:${state}`))
+      : undefined;
+    if (state && pending) {
+      const rejected = await rejectOtherBrowser(state, pending.userId);
       if (rejected) {
         return rejected;
       }
@@ -246,7 +249,7 @@ export async function GET(
     );
   }
 
-  const rejected = await rejectOtherBrowser(state);
+  const rejected = await rejectOtherBrowser(state, stored.userId);
   if (rejected) {
     return rejected;
   }

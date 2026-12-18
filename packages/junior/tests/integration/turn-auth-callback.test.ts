@@ -414,6 +414,22 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(modelCalls()).resolves.toHaveLength(4);
   });
 
+  it("sends a new link when the person asks again after another browser came back from the provider", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply("call-1"), bashCallReply("call-2")]);
+    await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    const opened = await openLink();
+
+    const refused = await completeSignIn({ ...opened, cookie: "" });
+    expect(refused.status).toBe(403);
+    await harness.send({ text: "Send me a new link." });
+    await harness.runUntilIdle();
+
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(2);
+    expect((await completeSignIn(await openLink())).status).toBe(200);
+  });
+
   it("sends a new link and closes each sign-in when the same Turn needs it again", async () => {
     await startHarness();
     await setModelReplies([

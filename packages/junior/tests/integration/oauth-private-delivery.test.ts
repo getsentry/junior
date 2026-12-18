@@ -32,6 +32,7 @@ describe("OAuth private Slack delivery", () => {
       },
       {
         channelId: TEST_CHANNEL_ID,
+        provider: "hex",
         state: "private",
         threadTs: TEST_THREAD_TS,
         userId: TEST_USER_ID,

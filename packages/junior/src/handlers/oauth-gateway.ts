@@ -8,6 +8,8 @@ import {
   claimOAuthGatewayBrowser,
   isOAuthCallbackFromGatewayBrowser,
   readOAuthGatewayLink,
+  recordOAuthBrowserRefused,
+  type OAuthLinkOwner,
 } from "@/chat/oauth-gateway";
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { juniorIdentities } from "@/db/schema";
@@ -61,6 +63,12 @@ export async function GET(
   presentedLink: string,
   options: { botName: string; signedInUser: User | undefined },
 ): Promise<Response> {
+  if (request.method === "HEAD") {
+    return new Response(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+  }
   const { botName, signedInUser } = options;
   const link = await readOAuthGatewayLink(app, presentedLink);
   if (!link) {
@@ -86,6 +94,7 @@ export async function GET(
   const claim = await claimOAuthGatewayBrowser(app, request, link);
   if (claim.status === "opened_elsewhere") {
     logWarn("oauth.gateway.opened_elsewhere");
+    await recordOAuthBrowserRefused(app, link);
     return page(
       botName,
       "Link already opened",
@@ -108,7 +117,7 @@ export async function rejectCallbackFromOtherBrowser(
   input: {
     botName: string;
     callback: OAuthCallbackRoute;
-    provider: string;
+    owner: OAuthLinkOwner;
     state: string;
   },
 ): Promise<Response | undefined> {
@@ -119,12 +128,13 @@ export async function rejectCallbackFromOtherBrowser(
     return undefined;
   }
   logWarn("oauth.callback.browser_mismatch", {
-    "app.credential.provider": input.provider,
+    "app.credential.provider": input.owner.provider,
   });
+  await recordOAuthBrowserRefused(app, input.owner);
   return page(
     input.botName,
-    "Open the link in this browser",
-    `To finish connecting, open the link that ${input.botName} sent you in this browser. If it has expired, ask ${input.botName} for a new one.`,
+    "Not started in this browser",
+    `Ask ${input.botName} for a new link, then open it in this browser.`,
     403,
   );
 }

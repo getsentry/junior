@@ -187,6 +187,7 @@ export async function deliverOAuthAuthorization(
   input: {
     authorization?: OAuthAuthorization | undefined;
     channelId?: string | undefined;
+    provider: string;
     state: string;
     threadTs?: string | undefined;
     userId: string;
@@ -201,6 +202,7 @@ export async function deliverOAuthAuthorization(
             authorizationUrl: providerRequest.authorizationUrl,
             credentialUserId: input.userId,
             expiresInMs: providerRequest.expiresInMs,
+            provider: input.provider,
             state: input.state,
           }),
         };
@@ -312,6 +314,7 @@ export async function startOAuthFlow(
     delivery: await deliverOAuthAuthorization(app, authorizationRequest, {
       authorization: input.authorization,
       channelId: input.channelId,
+      provider,
       state,
       threadTs: input.threadTs,
       userId: input.actorId,

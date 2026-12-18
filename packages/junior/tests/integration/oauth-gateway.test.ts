@@ -117,7 +117,7 @@ describe("personal sign-in links", () => {
     for (const cookie of ["", `${cookieName}=forged`]) {
       const refused = await finish(opened, cookie);
       expect(refused.status).toBe(403);
-      expect(await refused.text()).toContain("Open the link in this browser");
+      expect(await refused.text()).toContain("Not started in this browser");
     }
     expect(await storedTokens()).toBeUndefined();
 
@@ -167,6 +167,16 @@ describe("personal sign-in links", () => {
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.headers.get("set-cookie")).toBeNull();
     expect(await elsewhere.text()).toContain("Link already opened");
+  });
+
+  it("leaves the link for the person after a HEAD request from a link checker", async () => {
+    const link = await sendSlackLink();
+
+    const checked = await junior.app.request(link, { method: "HEAD" });
+    expect(checked.status).toBe(204);
+    expect(checked.headers.get("set-cookie")).toBeNull();
+
+    expect((await open(link)).status).toBe(302);
   });
 
   it("refuses a signed-in User who is not the link's owner, and leaves the link for its owner", async () => {

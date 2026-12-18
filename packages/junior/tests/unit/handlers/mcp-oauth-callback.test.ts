@@ -226,7 +226,7 @@ describe("mcp oauth callback handler", () => {
     const response = await callback(query, { openedLink: false });
 
     expect(response.status).toBe(403);
-    expect(await response.text()).toContain("Open the link in this browser");
+    expect(await response.text()).toContain("Not started in this browser");
     expect(await getMcpAuthSession(testApp(), "state-123")).toBeDefined();
     expect(
       await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER),

@@ -7,6 +7,9 @@ import { OAUTH_GATEWAY_PATH } from "@/chat/oauth-gateway-path";
 
 const LINK_KEY_PREFIX = "junior:oauth_gateway:v1:link:";
 const BROWSER_KEY_PREFIX = "junior:oauth_gateway:v1:browser:";
+const REFUSED_KEY_PREFIX = "junior:oauth_gateway:v1:refused:";
+
+export const OAUTH_LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
 
 export const OAUTH_GATEWAY_ROUTE = `${OAUTH_GATEWAY_PATH}/:link`;
 
@@ -15,6 +18,7 @@ const gatewayLinkSchema = z.object({
   credentialUserId: z.string().min(1),
   expiresAtMs: z.number().int(),
   id: z.string().min(1),
+  provider: z.string().min(1),
   secret: z.string().min(1),
   state: z.string().min(1),
 });
@@ -23,6 +27,8 @@ const gatewayBrowserSchema = z.object({
   cookieName: z.string().min(1),
   token: z.string().min(1),
 });
+
+export type OAuthLinkOwner = { credentialUserId: string; provider: string };
 
 type OAuthGatewayLink = z.infer<typeof gatewayLinkSchema>;
 type OAuthGatewayBrowser = z.infer<typeof gatewayBrowserSchema>;
@@ -38,6 +44,10 @@ function linkKey(id: string): string {
 
 function browserKey(state: string): string {
   return `${BROWSER_KEY_PREFIX}${state}`;
+}
+
+function refusedKey({ credentialUserId, provider }: OAuthLinkOwner): string {
+  return `${REFUSED_KEY_PREFIX}${provider}:${credentialUserId}`;
 }
 
 function isSameSecret(expected: string, actual: string): boolean {
@@ -75,9 +85,8 @@ function requireBaseUrl(app: Pick<AppContext, "config">): string {
 
 export async function createOAuthGatewayLink(
   app: Pick<AppContext, "config" | "state">,
-  input: {
+  input: OAuthLinkOwner & {
     authorizationUrl: string;
-    credentialUserId: string;
     expiresInMs: number;
     state: string;
   },
@@ -92,6 +101,7 @@ export async function createOAuthGatewayLink(
       credentialUserId: input.credentialUserId,
       expiresAtMs: Date.now() + input.expiresInMs,
       id,
+      provider: input.provider,
       secret,
       state: input.state,
     } satisfies OAuthGatewayLink,
@@ -124,6 +134,28 @@ export async function isOAuthCallbackFromGatewayBrowser(
   );
   const presented = browser && readCookie(request, browser.cookieName);
   return Boolean(presented && isSameSecret(browser.token, presented));
+}
+
+export async function recordOAuthBrowserRefused(
+  app: Pick<AppContext, "config" | "state">,
+  owner: OAuthLinkOwner,
+): Promise<void> {
+  await createEncryptedState(app, app.state).set(
+    refusedKey(owner),
+    Date.now(),
+    OAUTH_LINK_REUSE_WINDOW_MS,
+  );
+}
+
+export async function wasOAuthBrowserRefusedSince(
+  app: Pick<AppContext, "config" | "state">,
+  owner: OAuthLinkOwner,
+  sinceMs: number,
+): Promise<boolean> {
+  const refusedAtMs = await createEncryptedState(app, app.state).get(
+    refusedKey(owner),
+  );
+  return typeof refusedAtMs === "number" && refusedAtMs >= sinceMs;
 }
 
 export async function claimOAuthGatewayBrowser(
