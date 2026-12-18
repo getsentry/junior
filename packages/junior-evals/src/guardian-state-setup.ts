@@ -37,7 +37,7 @@ beforeEach(async () => {
 
   const { app } = await guardianEvalAgent();
   await mapBounded(CHANNELS, ({ channelId, channelName }) =>
-    app.stores.conversations.recordDestinationVisibility({
+    app.stores.threads.recordDestinationVisibility({
       channelName,
       destination: {
         platform: "slack",

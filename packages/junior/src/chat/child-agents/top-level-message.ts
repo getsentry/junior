@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { StateAdapter } from "chat";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -13,9 +12,7 @@ import {
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { InboundMessage } from "@/chat/task-execution/store";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -23,34 +20,34 @@ import { PARENT_AGENT_TARGET } from "./types";
 async function requireTopLevelAgentAccess(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
-    senderConversationId: string;
+    senderThreadId: string;
     to: string;
   },
 ): Promise<void> {
   const notReachable = new AgentMessageTargetError(
     `"${args.to}" is not "${PARENT_AGENT_TARGET}", a child agent of this conversation, or a top-level agent that you can message`,
   );
-  if (args.to === args.senderConversationId) {
+  if (args.to === args.senderThreadId) {
     throw new AgentMessageTargetError(`"${args.to}" is this conversation`);
   }
-  const threadStore = app.stores.conversations;
-  const [senderConversation, target] = await Promise.all([
-    threadStore.get({ conversationId: args.senderConversationId }),
-    threadStore.get({ conversationId: args.to }),
+  const threadStore = app.stores.threads;
+  const [senderThread, target] = await Promise.all([
+    threadStore.get({ threadId: args.senderThreadId }),
+    threadStore.get({ threadId: args.to }),
   ]);
-  if (senderConversation?.parentConversationId) {
+  if (senderThread?.parentThreadId) {
     throw new AgentMessageTargetError(
       `"${args.to}" is not "${PARENT_AGENT_TARGET}" or a child agent of this conversation`,
     );
   }
-  if (!target || target.parentConversationId) {
+  if (!target || target.parentThreadId) {
     throw notReachable;
   }
   const access = await readThreadAccessFromSql(app.sql.db(), [
-    args.senderConversationId,
+    args.senderThreadId,
     args.to,
   ]);
-  const sender = access.get(args.senderConversationId);
+  const sender = access.get(args.senderThreadId);
   const receiver = access.get(args.to);
   if (
     !sender ||
@@ -67,13 +64,13 @@ async function requireTopLevelAgentAccess(
 }
 
 function renderTopLevelMessageInput(args: {
-  senderConversationId: string;
+  senderThreadId: string;
   text: string;
 }): string {
   return renderDataTag(
     "agent-message",
     {
-      thread_id: args.senderConversationId,
+      thread_id: args.senderThreadId,
       source: "top_level_agent",
     },
     TOP_LEVEL_AGENT_WRITER,
@@ -86,7 +83,7 @@ type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
   senderActor: Actor;
-  senderConversationId: string;
+  senderThreadId: string;
   text: string;
   to: string;
 };
@@ -108,52 +105,34 @@ export async function topLevelAgentMessageInput(
     readSenderIdentityId(app, args.senderActor),
   ]);
   const nowMs = args.nowMs ?? Date.now();
-  const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
-  const summary = `Top-level agent ${args.senderConversationId} sent a message.`;
+  const inboundMessageId = `agent-message:${args.senderThreadId}:${args.messageKey}`;
+  const summary = `Top-level agent ${args.senderThreadId} sent a message.`;
   const metadata: EventMailboxMetadata = {
     kind: "event",
     event: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,
-      identifier: args.senderConversationId,
+      identifier: args.senderThreadId,
       namespace: CORE_EVENT_NAMESPACE,
       trustedSummary: summary,
       ...(senderIdentityId ? { senderIdentityId } : undefined),
     },
   };
   return {
-    conversationId: args.to,
+    threadId: args.to,
     createdAtMs: nowMs,
     delivery: "defer",
     inboundMessageId,
     input: {
-      authorId: `agent-message:${args.senderConversationId}`,
+      authorId: `agent-message:${args.senderThreadId}`,
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata,
       text: renderTopLevelMessageInput({
-        senderConversationId: args.senderConversationId,
+        senderThreadId: args.senderThreadId,
         text: args.text,
       }),
     },
     receivedAtMs: nowMs,
     source: "event",
   };
-}
-
-export async function enqueueTopLevelAgentMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: TopLevelAgentMessage & {
-    queue: ThreadWorkQueue;
-    state?: StateAdapter | undefined;
-  },
-): Promise<void> {
-  await enqueueAutomatedInput(app, {
-    message: await topLevelAgentMessageInput(app, args),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
-  });
 }

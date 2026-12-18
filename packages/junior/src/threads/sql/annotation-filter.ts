@@ -143,10 +143,7 @@ export function hasMatchingAnnotation(
   return sql`exists (
     select 1
     from ${annotations}
-    where ${and(
-      eq(annotations.conversationId, threadId),
-      annotationMatches(filter),
-    )}
+    where ${and(eq(annotations.threadId, threadId), annotationMatches(filter))}
   )`;
 }
 
@@ -161,7 +158,7 @@ export function treeHasMatchingAnnotation(
     select 1
     from ${annotations}
     inner join ${juniorThreads} as ${sql.identifier(ANNOTATED_ALIAS)}
-      on ${annotated.conversationId} = ${annotations.conversationId}
-    where ${and(eq(annotated.rootConversationId, rootThreadId), matches)}
+      on ${annotated.threadId} = ${annotations.threadId}
+    where ${and(eq(annotated.rootThreadId, rootThreadId), matches)}
   )`;
 }

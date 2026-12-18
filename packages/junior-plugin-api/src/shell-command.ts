@@ -136,3 +136,98 @@ function skipHeredocBody(
   }
   return index;
 }
+
+export interface ShellScript {
+  commands: string[][];
+  loop: boolean;
+}
+
+export function parseShellScript(text: string): ShellScript {
+  const script: ShellScript = { commands: [], loop: false };
+  addShellCommands(script, text);
+  return script;
+}
+
+const SHELL_KEYWORDS = new Set([
+  "!",
+  "{",
+  "}",
+  "do",
+  "done",
+  "elif",
+  "else",
+  "fi",
+  "if",
+  "then",
+  "time",
+  "until",
+  "while",
+]);
+const LOOP_KEYWORDS = new Set(["for", "select", "until", "while"]);
+const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
+const PREFIX_COMMANDS = new Set(["command", "exec", "nohup"]);
+const TIMEOUT_OPTIONS_WITH_VALUE = new Set([
+  "-k",
+  "-s",
+  "--kill-after",
+  "--signal",
+]);
+
+function addShellCommands(script: ShellScript, text: string): void {
+  for (const words of parseShellCommands(text)) {
+    let start = 0;
+    while (start < words.length && SHELL_KEYWORDS.has(words[start]!)) {
+      if (LOOP_KEYWORDS.has(words[start]!)) script.loop = true;
+      start += 1;
+    }
+    const command = unwrapCommand(words.slice(start));
+    const [program] = command;
+    if (program === undefined) continue;
+    if (program === "for" || program === "select") {
+      script.loop = true;
+      continue;
+    }
+    const inner = SHELLS.has(program)
+      ? shellScriptArgument(command)
+      : undefined;
+    if (inner === undefined) {
+      script.commands.push(command);
+    } else {
+      addShellCommands(script, inner);
+    }
+  }
+}
+
+function unwrapCommand(words: string[]): string[] {
+  let command = words;
+  for (;;) {
+    const [program] = command;
+    if (program !== undefined && PREFIX_COMMANDS.has(program)) {
+      command = command.slice(1);
+    } else if (program === "env") {
+      let index = 1;
+      while (
+        command[index]?.startsWith("-") ||
+        ASSIGNMENT_RE.test(command[index] ?? "")
+      ) {
+        index += 1;
+      }
+      command = command.slice(index);
+    } else if (program === "timeout") {
+      let index = 1;
+      while (command[index]?.startsWith("-")) {
+        index += TIMEOUT_OPTIONS_WITH_VALUE.has(command[index]!) ? 2 : 1;
+      }
+      command = command.slice(index + 1);
+    } else {
+      return command;
+    }
+  }
+}
+
+function shellScriptArgument(command: string[]): string | undefined {
+  const flag = command.findIndex(
+    (word, index) => index > 0 && /^-[a-z]*c[a-z]*$/.test(word),
+  );
+  return flag === -1 ? undefined : command[flag + 1];
+}

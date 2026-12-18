@@ -1,6 +1,6 @@
 import { parseDestination } from "@/chat/destination";
 import type { LegacyWebMailboxMetadata } from "@/threads/web-mailbox";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { compat__personMessageId } from "./compat__message-id";
 import {
@@ -24,7 +24,7 @@ export function compat__personInputMessages(
         ? slackInputPayloadSchema.parse(input.payload).compat__slackText
         : text;
     const message: InboundMessage = {
-      conversationId: threadId,
+      threadId,
       createdAtMs: input.sentAt.getTime(),
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
       inboundMessageId: input.idempotencyKey,

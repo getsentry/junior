@@ -97,7 +97,7 @@ export async function writeVercelFileStream(
       signal,
     );
     let index = 0;
-    for await (const part of fileParts(file.content, file.bytes)) {
+    for await (const part of fileParts(await file.open(), file.bytes)) {
       const write: Promise<void> = writePart(part, index)
         .catch((error: unknown) => {
           failure ??= { error };

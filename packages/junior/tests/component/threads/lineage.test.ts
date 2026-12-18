@@ -30,7 +30,7 @@ describe("Conversation lineage", () => {
     await migrateSchema(fixture.sql);
     store = createSqlStore(fixture.sql, testApp().state);
     await store.recordActivity({
-      conversationId: ROOT_ID,
+      threadId: ROOT_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: 1_000,
       sessionSource: createSlackSource({
@@ -42,15 +42,15 @@ describe("Conversation lineage", () => {
       visibility: "public",
     });
     await store.createChild({
-      childConversationId: CHILD_ID,
+      childThreadId: CHILD_ID,
       kind: "task",
-      parentConversationId: ROOT_ID,
+      parentThreadId: ROOT_ID,
       nowMs: 2_000,
     });
     await store.createChild({
-      childConversationId: GRANDCHILD_ID,
+      childThreadId: GRANDCHILD_ID,
       kind: "thread",
-      parentConversationId: CHILD_ID,
+      parentThreadId: CHILD_ID,
       nowMs: 3_000,
     });
   });
@@ -61,19 +61,19 @@ describe("Conversation lineage", () => {
 
   it("reads the parent chain root first", async () => {
     await expect(readThreadLineage(testApp(), GRANDCHILD_ID)).resolves.toEqual([
-      { conversationId: ROOT_ID, kind: "thread" },
-      { conversationId: CHILD_ID, kind: "task", parentConversationId: ROOT_ID },
+      { threadId: ROOT_ID, kind: "thread" },
+      { threadId: CHILD_ID, kind: "task", parentThreadId: ROOT_ID },
       {
-        conversationId: GRANDCHILD_ID,
+        threadId: GRANDCHILD_ID,
         kind: "thread",
-        parentConversationId: CHILD_ID,
+        parentThreadId: CHILD_ID,
       },
     ]);
   });
 
   it("reads a root as a chain of one and a missing Conversation as no chain", async () => {
     await expect(readThreadLineage(testApp(), ROOT_ID)).resolves.toEqual([
-      { conversationId: ROOT_ID, kind: "thread" },
+      { threadId: ROOT_ID, kind: "thread" },
     ]);
     await expect(
       readThreadLineage(testApp(), "agent:missing"),
@@ -82,9 +82,9 @@ describe("Conversation lineage", () => {
 
   it("reads the ancestors and descendants of a Conversation, not its siblings", async () => {
     await store.createChild({
-      childConversationId: "agent:sibling",
+      childThreadId: "agent:sibling",
       kind: "task",
-      parentConversationId: ROOT_ID,
+      parentThreadId: ROOT_ID,
       nowMs: 4_000,
     });
 
@@ -102,18 +102,18 @@ describe("Conversation lineage", () => {
       .update(juniorThreads)
       .set({
         kind: "task",
-        parentConversationId: GRANDCHILD_ID,
+        parentThreadId: GRANDCHILD_ID,
         visibility: null,
       })
-      .where(eq(juniorThreads.conversationId, ROOT_ID));
+      .where(eq(juniorThreads.threadId, ROOT_ID));
 
     const lineage = await readThreadLineage(testApp(), GRANDCHILD_ID);
 
-    expect(lineage.map((entry) => entry.conversationId)).toEqual([
+    expect(lineage.map((entry) => entry.threadId)).toEqual([
       ROOT_ID,
       CHILD_ID,
       GRANDCHILD_ID,
     ]);
-    expect(lineage[0]).toMatchObject({ parentConversationId: GRANDCHILD_ID });
+    expect(lineage[0]).toMatchObject({ parentThreadId: GRANDCHILD_ID });
   });
 });

@@ -2,7 +2,7 @@ import { toStoredThreadMessage } from "@/threads/messages";
 import { STOPPED_THREAD_SKIP_REASON } from "@/threads/held-input";
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
 import { eventBatchMessageMeta } from "@/chat/events/notification";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import {
   compat__visibleMessage,
   type CompatVisibleMessage,

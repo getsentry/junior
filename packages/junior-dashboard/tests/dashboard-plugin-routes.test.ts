@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
-import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import {
   exchangeAuthorizationCode,
   issueAuthorizationCode,
-} from "@/api/mcp/oauth/grants";
+} from "@/api/oauth/grants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";

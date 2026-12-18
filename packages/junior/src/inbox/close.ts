@@ -50,9 +50,7 @@ export async function closeInboxItem(
       )
       .returning({
         id: juniorInboxItems.id,
-        ownerConversationId: inboxItemOwnerThreadId().as(
-          "owner_conversation_id",
-        ),
+        ownerThreadId: inboxItemOwnerThreadId().as("owner_conversation_id"),
         subjectId: juniorInboxItems.subjectId,
         subjectKind: juniorInboxItems.subjectKind,
       }),
@@ -103,11 +101,11 @@ export async function closeInboxItem(
       .set({ detailVersion: nextDetailVersion })
       .where(
         inArray(
-          juniorThreads.conversationId,
-          db.select({ id: closed.ownerConversationId }).from(closed),
+          juniorThreads.threadId,
+          db.select({ id: closed.ownerThreadId }).from(closed),
         ),
       )
-      .returning({ conversationId: juniorThreads.conversationId }),
+      .returning({ threadId: juniorThreads.threadId }),
   );
   const rows = await db
     .with(closed, question, pushes, detail)

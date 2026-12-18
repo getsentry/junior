@@ -14,12 +14,12 @@ export const catchUpOnThreadOperation = defineOperation({
   input: threadCatchUpBodySchema.extend(threadIdInput),
   output: threadCatchUpSchema,
   annotations: { ...readAnnotations, idempotentHint: false },
-  run: (viewer, { threadId: conversationId, ...range }, services) => {
+  run: (viewer, { threadId, ...range }, services) => {
     setSentryUser({ id: viewer.id });
     return catchUpOnThread(
       services.app,
       viewer,
-      conversationId,
+      threadId,
       range,
       services.app.config.bot.fastModelId,
     );

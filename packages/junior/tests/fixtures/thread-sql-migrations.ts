@@ -7,6 +7,11 @@ type SqlFixture = {
   };
 };
 
+export const RETIRED_THREAD_COLUMNS: readonly string[] = [
+  "execution_status",
+  "execution_updated_at",
+];
+
 export const RETIRED_INBOX_ITEM_COLUMNS: readonly string[] = [
   "automation_id",
   "dedupe_key",
@@ -52,7 +57,7 @@ export async function insertLegacyThread(
        $1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11
      )`,
     [
-      thread.conversationId,
+      thread.threadId,
       thread.source ?? null,
       JSON.stringify(thread.destination ?? null),
       JSON.stringify(thread.actor ?? null),
@@ -61,8 +66,8 @@ export async function insertLegacyThread(
       thread.createdAt,
       thread.lastActivityAt,
       thread.updatedAt,
-      thread.executionStatus,
-      thread.rootConversationId ?? thread.conversationId,
+      "idle",
+      thread.rootThreadId ?? thread.threadId,
     ],
   );
 }
@@ -70,7 +75,7 @@ export async function insertLegacyThread(
 export async function insertLegacyThreadEvent(
   fixture: SqlFixture,
   event: {
-    conversationId: string;
+    threadId: string;
     createdAt: Date;
     historyVersion: number;
     payload: Record<string, unknown>;
@@ -91,7 +96,7 @@ export async function insertLegacyThreadEvent(
        $1, $2, $3, $4, $5, $6::jsonb, $7
      )`,
     [
-      event.conversationId,
+      event.threadId,
       event.seq,
       event.historyVersion,
       1,

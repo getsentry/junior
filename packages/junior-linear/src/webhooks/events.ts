@@ -64,7 +64,6 @@ function issueText(
 
 const issueEventDataSchema = z
   .object({
-    issueId: z.string().min(1),
     issueIdentifier: z.string().min(1).toUpperCase(),
     teamKey: z.string().min(1).toUpperCase(),
     url: z.url(),
@@ -107,7 +106,6 @@ export function normalizeLinearEvents(input: {
     occurredAtMs: occurredAtMs(parsed.data),
     trustedSummary: `${issueResource.label} was created.`,
     data: issueEventDataSchema.parse({
-      issueId: issue.id,
       issueIdentifier: issue.identifier,
       teamKey,
       url: issue.url,

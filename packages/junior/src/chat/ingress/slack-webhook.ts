@@ -29,11 +29,13 @@ import {
   slackChannelCreatedEnvelopeSchema,
 } from "./slack-channel-created";
 import type { Message, StateAdapter } from "chat";
-import type { SlackTurnRuntime } from "@/chat/providers/slack/runtime";
+import {
+  initializeAssistantThread,
+  refreshAssistantThreadContext,
+} from "@/chat/slack/assistant-thread/lifecycle";
 import type { ThreadStore } from "@/threads/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { withLock } from "@/chat/state/locks";
-import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
 import {
   runWithSlackInstallation,
   verifySlackSignature,
@@ -88,8 +90,8 @@ function slackEventLogContext(
     channelId && threadTs ? `slack:${channelId}:${threadTs}` : undefined;
   return {
     platform: "slack",
-    conversationId: threadId,
-    messageConversationId: threadId,
+    threadId,
+    messageThreadId: threadId,
     destinationName: channelId,
     userId: event?.user?.trim() || undefined,
   };
@@ -99,16 +101,8 @@ export interface SlackWebhookServices {
   app: AppContext;
   getUserTokenStore?: () => UserTokenStore;
   getSlackAdapter: () => SlackAdapter;
-  queue: ThreadWorkQueue;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   autoJoinNewChannels?: boolean;
-  runtime: Pick<
-    SlackTurnRuntime<unknown>,
-    | "handleAssistantContextChanged"
-    | "handleAssistantThreadStarted"
-    | "handleNewMention"
-    | "handleSubscribedMessage"
-  >;
   state?: StateAdapter;
 }
 
@@ -187,7 +181,7 @@ async function routeParsedMessage(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "paths"
     | "plugins"
     | "queue"
@@ -207,8 +201,7 @@ async function routeParsedMessage(
     event: SlackInboundEvent;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ThreadStore | undefined;
-    queue: ThreadWorkQueue;
+    threadStore?: ThreadStore | undefined;
     receivedAtMs: number;
     runAfterUnlock: (task: () => Promise<void>) => void;
     state: StateAdapter;
@@ -241,7 +234,6 @@ async function routeParsedMessage(
     await ingestChannelMessage(app, {
       author: { kind: "user", userId: message.author.userId },
       event: args.event,
-      queue: args.queue,
       teamId: args.installation.teamId,
     });
     return;
@@ -279,14 +271,14 @@ async function routeParsedMessage(
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
       : undefined),
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     installation: args.installation,
   });
 
   if (stopDecision) {
     const { inbound } = await buildSlackInput(app, {
       adapter: args.adapter,
-      conversationId: threadId,
+      threadId,
       installation: args.installation,
       message,
       receivedAtMs: args.receivedAtMs,
@@ -296,9 +288,8 @@ async function routeParsedMessage(
     await handleSlackStop(app, {
       adapter: args.adapter,
       canonicalSlackThreadId,
-      conversationId: threadId,
-      conversationStore: args.conversationStore,
-      queue: args.queue,
+      threadId,
+      threadStore: args.threadStore,
       request: inbound,
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
       slackThread: parseSlackThreadId(canonicalSlackThreadId),
@@ -317,7 +308,7 @@ async function routeParsedMessage(
 
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
-      conversationId: threadId,
+      threadId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
     });
@@ -329,9 +320,8 @@ async function routeParsedMessage(
       adapter: args.adapter,
       installation: args.installation,
       message,
-      conversationId: threadId,
-      conversationStore: args.conversationStore,
-      queue: args.queue,
+      threadId,
+      threadStore: args.threadStore,
       receivedAtMs: args.receivedAtMs,
       route,
       state: args.state,
@@ -342,9 +332,8 @@ async function routeParsedMessage(
       ...(route === "subscribed"
         ? { canAnswer: () => Promise.resolve(trusted) }
         : undefined),
-      conversationId: threadId,
+      threadId,
       delivery: {
-        queue: args.queue,
         show: createInboxItemShow(app, () => args.adapter),
       },
       resolveUser: async () => {
@@ -420,20 +409,29 @@ async function handleSlackEvent(args: {
           if (!parsed.success) return;
 
           const slackThread = parsed.data;
-          const callback = {
+          const lifecycle = {
             channelId: slackThread.channel_id,
-            context: { channelId: slackThread.context.channel_id },
-            slackThreadId: adapter.encodeThreadId({
-              channel: slackThread.channel_id,
-              threadTs: slackThread.thread_ts,
-            }),
             threadTs: slackThread.thread_ts,
-            userId: slackThread.user_id,
+            sourceChannelId: slackThread.context.channel_id,
+            getSlackAdapter: args.services.getSlackAdapter,
           };
-          if (event.type === "assistant_thread_started") {
-            await args.services.runtime.handleAssistantThreadStarted(callback);
-          } else {
-            await args.services.runtime.handleAssistantContextChanged(callback);
+          const started = event.type === "assistant_thread_started";
+          try {
+            if (started) {
+              await initializeAssistantThread({
+                ...lifecycle,
+                assistantName: args.services.app.config.bot.name,
+              });
+            } else {
+              await refreshAssistantThreadContext(lifecycle);
+            }
+          } catch (error) {
+            logException(
+              error,
+              started
+                ? "assistant.thread.initialization.failed"
+                : "assistant.context.refresh.failed",
+            );
           }
           return;
         }
@@ -494,20 +492,19 @@ async function handleSlackEvent(args: {
                 args.services.app,
                 {
                   canonicalSlackThreadId,
-                  conversationStore: args.services.conversationStore,
+                  threadStore: args.services.threadStore,
                   installation,
                 },
               );
               await handleSlackStop(args.services.app, {
                 adapter,
                 canonicalSlackThreadId,
-                conversationId: threadId,
-                conversationStore: args.services.conversationStore,
-                queue: args.services.queue,
+                threadId,
+                threadStore: args.services.threadStore,
                 request: event.event_ts
                   ? slackStopButtonRequest({
                       channelId,
-                      conversationId: threadId,
+                      threadId,
                       eventTs: event.event_ts,
                       installation,
                     })
@@ -545,7 +542,6 @@ async function handleSlackEvent(args: {
             await ingestChannelMessage(args.services.app, {
               author: { kind: "bot", botId },
               event,
-              queue: args.services.queue,
               teamId: installation.teamId,
             });
             return;
@@ -573,8 +569,7 @@ async function handleSlackEvent(args: {
                 event,
                 installation,
                 message,
-                conversationStore: args.services.conversationStore,
-                queue: args.services.queue,
+                threadStore: args.services.threadStore,
                 receivedAtMs,
                 runAfterUnlock: (task) => {
                   afterUnlock = task;
@@ -623,8 +618,7 @@ async function persistSlackMentionWithLock(
           facts: args.facts,
           installation: args.installation,
           message,
-          conversationStore: args.services.conversationStore,
-          queue: args.services.queue,
+          threadStore: args.services.threadStore,
           receivedAtMs: Date.now(),
           route: "mention",
           state: args.state,
@@ -679,7 +673,6 @@ export async function handleSlackWebhook(args: {
           services: args.services,
           state,
         }),
-      queue: args.services.queue,
       state,
       waitUntil: args.waitUntil,
     });

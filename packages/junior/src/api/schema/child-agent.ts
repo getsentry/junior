@@ -24,6 +24,7 @@ export const threadChildAgentSchema = z
     treeState: threadReportStatusSchema,
     updatedAt: z.string().datetime(),
     watching: z.boolean(),
+    workingSince: z.string().datetime().optional(),
   })
   .strict()
   .superRefine((data, context) => {

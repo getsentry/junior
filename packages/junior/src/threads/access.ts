@@ -12,7 +12,7 @@ export interface ThreadAccess {
   canViewPrivateContent: boolean;
   destinationId?: string;
   isParticipant: boolean;
-  rootConversationId?: string | undefined;
+  rootThreadId?: string | undefined;
   tenant?: ProviderTenant;
   visibility: ThreadPrivacy | null;
 }
@@ -30,9 +30,9 @@ export async function readThreadAccessFromSql(
   const rows = await readThreadAccessRows(db, threadIds);
   const membershipThreadIds = new Set<string>();
   for (const row of rows) {
-    membershipThreadIds.add(row.conversationId);
-    if (row.rootConversationId) {
-      membershipThreadIds.add(row.rootConversationId);
+    membershipThreadIds.add(row.threadId);
+    if (row.rootThreadId) {
+      membershipThreadIds.add(row.rootThreadId);
     }
   }
   const participantRootIds =
@@ -55,9 +55,9 @@ export async function readThreadAccessRows(
   if (threadIds.length === 0) return [];
   return await db
     .select({
-      conversationId: juniorThreads.conversationId,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      threadId: juniorThreads.threadId,
+      parentThreadId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
       destinationId: juniorDestinations.id,
       visibility: juniorThreads.visibility,
       provider: juniorDestinations.provider,
@@ -68,7 +68,7 @@ export async function readThreadAccessRows(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...threadIds]));
+    .where(inArray(juniorThreads.threadId, [...threadIds]));
 }
 
 export function threadAccessFromRows(
@@ -78,16 +78,14 @@ export function threadAccessFromRows(
   return new Map(
     rows.map((row) => {
       const validRootThreadId =
-        row.rootConversationId !== null &&
-        (row.parentConversationId === null) ===
-          (row.rootConversationId === row.conversationId)
-          ? row.rootConversationId
+        row.rootThreadId !== null &&
+        (row.parentThreadId === null) === (row.rootThreadId === row.threadId)
+          ? row.rootThreadId
           : undefined;
       const visibility =
         validRootThreadId === undefined ? null : row.visibility;
       const isParticipant =
-        (row.parentConversationId === null &&
-          participantRootIds.has(row.conversationId)) ||
+        (row.parentThreadId === null && participantRootIds.has(row.threadId)) ||
         (validRootThreadId !== undefined &&
           participantRootIds.has(validRootThreadId));
       const canViewPrivateContent =
@@ -97,7 +95,7 @@ export function threadAccessFromRows(
             visibility: visibility ?? undefined,
           }));
       return [
-        row.conversationId,
+        row.threadId,
         {
           canViewPrivateContent,
           ...(validRootThreadId !== undefined && row.destinationId
@@ -105,7 +103,7 @@ export function threadAccessFromRows(
             : undefined),
           isParticipant,
           ...(validRootThreadId !== undefined
-            ? { rootConversationId: validRootThreadId }
+            ? { rootThreadId: validRootThreadId }
             : undefined),
           visibility,
           ...(validRootThreadId !== undefined &&
@@ -131,13 +129,13 @@ export function canAddThreadMessages(
 }
 
 export function canInviteToThread(access: ThreadAccess | undefined): boolean {
-  if (!access?.rootConversationId || !access.isParticipant) return false;
+  if (!access?.rootThreadId || !access.isParticipant) return false;
   return access.visibility === "public" || !isSlackBacked(access);
 }
 
 export function leaveEndsAccess(access: ThreadAccess | undefined): boolean {
   return Boolean(
-    access?.rootConversationId &&
+    access?.rootThreadId &&
     access.visibility !== "public" &&
     access.isParticipant &&
     !isSlackBacked(access),
@@ -188,7 +186,7 @@ export function createThreadAccessReader(
 
 export type ThreadReach = Pick<
   ThreadAccess,
-  "destinationId" | "rootConversationId" | "visibility"
+  "destinationId" | "rootThreadId" | "visibility"
 >;
 
 export function canAccessThread(args: {
@@ -197,8 +195,8 @@ export function canAccessThread(args: {
 }): boolean {
   const { requester, target } = args;
   if (
-    requester.rootConversationId !== undefined &&
-    requester.rootConversationId === target.rootConversationId
+    requester.rootThreadId !== undefined &&
+    requester.rootThreadId === target.rootThreadId
   ) {
     return true;
   }

@@ -170,7 +170,7 @@ export async function selectSandboxEgressGrant(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: {
     bodyText?: string | undefined;
-    conversationId?: string;
+    threadId?: string;
     gitPush?: PluginGitPush;
     graphql?: PluginGraphqlRequest;
     method: string;
@@ -199,9 +199,7 @@ export async function selectSandboxEgressGrant(
     ...(input.bodyText !== undefined
       ? { bodyText: input.bodyText }
       : undefined),
-    ...(input.conversationId
-      ? { conversationId: input.conversationId }
-      : undefined),
+    ...(input.threadId ? { threadId: input.threadId } : undefined),
     ...(input.gitPush ? { gitPush: input.gitPush } : undefined),
     ...(input.graphql ? { graphql: input.graphql } : undefined),
     ...(input.operation ? { operation: input.operation } : undefined),

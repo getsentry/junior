@@ -18,9 +18,9 @@ export function engineStores(app: AppContext) {
           turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, threadId))
+        .where(eq(juniorTurnInbox.threadId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
-    conversationMetadata: async (threadId: string) =>
+    threadMetadata: async (threadId: string) =>
       await readThreadMetadata(app.sql.db(), threadId),
     events: async (threadId: string): Promise<ThreadEvent[]> =>
       await app.sql
@@ -30,7 +30,7 @@ export function engineStores(app: AppContext) {
           payload: juniorThreadEvents.payload,
         })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, threadId))
+        .where(eq(juniorThreadEvents.threadId, threadId))
         .orderBy(asc(juniorThreadEvents.seq)),
     unindexedEvents: (threadId: string) =>
       readUnindexedEventTypes(app.sql.db(), threadId),

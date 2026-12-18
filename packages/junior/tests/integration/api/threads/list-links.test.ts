@@ -23,12 +23,12 @@ describe("conversation list API links", () => {
       const store = createSqlStore(fixture.sql, configured.state);
       const publicId = "slack:C123:links";
       const privateId = "slack:D123:links";
-      for (const [conversationId, channelId, visibility] of [
+      for (const [threadId, channelId, visibility] of [
         [publicId, "C123", "public"],
         [privateId, "D123", "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId },
           visibility,
@@ -52,9 +52,9 @@ describe("conversation list API links", () => {
         ];
       for (const [
         index,
-        [conversationId, role, text, mention],
+        [threadId, role, text, mention],
       ] of messages.entries()) {
-        await configured.stores.events.append(conversationId, [
+        await configured.stores.events.append(threadId, [
           {
             createdAtMs: 1_000 + index,
             data: {

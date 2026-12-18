@@ -8,7 +8,9 @@ import {
   pgTable,
   text,
 } from "drizzle-orm/pg-core";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomationVersions } from "./automation-versions";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomations } from "./automations";
 import { juniorThreads } from "./threads";
 
@@ -27,9 +29,9 @@ export const juniorAutomationRuns = pgTable(
     automationId: text("automation_id")
       .notNull()
       .references(() => juniorAutomations.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .unique()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
     status: text("status").$type<AutomationRunStatus>().notNull(),
     automationVersion: integer("automation_version"),
     scheduledForMs: bigint("scheduled_for_ms", { mode: "number" }),
@@ -60,7 +62,7 @@ export const juniorAutomationRuns = pgTable(
       table.completedAtMs,
     ),
     index("junior_automation_runs_completed_idx").on(table.completedAtMs),
-    index("junior_automation_runs_conversation_idx").on(table.conversationId),
+    index("junior_automation_runs_conversation_idx").on(table.threadId),
     index("junior_automation_runs_incomplete_idx")
       .on(table.automationId, table.scheduledForMs)
       .where(sql`${table.status} in ('pending', 'running')`),

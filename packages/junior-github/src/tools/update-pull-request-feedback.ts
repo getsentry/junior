@@ -360,7 +360,7 @@ async function reviewerIsRequester(
     ctx.resolveWorkOwner().then(requesterPerson),
   ]);
   const login =
-    opener?.conversationId && owner?.identity?.id === opener.identityId
+    opener?.threadId && owner?.identity?.id === opener.identityId
       ? linkedGitHubLogin(owner.user)
       : undefined;
   return login?.toLowerCase() === input.reviewer.toLowerCase();
@@ -387,7 +387,7 @@ async function askForReviewAgain(
       async (request) => {
         const response = await githubApi(ctx.egress, {
           ...request,
-          ...(request.body === undefined ? undefined : { method: "POST" }),
+          method: "POST",
         });
         if (!response.ok) {
           throw new Error(

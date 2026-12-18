@@ -1,26 +1,20 @@
 import {
   and,
   eq,
-  exists,
   inArray,
   isNotNull,
-  or,
+  isNull,
   sql,
   type SQL,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import type { ThreadEventData } from "@/threads/history";
 import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
+import type { RecordTurnsChanged } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
-import {
-  juniorThreadEvents,
-  juniorThreads,
-  juniorTurnInbox,
-  juniorTurns,
-} from "@/db/schema";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
+import type { TurnState } from "@/db/schema/turns";
 import { nextDetailVersion } from "./detail-version";
-import { coreInputWaitsWhere, mainExecutionIsActiveSql } from "./status";
+import { coreInputWaitsWhere } from "./status";
 
 export type StoredThreadStatus =
   | "working"
@@ -38,7 +32,6 @@ export function threadStatusColumn(thread: {
 
 export interface ThreadStatusWrite {
   status: StoredThreadStatus;
-  endedTurnId?: string;
   replaces?: StoredThreadStatus;
 }
 
@@ -59,33 +52,6 @@ export function turnEndStatus(input: {
     : "idle";
 }
 
-export function eventStatus(
-  data: ThreadEventData,
-): ThreadStatusWrite | undefined {
-  switch (data.type) {
-    case "turn_started":
-      return { status: "working" };
-    case "turn_completed": {
-      const status = turnEndStatus({ outcome: data.outcome });
-      return status ? { status, endedTurnId: data.turnId } : undefined;
-    }
-    case "turn_failed":
-      return { status: "failed", endedTurnId: data.turnId };
-    case "authorization_requested":
-      return { status: "needs_input" };
-    case "authorization_completed":
-      return { status: "working" };
-    case "message":
-      return data.role === "user" &&
-        data.meta?.["explicitMention"] !== false &&
-        data.meta?.["skippedReason"] === undefined
-        ? { status: "done", replaces: "needs_input" }
-        : undefined;
-    default:
-      return undefined;
-  }
-}
-
 export async function setThreadStatus(
   db: JuniorDatabase,
   threadIds: readonly string[],
@@ -93,78 +59,45 @@ export async function setThreadStatus(
 ): Promise<void> {
   if (threadIds.length === 0) return;
   const thread = juniorThreads;
-  const blocked =
-    write.status === "working" || write.status === "stopped"
-      ? []
-      : await waitingForPerson(db, threadIds);
-  if (blocked.length > 0) {
-    await db
-      .update(thread)
-      .set({ status: "needs_input", detailVersion: nextDetailVersion })
-      .where(
-        and(
-          inArray(thread.conversationId, blocked),
-          sql`${thread.status} is distinct from 'needs_input'`,
-          sql`${thread.stoppedAt} is null`,
-        ),
-      );
-  }
-  const rest = threadIds.filter((id) => !blocked.includes(id));
-  if (rest.length === 0) return;
+  const next = write.replaces
+    ? sql`case when ${thread.status} = ${write.replaces} then ${write.status}::text else coalesce(${thread.status}, 'idle') end`
+    : sql`${write.status}::text`;
+  const status = sql<StoredThreadStatus>`case
+    when ${thread.stoppedAt} is not null then 'stopped'
+    when exists (${turnsIn(["queued", "running"])}) then 'working'
+    when ${thread.automatedTurnLimitAt} is not null or exists (${signInWait()}) then 'needs_input'
+    else ${next}
+  end`;
   await db
     .update(thread)
-    .set({ status: write.status, detailVersion: nextDetailVersion })
+    .set({ status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(thread.conversationId, rest),
-        sql`${thread.status} is distinct from ${write.status}`,
-        write.status === "stopped"
-          ? undefined
-          : sql`${thread.stoppedAt} is null`,
-        write.replaces ? eq(thread.status, write.replaces) : undefined,
-        write.endedTurnId
-          ? sql`not exists (${laterTurnStart(write.endedTurnId)})`
-          : undefined,
+        inArray(thread.threadId, [...threadIds]),
+        sql`${thread.status} is distinct from ${status}`,
       ),
     );
 }
 
-async function waitingForPerson(
-  db: JuniorDatabase,
-  threadIds: readonly string[],
-): Promise<string[]> {
-  const thread = juniorThreads;
-  const signInWait = db
-    .select({ one: sql`1` })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.conversationId, thread.conversationId),
-        eq(juniorTurns.state, "waiting"),
-        sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
-      ),
-    );
-  const rows = await db
-    .select({ conversationId: thread.conversationId })
-    .from(thread)
-    .where(
-      and(
-        inArray(thread.conversationId, [...threadIds]),
-        or(isNotNull(thread.automatedTurnLimitAt), exists(signInWait)),
-      ),
-    );
-  return rows.map((row) => row.conversationId);
+export const recordThreadTurnsChanged: RecordTurnsChanged = async (
+  { executor },
+  threadId,
+) => {
+  await setThreadStatus(executor.db(), [threadId], {
+    status: "idle",
+    replaces: "needs_input",
+  });
+};
+
+function turnsIn(states: TurnState[]) {
+  return sql`select 1 from ${juniorTurns} where ${and(
+    eq(juniorTurns.threadId, juniorThreads.threadId),
+    inArray(juniorTurns.state, states),
+  )}`;
 }
 
-function laterTurnStart(turnId: string) {
-  const events = juniorThreadEvents;
-  const onThread = eq(events.conversationId, juniorThreads.conversationId);
-  return sql`select 1 from ${events}
-    where ${and(onThread, eq(events.type, "turn_started"))}
-    and ${events.seq} > (
-      select ${events.seq} from ${events}
-      where ${and(onThread, eq(events.idempotencyKey, turnStartedKey(turnId)))}
-    )`;
+function signInWait() {
+  return sql`${turnsIn(["waiting"])} and exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`;
 }
 
 export async function settleStaleWorkingThreads(
@@ -172,38 +105,26 @@ export async function settleStaleWorkingThreads(
   limit: number,
 ): Promise<number> {
   const thread = juniorThreads;
-  const events = juniorThreadEvents;
-  const latestTurnEvent = sql<
-    string | null
-  >`(select ${events.type} from ${events}
-    where ${and(
-      eq(events.conversationId, thread.conversationId),
-      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
-    )}
-    order by ${events.seq} desc limit 1)`;
   const stale = and(
     eq(thread.status, "working"),
     sql`${thread.stoppedAt} is null`,
-    sql`not ${mainExecutionIsActiveSql(thread)}`,
-    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.conversationId)})`,
-    sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
+    sql`not exists (${turnsIn(["queued", "running", "waiting"])})`,
+    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.threadId)})`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(
-      eq(juniorTurns.conversationId, thread.conversationId),
-      inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+      eq(juniorTurns.threadId, thread.threadId),
+      isNotNull(juniorTurns.endedAt),
+      isNull(juniorTurns.endHandledAt),
     )})`,
   );
   const settled = await db
     .update(thread)
-    .set({
-      status: sql<StoredThreadStatus>`case when ${latestTurnEvent} = 'turn_failed' then 'failed' else 'idle' end`,
-      detailVersion: nextDetailVersion,
-    })
+    .set({ status: "idle", detailVersion: nextDetailVersion })
     .where(
       and(
         inArray(
-          thread.conversationId,
+          thread.threadId,
           db
-            .select({ conversationId: thread.conversationId })
+            .select({ threadId: thread.threadId })
             .from(thread)
             .where(stale)
             .limit(limit),
@@ -211,6 +132,6 @@ export async function settleStaleWorkingThreads(
         stale,
       ),
     )
-    .returning({ conversationId: thread.conversationId });
+    .returning({ threadId: thread.threadId });
   return settled.length;
 }

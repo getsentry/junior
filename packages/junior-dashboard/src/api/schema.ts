@@ -50,7 +50,7 @@ export const dashboardConfigSchema = z
     authRequired: z.boolean(),
     authPath: z.string(),
     basePath: z.string(),
-    sentryConversationLinks: z.boolean(),
+    sentryThreadLinks: z.boolean(),
     version: z.string().min(1),
   })
   .strict();

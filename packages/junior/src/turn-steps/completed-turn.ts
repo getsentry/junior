@@ -23,7 +23,7 @@ export async function readCoreCompletedTurn(
   const { inputs, requester } = await findTurnRequester(ctx, turn);
   const history = await loadTurnAgentHistoryEntries(ctx, turnId);
   return {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId,
     completedAtMs: turn.endedAt.getTime(),
     source: requester.source,

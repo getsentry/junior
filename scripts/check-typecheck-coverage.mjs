@@ -16,8 +16,10 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
+const PACKAGE_TYPECHECK = /^tsc(?: --noEmit| -p (\S+\.json))$/;
+
 function runProjects() {
-  const projects = new Set();
+  const projects = new Map();
   const errors = [];
   const rootScript = readJson("package.json").scripts?.typecheck ?? "";
   const [first, ...rest] = rootScript.split(" && ");
@@ -26,7 +28,7 @@ function runProjects() {
   }
   for (const command of rest) {
     const project = /^tsc --noEmit -p (\S+)$/.exec(command)?.[1];
-    if (project) projects.add(project);
+    if (project) projects.set(project, project);
     else errors.push(`Unknown root typecheck command: ${command}`);
   }
   const directories = ["apps", "packages"].flatMap((group) =>
@@ -36,12 +38,14 @@ function runProjects() {
     const manifest = `${directory}/package.json`;
     if (!fs.existsSync(path.join(root, manifest))) continue;
     const scripts = readJson(manifest).scripts ?? {};
-    if (scripts.typecheck === "tsc --noEmit") {
-      projects.add(directory);
+    const typecheck = PACKAGE_TYPECHECK.exec(scripts.typecheck ?? "");
+    if (typecheck) {
+      const config = typecheck[1];
+      projects.set(directory, config ? `${directory}/${config}` : directory);
     } else if (scripts.typecheck !== undefined) {
       errors.push(`Unknown typecheck script in ${manifest}`);
     } else if (scripts.check?.startsWith("astro check")) {
-      projects.add(directory);
+      projects.set(directory, directory);
     }
   }
   return { projects, errors };
@@ -58,17 +62,17 @@ export function run({ files }) {
       errors.push(`No check runs this project: ${project}/tsconfig.json`);
     }
   }
-  for (const project of projects) {
+  for (const project of projects.keys()) {
     if (!discovered.includes(project)) {
       errors.push(`A check runs a missing project: ${project}`);
     }
   }
 
   const checked = new Set();
-  for (const project of projects) {
+  for (const [project, target] of projects) {
     if (!discovered.includes(project)) continue;
     const config = JSON.parse(
-      execFileSync(tsc, ["--showConfig", "-p", project], {
+      execFileSync(tsc, ["--showConfig", "-p", target], {
         cwd: root,
         encoding: "utf8",
       }),

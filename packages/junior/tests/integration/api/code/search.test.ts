@@ -40,8 +40,8 @@ async function thread(
   threadId: string,
   visibility: "public" | "private",
 ) {
-  await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+  await app.stores.threads.recordActivity({
+    threadId,
     destination: {
       channelId: threadId.split(":")[1]!,
       platform: "slack",
@@ -57,7 +57,7 @@ async function thread(
 async function codeChange(
   app: AppContext,
   args: {
-    conversationIds: string[];
+    threadIds: string[];
     day: number;
     number: number;
     repository?: string;
@@ -67,7 +67,7 @@ async function codeChange(
   const repository = args.repository ?? "getsentry/junior";
   const at = new Date(Date.UTC(2026, 7, args.day, 12));
   await recordCodeChange(app.sql.db(), "github", {
-    threadIds: args.conversationIds,
+    threadIds: args.threadIds,
     number: args.number,
     openedAt: at,
     providerId: `${repository}#${args.number}`,
@@ -92,25 +92,25 @@ describe("code change search API", () => {
     await thread(app, "slack:D1:mine", "private");
     await thread(app, "slack:D2:theirs", "private");
     await codeChange(app, {
-      conversationIds: ["slack:C1:public"],
+      threadIds: ["slack:C1:public"],
       day: 10,
       number: 1234,
       title: "Add the composer menu",
     });
     await codeChange(app, {
-      conversationIds: ["slack:D1:mine"],
+      threadIds: ["slack:D1:mine"],
       day: 11,
       number: 1250,
       title: "Fix the composer focus",
     });
     await codeChange(app, {
-      conversationIds: ["slack:D2:theirs"],
+      threadIds: ["slack:D2:theirs"],
       day: 12,
       number: 1260,
       title: "Secret composer work",
     });
     await codeChange(app, {
-      conversationIds: ["slack:C1:public"],
+      threadIds: ["slack:C1:public"],
       day: 13,
       number: 12,
       repository: "getsentry/sentry-docs",
@@ -122,7 +122,7 @@ describe("code change search API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
-        rootConversationId: "slack:D1:mine",
+        rootThreadId: "slack:D1:mine",
         userId: viewer.id,
       });
 
@@ -155,7 +155,7 @@ describe("code change search API", () => {
     await thread(app, "slack:C1:public", "public");
     for (let number = 1; number <= 10; number += 1) {
       await codeChange(app, {
-        conversationIds: ["slack:C1:public"],
+        threadIds: ["slack:C1:public"],
         day: number,
         number,
         title: `Ship step ${number}`,
@@ -165,15 +165,15 @@ describe("code change search API", () => {
       .db()
       .select()
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, "slack:C1:public"));
+      .where(eq(juniorThreads.threadId, "slack:C1:public"));
     await app.sql
       .db()
       .insert(juniorThreads)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
           ...root!,
-          conversationId: `slack:C1:other-${index}`,
-          rootConversationId: `slack:C1:other-${index}`,
+          threadId: `slack:C1:other-${index}`,
+          rootThreadId: `slack:C1:other-${index}`,
         })),
       );
     await app.sql.query("analyze");

@@ -54,7 +54,7 @@ async function person(
       slackUserId: args.slackUserId,
       teamId: TEAM_ID,
     },
-    conversationId: `slack:C123:${args.slackUserId}`,
+    threadId: `slack:C123:${args.slackUserId}`,
     destination: { channelId: "C123", platform: "slack", teamId: TEAM_ID },
     visibility: "public",
   });
@@ -95,8 +95,8 @@ async function inboxItem(args: {
   const visibility = args.visibility ?? "private";
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
   const threadId = `slack:${channelId}:1.000001`;
-  await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
+  await testApp().stores.threads.recordActivity({
+    threadId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
     source: "slack",
@@ -106,7 +106,7 @@ async function inboxItem(args: {
     assignedToEveryone: false,
     assigneeUserIds: args.assigneeUserIds ?? [],
     body: args.body ?? "",
-    conversationIds: [],
+    threadIds: [],
     subject: { id: args.title, kind: "question" },
     kind: "notice",
     nowMs: args.nowMs,
@@ -187,6 +187,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
+    deadlineMs: nowMs + 10_000,
     embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
@@ -203,10 +204,10 @@ async function todos(
 ) {
   for (const row of rows) {
     await changeTodos(testApp(), testApp().sql, {
-      conversationId: threadId,
+      threadId,
       nowMs: Date.now(),
       change: {
-        add: [{ ...row, assignee: { conversationId: threadId } }],
+        add: [{ ...row, assignee: { threadId } }],
         remove: [],
         update: [],
       },
@@ -215,13 +216,13 @@ async function todos(
 }
 
 async function rootThread(args: {
-  conversationId: string;
+  threadId: string;
   participantId?: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
-    destination: { platform: "local", conversationId: args.conversationId },
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
+    destination: { platform: "local", threadId: args.threadId },
     nowMs: Date.now(),
     source: "internal",
     visibility: args.visibility,
@@ -229,7 +230,7 @@ async function rootThread(args: {
   if (args.participantId) {
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: args.conversationId,
+      rootThreadId: args.threadId,
       userId: args.participantId,
     });
   }
@@ -430,27 +431,27 @@ describe("search API", () => {
   it("finds To-dos only where the viewer sees the Conversation's private content, open ones first", async () => {
     const viewer = await person(testApp(), VIEWER);
     await rootThread({
-      conversationId: "local:search:public",
+      threadId: "local:search:public",
       visibility: "public",
     });
     await rootThread({
-      conversationId: "local:search:mine",
+      threadId: "local:search:mine",
       participantId: viewer.id,
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: "local:search:mine-task",
+    await testApp().stores.threads.createChild({
+      childThreadId: "local:search:mine-task",
       kind: "task",
-      parentConversationId: "local:search:mine",
+      parentThreadId: "local:search:mine",
     });
     await rootThread({
-      conversationId: "local:search:redacted",
+      threadId: "local:search:redacted",
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
-      childConversationId: "local:search:redacted-task",
+    await testApp().stores.threads.createChild({
+      childThreadId: "local:search:redacted-task",
       kind: "task",
-      parentConversationId: "local:search:redacted",
+      parentThreadId: "local:search:redacted",
     });
     await todos("local:search:mine", [
       { status: "done", title: "Ship the hotfix" },
@@ -546,7 +547,7 @@ describe("search API", () => {
     await memory(randomUUID(), `Deploy ${"x".repeat(1_000)}`);
     const budgetThreadId = `agent:${"0".repeat(32)}`;
     await rootThread({
-      conversationId: budgetThreadId,
+      threadId: budgetThreadId,
       participantId: viewer.id,
       visibility: "private",
     });
@@ -613,7 +614,7 @@ describe("search API", () => {
         assignedToEveryone: false,
         assigneeUserIds: [viewer.id],
         body: `GitHub asks you to review #${number}.`,
-        conversationIds: [],
+        threadIds: [],
         kind: "notice",
         nowMs: number,
         owner: { id: "slack:C123:owner", kind: "conversation" },

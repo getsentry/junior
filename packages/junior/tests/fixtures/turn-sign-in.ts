@@ -10,13 +10,13 @@ import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-to
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import {
-  consumeSandboxEgressAuthRequiredSignal,
   createSandboxEgressCredentialToken,
+  readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
-import { withAuthGate } from "@/turn-steps/auth-gate";
+import { createAuthGate } from "@/turn-steps/auth-gate";
 import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
 import { mswServer } from "../msw/server";
 import { EVAL_OAUTH_CODE } from "../msw/handlers/eval-oauth";
@@ -66,6 +66,7 @@ export function egressBash(
     ...bash,
     async execute() {
       const egressId = `egress-${randomUUID()}`;
+      const startedAtMs = Date.now();
       const response = await executeSandboxEgressRequest(app, {
         request: new Request(ISSUES_URL, {
           headers: {
@@ -79,10 +80,10 @@ export function egressBash(
           egressId,
         }),
       });
-      const authRequired = await consumeSandboxEgressAuthRequiredSignal(
-        app,
-        egressId,
-      );
+      const { authRequired } = await readSandboxEgressSignals(app, egressId, {
+        startedAtMs,
+        endedAtMs: Date.now(),
+      });
       const result = formatSandboxCommandResult({
         ok: response.ok,
         command: `curl -sS --fail-with-body ${ISSUES_URL}`,
@@ -131,7 +132,11 @@ export async function createSignInHarness(
     tools: async (turn) => {
       const deps = { executor: app.sql, app };
       const requester = await findTurnRequester(deps, turn);
-      const gated = withAuthGate(deps, turn, requester, tool(requester));
+      const gated = createAuthGate(
+        deps,
+        turn,
+        requester,
+      )(tool(requester), "sandbox");
       return {
         definitions: [
           {
@@ -214,7 +219,7 @@ export function createSignInHelpers(
       ? (
           await getWebAuthorization(app(), {
             actorId: webActorId,
-            conversationId: current().conversationId,
+            threadId: current().threadId,
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
@@ -238,14 +243,14 @@ export function createSignInHelpers(
       .sql.db()
       .select({ status: juniorThreads.status })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, current().conversationId));
+      .where(eq(juniorThreads.threadId, current().threadId));
     return row?.status;
   }
   async function authorizationEvents(
     type: "authorization_requested" | "authorization_completed",
   ) {
     const events = await app().stores.events.loadEventsOfType(
-      current().conversationId,
+      current().threadId,
       type,
     );
     return events.map(({ data }) => data);
@@ -268,7 +273,7 @@ export function createSignInHelpers(
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: current().conversationId,
+        threadId: current().threadId,
       },
       destination: null,
       ...(actorIdentityId ? { actorIdentityId } : undefined),
@@ -278,14 +283,14 @@ export function createSignInHelpers(
   function webPrompt() {
     return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
-      conversationId: current().conversationId,
+      threadId: current().threadId,
     });
   }
 
   return {
     linkState,
     completeSignIn,
-    conversationStatus: threadStatus,
+    threadStatus,
     authorizationEvents,
     authorizationRequests,
     toolResults,

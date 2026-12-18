@@ -44,6 +44,7 @@ export async function createMcpTestApp(
   return await createTestApp({
     ...options,
     build: await createTestBuild({
+      botName: "Junior",
       createDashboardApp: createCookieSignInDashboardApp,
       dashboard: { baseURL: MCP_TEST_ORIGIN },
     }),
@@ -88,8 +89,11 @@ export function createPkce(): { challenge: string; verifier: string } {
   };
 }
 
-export function mcpAuthorizeUrl(params: Record<string, string>): string {
-  const url = new URL(`${MCP_TEST_ORIGIN}/api/mcp/oauth/authorize`);
+export function mcpAuthorizeUrl(
+  params: Record<string, string>,
+  path = "/api/mcp/oauth/authorize",
+): string {
+  const url = new URL(`${MCP_TEST_ORIGIN}${path}`);
   for (const [name, value] of Object.entries({
     response_type: "code",
     code_challenge_method: "S256",
@@ -164,8 +168,9 @@ export async function readMcpCallback(response: Response): Promise<URL> {
 export async function requestMcpTokens(
   app: Hono,
   params: Record<string, string>,
+  path = "/api/mcp/oauth/token",
 ): Promise<Response> {
-  return await app.request(`${MCP_TEST_ORIGIN}/api/mcp/oauth/token`, {
+  return await app.request(`${MCP_TEST_ORIGIN}${path}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params),

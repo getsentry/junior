@@ -1,9 +1,12 @@
 import type {
   Actor,
   PluginEnv,
+  PluginWorkOwner,
   SandboxPrepareHookContext,
   User,
 } from "@sentry/junior-plugin-api";
+
+type PersonWorkOwner = Extract<PluginWorkOwner, { kind: "person" }>;
 
 function cleanIdentityPart(value: unknown): string {
   return String(value ?? "")
@@ -46,12 +49,13 @@ function actorName(actor?: Actor): string | undefined {
   );
 }
 
-function actorEmail(actor?: Actor): string | undefined {
-  if (!isUserActor(actor)) {
-    return undefined;
-  }
-  const email = cleanIdentityPart(actor?.email);
+function cleanEmail(value: unknown): string | undefined {
+  const email = cleanIdentityPart(value);
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ? email : undefined;
+}
+
+function actorEmail(actor?: Actor): string | undefined {
+  return isUserActor(actor) ? cleanEmail(actor.email) : undefined;
 }
 
 function githubNoreplyEmail(user?: User): string | undefined {
@@ -81,30 +85,41 @@ function actorIdentityKey(actor: Actor): string {
     : `${actor.platform} ${actor.userId}`;
 }
 
+function ownerCoauthor(owner: PersonWorkOwner) {
+  return {
+    actorKey: owner.actor ? actorIdentityKey(owner.actor) : undefined,
+    name:
+      actorName(owner.actor) ||
+      actorDisplayName(owner.user?.displayName) ||
+      actorDisplayName(owner.identity?.displayName) ||
+      actorDisplayName(owner.identity?.handle),
+    email:
+      githubNoreplyEmail(owner.user) ||
+      actorEmail(owner.actor) ||
+      cleanEmail(owner.user?.email),
+  };
+}
+
 export function additionalActorCoauthorTrailers(args: {
   actors?: Actor[];
   botEmail: string;
-  currentUser?: User | undefined;
+  owner?: PersonWorkOwner | undefined;
 }): string[] {
-  if (!args.actors || args.actors.length === 0) {
-    return [];
-  }
-  const currentActorKey = args.actors[0]
-    ? actorIdentityKey(args.actors[0])
-    : undefined;
-  const currentNoreply = githubNoreplyEmail(args.currentUser);
+  const candidates = [
+    ...(args.owner ? [ownerCoauthor(args.owner)] : []),
+    ...(args.actors ?? []).map((actor) => ({
+      actorKey: actorIdentityKey(actor),
+      email: actorEmail(actor),
+      name: actorName(actor),
+    })),
+  ];
   const seenEmails = new Set<string>([args.botEmail.toLowerCase()]);
   const seenActors = new Set<string>();
   const trailers: string[] = [];
-  for (const candidate of args.actors) {
-    const actorKey = actorIdentityKey(candidate);
-    if (seenActors.has(actorKey)) {
+  for (const { actorKey, email, name } of candidates) {
+    if (actorKey && seenActors.has(actorKey)) {
       continue;
     }
-    const name = actorName(candidate);
-    const email =
-      (currentActorKey === actorKey ? currentNoreply : undefined) ||
-      actorEmail(candidate);
     if (!name || !email) {
       continue;
     }
@@ -112,7 +127,7 @@ export function additionalActorCoauthorTrailers(args: {
     if (seenEmails.has(emailKey)) {
       continue;
     }
-    seenActors.add(actorKey);
+    if (actorKey) seenActors.add(actorKey);
     seenEmails.add(emailKey);
     trailers.push(`Co-Authored-By: ${name} <${email}>`);
   }

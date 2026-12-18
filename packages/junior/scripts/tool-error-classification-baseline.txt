@@ -70,7 +70,6 @@ packages/junior/src/chat/tools/watch-timer.ts	throw new Error("Timer creation re
 packages/junior/src/chat/tool-support/web/fetch-content.ts	throw new Error(message);
 packages/junior/src/chat/tools/web/image-generate.ts	throw new Error( `image generation failed: configured model "${model}" is not an image generation model. Set AI_IMAGE_MODEL to an AI Gateway image model.`, { cause: error }, );
 packages/junior/src/chat/tool-support/web/network.ts	throw new Error("read timed out");
-packages/junior/src/chat/tools/user-customization.ts	throw new Error("User customization target user was not found.");
 packages/junior/src/chat/tool-support/create-tools.ts	throw new Error("Slack tool bound without a Slack context");
 packages/junior-github/src/tool-support/attribution.ts	throw new Error( `GitHub read before update failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`, );
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error( "Canvas has no downloadable URL; bot token may lack file access.", );
@@ -78,8 +77,4 @@ packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack returned no file metadata for canvas.");
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error( "Cannot add list items because title column could not be inferred", );
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error("Slack list was created without list_id");
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error( `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`, );
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error("Pi tool execution requires a non-empty tool call id.");
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error(`Tool ${toolName} does not define an executor.`);
 packages/junior/src/chat/tools/codemode.ts	throw new Error("codemode requires a tool call id.");

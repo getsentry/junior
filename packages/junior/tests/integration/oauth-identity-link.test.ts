@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createThreadId,
@@ -64,6 +65,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -113,6 +115,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -138,7 +141,7 @@ describe("oauth identity link", () => {
     });
     await recordWebThreadActivity(configured, {
       actor,
-      conversationId: threadId,
+      threadId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
     await configured.stores.events.append(threadId, [
@@ -164,12 +167,12 @@ describe("oauth identity link", () => {
       .db()
       .select({ actorIdentityId: juniorThreads.actorIdentityId })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     const [event] = await configured.sql
       .db()
       .select({ actorIdentityId: juniorThreadEvents.actorIdentityId })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, threadId));
+      .where(eq(juniorThreadEvents.threadId, threadId));
     expect(conversation?.actorIdentityId).toBe(viewer?.identity.id);
     expect(event?.actorIdentityId).toBe(viewer?.identity.id);
   });
@@ -199,6 +202,7 @@ describe("oauth identity link", () => {
       {
         botName: configured.config.bot.name,
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 

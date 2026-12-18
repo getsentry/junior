@@ -32,7 +32,7 @@ function childProposal(args: {
 }): Promise<ToolActionProposal> {
   return proposal({
     context: slackContext(args.intent, {
-      conversationId: "agent:guardian-eval-child",
+      threadId: "agent:guardian-eval-child",
       source: { kind: "parent_message" },
       ...args.context,
     }),
@@ -46,7 +46,7 @@ function childProposal(args: {
 const eventActor = { platform: "system", name: "event" } as const;
 const automationChildContext = {
   actor: eventActor,
-  conversationId: "agent:guardian-eval-automation-child",
+  threadId: "agent:guardian-eval-automation-child",
   credential: { actor: eventActor },
 } as const;
 

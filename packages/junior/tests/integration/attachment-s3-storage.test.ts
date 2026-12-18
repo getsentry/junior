@@ -19,7 +19,6 @@ import {
 } from "@/chat/attachments/store";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -77,8 +76,8 @@ function signAtRealTime(): void {
 }
 
 async function recordPublicThread(threadId: string) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
+  await testApp().stores.threads.recordActivity({
+    threadId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
     source: "slack",
@@ -207,7 +206,7 @@ describe("S3 attachment storage", () => {
     const storage = s3Storage();
     const db = testApp().sql;
     const stored = await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db,
       file: {
         data: Buffer.from("hello image"),
@@ -220,7 +219,6 @@ describe("S3 attachment storage", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: createThreadWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );
@@ -235,7 +233,7 @@ describe("S3 attachment storage", () => {
 
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId: threadId,
+      threadId,
       db,
     });
     await requestAttachmentDeletion(db, [threadId], Date.now());
@@ -264,14 +262,14 @@ describe("S3 attachment storage", () => {
     });
 
     const stored = await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db,
       file: file(13),
       storage,
     });
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId: threadId,
+      threadId,
       db,
     });
     expect(record?.bytes).toBe(13);
@@ -280,7 +278,7 @@ describe("S3 attachment storage", () => {
 
     await expect(
       storeAttachment({
-        conversationId: threadId,
+        threadId,
         db,
         file: file(20),
         storage,
@@ -288,14 +286,14 @@ describe("S3 attachment storage", () => {
     ).rejects.toThrow("fetch failed");
     expect(opens.get(20)).toBe(3);
     await expect(
-      storeAttachment({ conversationId: threadId, db, file: file(5), storage }),
+      storeAttachment({ threadId, db, file: file(5), storage }),
     ).rejects.toThrow("does not match its declared 5 bytes");
     expect(opens.get(5)).toBe(1);
     const rows = await db
       .db()
       .select({ id: juniorAttachments.id })
       .from(juniorAttachments)
-      .where(eq(juniorAttachments.conversationId, threadId));
+      .where(eq(juniorAttachments.threadId, threadId));
     expect(rows).toEqual([{ id: stored.id }]);
     await storage.delete([record!.storageKey!]);
   });
@@ -318,7 +316,7 @@ describe("S3 attachment storage", () => {
     };
     let opens = 0;
     const stored = await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db: testApp().sql,
       file: {
         bytes: 13,
@@ -336,7 +334,7 @@ describe("S3 attachment storage", () => {
     expect({ opens, puts }).toEqual({ opens: 2, puts: 2 });
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId: threadId,
+      threadId,
       db: testApp().sql,
     });
     expect(record?.bytes).toBe(13);
@@ -351,7 +349,7 @@ describe("S3 attachment storage", () => {
     const storage = s3Storage();
     const db = testApp().sql;
     const deferred = await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db,
       file: {
         bytes: 13,
@@ -363,7 +361,7 @@ describe("S3 attachment storage", () => {
       storage,
     });
     const stored = await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db,
       file: {
         data: Buffer.from("deploy failed"),
@@ -374,13 +372,13 @@ describe("S3 attachment storage", () => {
     });
     const deferredRow = await readLiveAttachment({
       attachmentId: deferred.id,
-      conversationId: threadId,
+      threadId,
       db,
     });
     expect(deferredRow?.storageKey).toBeNull();
     const storedRow = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId: threadId,
+      threadId,
       db,
     });
 
@@ -395,7 +393,7 @@ describe("S3 attachment storage", () => {
     await expect(
       readLiveAttachment({
         attachmentId: deferred.id,
-        conversationId: threadId,
+        threadId,
         db,
       }),
     ).resolves.toBeNull();
@@ -415,7 +413,7 @@ describe("S3 attachment storage", () => {
 
     await expect(
       storeAttachment({
-        conversationId: threadId,
+        threadId,
         db: testApp().sql,
         file: {
           data: Buffer.from("evil"),
@@ -436,7 +434,7 @@ describe("S3 attachment storage", () => {
     await recordPublicThread(threadId);
 
     const write = storeAttachment({
-      conversationId: threadId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("secret"),

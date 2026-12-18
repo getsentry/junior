@@ -6,11 +6,7 @@ import {
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
-import { executionIsActive } from "@/threads/sql/status";
-import type {
-  Thread as StoredConversation,
-  ThreadSource,
-} from "@/threads/store";
+import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import {
   slackStatsLocationLabel,
@@ -31,24 +27,23 @@ import { canPauseThreadDelivery } from "./delivery-pause";
 const PRIVATE_THREAD_LABEL = "Private Thread";
 
 type ThreadProjectionSource = Pick<
-  StoredConversation,
+  StoredThread,
   | "actor"
   | "archivedAtMs"
   | "channelName"
-  | "conversationId"
+  | "threadId"
   | "createdAtMs"
   | "deliveryPausedAtMs"
   | "kind"
   | "lastActivityAtMs"
   | "location"
-  | "parentConversationId"
+  | "parentThreadId"
   | "source"
+  | "stoppedAtMs"
   | "summary"
   | "title"
   | "updatedAtMs"
-> & {
-  execution: Pick<StoredConversation["execution"], "status" | "updatedAtMs">;
-};
+>;
 
 function privateThreadLabel(
   slackChannel: ReturnType<typeof resolveSlackChannelContextFromThreadId>,
@@ -134,10 +129,10 @@ function titleFromThread(args: {
   visibility?: SlackChannelVisibility | undefined;
 }): string {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(args.conversation.conversationId);
+  const slackThread = parseSlackThreadId(args.conversation.threadId);
   const effectiveChannelName = args.conversation.channelName;
   const slackChannel = resolveSlackChannelContextFromThreadId({
-    slackThreadId: args.conversation.conversationId,
+    slackThreadId: args.conversation.threadId,
     channelName: effectiveChannelName,
     ...(args.visibility ? { visibility: args.visibility } : undefined),
   });
@@ -168,12 +163,12 @@ function channelNameFromThread(
 ): string | undefined {
   const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(thread.conversationId);
+  const slackThread = parseSlackThreadId(thread.threadId);
   if (!effectiveChannelName && !slackThread) {
     return undefined;
   }
   const slackChannel = resolveSlackChannelContextFromThreadId({
-    slackThreadId: thread.conversationId,
+    slackThreadId: thread.threadId,
     channelName: effectiveChannelName,
     ...(visibility ? { visibility } : undefined),
   });
@@ -189,7 +184,7 @@ function channelNameRedactedFromThread(
 ): boolean {
   const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(thread.conversationId);
+  const slackThread = parseSlackThreadId(thread.threadId);
   if (!effectiveChannelName && !slackThread) {
     return false;
   }
@@ -225,6 +220,7 @@ export function threadSummaryFromStoredThread(args: {
   space?: SpaceRef | null;
   status: ThreadReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
+  turnActive: boolean;
   usage?: ThreadUsage | undefined;
 }): ThreadSummaryReport {
   const { conversation, durationMs, usage } = args;
@@ -234,10 +230,7 @@ export function threadSummaryFromStoredThread(args: {
     accessVisibility === "public" || accessVisibility === "private"
       ? accessVisibility
       : undefined;
-  const surface = surfaceFromSource(
-    conversation.source,
-    conversation.conversationId,
-  );
+  const surface = surfaceFromSource(conversation.source, conversation.threadId);
   const actorIdentity = actorIdentityReport(conversation.actor);
   const locationUrl = locationUrlFromThread({
     canViewPrivateContent,
@@ -247,7 +240,7 @@ export function threadSummaryFromStoredThread(args: {
       : undefined),
   });
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(conversation.conversationId);
+  const slackThread = parseSlackThreadId(conversation.threadId);
   const channelName = channelNameFromThread(
     conversation,
     canViewPrivateContent,
@@ -259,7 +252,7 @@ export function threadSummaryFromStoredThread(args: {
   );
   const { status } = args;
   return {
-    threadId: conversation.conversationId,
+    threadId: conversation.threadId,
     cumulativeDurationMs: durationMs,
     displayTitle: titleFromThread({
       automationTitle: args.automationTitle,
@@ -273,19 +266,19 @@ export function threadSummaryFromStoredThread(args: {
     ...(canViewPrivateContent && conversation.summary
       ? { summary: conversation.summary }
       : undefined),
-    ...(conversation.parentConversationId
-      ? { parentThreadId: conversation.parentConversationId }
+    ...(conversation.parentThreadId
+      ? { parentThreadId: conversation.parentThreadId }
       : undefined),
     isParticipant: args.access?.isParticipant ?? false,
     ...(visibility ? { visibility } : undefined),
     ...(args.space !== undefined ? { space: args.space } : undefined),
     lastProgressAt: new Date(
-      conversation.execution.updatedAtMs ?? conversation.updatedAtMs,
+      Math.max(conversation.lastActivityAtMs, conversation.stoppedAtMs ?? 0),
     ).toISOString(),
     lastSeenAt: new Date(conversation.lastActivityAtMs).toISOString(),
     startedAt: new Date(conversation.createdAtMs).toISOString(),
     status,
-    turnActive: executionIsActive(conversation.execution.status),
+    turnActive: args.turnActive,
     surface,
     ...(args.auxiliaryCosts
       ? { auxiliaryCosts: args.auxiliaryCosts }
@@ -316,7 +309,7 @@ export function threadSummaryFromStoredThread(args: {
     ...(canContinueInSlack(conversation, args.access)
       ? { canContinueInSlack: true as const }
       : undefined),
-    ...(args.access?.rootConversationId === conversation.conversationId &&
+    ...(args.access?.rootThreadId === conversation.threadId &&
     leaveEndsAccess(args.access)
       ? { leaveEndsAccess: true as const }
       : undefined),

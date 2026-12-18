@@ -26,7 +26,7 @@ const item = juniorInboxItems;
 const annotations = juniorThreadAnnotations;
 
 function annotationOwner(kind: string): SQL {
-  return sql`(select ${annotations.conversationId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.conversationId} limit 1)`;
+  return sql`(select ${annotations.threadId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.threadId} limit 1)`;
 }
 
 function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
@@ -36,8 +36,8 @@ function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
       if (subject.owner === "annotation") {
         return sql`when ${kind} then ${annotationOwner(kind)}`;
       }
-      const { threadId: conversationId, subjectId, table } = subject.owner;
-      const owner = sql`${sql.identifier(table)}.${sql.identifier(conversationId)}`;
+      const { threadId, subjectId, table } = subject.owner;
+      const owner = sql`${sql.identifier(table)}.${sql.identifier(threadId)}`;
       return sql`when ${kind} then (select ${owner} from ${sql.identifier(table)} where ${sql.identifier(table)}.${sql.identifier(subjectId)} = ${item.subjectId} and ${owner} is not null)`;
     }),
   );
@@ -51,7 +51,7 @@ function subjectOwnerThreadId(
   app: Pick<AppContext, "plugins">,
 ): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
-    when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
+    when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.threadId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
     when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerThreadId()}
     ${sql.join(pluginOwnerCases(app), sql` `)}
@@ -96,10 +96,7 @@ const ownerDestination = alias(
 
 export function joinInboxItemOwner<T extends PgSelect>(query: T) {
   return query
-    .leftJoin(
-      inboxItemOwner,
-      inboxItemOwnedByThread(inboxItemOwner.conversationId),
-    )
+    .leftJoin(inboxItemOwner, inboxItemOwnedByThread(inboxItemOwner.threadId))
     .leftJoin(
       ownerAutomation,
       and(isAutomationAlert, eq(ownerAutomation.id, item.ownerId)),

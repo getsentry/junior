@@ -8,7 +8,7 @@ public struct LaunchOptions {
   var fixedNow: Date?
   public var open: String?
   public var theme: ThemeChoice?
-  var accessToken: String?
+  var accessToken: AccessToken?
   public var signOut = false
 
   public static var current: LaunchOptions {
@@ -17,7 +17,7 @@ public struct LaunchOptions {
       fixedNow: LaunchEnvironment.fixedNow.value.flatMap(Date.junior),
       open: LaunchEnvironment.open.value,
       theme: LaunchEnvironment.theme.value.flatMap(ThemeChoice.init(rawValue:)),
-      accessToken: LaunchEnvironment.accessToken.value,
+      accessToken: LaunchEnvironment.accessToken.value.map(AccessToken.init(rawValue:)),
       signOut: LaunchArgument.signOut.isOn)
   }
 }

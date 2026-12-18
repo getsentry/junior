@@ -175,7 +175,7 @@ export function segmentNeedsParent(segmentGaps: number): boolean {
 }
 
 export interface WarmupDecisionInput {
-  conversationGapsMs: readonly number[];
+  threadGapsMs: readonly number[];
   globalGapsMs: readonly number[];
   priorGapsMs?: readonly (readonly number[])[];
   idleMs: number;
@@ -191,10 +191,10 @@ export interface WarmupDecisionInput {
 function returnCurve(
   input: Pick<
     WarmupDecisionInput,
-    "conversationGapsMs" | "globalGapsMs" | "priorGapsMs"
+    "threadGapsMs" | "globalGapsMs" | "priorGapsMs"
   >,
 ) {
-  const thread = histogramOf(input.conversationGapsMs);
+  const thread = histogramOf(input.threadGapsMs);
   const segments = [histogramOf(input.globalGapsMs)];
   for (const gapsMs of input.priorGapsMs ?? []) {
     if (!segmentNeedsParent(segments.at(-1)!.total)) break;
@@ -210,7 +210,7 @@ function returnCurve(
   );
   return {
     histogram,
-    conversationGaps: thread.total,
+    threadGaps: thread.total,
     segmentGaps,
     parentPrior: segmentGaps > segments[0]!.total,
   };
@@ -238,7 +238,7 @@ export function decideWarmup(input: WarmupDecisionInput): WarmupDecision {
     savedPerReturn > 0
       ? Math.min(warmupPrice(input.cacheReadPrice) / savedPerReturn, 1)
       : 1;
-  const { histogram, conversationGaps, segmentGaps, parentPrior } =
+  const { histogram, threadGaps, segmentGaps, parentPrior } =
     returnCurve(input);
   const probability = returnProbability(
     histogram,
@@ -270,7 +270,7 @@ export function decideWarmup(input: WarmupDecisionInput): WarmupDecision {
   const reason =
     input.idleMs >= input.idleHorizonMs
       ? "horizon"
-      : conversationGaps + segmentGaps < MIN_GAP_SAMPLES
+      : threadGaps + segmentGaps < MIN_GAP_SAMPLES
         ? "few_gaps"
         : perWarmup >= threshold
           ? "warm"
@@ -329,7 +329,7 @@ export interface IdleCompactionChoiceResult {
 export function chooseIdleCompaction(
   input: IdleCompactionChoiceInput,
 ): IdleCompactionChoiceResult {
-  const { histogram, conversationGaps, segmentGaps } = returnCurve(input);
+  const { histogram, threadGaps, segmentGaps } = returnCurve(input);
   const S = (ms: number) =>
     survival(histogram, Math.min(ms, input.idleHorizonMs));
   const now = S(input.idleMs);
@@ -368,7 +368,7 @@ export function chooseIdleCompaction(
     choice:
       input.canWarm && timerFloorApplies(input)
         ? "warm"
-        : conversationGaps + segmentGaps < MIN_GAP_SAMPLES
+        : threadGaps + segmentGaps < MIN_GAP_SAMPLES
           ? "compact"
           : cheapest(costs),
     costs: {

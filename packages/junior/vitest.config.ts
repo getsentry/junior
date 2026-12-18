@@ -48,7 +48,7 @@ export default defineConfig({
     environment: "node",
     unstubEnvs: true,
     provide: { liveAiGateway: false },
-    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
+    execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
     sequence: { sequencer: DurationSequencer },
     projects: [
       {

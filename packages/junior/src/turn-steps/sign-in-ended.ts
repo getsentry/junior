@@ -3,30 +3,19 @@ import {
   getWebAuthorization,
 } from "@/threads/web-authorization";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { setThreadStatus } from "@/threads/sql/stored-status";
 import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
-import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";
 
 export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,
-  { conversationId, turnId }: TurnEndedMessage,
+  { threadId, turnId }: TurnEndedMessage,
 ): Promise<void> {
-  const turn = await findTurn(ctx, turnId);
-  if (!turn) return;
-  const users = await openRequestUsers(ctx, conversationId, turnId);
+  const users = await openRequestUsers(ctx, threadId, turnId);
   if (users.size === 0) return;
   await mapBounded([...users], (actorId) =>
-    closeWebPrompt(ctx, { actorId, conversationId, turnId }),
+    closeWebPrompt(ctx, { actorId, threadId, turnId }),
   );
-  if (turn.state === "cancelled") {
-    await setThreadStatus(ctx.executor.db(), [conversationId], {
-      status: "idle",
-      replaces: "needs_input",
-      endedTurnId: turnId,
-    });
-  }
 }
 
 async function openRequestUsers(
@@ -62,7 +51,7 @@ async function closeWebPrompt(
   ctx: Pick<HostEngineContext, "state">,
   args: {
     actorId: string;
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<void> {

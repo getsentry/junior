@@ -5,17 +5,17 @@ const CURSOR_TURN_LOOKBACK = 10;
 export async function loadThreadContextCursor(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<number | undefined> {
   const store = app.stores.events;
   const [started, completed] = await Promise.all([
-    store.query(args.conversationId, {
+    store.query(args.threadId, {
       limit: CURSOR_TURN_LOOKBACK,
       types: ["turn_started"],
     }),
-    store.query(args.conversationId, {
+    store.query(args.threadId, {
       limit: CURSOR_TURN_LOOKBACK,
       types: ["turn_completed"],
     }),

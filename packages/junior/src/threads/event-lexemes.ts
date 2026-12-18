@@ -5,7 +5,7 @@ import { SEARCHABLE_EVENT_TYPES } from "@/thread-events/search-watermark";
 import { eventSearchTextSql } from "./event-search-text";
 
 const MAX_SEARCHED_EVENT_CHARS = 200_000;
-export const DEFAULT_MAX_LEXEME_EVENTS = 2_000;
+export const DEFAULT_MAX_LEXEME_EVENTS = 200;
 const LEXEME_SEPARATORS = "/#\\:@?&=";
 const NUMBER_PUNCTUATION = "(?<=[0-9])[.-]|[.-](?=[0-9])";
 const LEXEME_SEPARATOR_SPACES = " ".repeat(LEXEME_SEPARATORS.length);
@@ -39,14 +39,11 @@ export async function storeThreadEventLexemes(
     .from(events)
     .leftJoin(
       stored,
-      and(
-        eq(stored.conversationId, events.conversationId),
-        eq(stored.seq, events.seq),
-      ),
+      and(eq(stored.threadId, events.threadId), eq(stored.seq, events.seq)),
     )
     .where(
       and(
-        eq(events.conversationId, threadId),
+        eq(events.threadId, threadId),
         gt(events.seq, afterSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         isNull(stored.seq),
@@ -60,7 +57,7 @@ export async function storeThreadEventLexemes(
     .select(
       db
         .select({
-          conversationId: events.conversationId,
+          threadId: events.threadId,
           seq: events.seq,
           lexemes: sql`${lexemesSql(searchedEventTextSql())}`.as("lexemes"),
           createdAt: sql`now()`.as("created_at"),
@@ -68,7 +65,7 @@ export async function storeThreadEventLexemes(
         .from(events)
         .where(
           and(
-            eq(events.conversationId, threadId),
+            eq(events.threadId, threadId),
             seqIn(unstored.map((row) => row.seq)),
           ),
         ),

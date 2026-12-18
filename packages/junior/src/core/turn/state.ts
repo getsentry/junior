@@ -37,6 +37,7 @@ import {
 import type { StepResult } from "@/core/turn/step";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
@@ -160,7 +161,7 @@ export async function markEndWorkDone(
 export type TurnLease = { turnId: string; leaseEpoch: number };
 
 export type ClaimedTurn = TurnLease & {
-  conversationId: string;
+  threadId: string;
   stepSeq: number;
   attempts: number;
   resumedFrom: string[];
@@ -200,7 +201,7 @@ function leaseFence(lease: TurnLease) {
 
 export async function createTurn(
   { executor }: Pick<EngineContext, "executor">,
-  args: { conversationId: string; priority: number },
+  args: { threadId: string; priority: number },
 ): Promise<Turn> {
   const turnId = randomUUID();
   await executor
@@ -217,7 +218,7 @@ export type TurnFailure = {
 };
 
 export type TurnRecord = Turn & {
-  conversationId: string;
+  threadId: string;
   failureCode: TurnFailureCode | null;
   failureReason: string | null;
   failureEventId: string | null;
@@ -236,7 +237,7 @@ export async function findTurn(
     .select({
       turnId: juniorTurns.id,
       state: juniorTurns.state,
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       failureCode: juniorTurns.failureCode,
       failureReason: juniorTurns.failureReason,
       failureEventId: juniorTurns.failureEventId,
@@ -279,7 +280,7 @@ export async function findOpenTurn(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.state, ["queued", "running"]),
       ),
     )
@@ -306,7 +307,10 @@ export async function findOpenTurns(
       turnId: juniorTurns.id,
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
-      source: sql<TurnSource>`(array_agg(${juniorTurnInbox.source} order by ${juniorTurnInbox.createdAt}))[1]`,
+      source:
+        sql<TurnSource>`(array_agg(${juniorTurnInbox.source} order by ${juniorTurnInbox.createdAt}))[1]`.mapWith(
+          juniorTurnInbox.source,
+        ),
       waitKind: juniorTurns.waitKind,
       interrupt: sql<boolean>`bool_or(${juniorTurnInbox.delivery} <> 'defer')`,
       stepSeq: juniorTurns.stepSeq,
@@ -316,7 +320,7 @@ export async function findOpenTurns(
     .innerJoin(juniorTurnInbox, eq(juniorTurnInbox.turnId, juniorTurns.id))
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         or(
           inArray(juniorTurns.state, ["queued", "waiting"]),
           and(
@@ -413,7 +417,7 @@ export async function claimTurn(
       .returning({
         turnId: juniorTurns.id,
         leaseEpoch: juniorTurns.leaseEpoch,
-        conversationId: juniorTurns.conversationId,
+        threadId: juniorTurns.threadId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
         resumedFrom: sql<
@@ -422,7 +426,7 @@ export async function claimTurn(
         resumed: sql<boolean>`${juniorTurns.resumedWaitReasons} is not null`,
       });
   const claimed = await executor.transaction(() =>
-    withThreadEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       const [before] = await executor
         .db()
         .select({ state: juniorTurns.state })
@@ -458,8 +462,9 @@ export async function commitStep(
   {
     executor,
     recordTurnEnd,
-  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+    recordTurnsChanged,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd" | "recordTurnsChanged">,
+  turn: TurnLease & { threadId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
   afterReply: UserMessage[],
@@ -487,7 +492,7 @@ export async function commitStep(
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
-    withThreadEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       const next = {
         ...nextStep,
         ...(await discardedUsageUpdate({ executor }, turn, discarded)),
@@ -508,7 +513,7 @@ export async function commitStep(
           : undefined;
       const fence = and(
         leaseFence(turn),
-        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.threadId, turn.threadId),
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows =
@@ -557,7 +562,7 @@ export async function commitStep(
       }
       await appendTurnHistory(
         executor,
-        turn.conversationId,
+        turn.threadId,
         turn.turnId,
         [
           ...promptHistoryEntries(turn, prompt),
@@ -575,7 +580,9 @@ export async function commitStep(
         await recordTurnEnd({ executor }, turn);
       }
       if (wait) {
-        return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
+        const cancelled = await cancelOlderWaits({ executor }, turn, wait);
+        await recordTurnsChanged({ executor }, turn.threadId);
+        return { cancelled };
       }
       return outcome === "waiting" ? "continue" : outcome;
     }),
@@ -630,13 +637,13 @@ function historyReplacementEventKey(turnId: string, stepSeq: number): string {
 
 export async function commitHistoryReplacement(
   { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+  turn: TurnLease & { threadId: string; stepSeq: number },
   replacement: HistoryReplacement,
   historyVersion: number,
 ): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
-    withThreadEventLock(executor, turn.conversationId, async () => {
-      const cursor = await readEventCursor(executor, turn.conversationId);
+    withThreadEventLock(executor, turn.threadId, async () => {
+      const cursor = await readEventCursor(executor, turn.threadId);
       const current = cursor.historyVersion === historyVersion;
       const superseded = await isSuperseded({ executor }, turn.turnId);
       const released = {
@@ -647,7 +654,7 @@ export async function commitHistoryReplacement(
       };
       const fence = and(
         leaseFence(turn),
-        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.threadId, turn.threadId),
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows = superseded
@@ -662,7 +669,7 @@ export async function commitHistoryReplacement(
         return undefined;
       }
       if (current) {
-        await replaceAgentHistory(executor, turn.conversationId, cursor, {
+        await replaceAgentHistory(executor, turn.threadId, cursor, {
           replacement,
           turnId: turn.turnId,
           idempotencyKey: historyReplacementEventKey(turn.turnId, turn.stepSeq),
@@ -702,14 +709,14 @@ export async function failTurn(
 
 export async function releaseTurn(
   { executor }: Pick<EngineContext, "executor">,
-  lease: TurnLease & { conversationId: string },
+  lease: TurnLease & { threadId: string },
   {
     discarded,
     delayMs,
   }: { discarded?: AgentTurnUsage | undefined; delayMs?: number } = {},
 ): Promise<TurnState | undefined> {
   return executor.transaction(() =>
-    withThreadEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.threadId, async () => {
       const released = {
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         ...LEASE_ENDED,

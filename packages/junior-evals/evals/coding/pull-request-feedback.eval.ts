@@ -254,7 +254,7 @@ describe("Watches", () => {
     ).toEqual(expect.any(String));
     await insertLinkedGitHubIdentity(app, requesterOnGitHub);
     await insertWatch(app, {
-      conversation: { conversationId: spawned!.thread_id! },
+      conversation: { threadId: spawned!.thread_id! },
       events: ["pull_request.review.changes_requested"],
       identifier: pullRequest,
       intent:

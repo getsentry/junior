@@ -36,8 +36,6 @@ import {
 } from "./api/schema";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
-import type { ThreadWorkQueue } from "./chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "./chat/task-execution/vercel-queue";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -47,7 +45,7 @@ import {
 } from "./reporting";
 
 export { authenticatePersonalToken } from "./personal-tokens/store";
-export { authenticateApiBearerToken } from "./api/mcp/oauth/api-token";
+export { authenticateApiBearerToken } from "./api/oauth/api-token";
 export { isAllowedDomain, parseEmail } from "./chat/identities/trust";
 export {
   DEFAULT_USER_SETTINGS,
@@ -60,12 +58,11 @@ export {
   resolveViewerUser,
   updateViewerDisplayName,
 } from "./chat/plugins/viewer";
-export type { AppContext, ThreadWorkQueue, JuniorApiVariables };
+export type { AppContext, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 export interface JuniorApiOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
   waitUntil?: WaitUntilFn | undefined;
 }
 
@@ -95,15 +92,12 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
 
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
-  const queue =
-    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
   const services: OperationServices = {
     app: options.app,
     attachmentStorage: options.app.attachmentStorage,
-    queue,
     waitUntil,
   };
   serveOperation(app, getThreadStatsOperation, services);
@@ -117,7 +111,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createInboxItemRoutes({
       ...services,
       delivery: {
-        queue,
         show: createInboxItemShow(options.app, () =>
           options.app.slackAdapter(),
         ),

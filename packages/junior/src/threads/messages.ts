@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { scheduleThreadTitle } from "@/chat/services/thread-title";
 import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import type { ThreadEventStore } from "./history";
@@ -63,16 +62,14 @@ export async function hydrateThreadMessages(
   app: Pick<AppContext, "stores">,
   args: {
     conversation: ThreadState;
-    conversationId: string | undefined;
+    threadId: string | undefined;
   },
 ): Promise<void> {
-  if (!args.conversationId) {
+  if (!args.threadId) {
     args.conversation.messages = [];
     return;
   }
-  const history = await app.stores.events.loadMessageHistory(
-    args.conversationId,
-  );
+  const history = await app.stores.events.loadMessageHistory(args.threadId);
   args.conversation.historyFromSeq =
     history.historyFromSeq > 0 ? history.historyFromSeq : undefined;
   args.conversation.messages = projectThreadMessages(history);
@@ -81,11 +78,11 @@ export async function hydrateThreadMessages(
 export async function persistThreadMessageWindow(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     historyFromSeq: number;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "messages_summarized",
@@ -97,48 +94,17 @@ export async function persistThreadMessageWindow(
   ]);
 }
 
-export async function persistThreadMessages(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "conversationTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
-  args: {
-    conversation: ThreadState;
-    conversationId: string | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  if (!args.conversationId || args.conversation.messages.length === 0) return;
-
-  await appendThreadMessages(app.stores.events, {
-    ...args,
-    conversationId: args.conversationId,
-  });
-  scheduleThreadTitle(app, {
-    conversation: args.conversation,
-    conversationId: args.conversationId,
-  });
-}
-
 export async function appendThreadMessages(
   eventStore: ThreadEventStore,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     repliedAtMs?: number;
   },
 ): Promise<void> {
   if (args.conversation.messages.length === 0) return;
 
-  const history = await eventStore.loadMessageHistory(args.conversationId);
+  const history = await eventStore.loadMessageHistory(args.threadId);
   const existingMessages = new Map(
     projectThreadMessages(history).map((message) => [message.id, message]),
   );
@@ -201,5 +167,5 @@ export async function appendThreadMessages(
         : []),
     ];
   });
-  await eventStore.append(args.conversationId, events);
+  await eventStore.append(args.threadId, events);
 }

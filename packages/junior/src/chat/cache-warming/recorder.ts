@@ -47,7 +47,7 @@ export function createCacheWarmingRecorder(
   let answerToolEnding: TurnEnding | undefined;
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
-  const toolWait = createToolWaitWarmer(app, threadId, turn.engine);
+  const toolWait = createToolWaitWarmer(app, threadId);
   return {
     wrap: (base) => (model, context, options) => {
       if (!warmupsStopped && app.config.cacheWarmingEnabled) {

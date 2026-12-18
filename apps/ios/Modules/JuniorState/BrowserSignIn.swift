@@ -2,7 +2,7 @@ import AuthenticationServices
 import JuniorKit
 import UIKit
 
-/// Sign in to Junior's MCP server in the system browser sheet. Junior knows
+/// Sign in to Junior's REST API in the system browser sheet. Junior knows
 /// this app's client, and redirects to the app's `junior-ios` URL scheme; the
 /// sheet gives that redirect back only to this app.
 @MainActor

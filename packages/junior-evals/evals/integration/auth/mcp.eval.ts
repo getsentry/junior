@@ -11,7 +11,6 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { insertWatch } from "@junior-evals/fixture/insert";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import {
@@ -160,7 +159,7 @@ describe("MCP Authorization", () => {
 
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
-    expect(late.replies).toHaveLength(evalTurnEngine() === "core" ? 0 : 1);
+    expect(late.replies).toHaveLength(0);
   });
 
   test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({
@@ -215,7 +214,7 @@ describe("MCP Authorization", () => {
     expect(completedMcpToolCalls(BUDGET_ECHO, conversation)).toEqual([]);
   });
 
-  test("when the person unlinks the provider, the next use asks them to authorize again", async ({
+  test("when the person unlinks the provider, Junior asks them to authorize again only when a request needs it", async ({
     run,
   }) => {
     const connected = await connectAlice(run);
@@ -225,11 +224,24 @@ describe("MCP Authorization", () => {
     );
     expect(unlinked.turns).toEqual([]);
 
-    const paused = await unlinked.continue(
-      slackMention("/eval-auth Look up the budget again.", { author: ALICE }),
+    const unrelated = await unlinked.continue(
+      slackMention("What is 17 + 25?", { author: ALICE }),
+    );
+    expect(turnStates(unrelated)).toEqual(["succeeded"]);
+    expect(unrelated.replies[0]?.text).toContain("42");
+    expect(completedToolCalls("searchMcpTools", unrelated)).toEqual([]);
+
+    const paused = await unrelated.continue(
+      slackMention("Look up the budget in Eval Auth again.", {
+        author: ALICE,
+      }),
     );
     expect(turnStates(paused)).toEqual(["started"]);
-    expect(paused.toolCalls).toEqual([]);
+    expect(
+      completedToolCalls("searchMcpTools", paused).map(
+        (call) => (call.input as { provider?: unknown } | undefined)?.provider,
+      ),
+    ).toContain("eval-auth");
 
     const resumed = await paused.continue(
       completeAuth("eval-auth", { author: ALICE }),

@@ -43,7 +43,7 @@ describe("active context compaction instruction recovery", () => {
     );
     const repeatedContext = user("Make the requested edit.", 2);
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: [instruction, repeatedContext],
       provenance: [
         {
@@ -64,7 +64,7 @@ describe("active context compaction instruction recovery", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: threadId,
+        threadId,
         mode: "active",
         modelId: "openai/gpt-5.4",
         piMessages: [
@@ -93,7 +93,7 @@ describe("active context compaction instruction recovery", () => {
     );
 
     const projection = await loadThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(projection.messages[0]).toEqual(instruction);
     expect(projection.provenance[0]).toMatchObject({

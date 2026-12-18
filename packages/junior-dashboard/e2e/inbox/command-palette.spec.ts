@@ -34,6 +34,7 @@ test.describe("new UI", () => {
     canAct: true,
     canAnswer: true,
     canTake: false,
+    needsViewer: false,
     threadIds: [CLOSED_ISSUE_ID],
     createdAt: "2026-08-07T08:00:00.000Z",
     id: "item-rollback",
@@ -551,11 +552,11 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "Go to thread" });
-    const conversationsSearched = page.waitForResponse((response) =>
+    const threadsSearched = page.waitForResponse((response) =>
       response.url().includes("/api/threads?q="),
     );
     await palette.getByRole("combobox").fill("zzqx nothing");
-    await conversationsSearched;
+    await threadsSearched;
     await expect(palette.getByText("Searching…")).toBeVisible();
     await expect(palette.getByText("No matches.")).toHaveCount(0);
     release();

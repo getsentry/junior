@@ -101,6 +101,7 @@ export function openQuestionItem(
     canAct: question.canAct ?? false,
     canAnswer: question.canAnswer ?? false,
     canTake: false,
+    needsViewer: false,
     threadIds: [ask.threadId],
     createdAt: question.createdAt,
     id: ask.itemId,

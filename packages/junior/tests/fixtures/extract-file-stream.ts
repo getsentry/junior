@@ -22,7 +22,7 @@ export async function extractFileStream(
       Readable.from(
         tarFileStream({
           bytes: file.bytes,
-          content: file.content,
+          content: await file.open(),
           gid: process.getgid?.() ?? 0,
           mode: 0o644,
           path: target.replace(/^\/+/, ""),

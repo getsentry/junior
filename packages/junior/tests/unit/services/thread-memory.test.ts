@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   getThreadTitleSourceMessage,
   normalizeThreadText,
-  turnHasReply,
 } from "@/chat/services/thread-memory";
 import { coerceThreadState } from "@/chat/state/thread";
-import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
 
 describe("conversation memory title source", () => {
   it("selects the earliest human message known for the thread", () => {
@@ -72,23 +70,5 @@ describe("normalizeConversationText", () => {
   it("does not truncate durable message text to the model context budget", () => {
     const text = "x".repeat(4_000);
     expect(normalizeThreadText(text)).toBe(text);
-  });
-});
-
-describe("turnHasReply", () => {
-  it("recognizes delivered assistant message ids", () => {
-    const thread = coerceThreadState({});
-    thread.messages = [
-      {
-        id: buildDeterministicAssistantMessageId("turn-1"),
-        role: "assistant",
-        text: "Working on it.",
-        createdAtMs: 1,
-      },
-    ];
-
-    expect(turnHasReply(thread, "turn-1")).toBe(true);
-    expect(turnHasReply(thread, "turn-2")).toBe(false);
-    expect(turnHasReply(thread, "turn-3")).toBe(false);
   });
 });

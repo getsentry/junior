@@ -10,6 +10,7 @@ import type { StoredSlackActor } from "@/chat/actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";
 import { useAppContext } from "../../fixtures/app-context";
+import { recordThreadRun } from "../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -66,21 +67,17 @@ describe("money totals in micro-USD", () => {
         if (index < 6) {
           await store.recordActivity({
             actor: ALICE,
-            conversationId: threadId,
+            threadId,
             destination: { channelId: "C1", platform: "slack", teamId: "T1" },
             nowMs: atMs,
             source: "slack",
           });
         }
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId,
-          conversationId: threadId,
+          threadId,
           createdAtMs: atMs,
-          execution: {
-            runId: `turn-${index}`,
-            status: "idle",
-            updatedAtMs: atMs,
-          },
+          runId: `turn-${index}`,
           lastActivityAtMs: atMs,
           metrics: { durationMs: 100, usage: { cost: { total: costUsd } } },
           source: "slack",

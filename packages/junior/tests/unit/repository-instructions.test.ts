@@ -3,13 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  AGENTS_REMOVAL_NOTICE,
-  AGENTS_REPLACEMENT_NOTICE,
-  buildAgentsInstructionsMessage,
-  readRepositoryInstructions,
-  renderAgentsInstructions,
-} from "@/chat/repository-instructions";
+import { readRepositoryInstructions } from "@/chat/repository-instructions";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type {
   SandboxCommandInput,
@@ -85,27 +79,6 @@ class HostSandbox {
 }
 
 describe("repository instructions", () => {
-  it("renders Codex-compatible initial, replacement, and removal messages", () => {
-    expect(
-      renderAgentsInstructions({
-        directory: "/vercel/sandbox/repo",
-        text: "Use pnpm.",
-      }),
-    ).toBe(
-      "# AGENTS.md instructions for /vercel/sandbox/repo\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>",
-    );
-    expect(
-      buildAgentsInstructionsMessage({
-        directory: "/vercel/sandbox/repo",
-        text: `${AGENTS_REPLACEMENT_NOTICE}\n\nUse pnpm.`,
-        timestamp: 1,
-      }),
-    ).toMatchObject({ role: "user", timestamp: 1 });
-    expect(AGENTS_REMOVAL_NOTICE).toBe(
-      "The previously provided AGENTS.md instructions no longer apply.",
-    );
-  });
-
   it("loads AGENTS.md files from the Git root through the selected cwd", async () => {
     const sandbox = new HostSandbox()
       .directory("/vercel/sandbox")

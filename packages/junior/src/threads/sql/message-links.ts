@@ -9,7 +9,7 @@ import { batchMessageLinks, urlAttachmentId } from "../message-links";
 import { threadDetailTouch } from "./detail-version";
 
 type EventRow = {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   payload: Record<string, unknown>;
   seq: number;
@@ -35,7 +35,7 @@ async function readEditedMessageSeqs(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, threadId),
+        eq(e.threadId, threadId),
         eq(e.type, "message"),
         inArray(messageId, messageIds),
       ),
@@ -59,7 +59,7 @@ export async function writeMessageLinks(
       .delete(juniorMessageAttachments)
       .where(
         and(
-          eq(juniorMessageAttachments.conversationId, threadId),
+          eq(juniorMessageAttachments.threadId, threadId),
           inArray(juniorMessageAttachments.seq, replacedSeqs),
         ),
       );
@@ -87,7 +87,7 @@ async function insertLinks(
     withIds.map((link) => [
       link.attachmentId,
       {
-        conversationId: threadId,
+        threadId,
         createdAt: link.createdAt,
         id: link.attachmentId,
         kind: "url",
@@ -105,7 +105,7 @@ async function insertLinks(
     .values(
       withIds.map(({ attachmentId, position, seq }) => ({
         attachmentId,
-        conversationId: threadId,
+        threadId,
         position,
         seq,
       })),
@@ -120,5 +120,5 @@ export async function deleteMessageLinks(
   await executor
     .db()
     .delete(juniorMessageAttachments)
-    .where(inArray(juniorMessageAttachments.conversationId, [...threadIds]));
+    .where(inArray(juniorMessageAttachments.threadId, [...threadIds]));
 }

@@ -79,6 +79,7 @@
     "e2e/page-load-error.spec.ts",
     "e2e/update-available.spec.ts",
     "playwright.config.ts",
-    "tsdown.client.config.ts"
+    "tsdown.client.config.ts",
+    "tsdown.server.config.ts"
   ]
 }

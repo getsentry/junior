@@ -19,7 +19,7 @@ test.describe("new UI", () => {
 
   const threadId = "slack:CQA123:1770003600.000200";
 
-  async function openConversation(page: Page, baseURL: string) {
+  async function openThread(page: Page, baseURL: string) {
     const response = await page.request.get(
       `${baseURL}/api/threads/${encodeURIComponent(threadId)}`,
     );
@@ -50,7 +50,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     const transcript = page.getByLabel("Thread transcript", {
       exact: true,
     });
@@ -99,7 +99,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
+    const report = await openThread(page, dashboard.baseURL);
     await waitForHighlightedCode(
       page.getByLabel("Thread transcript", { exact: true }),
     );
@@ -212,7 +212,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
+    const report = await openThread(page, dashboard.baseURL);
     const { entry, log, panel } = await openEventDetails(page);
     const close = panel.getByRole("button", { name: "Close event details" });
     const otherEntry = log.getByRole("button", {
@@ -324,7 +324,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const report = await openConversation(page, dashboard.baseURL);
+    const report = await openThread(page, dashboard.baseURL);
     const { entry, log } = await openEventDetails(page);
     await page.setViewportSize({ width: 390, height: 844 });
     const sheet = page.locator('[role="dialog"][aria-label="Event details"]');
@@ -552,14 +552,14 @@ test.describe("new UI", () => {
         createdAt: report.lastSeenAt,
         data: { type: "message_handled", messageId: "message-39" },
       });
-      const conversationVersion = () => String(report.events.length);
+      const threadVersion = () => String(report.events.length);
       await page.route(`**${api}*`, (route) =>
         route.fulfill({
-          headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
+          headers: { [THREAD_VERSION_HEADER]: threadVersion() },
           json: withRequestedMailbox(route, report),
         }),
       );
-      await routeThreadVersion(page, conversationVersion);
+      await routeThreadVersion(page, threadVersion);
       await page.goto(
         `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
       );
@@ -682,6 +682,7 @@ test.describe("new UI", () => {
         canAct: true,
         canAnswer: true,
         canTake: false,
+        needsViewer: false,
         threadIds: [threadId],
         createdAt: report.startedAt,
         id: "item-tall",

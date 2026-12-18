@@ -22,14 +22,14 @@ struct AutomationRow: View {
           if let reason = automation.statusReason {
             Text(reason)
               .type(.xs)
-              .foregroundStyle(automation.status == "blocked" ? Color.palette(.amber, 300) : Tokens.textMuted)
+              .foregroundStyle(automation.status == .blocked ? Color.palette(.amber, 300) : Tokens.textMuted)
               .fixedSize(horizontal: false, vertical: true)
               .padding(.top, 2)
-          } else if automation.lastRunStatus == "failed" {
+          } else if automation.lastRunStatus == .failed {
             Text("The last run failed.").type(.xs).foregroundStyle(Color.palette(.rose, 300)).padding(.top, 2)
           }
         }
-        .opacity(automation.status == "paused" || automation.status == "completed" ? 0.6 : 1)
+        .opacity(automation.status == .paused || automation.status == .completed ? 0.6 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         VStack(alignment: .trailing, spacing: 4) {
           Text(statusLine).foregroundStyle(Tokens.text)
@@ -54,11 +54,11 @@ struct AutomationRow: View {
 
   private var statusLine: String {
     switch automation.status {
-    case "paused": return "Paused"
-    case "blocked": return "Blocked"
-    case "completed": return "No future runs"
+    case .paused: return "Paused"
+    case .blocked: return "Blocked"
+    case .completed: return "No future runs"
     default:
-      if automation.kind == "event" { return "Listening" }
+      if automation.kind == .event { return "Listening" }
       return automation.nextRunAt?.date.map { "Next \(app.clock.relative($0))" } ?? "No next run"
     }
   }

@@ -136,6 +136,7 @@ export type TranscriptViewMessage = {
   failureReason?: ThreadTurnFailureReason;
   sentryEventUrl?: string;
   attachments?: MessageAttachment[];
+  reactions?: string[];
   artifactComments?: ArtifactComments;
   files?: File[];
   parts: TranscriptViewPart[];

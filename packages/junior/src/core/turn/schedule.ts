@@ -94,7 +94,7 @@ export async function writeInput(
     .insert(juniorTurnInbox)
     .values({ ...input, id: randomUUID(), turnId: null })
     .onConflictDoNothing({
-      target: [juniorTurnInbox.conversationId, juniorTurnInbox.idempotencyKey],
+      target: [juniorTurnInbox.threadId, juniorTurnInbox.idempotencyKey],
     })
     .returning({ id: juniorTurnInbox.id });
   return { duplicate: inserted.length === 0 };
@@ -105,9 +105,9 @@ export async function writeExclusiveInput(
   input: TurnInput & { delivery: MailboxDelivery },
 ): Promise<"written" | "duplicate" | "active"> {
   return await executor.transaction(() =>
-    withThreadEventLock(executor, input.conversationId, async () => {
+    withThreadEventLock(executor, input.threadId, async () => {
       if (await hasInput({ executor }, input)) return "duplicate";
-      const open = await findOpenInputKeys({ executor }, input.conversationId);
+      const open = await findOpenInputKeys({ executor }, input.threadId);
       if (open.length > 0) return "active";
       await writeInput({ executor }, input);
       return "written";
@@ -121,10 +121,10 @@ export async function wakeForInput(
     queueSecret,
     tracer,
   }: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
-  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+  input: Pick<TurnInput, "threadId" | "idempotencyKey">,
 ): Promise<void> {
-  await publishWake({ queue, queueSecret, tracer }, input.conversationId, {
-    idempotencyKey: `wake:${input.conversationId}:${input.idempotencyKey}`,
+  await publishWake({ queue, queueSecret, tracer }, input.threadId, {
+    idempotencyKey: `wake:${input.threadId}:${input.idempotencyKey}`,
   });
 }
 
@@ -135,9 +135,15 @@ export async function placeInputs(
     queueSecret,
     tracer,
     reportTurnEnded,
+    recordTurnsChanged,
   }: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+    | "executor"
+    | "queue"
+    | "queueSecret"
+    | "tracer"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
   >,
   threadId: string,
   rules: PlacementRules,
@@ -159,8 +165,12 @@ export async function placeInputs(
         endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));
+      const applied = await applyPlacement({ executor }, threadId, plan);
+      if (plan.steps.length > 0 || plan.resume) {
+        await recordTurnsChanged({ executor }, threadId);
+      }
       return {
-        ...(await applyPlacement({ executor }, threadId, plan)),
+        ...applied,
         placed: inputs.filter((input) => placedIds.has(input.inputId)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
@@ -246,7 +256,7 @@ async function applyPlacement(
       // oxlint-disable-next-line no-await-in-loop -- As above.
       const turn = await createTurn(
         { executor },
-        { conversationId: threadId, priority: step.priority },
+        { threadId, priority: step.priority },
       );
       created.set(step.create, turn.turnId);
     }
@@ -309,7 +319,7 @@ export async function dropWaitingInputsWhere(
         .set({ droppedAt: sql`now()`, payload: payloadWithoutTurnScoped() })
         .where(
           and(
-            eq(juniorTurnInbox.conversationId, threadId),
+            eq(juniorTurnInbox.threadId, threadId),
             isNull(juniorTurnInbox.turnId),
             isNull(juniorTurnInbox.droppedAt),
             where,
@@ -332,7 +342,7 @@ export async function steerWaitingInputsWhere(
         .set({ delivery: "steer" })
         .where(
           and(
-            eq(juniorTurnInbox.conversationId, threadId),
+            eq(juniorTurnInbox.threadId, threadId),
             isNull(juniorTurnInbox.turnId),
             isNull(juniorTurnInbox.droppedAt),
             eq(juniorTurnInbox.delivery, "defer"),
@@ -400,10 +410,10 @@ export async function dropUnclaimedInputsWhere(
 
 export async function takeUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
-  claim: TurnLease & { conversationId: string },
+  claim: TurnLease & { threadId: string },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
-    withThreadEventLock(executor, claim.conversationId, async () => {
+    withThreadEventLock(executor, claim.threadId, async () => {
       if (!(await holdsLease({ executor }, claim))) {
         return undefined;
       }
@@ -461,7 +471,7 @@ export async function endFailedTurn(
     executor,
     recordTurnEnd,
   }: Pick<EngineContext, "executor" | "recordTurnEnd">,
-  lease: TurnLease & { conversationId: string; stepSeq: number },
+  lease: TurnLease & { threadId: string; stepSeq: number },
   endReason: string,
   failure: TurnFailure,
   {
@@ -477,14 +487,14 @@ export async function endFailedTurn(
   },
 ): Promise<boolean> {
   return executor.transaction(() =>
-    withThreadEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.threadId, async () => {
       if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
       if (prompt.length > 0 || messages.length > 0 || facts.length > 0) {
         await appendTurnHistory(
           executor,
-          lease.conversationId,
+          lease.threadId,
           lease.turnId,
           [
             ...promptHistoryEntries(lease, prompt),
@@ -656,13 +666,13 @@ export async function reconcileTurn(
     return;
   }
   if (wake) {
-    const openTurn = await findOpenTurn({ executor }, turn.conversationId);
+    const openTurn = await findOpenTurn({ executor }, turn.threadId);
     if (openTurn?.state !== "running") {
-      await publishWake({ queue, queueSecret, tracer }, turn.conversationId);
+      await publishWake({ queue, queueSecret, tracer }, turn.threadId);
     }
   }
   if (turn.endedAt) {
-    await publishEndedTurns(ctx, turn.conversationId);
+    await publishEndedTurns(ctx, turn.threadId);
   }
 }
 

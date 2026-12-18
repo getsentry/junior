@@ -25,6 +25,7 @@ const base = {
   canAct: true,
   canAnswer: true,
   canTake: false,
+  needsViewer: false,
   threadIds: [] as string[],
   createdAt: "2026-08-07T08:00:00.000Z",
   kind: "action" as const,
@@ -447,7 +448,7 @@ export async function mockInboxItems(
       untilMs?: number;
       untilSetTime?: true;
     } & (
-      | { conversationId: string; inboxItemId?: string }
+      | { threadId: string; inboxItemId?: string }
       | { inboxItemId: string }
     ))[];
   } = {},
@@ -471,15 +472,12 @@ export async function mockInboxItems(
     item.rootThreadId === threadId ||
     item.owner.id === threadId ||
     item.threadIds.includes(threadId);
-  const itemsOf = (subject: {
-    conversationId?: string;
-    inboxItemId?: string;
-  }) =>
+  const itemsOf = (subject: { threadId?: string; inboxItemId?: string }) =>
     open
       .filter((i) =>
         subject.inboxItemId
           ? i.id === subject.inboxItemId
-          : inRow(subject.conversationId!, i),
+          : inRow(subject.threadId!, i),
       )
       .map((i) => i.id);
   const snoozes = new Map<
@@ -487,7 +485,7 @@ export async function mockInboxItems(
     { snooze: ReturnType<typeof mockViewerSnooze>; untilMs: number }
   >();
   const snooze = (
-    subject: { conversationId?: string; inboxItemId?: string },
+    subject: { threadId?: string; inboxItemId?: string },
     body: Parameters<typeof mockViewerSnooze>[0],
     nowMs: number,
   ) => {

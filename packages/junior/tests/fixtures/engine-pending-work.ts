@@ -1,4 +1,3 @@
-import type { InProcessWorkQueue } from "./in-process-work-queue";
 import type { watchCoreQueueDelays } from "./core-queue-delays";
 
 export function createBackgroundTasks() {
@@ -21,16 +20,10 @@ export function createBackgroundTasks() {
 export function describePendingWork(args: {
   background: ReturnType<typeof createBackgroundTasks>;
   coreDelays: ReturnType<typeof watchCoreQueueDelays> | undefined;
-  workQueue: InProcessWorkQueue;
 }): string {
-  const { background, coreDelays, workQueue } = args;
-  const started = new Set(workQueue.started());
-  const deliveries = workQueue.running();
-  const runningCount = deliveries.filter((each) => started.has(each)).length;
+  const { background, coreDelays } = args;
   const coreSendInMs = (coreDelays?.dueAtMs() ?? 0) - Date.now();
   return [
-    `${runningCount} running deliveries`,
-    `${deliveries.length - runningCount} deliveries waiting for their delay`,
     `background tasks: ${background.runningLabels().join(", ") || "none"}`,
     ...(coreSendInMs > 0 ? [`a core queue send due in ${coreSendInMs}ms`] : []),
     ...(coreDelays?.hasRetries()

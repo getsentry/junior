@@ -129,7 +129,7 @@ describe("createImageGenerateTool", () => {
     const tool = createImageGenerateTool(
       testApp(),
       { writeGeneratedFiles },
-      { ...defaultImageOptions, canSendFilesToActiveConversation: true },
+      { ...defaultImageOptions, canSendFilesToActiveThread: true },
       { fetch: gatewayFetch([imageResponse()]) },
     );
     const result = await tool.execute!({ prompt: "test prompt" }, {});

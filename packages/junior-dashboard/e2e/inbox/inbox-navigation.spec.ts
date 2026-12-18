@@ -468,7 +468,7 @@ test.describe("new UI", () => {
     });
     await mockInboxItems(page);
     const retry = page.getByRole("button", { name: "Try again" });
-    const conversationRows = page
+    const threadRows = page
       .getByRole("region", { name: "Threads" })
       .getByRole("link");
     const scrollToEnd = (name: string) =>
@@ -481,11 +481,7 @@ test.describe("new UI", () => {
         });
 
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    await scrollListUntil(
-      () => scrollToEnd("Threads"),
-      conversationRows,
-      retry,
-    );
+    await scrollListUntil(() => scrollToEnd("Threads"), threadRows, retry);
     expect(oldestAttempts).toBe(1);
 
     const nav = page.getByRole("navigation", { name: "Primary" });
@@ -497,11 +493,7 @@ test.describe("new UI", () => {
     expect(oldestAttempts).toBe(1);
 
     await nav.getByRole("link", { name: /^Threads\b/ }).click();
-    await scrollListUntil(
-      () => scrollToEnd("Threads"),
-      conversationRows,
-      retry,
-    );
+    await scrollListUntil(() => scrollToEnd("Threads"), threadRows, retry);
     await retry.click();
     await expect(
       page.getByRole("link", { name: /The oldest conversation/ }),

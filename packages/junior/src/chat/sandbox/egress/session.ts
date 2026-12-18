@@ -1,27 +1,31 @@
 import type { AppContext } from "@/app/context-types";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import type * as z from "zod";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
 import {
-  parseSandboxEgressAuthRequiredSignal,
-  parseSandboxEgressPermissionDeniedSignal,
   sandboxEgressCredentialContextSchema,
   sandboxEgressCredentialLeaseSchema,
+  sandboxEgressSignalsResponseSchema,
   type SandboxEgressAuthRequiredSignal,
   type SandboxEgressCredentialContext,
   type SandboxEgressCredentialLease,
   type SandboxEgressPermissionDeniedSignal,
 } from "@/chat/sandbox/egress/schemas";
+import type {
+  SandboxEgressSignals,
+  SandboxEgressSignalWindow,
+} from "@/chat/sandbox/egress/signals";
 import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const SANDBOX_EGRESS_TOKEN_VERSION = "v1";
 const SANDBOX_EGRESS_HMAC_CONTEXT = "junior.sandbox_egress.v1";
-const SANDBOX_EGRESS_AUTH_SIGNAL_PREFIX = "sandbox-egress-auth-required";
-const SANDBOX_EGRESS_PERMISSION_SIGNAL_PREFIX =
-  "sandbox-egress-permission-denied";
+const SANDBOX_EGRESS_SIGNAL_PREFIX = "sandbox-egress-signals";
+const MAX_SANDBOX_EGRESS_SIGNALS = 100;
 const SANDBOX_EGRESS_LEASE_PREFIX = "sandbox-egress-lease";
 const DEFAULT_SESSION_TTL_MS = 30 * 60 * 1000;
 const LEASE_REFRESH_BUFFER_MS = 5 * 60 * 1000;
@@ -46,18 +50,8 @@ function leaseKey(
   return `${SANDBOX_EGRESS_LEASE_PREFIX}:${provider}:${grant.name}:shared`;
 }
 
-function authSignalKey(
-  egressId: string,
-  access: SandboxEgressAuthRequiredSignal["grant"]["access"],
-): string {
-  return `${SANDBOX_EGRESS_AUTH_SIGNAL_PREFIX}:${egressId}:${access}`;
-}
-
-function permissionSignalKey(
-  egressId: string,
-  access: SandboxEgressCredentialLease["grant"]["access"],
-): string {
-  return `${SANDBOX_EGRESS_PERMISSION_SIGNAL_PREFIX}:${egressId}:${access}`;
+function signalListKey(egressId: string): string {
+  return `${SANDBOX_EGRESS_SIGNAL_PREFIX}:${egressId}`;
 }
 
 function base64Url(input: string): string {
@@ -122,7 +116,7 @@ function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
 export function createSandboxEgressCredentialToken(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     credentials: CredentialContext;
     egressId: string;
     source?: CredentialAuditSource | undefined;
@@ -132,9 +126,7 @@ export function createSandboxEgressCredentialToken(
   const ttlMs = Math.max(1, input.ttlMs ?? DEFAULT_SESSION_TTL_MS);
   const now = Date.now();
   const context: SandboxEgressCredentialContext = {
-    ...(input.conversationId
-      ? { conversationId: input.conversationId }
-      : undefined),
+    ...(input.threadId ? { threadId: input.threadId } : undefined),
     credentials: input.credentials,
     egressId: input.egressId,
     expiresAtMs: now + ttlMs,
@@ -168,7 +160,9 @@ export function parseSandboxEgressCredentialToken(
     return undefined;
   }
   try {
-    return parseSandboxEgressContext(JSON.parse(fromBase64Url(encodedSession)));
+    return parseSandboxEgressContext(
+      readLegacyThreadKeys(JSON.parse(fromBase64Url(encodedSession))),
+    );
   } catch {
     return undefined;
   }
@@ -236,17 +230,9 @@ export async function setSandboxEgressAuthRequiredSignal(
     kind?: SandboxEgressAuthRequiredSignal["kind"];
   },
 ): Promise<void> {
-  const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
-  const state = app.state;
-  await state.connect();
-  await state.set(
-    authSignalKey(context.egressId, signal.grant.access),
-    {
-      ...signal,
-      createdAtMs: Date.now(),
-    },
-    ttlMs,
-  );
+  await appendSignal(app, context, {
+    auth_required: { ...signal, createdAtMs: Date.now() },
+  });
 }
 
 type PermissionDeniedSignalInput<T> = T extends unknown
@@ -258,81 +244,69 @@ export async function setSandboxEgressPermissionDeniedSignal(
   context: SandboxEgressCredentialContext,
   signal: PermissionDeniedSignalInput<SandboxEgressPermissionDeniedSignal>,
 ): Promise<void> {
-  const ttlMs = Math.max(1, context.expiresAtMs - Date.now());
+  await appendSignal(app, context, {
+    permission_denied: { ...signal, createdAtMs: Date.now() },
+  });
+}
+
+async function appendSignal(
+  app: Pick<AppContext, "state">,
+  context: SandboxEgressCredentialContext,
+  entry: z.input<typeof sandboxEgressSignalsResponseSchema>,
+): Promise<void> {
   const state = app.state;
   await state.connect();
-  await state.set(
-    permissionSignalKey(
-      context.egressId,
-      signal.source === "upstream" ? signal.grant.access : "write",
-    ),
-    {
-      ...signal,
-      createdAtMs: Date.now(),
-    },
-    ttlMs,
+  await state.appendToList(signalListKey(context.egressId), entry, {
+    maxLength: MAX_SANDBOX_EGRESS_SIGNALS,
+    ttlMs: Math.max(1, context.expiresAtMs - Date.now()),
+  });
+}
+
+function pickSignal<
+  T extends { createdAtMs: number; grant?: { access: string } },
+>(signals: T[]): T | undefined {
+  const rank = (signal: T) => (signal.grant?.access === "read" ? 0 : 1);
+  return signals.reduce<T | undefined>(
+    (best, signal) =>
+      !best ||
+      rank(signal) > rank(best) ||
+      (rank(signal) === rank(best) && signal.createdAtMs >= best.createdAtMs)
+        ? signal
+        : best,
+    undefined,
   );
 }
 
-export async function clearSandboxEgressSignals(
+export async function readSandboxEgressSignals(
   app: Pick<AppContext, "state">,
   egressId: string | undefined,
-): Promise<void> {
+  window: SandboxEgressSignalWindow,
+): Promise<SandboxEgressSignals> {
   if (!egressId) {
-    return;
+    return {};
   }
   const state = app.state;
   await state.connect();
-  await Promise.all([
-    state.delete(authSignalKey(egressId, "read")),
-    state.delete(authSignalKey(egressId, "write")),
-    state.delete(permissionSignalKey(egressId, "read")),
-    state.delete(permissionSignalKey(egressId, "write")),
-  ]);
-}
-
-export async function consumeSandboxEgressAuthRequiredSignal(
-  app: Pick<AppContext, "state">,
-  egressId: string | undefined,
-): Promise<SandboxEgressAuthRequiredSignal | undefined> {
-  if (!egressId) {
-    return undefined;
-  }
-  const state = app.state;
-  await state.connect();
-  const [writeSignal, readSignal] = await Promise.all([
-    state.get(authSignalKey(egressId, "write")),
-    state.get(authSignalKey(egressId, "read")),
-  ]);
-  const signal =
-    parseSandboxEgressAuthRequiredSignal(writeSignal) ??
-    parseSandboxEgressAuthRequiredSignal(readSignal);
-  await Promise.all([
-    state.delete(authSignalKey(egressId, "read")),
-    state.delete(authSignalKey(egressId, "write")),
-  ]);
-  return signal;
-}
-
-export async function consumeSandboxEgressPermissionDeniedSignal(
-  app: Pick<AppContext, "state">,
-  egressId: string | undefined,
-): Promise<SandboxEgressPermissionDeniedSignal | undefined> {
-  if (!egressId) {
-    return undefined;
-  }
-  const state = app.state;
-  await state.connect();
-  const [writeSignal, readSignal] = await Promise.all([
-    state.get(permissionSignalKey(egressId, "write")),
-    state.get(permissionSignalKey(egressId, "read")),
-  ]);
-  const signal =
-    parseSandboxEgressPermissionDeniedSignal(writeSignal) ??
-    parseSandboxEgressPermissionDeniedSignal(readSignal);
-  await Promise.all([
-    state.delete(permissionSignalKey(egressId, "read")),
-    state.delete(permissionSignalKey(egressId, "write")),
-  ]);
-  return signal;
+  const entries = await state.getList(signalListKey(egressId));
+  const inWindow = (signal: { createdAtMs: number }) =>
+    signal.createdAtMs >= window.startedAtMs &&
+    signal.createdAtMs <= window.endedAtMs;
+  const signals = entries.flatMap((entry) => {
+    const parsed = sandboxEgressSignalsResponseSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const authRequired = pickSignal(
+    signals.flatMap(({ auth_required: signal }) =>
+      signal && inWindow(signal) ? [signal] : [],
+    ),
+  );
+  const permissionDenied = pickSignal(
+    signals.flatMap(({ permission_denied: signal }) =>
+      signal && inWindow(signal) ? [signal] : [],
+    ),
+  );
+  return {
+    ...(authRequired ? { authRequired } : undefined),
+    ...(permissionDenied ? { permissionDenied } : undefined),
+  };
 }

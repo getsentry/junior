@@ -1,29 +1,28 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it } from "vitest";
-import { getThreadWorkState } from "@/chat/task-execution/store";
 import {
-  createThreadWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackWebhookRequest,
 } from "../../fixtures/thread-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
+import { turnInputs } from "../../fixtures/turn-inputs";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("Slack behavior: message_changed webhook ingress", () => {
   it("ignores an edit that adds a Junior mention", async () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createThreadWorkQueueTestAdapter();
     const services = {
       app: testApp(),
       getSlackAdapter: () => adapter,
-      queue,
-      runtime: createNoopSlackWebhookRuntime(),
       state,
     };
     const original = slackEventsApiEnvelope({
@@ -66,14 +65,11 @@ describe("Slack behavior: message_changed webhook ingress", () => {
       expect(response.status).toBe(200);
     }
 
-    expect(queue.queuedMessages()).toHaveLength(1);
-    const work = await getThreadWorkState({
-      conversationId: "slack:D12345:1700000100.000100",
-      state,
-    });
-    expect(work?.messages.map((message) => message.input.text)).toEqual([
-      "hello there",
+    const inputs = await turnInputs(testApp());
+    expect(inputs.map((input) => input.threadId)).toEqual([
+      "slack:D12345:1700000100.000100",
     ]);
+    expect(JSON.stringify(inputs[0]!.payload)).toContain("hello there");
     await state.disconnect();
   });
 });

@@ -18,7 +18,7 @@ const BATCH = 100;
 
 type Stalled = {
   turnId?: string;
-  conversationId: string;
+  threadId: string;
   reason: string;
   stalledMs: number;
 };
@@ -26,7 +26,13 @@ type Stalled = {
 export async function sweepTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "reportTurnEnded" | "queueSecret" | "tracer" | "log"
+    | "executor"
+    | "queue"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
+    | "queueSecret"
+    | "tracer"
+    | "log"
   >,
 ): Promise<void> {
   await ctx.tracer.withSpan(
@@ -49,17 +55,17 @@ export async function sweepTurns(
       }
       const published = new Set<string>();
       for (const found of unpublished) {
-        if (!published.has(found.conversationId)) {
-          published.add(found.conversationId);
+        if (!published.has(found.threadId)) {
+          published.add(found.threadId);
           // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-          await publishEndedTurns(ctx, found.conversationId);
+          await publishEndedTurns(ctx, found.threadId);
         }
         reportRequeued(ctx, { ...found, reason: "end_unpublished" });
       }
       for (const found of unhandled) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
         await resendUnhandledEnd(ctx, {
-          conversationId: found.conversationId,
+          threadId: found.threadId,
           turnId: found.turnId,
         });
         reportRequeued(ctx, { ...found, reason: "end_unhandled" });
@@ -72,14 +78,14 @@ export async function sweepTurns(
           reason: "input_unplaced",
         })),
       ]) {
-        if (!byThread.has(found.conversationId)) {
-          byThread.set(found.conversationId, found);
+        if (!byThread.has(found.threadId)) {
+          byThread.set(found.threadId, found);
         }
       }
       for (const found of byThread.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
-        await publishWake(ctx, found.conversationId, {
-          idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
+        await publishWake(ctx, found.threadId, {
+          idempotencyKey: `sweep:${found.threadId}:${Math.floor(found.stalledMs / STALE_MS)}`,
         });
         reportRequeued(ctx, found);
       }
@@ -107,7 +113,7 @@ function reportRequeued(
   });
   log.warn("turn.sweep.requeued", {
     "app.turn.id": found.turnId,
-    "gen_ai.conversation.id": found.conversationId,
+    "gen_ai.conversation.id": found.threadId,
     "app.turn.sweep.reason": found.reason,
     "app.turn.sweep.stalled_ms": found.stalledMs,
   });
@@ -115,7 +121,7 @@ function reportRequeued(
 
 type StalledTurn = {
   turnId: string;
-  conversationId: string;
+  threadId: string;
   reason: "queued_lost" | "lease_expired";
   stalledMs: number;
 };
@@ -129,7 +135,7 @@ async function findStalledTurns(
     .db()
     .select({
       turnId: juniorTurns.id,
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       state: juniorTurns.state,
       updatedAt: juniorTurns.updatedAt,
       leaseExpiresAt: juniorTurns.leaseExpiresAt,
@@ -159,7 +165,7 @@ async function findStalledTurns(
         : row.updatedAt;
     return {
       turnId: row.turnId,
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       reason: row.state === "running" ? "lease_expired" : "queued_lost",
       stalledMs: Math.max(0, nowMs - since.getTime()),
     };

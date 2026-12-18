@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { publishAgentUpdate } from "@/threads/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { createWatch } from "@/chat/events/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
-import { getThreadWorkState } from "@/chat/task-execution/store";
+import { eq } from "drizzle-orm";
+import { juniorTurnInbox } from "@/db/schema";
 import { juniorThreads } from "@/db/schema";
 import { deliverToWatch } from "@/delivery/watch";
-import { createThreadWorkQueueTestAdapter } from "../../fixtures/thread-work";
 import { useAppContext } from "../../fixtures/app-context";
 import { buildJuniorSqlThread, useDatabase } from "../../fixtures/sql";
 
@@ -26,15 +25,15 @@ async function storeThreads() {
     .values([
       buildJuniorSqlThread({
         actor: null,
-        conversationId: WATCHER_ID,
+        threadId: WATCHER_ID,
         destination: null,
       }),
       buildJuniorSqlThread({
         actor: null,
-        conversationId: TARGET_ID,
+        threadId: TARGET_ID,
         destination: null,
-        parentConversationId: WATCHER_ID,
-        rootConversationId: WATCHER_ID,
+        parentThreadId: WATCHER_ID,
+        rootThreadId: WATCHER_ID,
       }),
     ]);
 }
@@ -43,7 +42,7 @@ function watchTarget(input: { events: string[]; quietEvents?: string[] }) {
   return createWatch(
     testApp(),
     {
-      conversationId: WATCHER_ID,
+      threadId: WATCHER_ID,
       expiresAtMs: NOW_MS + 60_000,
       identifier: TARGET_ID,
       intent: "Tell me when it finishes.",
@@ -72,11 +71,11 @@ async function watcherNotes() {
 }
 
 async function watcherInputs() {
-  const state = await getThreadWorkState({
-    conversationId: WATCHER_ID,
-    state: testApp().state,
-  });
-  return state?.execution.pendingMessages ?? [];
+  return await testApp()
+    .sql.db()
+    .select()
+    .from(juniorTurnInbox)
+    .where(eq(juniorTurnInbox.threadId, WATCHER_ID));
 }
 
 const quietNote = expect.objectContaining({
@@ -87,45 +86,6 @@ const quietNote = expect.objectContaining({
 });
 
 describe("an agent update to a Watch that marks it quiet", () => {
-  describe("on main", () => {
-    function publish() {
-      return publishAgentUpdate(
-        testApp(),
-        TARGET_ID,
-        { type: "turn", turnId: "turn-1" },
-        {
-          nowMs: NOW_MS,
-          queue: createThreadWorkQueueTestAdapter(),
-          starter: false,
-          update: async () => ({ status: "done", text: "Deployed." }),
-        },
-      );
-    }
-
-    it("adds a Conversation note and starts no Turn", async () => {
-      await storeThreads();
-      await watchTargetQuietly();
-
-      await publish();
-
-      await expect(watcherNotes()).resolves.toEqual([quietNote]);
-      await expect(watcherInputs()).resolves.toEqual([]);
-    });
-
-    it("adds no note when another Watch of the Conversation starts a Turn for it", async () => {
-      await storeThreads();
-      await watchTargetQuietly();
-      await watchTarget({ events: [AGENT_UPDATE_EVENT_TYPE] });
-
-      await publish();
-
-      await expect(watcherNotes()).resolves.toEqual([]);
-      await expect(watcherInputs()).resolves.toEqual([
-        expect.objectContaining({ source: "event" }),
-      ]);
-    });
-  });
-
   describe("on core", () => {
     async function storeAgentUpdate() {
       const [event] = await testApp().stores.events.append(TARGET_ID, [
@@ -159,7 +119,7 @@ describe("an agent update to a Watch that marks it quiet", () => {
         { executor: testApp().sql, state: testApp().state },
         {
           rowId: crypto.randomUUID(),
-          conversationId: TARGET_ID,
+          threadId: TARGET_ID,
           eventSeq,
           turnId: "turn-1",
           watchId: watch.id,

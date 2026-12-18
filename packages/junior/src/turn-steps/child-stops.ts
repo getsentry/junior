@@ -24,7 +24,7 @@ export async function findCutWorkActor(
   if (turn) {
     const { requester } = await findTurnRequester(
       { app, executor },
-      { conversationId: threadId, turnId: turn.turnId },
+      { threadId, turnId: turn.turnId },
     );
     return parentResultActor(requester.payload.actor, requester.source.kind);
   }
@@ -43,10 +43,10 @@ export async function findCutWorkActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-const agentUpdateSender = sql`${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderConversationId'`;
+const agentUpdateSender = sql`${juniorTurnInbox.payload} -> 'agentUpdate' ->> 'senderThreadId'`;
 
 type UnreadAgentUpdate = {
-  senderConversationId: string;
+  senderThreadId: string;
   sentAtMs: number;
   stopped: boolean;
 };
@@ -65,7 +65,7 @@ export async function findUnreadAgentUpdates(
     return update
       ? [
           {
-            senderConversationId: update.senderConversationId,
+            senderThreadId: update.senderThreadId,
             sentAtMs: sentAt.getTime(),
             stopped: update.stopped === true,
           },

@@ -61,8 +61,8 @@ async function heartbeat(): Promise<number> {
 }
 
 async function thread(app: AppContext, id: string): Promise<string> {
-  await app.stores.conversations.recordActivity({
-    conversationId: id,
+  await app.stores.threads.recordActivity({
+    threadId: id,
     destination: slackDestination,
     nowMs: 1_000,
     source: "slack",
@@ -87,7 +87,7 @@ async function saveLegacyAnnotation(
     .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
-      conversationId: threadId,
+      threadId,
       createdAt: new Date(1_000),
       key: row.key,
       kind: row.kind,
@@ -112,7 +112,7 @@ async function annotationsOf(app: AppContext, threadId: string) {
       url: juniorThreadAnnotations.url,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, threadId))
+    .where(eq(juniorThreadAnnotations.threadId, threadId))
     .orderBy(asc(juniorThreadAnnotations.key));
 }
 
@@ -147,7 +147,7 @@ async function runTool(
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async () =>
@@ -567,7 +567,7 @@ describe("a GitHub issue of a renamed repository", () => {
       .db()
       .select({ annotation: juniorThreadAnnotations.annotation })
       .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.conversationId, slackParentThreadId));
+      .where(eq(juniorThreadAnnotations.threadId, slackParentThreadId));
     expect(saved?.annotation).toMatchObject({
       key: "getsentry/junior-next#4254",
     });
@@ -673,7 +673,7 @@ describe("a GitHub issue of a renamed repository", () => {
       .delete(juniorThreadAnnotations)
       .where(
         and(
-          eq(juniorThreadAnnotations.conversationId, slackParentThreadId),
+          eq(juniorThreadAnnotations.threadId, slackParentThreadId),
           eq(juniorThreadAnnotations.key, "getsentry/junior#4254"),
         ),
       );

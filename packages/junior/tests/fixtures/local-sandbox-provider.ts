@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -30,6 +31,7 @@ export interface LocalSandboxProvider extends SandboxProvider {
   created(): number;
   resumed(): number;
   failNextCreate(error: Error): void;
+  failResumes(error: Error): void;
   stopped(): number;
   keptRunningUntil(name: string): number | undefined;
   close(): Promise<void>;
@@ -113,6 +115,7 @@ export function createLocalSandboxProvider({
   let created = 0;
   let resumed = 0;
   let nextCreateError: Error | undefined;
+  let resumeError: Error | undefined;
   let stopped = 0;
   const sessions = new Map<string, { number: number; startedAtMs: number }>();
   const runningSession = (root: string) => {
@@ -156,6 +159,12 @@ export function createLocalSandboxProvider({
     input: SandboxCommandInput,
   ): Promise<SandboxCommandResult> => {
     const proxy = await proxyEnv(sessionId);
+    const cwd = input.cwd ?? SANDBOX_WORKSPACE_ROOT;
+    if (!existsSync(hostPath(root, cwd))) {
+      throw new Error(
+        `failed to start process: chdir ${cwd}: no such file or directory`,
+      );
+    }
     return await new Promise((resolve, reject) => {
       const env = Object.fromEntries(
         Object.entries(input.env ?? {}).map(([key, value]) => [
@@ -167,7 +176,7 @@ export function createLocalSandboxProvider({
         input.cmd,
         (input.args ?? []).map((arg) => mapArgument(root, arg)),
         {
-          cwd: hostPath(root, input.cwd ?? SANDBOX_WORKSPACE_ROOT),
+          cwd: hostPath(root, cwd),
           env: { ...process.env, ...env, ...proxy },
           maxBuffer: 64 * 1024 * 1024,
           signal: input.signal,
@@ -295,6 +304,7 @@ export function createLocalSandboxProvider({
       return started;
     },
     async getSession(input) {
+      if (resumeError) throw resumeError;
       const root = named.get(input.name);
       if (!root) {
         throw new MissingLocalSandboxError(`No Sandbox named ${input.name}`);
@@ -321,6 +331,9 @@ export function createLocalSandboxProvider({
     selectSnapshotRuntime: () => ({ dependencies: [], postinstall: [] }),
     failNextCreate(error) {
       nextCreateError = error;
+    },
+    failResumes(error) {
+      resumeError = error;
     },
     async readFile(sandboxPath) {
       if (!latestRoot) return undefined;

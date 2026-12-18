@@ -6,6 +6,7 @@ import type { AppContext } from "@/app/context-types";
 import {
   coreRegistrations,
   isCoreRegistrationName,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/plugins/core-registrations";
 
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;

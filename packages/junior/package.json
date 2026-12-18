@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.347.0",
+  "version": "0.356.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -31,6 +31,10 @@
     "./nitro": {
       "types": "./dist/nitro.d.ts",
       "default": "./dist/nitro.js"
+    },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "default": "./dist/plugins.js"
     },
     "./api": {
       "types": "./dist/api.d.ts",
@@ -66,7 +70,7 @@
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
     "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "tool-annotations:check": "node --test scripts/check-tool-annotations.test.mjs && node scripts/check-tool-annotations.mjs",
     "tool-key-casing:check": "node --test scripts/check-tool-key-casing.test.mjs && node scripts/check-tool-key-casing.mjs",
@@ -90,9 +94,7 @@
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
     "@sentry/junior-plugin-api": "workspace:*",
-    "@sentry/nitro": "catalog:",
     "@sentry/node": "catalog:",
-    "@sentry/server-utils": "catalog:",
     "@sinclair/typebox": "^0.34.49",
     "@slack/types": "^3.3.0",
     "@slack/web-api": "^7.16.0",

@@ -71,7 +71,7 @@ export interface PluginSandbox {
   }): Promise<void>;
   writeFileStream(input: {
     bytes: number;
-    content: ReadableStream<Uint8Array>;
+    open(): Promise<ReadableStream<Uint8Array>>;
     path: string;
   }): Promise<void>;
 }
@@ -173,6 +173,7 @@ export interface CommandEnvHookContext extends PluginContext {
   juniorRoot: string;
   actor?: Actor | undefined;
   actors?: Actor[];
+  resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
   };

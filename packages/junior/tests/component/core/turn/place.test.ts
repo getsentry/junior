@@ -30,7 +30,7 @@ const THREAD_ID = "local:conversation-1";
 const SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
@@ -40,7 +40,7 @@ function rules(
     | ((nowMs: number) => Record<string, PlacementDecision>),
 ): PlacementRules {
   return {
-    decide: async (_conversationId, inputs, { nowMs }) => {
+    decide: async (_threadId, inputs, { nowMs }) => {
       const decided =
         typeof decisions === "function" ? decisions(nowMs) : decisions;
       return {
@@ -75,6 +75,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       owner: "worker-a",
       leaseMs: 60_000,
       recordTurnEnd: async () => {},
+      recordTurnsChanged: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
@@ -88,7 +89,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     sent = [];
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {
@@ -114,7 +115,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
       .insert(juniorTurnInbox)
       .values({
         id,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -177,7 +178,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
 
   it("supersedes a started queued Turn for another group's interrupt and says the Turn ended", async () => {
     const { turnId: runningId } = await createTurn(engineCtx, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       priority: 1,
     });
     await wait("person", 0, runningId);

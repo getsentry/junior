@@ -54,12 +54,12 @@ export interface ThreadSearchLink {
 export interface ThreadSearchResult {
   archived: boolean;
   channelName?: string;
-  conversationId: string;
+  threadId: string;
   excerpt?: string;
   kind?: ListedThreadKind;
   links: ThreadSearchLink[];
   providerDestinationId?: string;
-  rootConversationId: string;
+  rootThreadId: string;
   status: StoredThreadStatus;
   summary?: string;
   title?: string;
@@ -87,7 +87,7 @@ export interface ThreadSearch {
   annotationOnSelf?: boolean;
   beforeMs?: number;
   channelId?: string;
-  conversationIds?: readonly string[];
+  threadIds?: readonly string[];
   includeArchived: boolean;
   limit: number;
   query?: string;
@@ -105,11 +105,11 @@ export async function searchThreads(
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
-    requesterConversationId: string;
+    requesterThreadId: string;
     search: ThreadSearch;
   },
 ): Promise<ThreadSearchResult[]> {
-  const { embedder, requesterConversationId, search } = args;
+  const { embedder, requesterThreadId, search } = args;
   const threads = juniorThreads;
   const roots = alias(juniorThreads, "target_roots");
   const requesterRoot = alias(juniorThreads, "requester_roots");
@@ -121,17 +121,17 @@ export async function searchThreads(
   const tsquery = sql`websearch_to_tsquery('english', ${query ?? ""})`;
   const searchVector = threadSearchVector;
   const [requester] = await db
-    .select({ rootId: threads.rootConversationId })
+    .select({ rootId: threads.rootThreadId })
     .from(threads)
-    .where(eq(threads.conversationId, requesterConversationId))
+    .where(eq(threads.threadId, requesterThreadId))
     .limit(1);
-  const requesterRootId = requester?.rootId ?? requesterConversationId;
-  const ownTree = eq(threads.rootConversationId, requesterRootId);
+  const requesterRootId = requester?.rootId ?? requesterThreadId;
+  const ownTree = eq(threads.rootThreadId, requesterRootId);
   const runOf = (automationId: string) =>
     inArray(
-      threads.rootConversationId,
+      threads.rootThreadId,
       db
-        .select({ conversationId: juniorAutomationRuns.conversationId })
+        .select({ threadId: juniorAutomationRuns.threadId })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
     );
@@ -142,10 +142,7 @@ export async function searchThreads(
         .from(juniorThreadParticipants)
         .where(
           and(
-            eq(
-              juniorThreadParticipants.rootConversationId,
-              roots.conversationId,
-            ),
+            eq(juniorThreadParticipants.rootThreadId, roots.threadId),
             eq(juniorThreadParticipants.userId, userId),
           ),
         ),
@@ -155,13 +152,13 @@ export async function searchThreads(
     listedKind(roots),
     search.rootsOnly
       ? or(
-          eq(threads.conversationId, threads.rootConversationId),
+          eq(threads.threadId, threads.rootThreadId),
           team ? ownTree : undefined,
         )
       : undefined,
     team
-      ? ne(threads.conversationId, requesterConversationId)
-      : ne(threads.rootConversationId, requesterRootId),
+      ? ne(threads.threadId, requesterThreadId)
+      : ne(threads.rootThreadId, requesterRootId),
     or(
       isPublicThread(threads),
       eq(
@@ -169,7 +166,7 @@ export async function searchThreads(
         db
           .select({ destinationId: requesterRoot.destinationId })
           .from(requesterRoot)
-          .where(eq(requesterRoot.conversationId, requesterRootId)),
+          .where(eq(requesterRoot.threadId, requesterRootId)),
       ),
     ),
     search.annotation
@@ -177,10 +174,10 @@ export async function searchThreads(
           search.annotationOnSelf
             ? undefined
             : treeHasMatchingAnnotation(
-                threads.conversationId,
+                threads.threadId,
                 annotationMatches(search.annotation),
               ),
-          hasMatchingAnnotation(threads.conversationId, search.annotation),
+          hasMatchingAnnotation(threads.threadId, search.annotation),
         )
       : undefined,
     search.automationId ? runOf(search.automationId) : undefined,
@@ -188,8 +185,8 @@ export async function searchThreads(
     search.participantUserId
       ? participates(search.participantUserId)
       : undefined,
-    search.conversationIds
-      ? inArray(threads.conversationId, [...search.conversationIds])
+    search.threadIds
+      ? inArray(threads.threadId, [...search.threadIds])
       : undefined,
     search.includeArchived
       ? undefined
@@ -242,19 +239,19 @@ export async function searchThreads(
       archivedAt: threads.archivedAt,
       rootArchivedAt: roots.archivedAt,
       channelName: juniorDestinations.displayName,
-      conversationId: threads.conversationId,
+      threadId: threads.threadId,
       excerpt: excerpt.as("excerpt"),
       kind: sql<ListedThreadKind | null>`${threads.kind}`,
       lastActivityAt: threads.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
-      rootConversationId: roots.conversationId,
+      rootThreadId: roots.threadId,
       status: threadStatusColumn(threads),
       summary: threads.summary,
       title: threads.title,
       transcriptPurgedAt: threads.transcriptPurgedAt,
     })
     .from(threads)
-    .innerJoin(roots, eq(roots.conversationId, threads.rootConversationId))
+    .innerJoin(roots, eq(roots.threadId, threads.rootThreadId))
     .innerJoin(
       juniorDestinations,
       eq(juniorDestinations.id, roots.destinationId),
@@ -262,7 +259,7 @@ export async function searchThreads(
     .leftJoin(
       embeddings,
       and(
-        eq(embeddings.conversationId, threads.conversationId),
+        eq(embeddings.threadId, threads.threadId),
         eq(embeddings.throughSeq, threads.metadataThroughSeq),
       ),
     )
@@ -272,11 +269,11 @@ export async function searchThreads(
 
   const annotations = await listThreadAnnotationsById(
     db,
-    rows.map((row) => row.conversationId),
+    rows.map((row) => row.threadId),
   );
   const label = await loadAnnotationLabeler(app);
   return rows.map((row) => {
-    const links = (annotations.get(row.conversationId) ?? [])
+    const links = (annotations.get(row.threadId) ?? [])
       .flatMap(({ url, ...annotation }) =>
         url ? [{ label: label({ ...annotation, url }), url }] : [],
       )
@@ -284,14 +281,14 @@ export async function searchThreads(
     return {
       archived: row.archivedAt !== null || row.rootArchivedAt !== null,
       ...(row.channelName ? { channelName: row.channelName } : undefined),
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       ...(row.excerpt ? { excerpt: row.excerpt } : undefined),
       ...(row.kind ? { kind: row.kind } : undefined),
       links,
       ...(row.providerDestinationId
         ? { providerDestinationId: row.providerDestinationId }
         : undefined),
-      rootConversationId: row.rootConversationId,
+      rootThreadId: row.rootThreadId,
       status: row.status,
       ...(row.summary ? { summary: row.summary } : undefined),
       ...(row.title ? { title: row.title } : undefined),

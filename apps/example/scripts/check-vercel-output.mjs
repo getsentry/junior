@@ -14,8 +14,8 @@ const queueFunctionDir = path.join(
   functionsRoot,
   "api",
   "internal",
-  "agent",
-  "continue.func",
+  "turn",
+  "wakes.func",
 );
 
 function fail(message) {
@@ -57,7 +57,7 @@ function expectedPluginPackages() {
 }
 
 const QUEUE_TRIGGERS = [
-  { route: "/api/internal/agent/continue", topic: "junior_conversation_work" },
+  { route: "/api/internal/turn/wakes", topic: "junior_turn_wake" },
   { route: "/api/internal/plugin/tasks", topic: "junior_plugin_tasks" },
   {
     route: "/api/internal/workspace/snapshots",

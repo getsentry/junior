@@ -43,7 +43,7 @@ import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 
 useDatabase();
 
@@ -143,14 +143,14 @@ describe("cache warming gap segments", () => {
       const watch =
         pending === "timer"
           ? await createTimerWatch(testApp(), {
-              conversationId: id,
+              threadId: id,
               toolCallId: "automation-timer",
               afterMs: 30 * MINUTE,
               intent: "Check the deploy.",
             })
           : pending === "watch"
             ? await createWatch(testApp(), {
-                conversationId: id,
+                threadId: id,
                 events: ["pull_request.merged"],
                 expiresAtMs: Date.now() + 60 * MINUTE,
                 intent: "Report the merge.",
@@ -175,7 +175,7 @@ describe("cache warming gap segments", () => {
       } finally {
         if (watch)
           await cancelWatch(testApp(), {
-            conversationId: id,
+            threadId: id,
             id: watch.id,
           });
         for (const key of [segment, "system:1:none"]) {
@@ -216,10 +216,10 @@ describe("cache warming gap segments", () => {
       ]),
     });
     const app: QueuedApp = { ...created.context, queue: queue() };
-    const store = app.stores.conversations;
+    const store = app.stores.threads;
     await store.recordActivity({
-      conversationId: workThreadId,
-      destination: { platform: "local", conversationId: workThreadId },
+      threadId: workThreadId,
+      destination: { platform: "local", threadId: workThreadId },
       source: "internal",
     });
 
@@ -229,21 +229,21 @@ describe("cache warming gap segments", () => {
 
     work = { open: true, finishedAt: {} };
     const thread = await store.get({
-      conversationId: workThreadId,
+      threadId: workThreadId,
     });
     await setThreadArchive(app, {
       applyToChildren: false,
       archived: true,
-      conversationId: workThreadId,
+      threadId: workThreadId,
       lastSeenAt: new Date(thread!.lastActivityAtMs).toISOString(),
     });
     await endTurn(app, false, workThreadId);
     vi.advanceTimersByTime(3 * MINUTE);
     await endTurn(app, false, workThreadId);
     await store.createChild({
-      childConversationId: childThreadId,
+      childThreadId,
       kind: "task",
-      parentConversationId: workThreadId,
+      parentThreadId: workThreadId,
     });
     await endTurn(app, false, childThreadId);
     vi.advanceTimersByTime(2 * MINUTE);
@@ -277,11 +277,11 @@ describe("cache warming gap segments", () => {
     });
     const app: QueuedApp = { ...created, queue: queue() };
     const { state } = app;
-    await app.stores.conversations.recordActivity({
-      conversationId: openWorkThreadId,
+    await app.stores.threads.recordActivity({
+      threadId: openWorkThreadId,
       destination: {
         platform: "local",
-        conversationId: openWorkThreadId,
+        threadId: openWorkThreadId,
       },
       source: "internal",
     });
@@ -410,7 +410,7 @@ describe("cache warming gap segments", () => {
     };
     try {
       await endTurn(failingWarmups, true);
-      expect(scheduledHorizon(app).conversationId).toBe(threadId);
+      expect(scheduledHorizon(app).threadId).toBe(threadId);
       expect(sentCacheWarmups(app).map((sent) => sent.message.kind)).toEqual([
         "horizon",
       ]);
@@ -463,9 +463,13 @@ describe("cache warming gap segments", () => {
         definitionsKey,
       );
       await (
-        await recorder.wrap(modelStreamFor(testApp()))(model, imageContext, {
-          apiKey: "test-gateway-key",
-        })
+        await recorder.wrap(tracedModelStreamFor(testApp()))(
+          model,
+          imageContext,
+          {
+            apiKey: "test-gateway-key",
+          },
+        )
       ).result();
       await recorder.record(finalReply);
       const warmup = scheduledWarmup(testApp());

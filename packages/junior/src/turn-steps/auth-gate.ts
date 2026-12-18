@@ -10,7 +10,10 @@ import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createWebAuthorization } from "@/threads/web-authorization";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthAuthorization,
+} from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
   OAUTH_STATE_TTL_MS,
@@ -21,7 +24,6 @@ import {
   AuthorizationFlowDisabledError,
 } from "@/chat/services/auth-pause";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
-import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
   pluginAuthTarget,
@@ -29,12 +31,12 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
-import { logException } from "@/chat/logging";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
-import { createSlackSender } from "@/delivery/slack";
+import { addOutboxRows } from "@/core/turn/outbox";
+import { compat__writeSignInNotice } from "@/delivery/compat__turn-ended";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -53,10 +55,40 @@ export function signInWaitReason(
 export type SignInWaiter = {
   userId: string;
   actor: UserActor;
-  source: Extract<Source, { kind: "slack" | "web" }>;
+  source: Extract<Source, { kind: "slack" | "web" | "local" }>;
 };
 
+export type SignInDeps = TurnContextDeps & {
+  localSignIn?: OAuthAuthorization | undefined;
+};
+
+function isSignInSource(
+  { localSignIn }: Pick<SignInDeps, "localSignIn">,
+  source: Source,
+): source is SignInWaiter["source"] {
+  return (
+    isPersonSource(source) ||
+    (source.kind === "local" && localSignIn !== undefined)
+  );
+}
+
+export function signInAuthorization(
+  deps: SignInDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
+  { actor, userId }: Pick<SignInWaiter, "actor" | "userId">,
+): OAuthAuthorization | undefined {
+  if (actor.platform === "web") {
+    return createWebAuthorization(deps.app, {
+      actorId: userId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+    });
+  }
+  return actor.platform === "local" ? deps.localSignIn : undefined;
+}
+
 export async function signInWaiter(
+  deps: Pick<SignInDeps, "localSignIn">,
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
 ): Promise<SignInWaiter | undefined> {
@@ -65,7 +97,7 @@ export async function signInWaiter(
   if (
     userId === undefined ||
     !isUserActor(actor) ||
-    !isPersonSource(requester.source) ||
+    !isSignInSource(deps, requester.source) ||
     !(await waitsForSignIn())
   ) {
     return undefined;
@@ -78,6 +110,7 @@ export async function signInWaitResult(
   turn: ClaimedTurn,
   args: {
     actor: UserActor;
+    provider: string;
     providerLabel: string;
     request: string;
     reused: boolean;
@@ -85,18 +118,46 @@ export async function signInWaitResult(
     details: ToolResult["details"];
   },
 ): Promise<ToolResult> {
-  const { providerLabel: label } = args;
-  await postAuthPauseNotice(deps, turn, args);
+  await recordAuthPauseNotice(deps, turn, args);
+  return callWaitResult(args);
+}
+
+function callWaitResult(args: {
+  providerLabel: string;
+  reused: boolean;
+  reason: string;
+  details: ToolResult["details"];
+}): ToolResult {
   return {
     content: [
       {
         type: "text",
-        text: `${label} needs the person to sign in. ${args.reused ? "The private sign-in link that they already have still works" : "The runtime sent them a private sign-in link"}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
+        text: `${args.providerLabel} needs the person to sign in. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
       },
     ],
     details: args.details,
     waits: { reason: args.reason },
   };
+}
+
+function sandboxWaitResult(
+  result: ToolResult,
+  args: { providerLabel: string; reused: boolean; reason: string },
+): ToolResult {
+  const label = args.providerLabel;
+  return {
+    ...withNote(
+      result,
+      `${label} needs the person to sign in: a request from the Sandbox had no ${label} access while this command ran, so the commands that used ${label} failed. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.`,
+    ),
+    waits: { reason: args.reason },
+  };
+}
+
+function linkText(reused: boolean): string {
+  return reused
+    ? "The private sign-in link that they already have still works"
+    : "The runtime sent them a private sign-in link";
 }
 
 export function parseAuthWaitReason(
@@ -112,75 +173,121 @@ export function parseAuthWaitReason(
     : undefined;
 }
 
-export function withAuthGate(
-  deps: TurnContextDeps,
+export function createAuthGate(
+  deps: SignInDeps,
   turn: ClaimedTurn,
   turnRequester: TurnRequester,
-  tool: ToolDefinition,
-): ToolDefinition {
+): (tool: ToolDefinition, kind: "sandbox" | "call") => ToolDefinition {
   const { requester } = turnRequester;
-  return {
-    ...tool,
-    async execute(args, context) {
-      const result = await tool.execute(args, context);
-      const signal = pluginAuthRequiredSignal(result.details);
-      if (!signal) {
-        return result;
-      }
-      const target = pluginAuthTarget(deps.app, signal);
-      if (target instanceof PluginCredentialFailureError) {
-        return failed(result, target.message);
-      }
-      const waiter = await signInWaiter(turnRequester, () =>
-        waitsForSignIn(deps, turn.conversationId),
-      );
-      if (
-        !waiter &&
-        !credentialUserSubjectId(turnRequester.credentialContext)
-      ) {
-        return failed(
-          result,
-          new AuthorizationFlowDisabledError("plugin", signal.provider).message,
+  const links = new Map<string, Promise<{ reused: boolean } | string>>();
+  return (tool, kind) => {
+    const failed = (result: ToolResult, text: string): ToolResult =>
+      kind === "sandbox"
+        ? withNote(result, text)
+        : {
+            content: [{ type: "text", text }],
+            details: result.details,
+            isError: true,
+          };
+    return {
+      ...tool,
+      async execute(args, context) {
+        const result = await tool.execute(args, context);
+        const signal = pluginAuthRequiredSignal(result.details);
+        if (!signal) {
+          return result;
+        }
+        const target = pluginAuthTarget(deps.app, signal);
+        if (target instanceof PluginCredentialFailureError) {
+          return failed(result, target.message);
+        }
+        const waiter = await signInWaiter(deps, turnRequester, () =>
+          waitsForSignIn(deps, turn.threadId),
         );
-      }
-      const unconfigured = unconfiguredOAuthFailure(
-        deps.app,
-        signal,
-        target.provider,
-      );
-      if (unconfigured) {
-        return failed(result, unconfigured.message);
-      }
-      if (!waiter || requester.payload.authorIsBot) {
-        return failed(
-          result,
-          new AuthorizationFlowDisabledError("plugin", target.provider).message,
+        if (
+          !waiter &&
+          !credentialUserSubjectId(turnRequester.credentialContext)
+        ) {
+          return failed(
+            result,
+            new AuthorizationFlowDisabledError("plugin", signal.provider)
+              .message,
+          );
+        }
+        const unconfigured = unconfiguredOAuthFailure(
+          deps.app,
+          signal,
+          target.provider,
         );
-      }
-      const link = await sendLink(deps, turn, { ...waiter, ...target });
-      if (typeof link === "string") {
-        return failed(result, link);
-      }
-      return await signInWaitResult(deps, turn, {
-        actor: waiter.actor,
-        providerLabel: formatProviderLabel(deps.app, target.provider),
-        request: requestText([requester]),
-        reused: link.reused,
-        reason: signInWaitReason("plugin", target.provider, waiter.userId),
-        details: result.details,
-      });
-    },
+        if (unconfigured) {
+          return failed(result, unconfigured.message);
+        }
+        if (!waiter || requester.payload.authorIsBot) {
+          return failed(
+            result,
+            new AuthorizationFlowDisabledError("plugin", target.provider)
+              .message,
+          );
+        }
+        const providerLabel = formatProviderLabel(deps.app, target.provider);
+        const reason = signInWaitReason(
+          "plugin",
+          target.provider,
+          waiter.userId,
+        );
+        let link = links.get(reason);
+        if (!link) {
+          link = sendLink(deps, turn, { ...waiter, ...target }).then(
+            async (sent) => {
+              if (typeof sent !== "string") {
+                await recordAuthPauseNotice(deps, turn, {
+                  actor: waiter.actor,
+                  provider: target.provider,
+                  providerLabel,
+                  request: requestText([requester]),
+                });
+              }
+              return sent;
+            },
+          );
+          links.set(reason, link);
+        }
+        const sent = await link;
+        if (typeof sent === "string") {
+          return failed(result, sent);
+        }
+        const wait = { providerLabel, reused: sent.reused, reason };
+        return kind === "sandbox"
+          ? sandboxWaitResult(result, wait)
+          : callWaitResult({ ...wait, details: result.details });
+      },
+    };
   };
 }
 
-async function postAuthPauseNotice(
+function withNote(result: ToolResult, text: string): ToolResult {
+  return {
+    ...result,
+    content: [...result.content, { type: "text", text }],
+  };
+}
+
+async function recordAuthPauseNotice(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  args: { actor: UserActor; providerLabel: string; request: string },
+  args: {
+    actor: UserActor;
+    provider: string;
+    providerLabel: string;
+    request: string;
+  },
 ): Promise<void> {
+  const { app, executor } = deps;
   const place = await findTurnPlace(deps, turn.turnId);
-  const destination = destinationSchema.safeParse(place?.destination).data;
-  if (destination?.platform !== "slack") {
+  if (
+    !place ||
+    destinationSchema.safeParse(place.destination).data?.platform !== "slack"
+  ) {
     return;
   }
   const text = buildAuthPauseResponse(
@@ -188,25 +295,20 @@ async function postAuthPauseNotice(
     args.providerLabel,
     args.request || undefined,
   );
-  const send = createSlackSender(deps.app, {
-    getSlackAdapter: () => deps.app.slackAdapter(),
+  await executor.transaction(async () => {
+    const eventSeq = await compat__writeSignInNotice(
+      { executor, state: app.state },
+      {
+        botName: app.config.bot.name,
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+        stepSeq: turn.stepSeq,
+        provider: args.provider,
+        text,
+      },
+    );
+    await addOutboxRows({ executor }, turn, [{ eventSeq, ...place }]);
   });
-  try {
-    await send({ conversationId: turn.conversationId, destination, text });
-  } catch (error) {
-    logException(error, "slack.auth_pause.notice_post.failed", {
-      "app.slack.reply_stage": "thread_reply_auth_pause_notice",
-      "gen_ai.conversation.id": turn.conversationId,
-    });
-  }
-}
-
-function failed(result: ToolResult, text: string): ToolResult {
-  return {
-    content: [{ type: "text", text }],
-    details: result.details,
-    isError: true,
-  };
 }
 
 async function waitsForSignIn(
@@ -217,13 +319,13 @@ async function waitsForSignIn(
     .db()
     .select({
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
-    hasParent: Boolean(conversation?.parentConversationId),
+    hasParent: Boolean(conversation?.parentThreadId),
     personInput: true,
   }).waitsForSignIn;
 }
@@ -231,7 +333,7 @@ async function waitsForSignIn(
 type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 async function sendLink(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
 ): Promise<{ reused: boolean } | string> {
@@ -240,11 +342,14 @@ async function sendLink(
     provider,
     sessionId: turn.turnId,
   });
-  let expiresAtMs = await reusableLinkExpiry(deps, turn, id, {
-    actorId: userId,
-    provider,
-    scope,
-  });
+  let expiresAtMs = (
+    await reusableLink(deps, turn, {
+      kind: "plugin",
+      actorId: userId,
+      provider,
+      scope,
+    })
+  )?.expiresAtMs;
   const reused = expiresAtMs !== undefined;
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
@@ -258,15 +363,8 @@ async function sendLink(
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
-      coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
-      authorization:
-        actor.platform === "web"
-          ? createWebAuthorization(deps.app, {
-              actorId: userId,
-              conversationId: turn.conversationId,
-              turnId: turn.turnId,
-            })
-          : undefined,
+      coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
+      authorization: signInAuthorization(deps, turn, { actor, userId }),
     });
     if (!started.ok) {
       return started.error;
@@ -276,7 +374,7 @@ async function sendLink(
     }
   }
   await recordAuthorizationRequested(deps.app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     kind: "plugin",
     provider,
     actorId: userId,
@@ -291,49 +389,57 @@ async function sendLink(
   return { reused };
 }
 
-async function reusableLinkExpiry(
+const LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
+
+export async function reusableLink(
   { app, executor }: TurnContextDeps,
-  turn: ClaimedTurn,
-  id: string,
-  pending: { actorId: string; provider: string; scope: string | undefined },
-): Promise<number | undefined> {
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
+  target: {
+    kind: AuthorizationKind;
+    actorId: string;
+    provider: string;
+    scope?: string | undefined;
+  },
+): Promise<{ expiresAtMs: number; authSessionId?: string } | undefined> {
+  const id = authorizationId({
+    kind: target.kind,
+    provider: target.provider,
+    sessionId: turn.turnId,
+  });
   const store = createSqlThreadEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
-    store.loadEventsOfType(turn.conversationId, "authorization_requested"),
-    store.loadEventsOfType(turn.conversationId, "authorization_completed"),
+    store.loadEventsOfType(turn.threadId, "authorization_requested"),
+    store.loadEventsOfType(turn.threadId, "authorization_completed"),
   ]);
   const sent = events
     .flatMap(({ data, createdAtMs }) =>
       data.type === "authorization_requested" &&
       data.authorizationId === id &&
+      data.actorId === target.actorId &&
       data.expiresAtMs !== undefined
-        ? [{ createdAtMs, expiresAtMs: data.expiresAtMs, scope: data.scope }]
+        ? [{ createdAtMs, data, expiresAtMs: data.expiresAtMs }]
         : [],
     )
     .at(-1);
+  if (
+    !sent ||
+    sent.data.scope !== target.scope ||
+    sent.createdAtMs + LINK_REUSE_WINDOW_MS <= Date.now()
+  ) {
+    return undefined;
+  }
   const used = completions.some(
     ({ data, createdAtMs }) =>
       data.type === "authorization_completed" &&
       data.authorizationId === id &&
-      sent !== undefined &&
       createdAtMs >= sent.createdAtMs,
   );
-  const { scope, ...target } = pending;
-  return sent &&
-    !used &&
-    canReusePendingAuthLink({
-      kind: "plugin",
-      ...target,
-      ...(scope ? { scope } : undefined),
-      sessionId: turn.turnId,
-      pendingAuth: {
-        kind: "plugin",
-        ...target,
-        ...(sent.scope ? { scope: sent.scope } : undefined),
-        sessionId: turn.turnId,
-        linkSentAtMs: sent.createdAtMs,
-      },
-    })
-    ? sent.expiresAtMs
-    : undefined;
+  return used
+    ? undefined
+    : {
+        expiresAtMs: sent.expiresAtMs,
+        ...(sent.data.authSessionId
+          ? { authSessionId: sent.data.authSessionId }
+          : undefined),
+      };
 }

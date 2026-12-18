@@ -61,7 +61,7 @@ describe("merge ask access", () => {
       await webhook.handler(checkSuiteCompleted());
       expect(calls.slice(1)).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           input: {
             subject: SUBJECT,
             reason: "The review request ended.",
@@ -107,7 +107,7 @@ describe("merge ask access", () => {
       await route(fixture, calls).handler(checkSuiteCompleted());
       expect(calls.slice(1)).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           input: {
             subject: SUBJECT,
             reason: "Only a person with write access can merge it.",
@@ -161,7 +161,7 @@ describe("merge ask above an open base", () => {
       await webhook.handler(checkSuiteCompleted());
       expect(calls.slice(1)).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           input: {
             subject: SUBJECT,
             reason: "It merges after the pull request below it.",
@@ -295,7 +295,7 @@ describe("merge ask in the merge queue", () => {
       await webhook.handler(pullRequestAction("enqueued"));
       expect(calls.slice(1)).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           input: {
             subject: SUBJECT,
             reason: "It is in the merge queue.",

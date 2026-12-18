@@ -6,6 +6,7 @@ import {
   SUPERSEDED_END,
   TURN_PRIORITY,
   type TurnLease,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/core/turn/state";
 import type { TurnWait } from "@/core/turn/step";
 import { juniorTurns } from "@/db/schema/turns";
@@ -36,13 +37,13 @@ function waitsOnAny(reasons: string[]): SQL {
 
 export async function cancelOlderWaits(
   { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string },
+  turn: TurnLease & { threadId: string },
   wait: TurnWait,
 ): Promise<string[]> {
   return await cancelWaits(
     { executor },
     and(
-      eq(juniorTurns.conversationId, turn.conversationId),
+      eq(juniorTurns.threadId, turn.threadId),
       ne(juniorTurns.id, turn.turnId),
       waitsOnAny(wait.reasons),
     ),
@@ -71,11 +72,11 @@ export async function cancelWaits(
 
 export async function clearWaitReason(
   { executor }: Pick<EngineContext, "executor">,
-  of: { conversationId: string; turnId?: string },
+  of: { threadId: string; turnId?: string },
   reason: string,
 ): Promise<boolean> {
   const ofTurn = and(
-    eq(juniorTurns.conversationId, of.conversationId),
+    eq(juniorTurns.threadId, of.threadId),
     of.turnId ? eq(juniorTurns.id, of.turnId) : undefined,
   );
   await executor
@@ -116,7 +117,7 @@ export async function resumeTurns(
 
 export function waitExpired(threadId?: string): SQL {
   return and(
-    threadId ? eq(juniorTurns.conversationId, threadId) : undefined,
+    threadId ? eq(juniorTurns.threadId, threadId) : undefined,
     eq(juniorTurns.state, "waiting"),
     lte(juniorTurns.waitUntil, sql`now()`),
   )!;

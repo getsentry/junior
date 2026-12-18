@@ -60,6 +60,7 @@ describe("Turn state", () => {
       owner: "worker-a",
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
+      recordTurnsChanged: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
@@ -73,11 +74,11 @@ describe("Turn state", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     turnId = randomUUID();
     await fixture.sql.db().insert(juniorTurns).values({
       id: turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: "queued",
       priority: 0,
     });
@@ -120,7 +121,7 @@ describe("Turn state", () => {
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -146,7 +147,7 @@ describe("Turn state", () => {
     expect(winners).toEqual([
       {
         turnId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
@@ -172,7 +173,7 @@ describe("Turn state", () => {
     const taken = await claim("worker-b");
     expect(taken).toEqual({
       turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
@@ -326,7 +327,7 @@ describe("Turn state", () => {
         .db()
         .select({ turnId: juniorThreadEvents.turnId })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, THREAD_ID)),
+        .where(eq(juniorThreadEvents.threadId, THREAD_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
   });
 
@@ -380,7 +381,7 @@ describe("Turn state", () => {
 
     await expect(claim("worker-b")).resolves.toEqual({
       turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,

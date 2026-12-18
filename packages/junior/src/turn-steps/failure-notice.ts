@@ -17,9 +17,10 @@ import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { turnFailureLabels } from "./turn-failure";
 import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
 
@@ -44,13 +45,14 @@ export async function getsFailureNotice(
     return true;
   }
   const source = await findTurnSource(engineCtx, turn.turnId);
-  return source !== undefined && inputSource(source).kind === "slack";
+  const kind = source === undefined ? undefined : inputSource(source).kind;
+  return kind === "slack" || kind === "local";
 }
 
 export async function recordFailureNotice(
   app: Pick<AppContext, "config">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const bot = app.config.bot;
   const turn = await findTurn(engineCtx, message.turnId);
@@ -71,7 +73,7 @@ export async function recordFailureNotice(
     { executor, state: engineCtx.state },
     {
       botName: bot.name,
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       turnId: turn.turnId,
       text,
       createdAtMs: (turn.endedAt ?? new Date()).getTime(),
@@ -126,7 +128,7 @@ function failureNoticeText(
 }
 
 function providerKind(turn: TurnRecord): ProviderErrorKind | undefined {
-  const { failureCode, failureReason } = compat__turnFailureLabels(turn);
+  const { failureCode, failureReason } = turnFailureLabels(turn);
   if (failureCode !== "model_execution_failed" || !failureReason) {
     return undefined;
   }

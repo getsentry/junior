@@ -12,22 +12,22 @@ import {
 export async function loadPluginPromptHistory(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     pluginName: string;
   },
 ): Promise<PromptHistory> {
   return await withSpan(
     "plugin.prompt_history.load",
     "plugin.prompt_history.load",
-    { conversationId: args.conversationId },
+    { threadId: args.threadId },
     async (setSpanAttributes) => {
       const eventStore = app.stores.events;
       const [replacement, current] = await Promise.all([
-        eventStore.loadLatestEventOfTypes(args.conversationId, [
+        eventStore.loadLatestEventOfTypes(args.threadId, [
           "compaction",
           "handoff",
         ]),
-        eventStore.loadCurrentEventsOfTypes(args.conversationId, [
+        eventStore.loadCurrentEventsOfTypes(args.threadId, [
           "turn_context",
           "history_base",
         ]),

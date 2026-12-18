@@ -9,18 +9,20 @@ import {
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
+import { recordCreatedObjectNote } from "./created-object-note";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { recordFailureNotice } from "./failure-notice";
 import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
-import { compat__engineLogRecords } from "./compat__engine-telemetry";
-import { compat__wakeTopic } from "./compat__wake-topic";
+import { turnWakeTopic } from "./wake-topic";
 
 export type HostEngineContext = EngineContext & {
   state: StateAdapter;
@@ -29,9 +31,7 @@ export type HostEngineContext = EngineContext & {
 
 export const engineLogger: EngineLogger = {
   warn: (event, attributes) => {
-    for (const record of compat__engineLogRecords(event, attributes)) {
-      logWarn(record.event, record.attributes);
-    }
+    logWarn(event, attributes);
   },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
@@ -44,6 +44,7 @@ export function turnEndRecorder(
   return async ({ executor }, turn) => {
     const ctx = { executor, state: app.state };
     await recordRunAnswerRows(ctx, turn);
+    await recordCreatedObjectNote(ctx, turn);
     await recordFailureNotice(app, ctx, turn);
     await recordAgentUpdate(app, ctx, turn);
     await countTowardAutomatedTurnLimit(app, { executor }, turn);
@@ -69,7 +70,7 @@ export function createEngineContext(
     executor: app.sql,
     queue: engineQueue(
       app.queue,
-      compat__wakeTopic(app.config.queue.conversationWorkTopic),
+      turnWakeTopic(app.config.queue.threadWorkTopic),
     ),
     state: app.state,
     log: engineLogger,
@@ -77,6 +78,7 @@ export function createEngineContext(
     owner: SERVICE_INSTANCE_ID,
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
     reportTurnEnded: async (report) => {
       await telemetry(report);
       if (backgroundCompaction) {

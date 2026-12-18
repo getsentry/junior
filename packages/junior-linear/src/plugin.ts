@@ -2,6 +2,7 @@ import {
   defineJuniorPlugin,
   type AfterMcpToolHookContext,
   type GuardianResult,
+  type PluginCache,
   type PluginRegistration,
   type AnnotatedObject,
 } from "@sentry/junior-plugin-api";
@@ -11,6 +12,12 @@ import {
 } from "./events/issue.js";
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
+import {
+  isLinearUuid,
+  issueTeam,
+  LINEAR_ISSUE_KEY,
+  rememberIssueTeam,
+} from "./issue-team.js";
 import { linearIssueLinks } from "./links/issues.js";
 import { addRequestFooter } from "./request-footer.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
@@ -107,12 +114,11 @@ export interface LinearPluginOptions {
 }
 
 const TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
-const ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
 
 function writeTeam(
   tool: string,
   input: Record<string, unknown>,
-): { named: string; key?: string } | undefined {
+): { named: string; key?: string; uuid?: true } | undefined {
   if (tool !== "save_issue" && tool !== "save_comment") return undefined;
   const issue = tool === "save_comment" ? input["issueId"] : input["id"];
   const team = tool === "save_issue" ? input["team"] : undefined;
@@ -123,22 +129,29 @@ function writeTeam(
         ? issue
         : undefined;
   if (!named) return undefined;
-  const key =
-    named === team ? TEAM_KEY.exec(named)?.[0] : ISSUE_KEY.exec(named)?.[1];
-  return key ? { named, key } : { named };
+  if (named === team) {
+    const key = TEAM_KEY.exec(named)?.[0];
+    return key ? { named, key } : { named };
+  }
+  const key = LINEAR_ISSUE_KEY.exec(named)?.[1];
+  if (key) return { named, key };
+  return isLinearUuid(named) ? { named, uuid: true } : { named };
 }
 
-function writeGuardian(
+async function writeGuardian(
   tool: "save_issue" | "save_comment",
   input: Record<string, unknown>,
   publicTeams: ReadonlySet<string>,
-): GuardianResult {
+  cache: PluginCache,
+): Promise<GuardianResult> {
   const team = writeTeam(tool, input);
   if (!team) return { target: "Linear", audience: "world" };
-  return team.key
+  const key =
+    team.key ?? (team.uuid ? await issueTeam(cache, team.named) : undefined);
+  return key
     ? {
-        target: `Linear team ${team.key}`,
-        audience: publicTeams.has(team.key) ? "world" : "internal",
+        target: `Linear team ${key}`,
+        audience: publicTeams.has(key) ? "world" : "internal",
       }
     : { target: `Linear ${team.named}`, audience: "world" };
 }
@@ -205,13 +218,16 @@ export function linearPlugin(
     inboxSubjects: linearInboxSubjectKinds,
     hooks: {
       beforeMcpTool: addRequestFooter,
-      afterMcpTool: annotateSavedIssue,
+      async afterMcpTool(ctx) {
+        await rememberIssueTeam(ctx);
+        return await annotateSavedIssue(ctx);
+      },
       guardian: {
         tools: {
-          save_issue: async (input) =>
-            writeGuardian("save_issue", input, publicTeams),
-          save_comment: async (input) =>
-            writeGuardian("save_comment", input, publicTeams),
+          save_issue: async (input, ctx) =>
+            await writeGuardian("save_issue", input, publicTeams, ctx.cache),
+          save_comment: async (input, ctx) =>
+            await writeGuardian("save_comment", input, publicTeams, ctx.cache),
         },
       },
       routes(ctx) {

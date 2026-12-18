@@ -18,8 +18,6 @@ import {
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
   ACTOR,
@@ -32,9 +30,9 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 async function fireTimer(harness: TurnHarness, intent: string) {
-  const app = patchConfig(testApp(), { turnEngine: "core" });
+  const app = testApp();
   await createTimerWatch(app, {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     creator: { actor: ACTOR },
     toolCallId: randomUUID(),
     afterMs: 0,
@@ -42,7 +40,6 @@ async function fireTimer(harness: TurnHarness, intent: string) {
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createThreadWorkQueueTestAdapter(),
   });
   await harness.engineCtx.executor
     .db()
@@ -50,7 +47,7 @@ async function fireTimer(harness: TurnHarness, intent: string) {
     .set({
       createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
-    .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnInbox.threadId, harness.threadId));
   await harness.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
@@ -60,7 +57,7 @@ async function outboxKeys(harness: TurnHarness) {
     .db()
     .select({ destinationKey: juniorTurnOutbox.destinationKey })
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnOutbox.threadId, harness.threadId));
   return rows.map((row) => row.destinationKey);
 }
 
@@ -73,7 +70,7 @@ async function automationRunHarness(): Promise<TurnHarness> {
     .db()
     .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
   return harness;
 }
 
@@ -119,7 +116,7 @@ describe("a Watch Event's Turn on core", () => {
       .db()
       .select({ payload: juniorTurnInbox.payload })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(
       rows.map((row) => turnInputPayloadSchema.parse(row.payload).watch),
     ).toEqual([
@@ -136,7 +133,7 @@ describe("a Watch Event's Turn on core", () => {
         .db()
         .select({ state: juniorTurnOutbox.state })
         .from(juniorTurnOutbox)
-        .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+        .where(eq(juniorTurnOutbox.threadId, harness.threadId));
       return rows.map((row) => row.state);
     }
 
@@ -146,10 +143,10 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Detached digest." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -171,9 +168,9 @@ describe("a Watch Event's Turn on core", () => {
         createAssistantMessage({ type: "text", text: "Detached digest." }),
         createAssistantMessage({ type: "text", text: "Attached digest." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the next digest.");
 
@@ -186,7 +183,7 @@ describe("a Watch Event's Turn on core", () => {
       const harness = await createTurnHarness(testApp());
       onTestFinished(() => harness.close());
       await setModelReplies([modelRejected()]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
 
@@ -197,10 +194,10 @@ describe("a Watch Event's Turn on core", () => {
     it("never posts an Automation run's reply", async () => {
       const harness = await automationRunHarness();
       await setModelReplies([answer("reply", { text: "Detached digest." })]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await fireTimer(harness, "Send the digest.");
-      await resumeThreadDelivery(testApp(), harness.conversationId);
+      await resumeThreadDelivery(testApp(), harness.threadId);
       await harness.runUntilIdle();
 
       expect(harness.sends()).toEqual([]);
@@ -221,7 +218,7 @@ describe("a Watch Event's Turn on core", () => {
       await setModelReplies([
         createAssistantMessage({ type: "text", text: "Here it is." }),
       ]);
-      await pauseThreadDelivery(testApp(), harness.conversationId);
+      await pauseThreadDelivery(testApp(), harness.threadId);
 
       await harness.send({ text: "Show me the digest." });
       await harness.runUntilIdle();
@@ -292,7 +289,7 @@ describe("a Watch Event's Turn on core", () => {
         updatedAtMs: Date.now(),
       });
       await recordAutomationExecution(testApp(), automationId, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         executionId: `${automationId}:run`,
       });
       await setModelReplies([

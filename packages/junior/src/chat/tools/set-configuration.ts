@@ -5,7 +5,6 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
-import { compat__TURN_ENGINE_KEY } from "@/chat/configuration/compat__turn-engine";
 import {
   listSpaceConfiguration,
   readThreadSpace,
@@ -81,7 +80,7 @@ export function createSetConfigurationTool(
     | "actor"
     | "app"
     | "configuration"
-    | "conversationId"
+    | "threadId"
     | "locationConfiguration"
     | "resolveActorIdentity"
   >,
@@ -91,9 +90,8 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      const spaceId = (
-        await readThreadSpace(context.app, context.conversationId)
-      )?.id;
+      const spaceId = (await readThreadSpace(context.app, context.threadId))
+        ?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -101,7 +99,7 @@ export function createSetConfigurationTool(
       }
       const error =
         validateConfigKey(key) ??
-        (value === null ? undefined : validateConfigValue(key, value));
+        (value === null ? undefined : validateConfigValue(value));
       if (error) throw new ToolInputError(error);
       const space = spaceId
         ? await readMemberSpace(context, spaceId)
@@ -171,22 +169,21 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  const knownKeys = [
-    compat__TURN_ENGINE_KEY,
-    ...app.catalog
-      .getProviders()
-      .flatMap((plugin) => [...plugin.manifest.configKeys]),
-  ];
+  const knownKeys = app.catalog
+    .getProviders()
+    .flatMap((plugin) => [...plugin.manifest.configKeys]);
   if (knownKeys.includes(key)) return undefined;
   const prefix = key.includes(".") ? key.slice(0, key.indexOf(".") + 1) : "";
   const suggestions = prefix
     ? knownKeys.filter((known) => known.startsWith(prefix))
     : [];
-  return `No installed plugin reads "${key}". ${
-    suggestions.length > 0
-      ? `Known keys with prefix "${prefix}": ${suggestions.join(", ")}`
-      : `Known keys: ${knownKeys.join(", ")}`
-  }`;
+  const warning = `No installed plugin reads "${key}".`;
+  if (suggestions.length > 0) {
+    return `${warning} Known keys with prefix "${prefix}": ${suggestions.join(", ")}`;
+  }
+  return knownKeys.length > 0
+    ? `${warning} Known keys: ${knownKeys.join(", ")}`
+    : warning;
 }
 
 async function readMemberSpace(

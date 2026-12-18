@@ -1,13 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import { withSpan } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
 import type { InboxItem } from "./store";
 
 export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
 
 export interface InboxItemDelivery {
-  queue: ThreadWorkQueue;
   show: ShowInboxItem;
 }
 
@@ -19,7 +17,7 @@ export async function deliverInboxItemChange(
   args: {
     change?: InboxItemChange;
     delivery: InboxItemDelivery;
-    exceptConversationId?: string | undefined;
+    exceptThreadId?: string | undefined;
     item: InboxItem;
     nowMs: number;
   },
@@ -35,10 +33,9 @@ export async function deliverInboxItemChange(
         change
           ? sendInboxItemMessages(app, {
               change,
-              exceptConversationId: args.exceptConversationId,
+              exceptThreadId: args.exceptThreadId,
               item,
               nowMs: args.nowMs,
-              queue: delivery.queue,
             })
           : undefined,
       ]);
@@ -51,7 +48,7 @@ export async function deliverInboxItemChange(
       "app.inbox_item.kind": item.kind,
       "app.inbox_item.status": item.status,
       "app.inbox_item.visibility": item.visibility,
-      "app.inbox_item.conversation_count": item.conversationIds.length,
+      "app.inbox_item.conversation_count": item.threadIds.length,
     },
   );
 }

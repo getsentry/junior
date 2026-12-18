@@ -45,7 +45,7 @@ const THREAD_URL = `${DASHBOARD}/conversations/${encodeURIComponent(THREAD_ID)}`
 const PRIVATE_SUMMARY = "The private launch waits on legal review.";
 
 async function recordPrivateThread() {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     actor: {
       email: "alice@example.com",
       fullName: "Alice Example",
@@ -53,7 +53,7 @@ async function recordPrivateThread() {
       slackUserId: "UALICE",
       teamId: "T123",
     },
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: { channelId: "CPRIVATE", platform: "slack", teamId: "T123" },
     nowMs: Date.parse("2026-01-02T03:04:05.000Z"),
     source: "slack",
@@ -61,7 +61,7 @@ async function recordPrivateThread() {
     visibility: "private",
   });
   await storeThreadMetadataFixture(testApp().sql.db(), {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     summary: PRIVATE_SUMMARY,
   });
 }

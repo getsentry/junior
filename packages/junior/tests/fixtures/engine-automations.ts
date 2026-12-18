@@ -81,13 +81,13 @@ export function engineAutomations({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
-    automationRunConversations: async (automationId: string) =>
+    automationRunThreads: async (automationId: string) =>
       (
         await app.sql
           .db()
-          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .select({ threadId: juniorAutomationRuns.threadId })
           .from(juniorAutomationRuns)
           .where(eq(juniorAutomationRuns.automationId, automationId))
-      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
+      ).flatMap((row) => (row.threadId ? [row.threadId] : [])),
   };
 }

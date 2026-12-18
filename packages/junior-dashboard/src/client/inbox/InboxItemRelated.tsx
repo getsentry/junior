@@ -79,18 +79,18 @@ function Note(props: { text: string | undefined }) {
 export function InboxItemRelated(props: { item: InboxItemPayload }) {
   const { item } = props;
   const links = item.request?.related ?? [];
-  const relatedConversationIds = item.related?.threadIds ?? [];
-  const titles = useLinkedThreadTitles(relatedConversationIds);
+  const relatedThreadIds = item.related?.threadIds ?? [];
+  const titles = useLinkedThreadTitles(relatedThreadIds);
   const linkEntries: Entry[] = links.map((entry) => {
     const href = entry.url ? inboxItemSubjectHref(entry.url) : undefined;
     return {
-      key: entry.conversationId
-        ? `conversation:${entry.conversationId}`
+      key: entry.threadId
+        ? `conversation:${entry.threadId}`
         : `url:${entry.url ?? entry.label}`,
       node: (
         <>
-          {entry.conversationId ? (
-            <ThreadLink threadId={entry.conversationId} label={entry.label} />
+          {entry.threadId ? (
+            <ThreadLink threadId={entry.threadId} label={entry.label} />
           ) : href ? (
             <TranscriptAnchor href={href}>{entry.label}</TranscriptAnchor>
           ) : (
@@ -114,7 +114,7 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
         </Link>
       ),
     })),
-    ...relatedConversationIds.map((threadId, index) => ({
+    ...relatedThreadIds.map((threadId, index) => ({
       key: `conversation:${threadId}`,
       node: (
         <ThreadLink threadId={threadId} label={titles[index] ?? "Thread"} />

@@ -18,12 +18,7 @@ import {
 } from "@/threads/structured-events";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import {
-  claimProviderThread,
-  type ProviderThreadReference,
-} from "@/threads/sql/bindings";
 import { withThreadEventLock } from "@/thread-events/lock";
-import { startLocationSlackThread } from "@/threads/sql/location";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import {
   projectThreadEvents,
@@ -31,9 +26,6 @@ import {
   type PiThreadProjection,
 } from "@/chat/pi/thread-events";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import type { ThreadState } from "@/chat/state/thread";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { appendThreadMessages } from "./messages";
 
 function connectedMcpProvidersFromEvents(
   events: ThreadEvent[],
@@ -55,7 +47,7 @@ function isUserMessage(message: PiMessage): boolean {
   return (message as { role?: unknown }).role === "user";
 }
 
-export class AgentHistoryBranchError extends Error {
+class AgentHistoryBranchError extends Error {
   constructor(threadId: string) {
     super(
       `Agent history for ${threadId} changed before its committed boundary`,
@@ -179,10 +171,10 @@ function resolveCommitProvenance(args: {
 }
 
 interface ScopedThread {
-  conversationId: string;
+  threadId: string;
 }
 
-export interface StoredProjection extends PiThreadEventProjection {
+interface StoredProjection extends PiThreadEventProjection {
   historyVersion: number;
   throughSeq: number;
 }
@@ -200,9 +192,7 @@ export async function loadThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadEventProjection> {
-  const events = await app.stores.events.loadCurrentHistory(
-    args.conversationId,
-  );
+  const events = await app.stores.events.loadCurrentHistory(args.threadId);
   return projectThreadEvents(events);
 }
 
@@ -210,28 +200,24 @@ export async function openThreadProjection(
   app: Pick<AppContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadProjection> {
-  const events = await app.stores.events.loadCurrentHistory(
-    args.conversationId,
-  );
+  const events = await app.stores.events.loadCurrentHistory(args.threadId);
   return projectThreadEvents(events);
 }
 
 export async function loadTurnProjection(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     committedSeq: number;
     includeTail: boolean;
   },
 ): Promise<StoredProjection | undefined> {
   const eventStore = app.stores.events;
   if (args.committedSeq < 0) {
-    return storedProjection(
-      await eventStore.loadCurrentHistory(args.conversationId),
-    );
+    return storedProjection(await eventStore.loadCurrentHistory(args.threadId));
   }
   const historyEvents = await eventStore.loadHistoryContaining(
-    args.conversationId,
+    args.threadId,
     args.committedSeq,
     args.includeTail ? undefined : args.committedSeq,
   );
@@ -244,12 +230,12 @@ export async function loadTurnProjection(
 export async function loadConnectedMcpProviders(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     credentialSubjectId: string;
   },
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
-    args.conversationId,
+    args.threadId,
     "mcp_provider_connected",
   );
   return connectedMcpProvidersFromEvents(events, args.credentialSubjectId);
@@ -263,7 +249,7 @@ function messageTimestamp(message: PiMessage): number {
 export async function commitMessages(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     messages: PiMessage[];
     provenance?: ThreadMessageProvenance[];
     trailingMessageProvenance?: ThreadMessageProvenance[];
@@ -283,59 +269,10 @@ export async function commitMessages(
   provenance: ThreadMessageProvenance[];
 }> {
   const executor = args.executor ?? app.sql;
-  return await withThreadEventLock(executor, args.conversationId, async () =>
+  return await withThreadEventLock(executor, args.threadId, async () =>
     executor.transaction(
       async () => await commitMessagesLocked(args, executor, app.state),
     ),
-  );
-}
-
-export async function commitAcceptedReply(
-  app: Pick<AppContext, "sql" | "state">,
-  args: {
-    agentMessage?: AssistantMessage;
-    conversation: ThreadState;
-    conversationMessageId: string;
-    conversationId: string;
-    providerConversationBindings?: ProviderThreadReference[] | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  const executor = app.sql;
-  await withThreadEventLock(executor, args.conversationId, async () =>
-    executor.transaction(async () => {
-      if (args.agentMessage) {
-        const agentMessage = normalizeDurableMessage(args.agentMessage);
-        await createSqlThreadEventStore(executor, app.state).append(
-          args.conversationId,
-          [
-            {
-              idempotencyKey: `message:${args.conversationMessageId}:agent`,
-              data: historyItemFromPiMessage(agentMessage, contextProvenance),
-              createdAtMs: messageTimestamp(agentMessage),
-            },
-          ],
-        );
-      }
-      await appendThreadMessages(
-        createSqlThreadEventStore(executor, app.state),
-        {
-          conversation: args.conversation,
-          conversationId: args.conversationId,
-          ...(args.repliedAtMs === undefined
-            ? undefined
-            : { repliedAtMs: args.repliedAtMs }),
-        },
-      );
-      /* oxlint-disable no-await-in-loop -- Claims share one transaction and run in binding order. */
-      for (const reference of args.providerConversationBindings ?? []) {
-        const binding = { conversationId: args.conversationId, ...reference };
-        if (await claimProviderThread(executor, binding)) {
-          await startLocationSlackThread(executor, binding);
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
-    }),
   );
 }
 
@@ -375,7 +312,7 @@ async function commitMessagesLocked(
   const eventStore = createSqlThreadEventStore(executor, state);
   const current = await loadCurrentProjection(
     eventStore,
-    args.conversationId,
+    args.threadId,
     args.storedProjection,
   );
   const nextLocalMessages = args.messages.map(normalizeDurableMessage);
@@ -413,7 +350,7 @@ async function commitMessagesLocked(
           content: context.content,
         },
       })) ?? [];
-    const appendedEvents = await eventStore.append(args.conversationId, [
+    const appendedEvents = await eventStore.append(args.threadId, [
       ...newMessages.map((message, index) => ({
         data: historyItemFromPiMessage(
           message,
@@ -440,13 +377,13 @@ async function commitMessagesLocked(
       provenance: nextLocalProvenance,
     };
   }
-  throw new AgentHistoryBranchError(args.conversationId);
+  throw new AgentHistoryBranchError(args.threadId);
 }
 
 async function appendHostFactOnce(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     data: ThreadEventData & {
       type:
         | "mcp_provider_connected"
@@ -460,7 +397,7 @@ async function appendHostFactOnce(
 ): Promise<void> {
   const eventStore = app.stores.events;
   const events = await eventStore.loadEventsOfType(
-    args.conversationId,
+    args.threadId,
     args.data.type,
   );
   if (
@@ -471,7 +408,7 @@ async function appendHostFactOnce(
   ) {
     return;
   }
-  await eventStore.append(args.conversationId, [
+  await eventStore.append(args.threadId, [
     {
       idempotencyKey: args.idempotencyKey,
       data: args.data,
@@ -483,13 +420,13 @@ async function appendHostFactOnce(
 export async function recordMcpProviderConnected(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     provider: string;
     credentialSubjectId: string;
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: `mcp_provider_connected:${args.provider}:${args.credentialSubjectId}`,
     data: {
       type: "mcp_provider_connected",
@@ -506,12 +443,12 @@ export async function recordMcpProviderConnected(
 export async function recordSkillLoaded(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     skillName: string;
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: `skill_loaded:${args.skillName}`,
     data: { type: "skill_loaded", skillName: args.skillName },
     isSameFact: (data) =>
@@ -539,7 +476,7 @@ export async function loadThreadSkillNames(
 export async function recordAuthorizationRequested(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     kind: AuthorizationKind;
     provider: string;
     actorId: string;
@@ -554,7 +491,7 @@ export async function recordAuthorizationRequested(
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey: args.link
       ? `authorization_requested:${args.authorizationId}:${args.link.expiresAtMs}`
       : `authorization_requested:${args.authorizationId}`,
@@ -576,7 +513,7 @@ export async function recordAuthorizationRequested(
 export async function recordAuthorizationCompleted(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     kind: AuthorizationKind;
     provider: string;
     actorId: string;
@@ -585,7 +522,7 @@ export async function recordAuthorizationCompleted(
   },
 ): Promise<void> {
   await appendHostFactOnce(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     idempotencyKey:
       args.expiresAtMs === undefined
         ? `authorization_completed:${args.authorizationId}`
@@ -607,7 +544,7 @@ type AuthenticationLinkedArgs = {
   accountLabel?: string;
   actorId: string;
   authorizationId?: string;
-  conversationId: string;
+  threadId: string;
   provider: string;
   providerLabel?: string;
   turnId?: string;
@@ -640,7 +577,7 @@ export async function recordAuthenticationLinked(
       : undefined),
     ...(args.providerLabel ? { providerLabel: args.providerLabel } : undefined),
   });
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: authenticationLinkedIdempotencyKey(args),
@@ -659,7 +596,7 @@ export async function recordAuthenticationLinked(
 export async function recordSubscribedReplyRoute(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     costUsd: number;
     reason: string;
     runId: string;
@@ -667,7 +604,7 @@ export async function recordSubscribedReplyRoute(
     shouldUnsubscribe?: boolean;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:passive_reply_routed:${args.runId}`,
       createdAtMs: Date.now(),
@@ -692,14 +629,14 @@ export async function recordSubscribedReplyRoute(
 export async function recordToolExecutionStarted(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     createdAtMs?: number;
     idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "tool_execution_started",
@@ -714,7 +651,7 @@ export async function recordToolExecutionStarted(
 
 function attachmentsDeliveredIdempotencyKey(args: {
   attachments: Array<{ id: string }>;
-  conversationId: string;
+  threadId: string;
   toolCallId?: string;
   turnId?: string;
 }): string {
@@ -731,7 +668,7 @@ function attachmentsDeliveredIdempotencyKey(args: {
     );
   }
   return (
-    `attachments_delivered:${args.conversationId}:` +
+    `attachments_delivered:${args.threadId}:` +
     args.attachments
       .map((attachment) => attachment.id)
       .sort()
@@ -748,18 +685,18 @@ export async function recordAttachmentsDelivered(
       filename: string;
       id: string;
     }>;
-    conversationId: string;
+    threadId: string;
     createdAtMs?: number;
     toolCallId?: string;
     turnId?: string;
   },
 ): Promise<void> {
   if (args.attachments.length === 0) return;
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: attachmentsDeliveredIdempotencyKey({
         attachments: args.attachments,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         ...(args.toolCallId ? { toolCallId: args.toolCallId } : undefined),
         ...(args.turnId ? { turnId: args.turnId } : undefined),
       }),
@@ -782,7 +719,7 @@ export async function recordAttachmentsDelivered(
 export async function recordGuardianActionReviewed(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     toolCallId: string;
     toolName: string;
@@ -792,7 +729,7 @@ export async function recordGuardianActionReviewed(
     reason?: string | undefined;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "guardian_action_reviewed",

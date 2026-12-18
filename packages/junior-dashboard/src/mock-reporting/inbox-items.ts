@@ -101,7 +101,7 @@ function isOpen(seed: MockItemSeed): boolean {
 
 function related(seed: MockItemSeed, all: readonly MockItemSeed[]) {
   if (!isOpen(seed)) return undefined;
-  const links = seed.linkedConversationIds ?? [];
+  const links = seed.linkedThreadIds ?? [];
   const items = all
     .filter(
       (other) =>
@@ -193,7 +193,7 @@ function payload(
     automationId,
     childLabel,
     threadId,
-    linkedConversationIds = [],
+    linkedThreadIds = [],
     plugin: _plugin,
     shared,
     subject: _subject,
@@ -217,11 +217,16 @@ function payload(
     assignedToEveryone: everyone,
     assignees: everyone ? [] : shared ? [viewer, teammate] : [viewer],
     canAct: item.status === "open",
+    needsViewer:
+      item.status === "open" &&
+      item.kind === "action" &&
+      !everyone &&
+      !snoozedByViewer,
     canAnswer: item.status === "open",
     canTake: false,
     threadIds:
       seed.todoId === undefined
-        ? [...(threadId ? [threadId] : []), ...linkedConversationIds]
+        ? [...(threadId ? [threadId] : []), ...linkedThreadIds]
         : [],
     kind: seed.kind ?? "action",
     owner: automationId
@@ -390,13 +395,13 @@ export function readMockWaitingThreads(nowMs: number) {
     ),
   );
   const open = mockItemsNeedingViewer(nowMs);
-  const byConversation = new Map<string, InboxItemPayload[]>();
+  const byThread = new Map<string, InboxItemPayload[]>();
   for (const item of open) {
     const id = item.rootThreadId;
-    if (id) byConversation.set(id, [...(byConversation.get(id) ?? []), item]);
+    if (id) byThread.set(id, [...(byThread.get(id) ?? []), item]);
   }
   return {
-    conversations: [...byConversation].map(([threadId, items]) => ({
+    conversations: [...byThread].map(([threadId, items]) => ({
       threadId,
       items: [...items]
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt))

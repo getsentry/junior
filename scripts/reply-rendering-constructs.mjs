@@ -27,7 +27,7 @@ const IOS_SLACK_LINKS = {
   marker: "func normalizeSlackLinks",
 };
 const IOS_MESSAGE = {
-  file: `${IOS_MODULES}/JuniorConversations/Conversation/MessageRow.swift`,
+  file: `${IOS_MODULES}/JuniorThreads/Thread/MessageRow.swift`,
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {

@@ -6,7 +6,7 @@ import Foundation
 /// that last until it clears them. The UI tests compile this
 /// file too, so it imports only Foundation.
 public enum LaunchEnvironment: String, CaseIterable, Sendable {
-  /// The MCP server to use for this launch, such as the mock server.
+  /// The Junior to use for this launch, such as the mock server.
   case server = "JUNIOR_SERVER"
   /// The server the app remembers after a sign-in. The app writes it.
   case rememberedServer = "JUNIOR_REMEMBERED_SERVER"

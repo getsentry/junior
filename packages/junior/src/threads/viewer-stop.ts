@@ -3,9 +3,8 @@ import { stopThread } from "@/threads/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/store";
+import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { throwApiError } from "@/api/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
@@ -16,7 +15,7 @@ export async function stopThreadTurnForViewer(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -28,10 +27,9 @@ export async function stopThreadTurnForViewer(
   >,
   viewer: User,
   threadId: string,
-  services: { queue: ThreadWorkQueue },
 ): Promise<StopThreadTurnResponse> {
-  const threadStore = app.stores.conversations;
-  const thread = await threadStore.get({ conversationId: threadId });
+  const threadStore = app.stores.threads;
+  const thread = await threadStore.get({ threadId });
   if (!thread) {
     throwApiError(404, "Thread not found.");
   }
@@ -47,9 +45,8 @@ export async function stopThreadTurnForViewer(
 
   try {
     const result = await stopThread(app, {
-      conversationId: threadId,
-      conversationStore: threadStore,
-      queue: services.queue,
+      threadId,
+      threadStore,
     });
     if (result.status !== "requested") {
       return {

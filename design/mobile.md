@@ -28,7 +28,7 @@ show on the two sides of the fold.
 
 ## Rules
 
-- The app uses only the MCP server and its OAuth sign-in. It acts with
+- The app uses only Junior's REST API and its OAuth sign-in. It acts with
   your own access, the same as the dashboard.
 - The app uses the same words and states as the dashboard. For example,
   "Needs you" means an open Inbox item that waits on you
@@ -51,8 +51,8 @@ show on the two sides of the fold.
 ## Gaps
 
 - You cannot answer an Inbox item in the app. It opens the dashboard,
-  because MCP cannot answer one yet. This breaks the goal that you can act
-  on the Inbox in the app.
+  because the REST API cannot answer one yet. This breaks the goal that
+  you can act on the Inbox in the app.
 - The app does not keep drafts. You lose the text in a message box when
   you leave its screen or the app closes. The app does not show when the
   device is offline or when it cannot reach the server, and a message that

@@ -1,6 +1,10 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {
+  BASH_WAITS_REGISTRATION_NAME,
+  bashWaitsRegistration,
+} from "@/chat/bash-waits/registration";
+import {
   EVENT_SEARCH_REGISTRATION_NAME,
   eventSearchRegistration,
 } from "@/threads/event-embedding";
@@ -13,6 +17,7 @@ import {
 import {
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   mentionedPeopleRegistration,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/mentioned-people/registration";
 import {
   NOTIFICATIONS_REGISTRATION_NAME,
@@ -27,10 +32,12 @@ import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
 } from "@/spaces/registration";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
+  BASH_WAITS_REGISTRATION_NAME,
   EVENT_SEARCH_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
   MENTIONED_PEOPLE_REGISTRATION_NAME,
@@ -59,6 +66,7 @@ export function coreRegistrations(
   >,
 ): PluginRegistration[] {
   return [
+    bashWaitsRegistration(),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),

@@ -1,5 +1,4 @@
 import * as z from "zod";
-import type { ThreadStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyBaseDataSchema,
@@ -265,6 +264,14 @@ const replyPostedEventDataSchema = z
   })
   .strict();
 
+const reactionAddedEventDataSchema = z
+  .object({
+    type: z.literal("reaction_added"),
+    messageId: z.string().min(1),
+    emoji: z.string().min(1),
+  })
+  .strict();
+
 const turnCompletedEventDataSchema = z
   .object({
     type: z.literal("turn_completed"),
@@ -297,7 +304,7 @@ const subagentStartedEventDataSchema = z
     modelId: z.string().min(1).optional(),
     parentToolCallId: z.string().min(1).optional(),
     reasoningLevel: z.string().min(1).optional(),
-    childConversationId: z.string().min(1),
+    childThreadId: z.string().min(1),
   })
   .strict();
 
@@ -360,6 +367,7 @@ const appendableThreadEventDataSchema = z.union([
   structuredThreadEventDataSchema,
   attachmentsDeliveredEventDataSchema,
   replyPostedEventDataSchema,
+  reactionAddedEventDataSchema,
   turnCompletedEventDataSchema,
   turnFailedEventDataSchema,
   subagentStartedEventDataSchema,
@@ -399,6 +407,7 @@ export const KNOWN_THREAD_EVENT_TYPES = [
   "structured_event",
   "attachments_delivered",
   "reply_posted",
+  "reaction_added",
   "turn_routed",
   "turn_completed",
   "turn_failed",
@@ -523,7 +532,6 @@ export interface ThreadEventStore {
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
   replaceHistory(

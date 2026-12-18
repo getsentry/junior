@@ -41,7 +41,7 @@ export function createAttachmentUploadTool({ apiJson, origin }) {
         ...threadId,
         optional: true,
         description:
-          "Conversation that the message goes to. Omit it for the first message of a new conversation.",
+          "Thread that the message goes to. Omit it for the first message of a new thread.",
       },
       idempotencyKey: {
         ...idempotencyKey,

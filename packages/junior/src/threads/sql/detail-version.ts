@@ -8,7 +8,7 @@ function bumpDetailVersion(db: JuniorDatabase, threadIds: readonly string[]) {
   return db
     .update(juniorThreads)
     .set({ detailVersion: nextDetailVersion })
-    .where(inArray(juniorThreads.conversationId, [...threadIds]));
+    .where(inArray(juniorThreads.threadId, [...threadIds]));
 }
 
 export function threadDetailTouch(
@@ -17,7 +17,7 @@ export function threadDetailTouch(
 ) {
   return db.$with("conversation_detail_touch").as(
     bumpDetailVersion(db, threadIds).returning({
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
     }),
   );
 }

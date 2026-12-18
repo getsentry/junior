@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/threads/cards";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/threads/location";
@@ -7,11 +8,15 @@ import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,
   formatReplyAttribution,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/footer";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveHandleMentions } from "@/chat/events/people";
 import { logWarn } from "@/chat/logging";
 import { postSlackMessage } from "@/chat/slack/outbound";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { splitSlackReplyText, splitSlackText } from "@/chat/slack/output";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "./limits";
 import { fitsSlackMetadataLimit } from "./work-object";
@@ -65,7 +70,7 @@ export async function sendSlackReply(
       configuration?: Record<string, unknown> | undefined;
       teamId: string;
     };
-    conversationId: string;
+    threadId: string;
     replyAttribution?: ReplyAttribution | undefined;
     text: string;
     threadTs?: string | undefined;
@@ -85,7 +90,7 @@ export async function sendSlackReply(
       cards: [],
     }));
   const slackCards = (args.cards ?? []).flatMap((card): SlackCard[] => {
-    const rendered = renderSlackCard(app, card, args.conversationId);
+    const rendered = renderSlackCard(app, card, args.threadId);
     if (rendered.entity && fitsSlackMetadataLimit([rendered.entity])) {
       return [rendered];
     }
@@ -111,7 +116,7 @@ export async function sendSlackReply(
     else posts.push({ text: "", cards: group });
   }
   const footer = buildSlackReplyFooter(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     replyAttribution: args.replyAttribution,
   });
   const messageTs: string[] = [];

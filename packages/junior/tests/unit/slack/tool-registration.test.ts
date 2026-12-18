@@ -1,7 +1,5 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bindAgentTools } from "@/chat/agent/tools";
-import type { AgentRun } from "@/chat/agent/types";
 import { LISTED_TURN_TOOLS, turnBehavior } from "@/threads/kind-behavior";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
@@ -17,7 +15,6 @@ import {
   createTestAppContext,
   useAppContext,
 } from "../../fixtures/app-context";
-import { createTestApp } from "../../fixtures/test-app";
 
 const rootTurnTools = turnBehavior({
   kind: "thread",
@@ -68,10 +65,10 @@ function ctx(
     return {
       app,
       turnTools: rootTurnTools,
-      conversationId: "local:test:tool-registration",
+      threadId: "local:test:tool-registration",
       destination: {
         platform: "local" as const,
-        conversationId: "local:test:tool-registration",
+        threadId: "local:test:tool-registration",
       },
       egress: noopEgress,
       source: createLocalSource("local:test:tool-registration"),
@@ -82,8 +79,8 @@ function ctx(
   return {
     app,
     turnTools: rootTurnTools,
-    conversationId: `slack:${channelId}:1700000000.100000`,
-    conversationPrivacy:
+    threadId: `slack:${channelId}:1700000000.100000`,
+    threadPrivacy:
       sourceVisibility ?? (channelId.startsWith("C") ? "public" : "private"),
     slackActionToken: actionToken,
     destination: {
@@ -247,7 +244,7 @@ describe("Slack tool registration", () => {
         {
           ...ctx(testApp(), "C12345"),
           attachmentStorage: createMemoryAttachmentStorage(),
-          parentConversationId: "slack:C12345:1700000000.100000",
+          parentThreadId: "slack:C12345:1700000000.100000",
           turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
           listedTools: LISTED_TURN_TOOLS,
         },
@@ -262,22 +259,19 @@ describe("Slack tool registration", () => {
         expect(child).toHaveProperty(read);
       }
       expect(slackWrites(root)).toEqual(
-        [
-          ...NAMED_TARGET_SLACK_WRITES,
-          "addReaction",
-          "slackCanvasCreate",
-        ].sort(),
+        [...NAMED_TARGET_SLACK_WRITES, "slackCanvasCreate"].sort(),
       );
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
       );
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
-      for (const post of ["addReaction", "slackCanvasCreate"]) {
-        expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Thread and posts nothing to Slack.",
-        );
-      }
+      expect(child["slackCanvasCreate"]?.disabledReason).toBe(
+        "This Turn answers in its Thread and posts nothing to Slack.",
+      );
+      expect(child["addReaction"]?.disabledReason).toBe(
+        root["addReaction"]?.disabledReason,
+      );
     },
   );
 
@@ -305,7 +299,7 @@ describe("Slack tool registration", () => {
     const tools = createTools(
       [],
       {},
-      { ...ctx(testApp()), conversationPrivacy: "public" },
+      { ...ctx(testApp()), threadPrivacy: "public" },
       { toolState: createToolState() },
     );
 
@@ -448,7 +442,6 @@ describe("Slack tool registration", () => {
     expect(tools).not.toHaveProperty("slackCanvasRead");
     expect(tools).not.toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("slackChannelListMessages");
-    expect(tools).not.toHaveProperty("addReaction");
   });
 
   it("loads the tool that asks a person in every root Turn", () => {
@@ -463,7 +456,7 @@ describe("Slack tool registration", () => {
       {},
       {
         ...ctx(testApp(), "C12345"),
-        parentConversationId: "slack:C12345:1700000000.000",
+        parentThreadId: "slack:C12345:1700000000.000",
         turnTools: turnBehavior({
           kind: "task",
           hasParent: true,
@@ -477,17 +470,17 @@ describe("Slack tool registration", () => {
     );
   });
 
-  it("does not register Slack tools for local destinations", () => {
+  it("registers only slackThreadRead for local destinations", () => {
     const tools = createTools(
       [],
       {},
       {
         app: testApp(),
         turnTools: rootTurnTools,
-        conversationId: "local:test:run-test",
+        threadId: "local:test:run-test",
         destination: {
           platform: "local",
-          conversationId: "local:test:run-test",
+          threadId: "local:test:run-test",
         },
         egress: noopEgress,
         source: createLocalSource("local:test:run-test"),
@@ -498,7 +491,7 @@ describe("Slack tool registration", () => {
 
     expect(
       Object.keys(tools).filter((name) => name.startsWith("slack")),
-    ).toEqual([]);
+    ).toEqual(["slackThreadRead"]);
     expect(tools["createAutomation"]?.disabledReason).toBeDefined();
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
@@ -522,49 +515,4 @@ describe("Slack tool registration", () => {
 
     expect(tools).toHaveProperty("imageGenerate");
   });
-});
-
-describe("agent tool binding", () => {
-  afterEach(async () => {
-    await createTestApp();
-  });
-
-  function agentRun() {
-    const spawnAgent = vi.fn();
-    const messageAgent = vi.fn();
-    const environment = {
-      bindSpawnAgent: vi.fn(() => spawnAgent),
-      bindMessageAgent: vi.fn(() => messageAgent),
-    };
-    return {
-      environment,
-      messageAgent,
-      run: {
-        conversationId: "local:agent-tools",
-        turnId: "turn-agent-tools",
-        instruction: { text: "hello" },
-        source: createLocalSource("local:agent-tools"),
-        destination: { platform: "local", conversationId: "local:agent-tools" },
-        environment,
-      } satisfies AgentRun,
-      spawnAgent,
-    };
-  }
-
-  it.each([
-    { agents: "children", maxAgentDepth: 0, spawns: true },
-    { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },
-    { agents: "children_and_parent", maxAgentDepth: 1, spawns: true },
-  ] as const)(
-    "binds spawnAgent for $agents with maxAgentDepth $maxAgentDepth: $spawns",
-    async ({ agents, maxAgentDepth, spawns }) => {
-      const created = await createTestApp({ limits: { maxAgentDepth } });
-      const { environment, messageAgent, run, spawnAgent } = agentRun();
-
-      expect(
-        bindAgentTools(run, agents, created.context.config.bot.maxAgentDepth),
-      ).toEqual(spawns ? { spawnAgent, messageAgent } : { messageAgent });
-      expect(environment.bindMessageAgent).toHaveBeenCalledWith(run, agents);
-    },
-  );
 });

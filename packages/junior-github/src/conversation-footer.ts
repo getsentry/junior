@@ -18,9 +18,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function sentryConversationUrl(
-  conversationId: string,
-): string | undefined {
+export function sentryConversationUrl(threadId: string): string | undefined {
   const dsn = process.env["SENTRY_DSN"]?.trim();
   const orgSlug = process.env["SENTRY_ORG_SLUG"]?.trim();
   if (!dsn || !orgSlug) {
@@ -39,9 +37,9 @@ export function sentryConversationUrl(
     return undefined;
   }
 
-  const encodedConversationId = encodeURIComponent(conversationId);
+  const encodedThreadId = encodeURIComponent(threadId);
   const params = new URLSearchParams({ project: projectId });
-  const path = `explore/conversations/${encodedConversationId}/?${params.toString()}`;
+  const path = `explore/conversations/${encodedThreadId}/?${params.toString()}`;
 
   if (
     parsed.hostname === "sentry.io" ||
@@ -55,11 +53,11 @@ export function sentryConversationUrl(
 }
 
 export function githubConversationFooter(
-  conversationId: string,
+  threadId: string,
   dashboardUrl?: string,
-  earlierConversationIds: string[] = [],
+  earlierThreadIds: string[] = [],
 ): string | undefined {
-  const id = nonEmptyString(conversationId, "conversationId");
+  const id = nonEmptyString(threadId, "threadId");
   const normalizedDashboardUrl = dashboardUrl?.trim();
   const sentryUrl = sentryConversationUrl(id);
   const sessionLinks = normalizedDashboardUrl
@@ -70,7 +68,7 @@ export function githubConversationFooter(
   if (!sessionLinks) {
     return undefined;
   }
-  const markers = [...new Set([id, ...earlierConversationIds])]
+  const markers = [...new Set([id, ...earlierThreadIds])]
     .map(
       (markerId) =>
         `<!-- ${GITHUB_CONVERSATION_ID_MARKER}${encodeURIComponent(markerId)} -->`,
@@ -79,9 +77,7 @@ export function githubConversationFooter(
   return `${GITHUB_SESSION_FOOTER_START}\n${markers}\n\n--\n\n${sessionLinks}\n\n${GITHUB_SESSION_FOOTER_END}`;
 }
 
-export function githubConversationIds(
-  body: string | null | undefined,
-): string[] {
+export function githubThreadIds(body: string | null | undefined): string[] {
   if (!body) return [];
   const ids = new Set<string>();
   const footer = new RegExp(
@@ -107,15 +103,15 @@ export function githubConversationIds(
 
 export function appendGitHubFooter(
   body: string,
-  conversationId: string,
+  threadId: string,
   dashboardUrl?: string,
   currentBody?: string,
 ): string {
   const normalizedBody = body.trimEnd();
   const footer = githubConversationFooter(
-    conversationId,
+    threadId,
     dashboardUrl,
-    githubConversationIds(currentBody),
+    githubThreadIds(currentBody),
   );
   const existingFooter = new RegExp(
     `${escapeRegExp(GITHUB_SESSION_FOOTER_START)}[\\s\\S]*?${escapeRegExp(GITHUB_SESSION_FOOTER_END)}`,

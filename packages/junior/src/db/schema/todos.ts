@@ -28,30 +28,30 @@ export function todoFuzzyTitle(table: { title: AnyPgColumn }): SQL {
 export const juniorTodos = pgTable(
   "junior_todos",
   {
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     id: bigint("id", { mode: "number" }).notNull(),
     title: text("title").notNull(),
     notes: text("notes"),
     status: text("status").$type<TodoStatus>().notNull(),
-    assigneeConversationId: text("assignee_conversation_id"),
+    assigneeThreadId: text("assignee_conversation_id"),
     assigneeUserId: text("assignee_user_id").references(() => juniorUsers.id),
     version: bigint("version", { mode: "number" }).notNull(),
     changedByUserId: text("changed_by_user_id").references(
       () => juniorUsers.id,
     ),
-    changedByConversationId: text("changed_by_conversation_id"),
+    changedByThreadId: text("changed_by_conversation_id"),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [
     primaryKey({
       name: "junior_todos_pk",
-      columns: [table.conversationId, table.id],
+      columns: [table.threadId, table.id],
     }),
     foreignKey({
       name: "junior_todos_conversation_id_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
       "junior_todos_status_check",
@@ -59,7 +59,7 @@ export const juniorTodos = pgTable(
     ),
     check(
       "junior_todos_assignee_check",
-      sql`${table.assigneeConversationId} is null or ${table.assigneeUserId} is null`,
+      sql`${table.assigneeThreadId} is null or ${table.assigneeUserId} is null`,
     ),
     index("junior_todos_search_idx").using("gin", todoSearchDocument(table)),
     index("junior_todos_title_trgm_idx").using(

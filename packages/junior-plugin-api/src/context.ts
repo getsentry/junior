@@ -180,22 +180,22 @@ export function createSlackSource(input: {
   };
 }
 
-export function createLocalSource(conversationId: string): LocalSource {
+export function createLocalSource(threadId: string): LocalSource {
   return {
     kind: "local",
     visibility: "private",
-    conversationId,
+    threadId,
   };
 }
 
 export function createWebSource(
-  conversationId: string,
+  threadId: string,
   visibility: SourceVisibility = "public",
 ): WebSource {
   return {
     kind: "web",
     visibility,
-    conversationId,
+    threadId,
   };
 }
 
@@ -222,7 +222,7 @@ export function getSourceKey(source: Source): string | undefined {
   switch (source.kind) {
     case "web":
     case "local":
-      return source.conversationId;
+      return source.threadId;
     case "slack": {
       const messageKey = source.threadTs ?? source.messageTs;
       if (!messageKey) {

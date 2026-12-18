@@ -10,7 +10,6 @@ import type {
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
 import type { Location } from "@/threads/location";
-import type { ThreadKind } from "@/threads/store";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -22,7 +21,6 @@ import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import type { ThreadMessageProvenance } from "@/threads/provenance";
-import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
@@ -36,8 +34,9 @@ import type {
 } from "@/chat/tool-support/types";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+
+export type AgentTurnSurface = "slack" | "api" | "scheduler" | "internal";
 
 export type AgentAttachment = {
   attachmentId?: string;
@@ -57,7 +56,7 @@ export type AgentInstructionActor = {
   slackTs?: string;
 };
 
-export type AgentSteeringMessage = {
+type AgentSteeringMessage = {
   actor?: AgentInstructionActor | undefined;
   kind?: AgentInstructionInput["kind"];
   provenance: ThreadMessageProvenance;
@@ -79,7 +78,7 @@ export type SpawnAgentInput = {
 };
 
 export type SpawnAgentResult = {
-  childConversationId: string;
+  childThreadId: string;
 };
 
 export type SpawnAgent = (
@@ -93,7 +92,7 @@ export type MessageAgentInput = {
 };
 
 export type MessageAgentResult = {
-  conversationId: string;
+  threadId: string;
   delivery: "noted" | "queued" | "started";
 };
 
@@ -102,7 +101,7 @@ export type MessageAgent = (
   options: { signal?: AbortSignal; toolCallId: string },
 ) => Promise<MessageAgentResult>;
 
-export type AgentInstructionInput =
+type AgentInstructionInput =
   | { kind: "person"; text: string }
   | { kind: "runtime"; text: string; requestText?: string };
 
@@ -111,7 +110,7 @@ export type RuntimeInstructionInput = Extract<
   { kind: "runtime" }
 >;
 
-export type AgentInstruction = {
+type AgentInstruction = {
   text: string;
   inputs?: readonly AgentInstructionInput[];
   provenance?: ThreadMessageProvenance;
@@ -141,9 +140,9 @@ export type AgentDispatch = {
 
 export const AGENT_RUN_FEATURES = ["interactive-auth"] as const;
 
-export type AgentFeature = (typeof AGENT_RUN_FEATURES)[number];
+type AgentFeature = (typeof AGENT_RUN_FEATURES)[number];
 
-export type AgentRunState = {
+type AgentRunState = {
   pendingAuth?: ThreadPendingAuthState | undefined;
   sandboxRef?: SandboxRef | undefined;
 };
@@ -155,14 +154,7 @@ export type AgentRunState = {
  */
 export type Delivery = (message: AssistantMessage) => void | Promise<void>;
 
-export class RetryableDeliveryError extends Error {
-  constructor(cause: unknown) {
-    super("Assistant delivery was transient or ambiguous", { cause });
-    this.name = "RetryableDeliveryError";
-  }
-}
-
-export type AgentDurability = {
+type AgentDurability = {
   onInputCommitted?: (() => void | Promise<void>) | undefined;
   shouldYield?: (() => boolean) | undefined;
   checkIn?: (() => Promise<boolean>) | undefined;
@@ -178,7 +170,7 @@ export type AgentDurability = {
   onSandboxRefChanged?: (sandboxRef: SandboxRef) => void | Promise<void>;
 };
 
-export type AgentEvent =
+type AgentEvent =
   | { type: "status"; text: string }
   | {
       type: "tool_started";
@@ -188,11 +180,10 @@ export type AgentEvent =
     }
   | { type: "tool_finished"; report: ToolExecutionReport };
 
-export type AgentEnvironment = {
+type AgentEnvironment = {
   attachmentStorage?: AttachmentStorage | undefined;
   backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
   configuration?: Record<string, unknown> | undefined;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
   bindSpawnAgent?: (run: AgentRun) => SpawnAgent | undefined;
   bindMessageAgent?: (
     run: AgentRun,
@@ -216,8 +207,8 @@ export interface AgentHistory {
 }
 
 export type AgentRun = {
-  conversationId: string;
-  parentConversationId?: string;
+  threadId: string;
+  parentThreadId?: string;
   turnId: string;
   runId?: string;
 
@@ -265,13 +256,6 @@ export type AgentRun = {
   durability?: AgentDurability;
 };
 
-export function isAgentRunFeatureDisabled(
-  disabledFeatures: readonly AgentFeature[] | undefined,
-  feature: AgentFeature,
-): boolean {
-  return disabledFeatures?.includes(feature) ?? false;
-}
-
 export function actorFromRun(
   run: Pick<AgentRun, "actor" | "dispatch" | "credentialContext">,
 ): Actor | undefined {
@@ -287,111 +271,6 @@ export function actorFromRun(
   return undefined;
 }
 
-export function assertRunConsistency(
-  run: Pick<
-    AgentRun,
-    | "conversationId"
-    | "source"
-    | "location"
-    | "destination"
-    | "surface"
-    | "actor"
-    | "dispatch"
-  >,
-  thread?: { kind: ThreadKind; hasParent: boolean },
-): void {
-  const { destination, source } = run;
-  switch (source.kind) {
-    case "slack": {
-      if (destination.platform !== "slack") {
-        throw new TypeError(
-          "Run source and destination platforms do not match",
-        );
-      }
-      if (source.teamId !== destination.teamId) {
-        throw new TypeError("Slack source and destination teams do not match");
-      }
-      break;
-    }
-    case "local": {
-      if (destination.platform !== "local") {
-        throw new TypeError(
-          "Run source and destination platforms do not match",
-        );
-      }
-      if (source.conversationId !== destination.conversationId) {
-        throw new TypeError(
-          "Source and destination conversation IDs do not match",
-        );
-      }
-      if (
-        run.surface !== "internal" &&
-        destination.conversationId !== run.conversationId
-      ) {
-        throw new TypeError(
-          "Source, destination, and run conversation IDs do not match",
-        );
-      }
-      break;
-    }
-    case "web": {
-      if (
-        run.surface !== "internal" &&
-        source.conversationId !== run.conversationId
-      ) {
-        throw new TypeError("Web source and run conversation IDs do not match");
-      }
-      switch (destination.platform) {
-        case "local": {
-          if (thread?.kind === "thread" && thread.hasParent) {
-            break;
-          }
-          if (source.conversationId !== destination.conversationId) {
-            throw new TypeError(
-              "Source and destination conversation IDs do not match",
-            );
-          }
-          if (
-            run.surface !== "internal" &&
-            destination.conversationId !== run.conversationId
-          ) {
-            throw new TypeError(
-              "Source, destination, and run conversation IDs do not match",
-            );
-          }
-          break;
-        }
-        case "slack":
-          break;
-      }
-      break;
-    }
-    case "event":
-    case "scheduled_automation":
-    case "event_automation":
-    case "plugin_dispatch":
-    case "parent_message":
-      return;
-  }
-
-  const actor = run.dispatch?.actor ?? run.actor;
-  if (!actor || actor.platform === "system") {
-    return;
-  }
-  if (actor.platform !== source.kind) {
-    throw new TypeError(
-      `Actor platform "${actor.platform}" does not match Source kind "${source.kind}"`,
-    );
-  }
-  if (
-    actor.platform === "slack" &&
-    source.kind === "slack" &&
-    actor.teamId !== source.teamId
-  ) {
-    throw new TypeError("Slack Actor team does not match Source team");
-  }
-}
-
 export function toolInvocationDestination(
   run: Pick<AgentRun, "destination" | "toolChannelId">,
 ): Destination {
@@ -403,23 +282,4 @@ export function toolInvocationDestination(
     teamId: run.destination.teamId,
     channelId: run.toolChannelId,
   };
-}
-
-export function surfaceFromRun(
-  run: Pick<AgentRun, "surface" | "source">,
-): AgentTurnSurface {
-  if (run.surface) {
-    return run.surface;
-  }
-  /*
-   * TODO(dcramer): Remove Source-based inference after every work owner and
-   * deployed Turn checkpoint provides surface.
-   */
-  if (run.source.kind === "slack") {
-    return "slack";
-  }
-  if (run.source.kind === "web") {
-    return "api";
-  }
-  return "internal";
 }

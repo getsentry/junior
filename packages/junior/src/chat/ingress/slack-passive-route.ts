@@ -9,17 +9,12 @@ import { recordSubscribedReplyRoute } from "@/threads/projection";
 import { completeDecision } from "@/chat/core-model";
 import { cancelSubscriptions } from "@/chat/events/store";
 import { logWarn } from "@/chat/logging";
-import {
-  compat__clearHeldMessages,
-  compat__markHeldMessage,
-} from "@/chat/ingress/compat__passive-held-status";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { saveSkippedSlackMessage } from "@/chat/ingress/slack-skipped-message";
 import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
@@ -45,11 +40,11 @@ import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/chat/task-execution/state";
+} from "@/turn-steps/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
-} from "@/chat/task-execution/slack-metadata";
+} from "@/chat/slack/message/metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
@@ -63,6 +58,9 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+
+const SLACK_THREAD_OPTOUT_ACK =
+  "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
 type PassiveRouteApp = Pick<
   AppContext,
@@ -80,11 +78,11 @@ const HELD_TTL_MS = 24 * 60 * 60 * 1000;
 const HELD_MAX = 100;
 const ROUTE_LOCK_WAIT_MS = 30_000;
 
-type PassiveRouteMessage = { conversationId: string };
+type PassiveRouteMessage = { threadId: string };
 
 const passiveRouteMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     traceContext: z
       .object({ trace: z.string().min(1) })
       .strict()
@@ -98,15 +96,12 @@ const passiveRouteTopic = signedTopic<PassiveRouteMessage>({
     context: "junior.slack_passive_route.v1",
     schema: passiveRouteMessageSchema,
     signatureVersion: "v1",
-    parts: (message) => [
-      message.conversationId,
-      message.traceContext?.trace ?? "",
-    ],
+    parts: (message) => [message.threadId, message.traceContext?.trace ?? ""],
   },
   onRejected: (attributes) =>
     logWarn("slack.passive_route.queue_message.rejected", attributes),
   attributes: (message) => ({
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
@@ -119,10 +114,7 @@ export async function interruptsRunningTurn(
   inbound: InboundMessage,
 ): Promise<boolean> {
   if (inbound.delivery !== "interrupt") return false;
-  const turns = await findOpenTurns(
-    createEngineContext(app),
-    inbound.conversationId,
-  );
+  const turns = await findOpenTurns(createEngineContext(app), inbound.threadId);
   return turns.some((turn) => turn.started && turn.state !== "waiting");
 }
 
@@ -131,18 +123,15 @@ export async function holdSubscribedSlackMessage(
   inbound: InboundMessage,
 ): Promise<void> {
   const engine = createEngineContext(app);
-  const { conversationId, inboundMessageId } = inbound;
-  if (
-    await hasInput(engine, { conversationId, idempotencyKey: inboundMessageId })
-  ) {
+  const { threadId, inboundMessageId } = inbound;
+  if (await hasInput(engine, { threadId, idempotencyKey: inboundMessageId })) {
     return;
   }
-  await app.state.appendToList(heldKey(conversationId), inbound, {
+  await app.state.appendToList(heldKey(threadId), inbound, {
     maxLength: HELD_MAX,
     ttlMs: HELD_TTL_MS,
   });
-  await compat__markHeldMessage(app, conversationId);
-  await passiveRouteTopic.publish(engine, { conversationId });
+  await passiveRouteTopic.publish(engine, { threadId });
 }
 
 export async function routeHeldSlackMessages(
@@ -151,7 +140,7 @@ export async function routeHeldSlackMessages(
   threadId: string,
 ): Promise<void> {
   if ((await app.state.getList(heldKey(threadId))).length === 0) return;
-  await passiveRouteTopic.publish(engineCtx, { conversationId: threadId });
+  await passiveRouteTopic.publish(engineCtx, { threadId });
 }
 
 export function slackPassiveRouteConsumer(
@@ -165,7 +154,7 @@ export function slackPassiveRouteConsumer(
   const consumer = passiveRouteTopic.consumer(engineCtx, async (message) => {
     const routed = await withLock(
       app.state,
-      `slack:passive-route:${message.conversationId}`,
+      `slack:passive-route:${message.threadId}`,
       () => routeHeldMessages(app, engineCtx, policy, message),
       { keepAlive: true, waitMs: ROUTE_LOCK_WAIT_MS },
     );
@@ -187,20 +176,20 @@ async function routeHeldMessages(
   app: PassiveRouteApp,
   engineCtx: HostEngineContext,
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
-  { conversationId }: PassiveRouteMessage,
+  { threadId }: PassiveRouteMessage,
 ): Promise<void> {
-  if (await findOpenTurn(engineCtx, conversationId)) return;
-  const waiting = await findWaitingInputs(engineCtx, conversationId);
+  if (await findOpenTurn(engineCtx, threadId)) return;
+  const waiting = await findWaitingInputs(engineCtx, threadId);
   if (waiting.inputs.length > 0) return;
-  await assertRepliesSettled(engineCtx, conversationId);
+  await assertRepliesSettled(engineCtx, threadId);
   const loadThread = async () => {
     const thread = coerceThreadState(undefined);
-    await hydrateThreadMessages(app, { conversation: thread, conversationId });
+    await hydrateThreadMessages(app, { conversation: thread, threadId });
     return thread;
   };
   let thread = await loadThread();
   const saved = new Set(thread.messages.map((message) => message.id));
-  const read = await readHeld(app, conversationId);
+  const read = await readHeld(app, threadId);
   const held: HeldMessage[] = [];
   for (const inbound of read) {
     const entry = heldMessage(app, inbound);
@@ -214,29 +203,23 @@ async function routeHeldMessages(
   for (const [index, batch] of batches.entries()) {
     if (outcome === "opted_out") {
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
-      await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
+      await skipBatch(app, threadId, batch, BATCH_OPT_OUT);
     } else {
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       if (index > 0) thread = await loadThread();
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(thread, {
+        threadContext: buildThreadContext(thread, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
-        conversationId,
+        threadId,
       });
       // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
-      outcome = await applyDecision(app, { batch, conversationId, decision });
+      outcome = await applyDecision(app, { batch, threadId, decision });
     }
     if (outcome === "replied" && index < batches.length - 1) return;
-  }
-  await compat__clearHeldMessages(app, conversationId);
-  const decided = new Set(read.map((inbound) => inbound.inboundMessageId));
-  const later = await readHeld(app, conversationId);
-  if (later.some((inbound) => !decided.has(inbound.inboundMessageId))) {
-    await compat__markHeldMessage(app, conversationId);
   }
 }
 
@@ -291,7 +274,7 @@ async function isAccepted(
   inbound: InboundMessage,
 ): Promise<boolean> {
   return await hasInput(engineCtx, {
-    conversationId: inbound.conversationId,
+    threadId: inbound.threadId,
     idempotencyKey: inbound.inboundMessageId,
   });
 }
@@ -317,11 +300,11 @@ async function decideBatch(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   args: {
     batch: HeldMessage[];
-    conversationContext: string | undefined;
-    conversationId: string;
+    threadContext: string | undefined;
+    threadId: string;
   },
 ): Promise<SubscribedReplyDecision> {
-  const { batch, conversationId } = args;
+  const { batch, threadId } = args;
   const first = batch[0]!;
   const latest = batch.at(-1)!;
   const text = combineTurnText(
@@ -331,10 +314,10 @@ async function decideBatch(
   const decision = await policy({
     rawText: text.rawText,
     text: text.userText,
-    conversationContext: args.conversationContext,
+    threadContext: args.threadContext,
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
-      conversationId,
+      threadId,
       slackThreadId: first.saved.thread.id,
       actorId: first.message.author.userId,
       channelId: first.saved.thread.channelId,
@@ -342,7 +325,7 @@ async function decideBatch(
   });
   if (decision.costUsd !== undefined) {
     await recordSubscribedReplyRoute(app, {
-      conversationId,
+      threadId,
       costUsd: decision.costUsd,
       reason: decision.reason,
       runId: latest.inbound.inboundMessageId,
@@ -359,18 +342,18 @@ async function applyDecision(
   app: PassiveRouteApp,
   args: {
     batch: HeldMessage[];
-    conversationId: string;
+    threadId: string;
     decision: SubscribedReplyDecision;
   },
 ): Promise<BatchOutcome> {
-  const { batch, conversationId, decision } = args;
+  const { batch, threadId, decision } = args;
   if (decision.shouldUnsubscribe) {
-    await optOut(app, conversationId, batch[0]!.saved);
-    await skipBatch(app, conversationId, batch, decision);
+    await optOut(app, threadId, batch[0]!.saved);
+    await skipBatch(app, threadId, batch, decision);
     return "opted_out";
   }
   if (!decision.shouldReply) {
-    await skipBatch(app, conversationId, batch, decision);
+    await skipBatch(app, threadId, batch, decision);
     return "skipped";
   }
   await acceptBatch(app, batch);
@@ -395,7 +378,7 @@ async function skipBatch(
     }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
-      conversationId: threadId,
+      threadId,
       message: entry.message,
       skippedReason: decision.reason,
     });
@@ -407,7 +390,7 @@ async function optOut(
   threadId: string,
   saved: SlackMessageMetadata,
 ): Promise<void> {
-  await cancelSubscriptions(app, { conversationId: threadId });
+  await cancelSubscriptions(app, { threadId });
   await app.state.unsubscribe(saved.thread.id);
   const adapter = app.slackAdapter();
   await runWithSlackInstallation(app, {
@@ -444,7 +427,7 @@ async function acceptBatch(
       app,
       batch.map((entry) => entry.inbound),
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         slackBotUserId: adapter.botUserId,
         slackReceipt: true,
       },

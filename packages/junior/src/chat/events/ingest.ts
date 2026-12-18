@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { logException, logInfo } from "@/chat/logging";
 import { resolveEventAuthor } from "@/chat/identities/trust";
 import {
@@ -35,7 +34,6 @@ export async function ingestEvent(
   options: {
     admit?: (subscription: Watch) => Promise<boolean>;
     nowMs?: number;
-    queue: ThreadWorkQueue;
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
@@ -84,7 +82,7 @@ export async function ingestEvent(
   const turnThreads = new Set<string>();
   const quietIn = await quietThreads(app, subscriptions, event.eventType);
   const isQuiet = (subscription: Watch) =>
-    quietIn.has(subscription.conversationId) &&
+    quietIn.has(subscription.threadId) &&
     isQuietEvent(subscription, event.eventType);
   const ordered = [...subscriptions].sort(
     (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
@@ -110,7 +108,7 @@ export async function ingestEvent(
           if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
-            if (!turnThreads.has(current.conversationId)) {
+            if (!turnThreads.has(current.threadId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -120,12 +118,11 @@ export async function ingestEvent(
             doneBy,
             event,
             people,
-            queue: options.queue,
             state: options.state,
             subscription: current,
           });
           if (result.status === "held") return false;
-          turnThreads.add(current.conversationId);
+          turnThreads.add(current.threadId);
           return result.status === "appended";
         },
       });
@@ -153,7 +150,7 @@ async function quietThreads(
     ...new Set(
       subscriptions
         .filter((subscription) => isQuietEvent(subscription, eventType))
-        .map((subscription) => subscription.conversationId),
+        .map((subscription) => subscription.threadId),
     ),
   ];
   const quiet = await Promise.all(
