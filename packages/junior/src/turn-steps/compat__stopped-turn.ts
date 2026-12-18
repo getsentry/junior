@@ -1,81 +1,54 @@
-import { and, asc, inArray, isNotNull } from "drizzle-orm";
+import { and, inArray, isNotNull } from "drizzle-orm";
 import { stopEndsWaitingInputAsTurn } from "@/threads/kind-behavior";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { turnStartedKey } from "@/threads/turn-keys";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
-import { compat__inputMessageEvent } from "./compat__inputs-read";
-import { compat__personMessageId } from "./compat__message-id";
+import { compat__unwrittenInputEvents } from "./compat__inputs-read";
 import type { HostEngineContext } from "./engine-context";
-import { inputSource } from "./input-source";
+import { turnInputPayloadSchema } from "./input-payload";
 
 export async function compat__writeStoppedTurn(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
   stoppedTurnIds: readonly string[],
-  dropped: ReadonlyArray<{ inputId: string; source: TurnSource }>,
+  dropped: ReadonlyArray<{
+    inputId: string;
+    source: TurnSource;
+    payload: unknown;
+  }>,
+  returnedToUserIds: readonly string[],
 ): Promise<void> {
-  const inputIds = dropped
-    .filter((input) => stopEndsWaitingInputAsTurn(input.source.kind))
-    .map((input) => input.inputId);
-  if (inputIds.length === 0 || (await anyStarted(executor, stoppedTurnIds))) {
+  const ended = dropped.filter((input) =>
+    stopEndsWaitingInputAsTurn(input.source.kind),
+  );
+  const returned = (input: { payload: unknown }) => {
+    const { actor } = turnInputPayloadSchema.parse(input.payload);
+    return actor.platform === "web" && returnedToUserIds.includes(actor.userId);
+  };
+  const inputIds = (
+    ended.some(returned) && (await anyStarted(executor, stoppedTurnIds))
+      ? ended.filter((input) => !returned(input))
+      : ended
+  ).map((input) => input.inputId);
+  if (inputIds.length === 0) {
     return;
   }
-  const rows = await executor
-    .db()
-    .select({
-      inputId: juniorTurnInbox.id,
-      actorIdentityId: juniorTurnInbox.actorIdentityId,
-      payload: juniorTurnInbox.payload,
-      sentAt: juniorTurnInbox.sentAt,
-      source: juniorTurnInbox.source,
-    })
-    .from(juniorTurnInbox)
-    .where(inArray(juniorTurnInbox.id, [...inputIds]))
-    .orderBy(
-      asc(juniorTurnInbox.sentAt),
-      asc(juniorTurnInbox.createdAt),
-      asc(juniorTurnInbox.idempotencyKey),
-    );
-  const [first] = rows;
-  if (!first) {
+  const started = await compat__unwrittenInputEvents(
+    { executor },
+    (firstInputId) => `compat_stopped_${firstInputId}`,
+    inArray(juniorTurnInbox.id, inputIds),
+    "turn cancelled",
+  );
+  if (!started) {
     return;
   }
-  const turnId = `compat_stopped_${first.inputId}`;
-  const nowMs = Date.now();
-  const messages = rows.map((row, index) => {
-    const message = compat__inputMessageEvent(row, index === 0);
-    return {
-      ...message,
-      data: {
-        ...message.data,
-        meta: {
-          ...message.data.meta,
-          replied: false,
-          skippedReason: "turn cancelled",
-        },
-      },
-    };
-  });
+  const { turnId } = started;
   await createSqlThreadEventStore(executor, state).append(threadId, [
-    ...messages,
-    {
-      idempotencyKey: turnStartedKey(turnId),
-      createdAtMs: nowMs,
-      data: {
-        type: "turn_started" as const,
-        turnId,
-        inputMessageIds: rows.map(compat__personMessageId),
-        surface:
-          inputSource(first.source).kind === "slack"
-            ? ("slack" as const)
-            : ("api" as const),
-      },
-    },
+    ...started.events,
     {
       idempotencyKey: turnTerminalKey(turnId),
-      createdAtMs: nowMs,
+      createdAtMs: Date.now(),
       data: {
         type: "turn_completed" as const,
         turnId,

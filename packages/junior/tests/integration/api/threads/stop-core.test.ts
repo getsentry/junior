@@ -410,7 +410,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toBe(cutoffMs);
   });
 
-  it("does not return the input that the running core Turn already shows in the transcript", async () => {
+  it("does not return the input that the running core Turn already shows in the transcript, and records another person's dropped message as cancelled", async () => {
     const configured = patchConfig(testApp(), {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
@@ -430,6 +430,7 @@ describe("conversation stop API on the core Turn engine", () => {
       ([topic]) => topic === TURN_WAKE_TOPIC,
     )!;
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    let bobQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
@@ -443,6 +444,18 @@ describe("conversation stop API on the core Turn engine", () => {
               threadId: created.threadId,
               idempotencyKey: "core-stop-queued",
               message: "Also check the canary.",
+            },
+            { threadStore, state },
+          );
+          bobQueued = await appendAndEnqueueWebMessage(
+            configured,
+            {
+              actor: webActorFromUser(
+                await signedInViewer(configured, "bob@example.com"),
+              ),
+              threadId: created.threadId,
+              idempotencyKey: "core-stop-bob",
+              message: "Bob's queued note.",
             },
             { threadStore, state },
           );
@@ -468,12 +481,15 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(
       projectThreadMessages(
         await configured.stores.events.loadMessageHistory(created.threadId),
-      ).map((message) => message.text),
-    ).toEqual(["Check the deploy."]);
+      ).map((message) => [message.text, message.meta?.skippedReason]),
+    ).toEqual([
+      ["Check the deploy.", undefined],
+      ["Bob's queued note.", "turn cancelled"],
+    ]);
     expect(stopThreadTurnResponseSchema.parse(stopped)).toEqual({
       threadId: created.threadId,
       status: "requested",
-      stoppedInboundMessageIds: [queued!.messageId],
+      stoppedInboundMessageIds: [queued!.messageId, bobQueued!.messageId],
       stoppedMessages: [
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],

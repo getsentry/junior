@@ -81,6 +81,7 @@ export async function stopThreadTree(
     threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
+    returnedToUserIds?: readonly string[] | undefined;
     sentAtOrBeforeMs?: number;
     state?: StateAdapter | undefined;
     stoppedAtMs: number;
@@ -231,7 +232,10 @@ function once(callback: (() => void) | undefined): () => void {
 function coreStopOptions(
   app: Pick<AppContext, "sql" | "state">,
   threadId: string,
-  options: { sentAtOrBeforeMs?: number | undefined },
+  options: {
+    returnedToUserIds?: readonly string[] | undefined;
+    sentAtOrBeforeMs?: number | undefined;
+  },
 ): StopTurnsOptions {
   return {
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
@@ -243,6 +247,7 @@ function coreStopOptions(
         threadId,
         stopped.turnIds,
         unclaimedOf(stopped),
+        options.returnedToUserIds ?? [],
       );
       if (stopped.turnIds.length > 0 || stopped.dropped.length > 0) {
         await compat__recordCoreProgress(app.sql.db(), threadId, Date.now());
