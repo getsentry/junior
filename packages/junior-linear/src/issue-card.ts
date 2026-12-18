@@ -59,6 +59,9 @@ const issueSchema = z
 const issueResultSchema = z.union([
   issueSchema,
   z.object({ issue: issueSchema }).transform(({ issue }) => issue),
+  z
+    .object({ entities: z.tuple([issueSchema]) })
+    .transform(({ entities: [issue] }) => issue),
 ]);
 
 export type LinearIssue = z.output<typeof issueSchema>;

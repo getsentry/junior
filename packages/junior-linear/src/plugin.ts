@@ -13,7 +13,7 @@ import {
 } from "./events/issue.js";
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
-import { linearIssueLinks } from "./links/issues.js";
+import { LINEAR_ISSUE_READ_TOOLS, linearIssueLinks } from "./links/issues.js";
 import { addRequestFooter } from "./request-footer.js";
 import { issueTeam, rememberTeams, teamKeyById } from "./teams.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
@@ -236,7 +236,7 @@ export function linearPlugin(
       mcp: {
         transport: "http",
         url: "https://mcp.linear.app/mcp",
-        viewerTools: ["get_issue"],
+        viewerTools: [...LINEAR_ISSUE_READ_TOOLS],
         guardian: { skipReview: [...LINEAR_READ_TOOLS] },
       },
       name: "linear",
