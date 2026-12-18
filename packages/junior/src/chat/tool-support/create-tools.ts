@@ -70,6 +70,8 @@ import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
+import { createShowHtmlPageTool } from "@/chat/tools/show-html-page";
+import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
@@ -675,6 +677,19 @@ const RUN_BUILT_TOOL_BUILDERS = {
       run.state,
       (input) => readSandboxFileUpload(run.context.workspace, input),
       attachments,
+    );
+  },
+  showHtmlPage: (run) => {
+    const attachments = attachmentStore(run);
+    if (!attachments) return undefined;
+    const post = run.slack?.post;
+    return createShowHtmlPageTool(
+      run.context.app,
+      run.state,
+      attachments,
+      post && resolveChannelCapabilities(post.locationChannelId).canSendFiles
+        ? slackFileDelivery(run.context.app, post, run.context.threadId, true)
+        : undefined,
     );
   },
   loadAttachment: (run) => {

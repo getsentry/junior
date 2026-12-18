@@ -90,14 +90,26 @@ export async function sendFiles(
   materializeFile: MaterializeFile,
   output: {
     attachments?: FileAttachments | undefined;
-    delivery?: FileDelivery;
+    delivery?: FileDelivery | undefined;
+  },
+): Promise<z.output<typeof sendFilesResultSchema>> {
+  const materializedFiles = await mapBounded(normalizeFiles(files), (file) =>
+    materializeFile(file),
+  );
+  return deliverFiles(app, materializedFiles, options, state, output);
+}
+
+export async function deliverFiles(
+  app: Pick<AppContext, "stores">,
+  materializedFiles: SandboxFileUpload[],
+  options: { toolCallId?: string | undefined },
+  state: ToolState,
+  output: {
+    attachments?: FileAttachments | undefined;
+    delivery?: FileDelivery | undefined;
   },
 ): Promise<z.output<typeof sendFilesResultSchema>> {
   const { attachments, delivery } = output;
-  const filesToSend = normalizeFiles(files);
-  const materializedFiles = await mapBounded(filesToSend, (file) =>
-    materializeFile(file),
-  );
   const operationKey = createOperationKey("sendFiles", {
     conversation_id: attachments?.threadId,
     delivery: delivery?.key,
