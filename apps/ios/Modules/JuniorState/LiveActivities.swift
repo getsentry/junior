@@ -31,6 +31,7 @@ extension AppModel {
         self?.sendPushTokens(of: activity)
       }
     }
+    Task { [weak self] in _ = try? await self?.liveActivitySettings() }
     Task { [weak self] in
       for await token in Activity<ThreadActivityAttributes>.pushToStartTokenUpdates {
         await self?.sendToken(.saveApnsToken, token, ["kind": "apns_live_activity_start"])
@@ -44,7 +45,8 @@ extension AppModel {
     guard liveActivity(thread.threadId) != nil else { return }
     let state = ThreadActivityAttributes.ContentState(
       status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title)
-    let content = ActivityContent(state: state, staleDate: nil)
+    let staleDate = working ? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60)) : nil
+    let content = ActivityContent(state: state, staleDate: staleDate)
     let threadId = thread.threadId.rawValue
     Task { await Self.show(content, threadId: threadId, ending: !working) }
   }
@@ -118,15 +120,18 @@ extension AppModel {
     ).enabled
   }
 
-  /// Whether a Live Activity shows the work of each pinned Thread.
-  public func liveActivityPinnedThreads() async throws -> Bool {
-    try await call(.getLiveActivitySettings, as: LiveActivitySettings.self).pinnedThreads
+  public func liveActivitySettings() async throws -> LiveActivitySettings {
+    let settings = try await call(.getLiveActivitySettings, as: LiveActivitySettings.self)
+    liveActivityStaleMinutes = settings.staleMinutes
+    return settings
   }
 
-  public func setLiveActivityPinnedThreads(_ pinnedThreads: Bool) async throws -> Bool {
-    try await call(
-      .saveLiveActivitySettings, ["pinnedThreads": .bool(pinnedThreads)], as: LiveActivitySettings.self
-    ).pinnedThreads
+  /// Save the settings that `changes` names, such as `pinnedThreads` or
+  /// `staleMinutes`.
+  public func saveLiveActivitySettings(_ changes: [String: JSONValue]) async throws -> LiveActivitySettings {
+    let settings = try await call(.saveLiveActivitySettings, changes, as: LiveActivitySettings.self)
+    liveActivityStaleMinutes = settings.staleMinutes
+    return settings
   }
 }
 
@@ -140,6 +145,9 @@ private struct EnabledLiveActivity: Decodable, Sendable {
   var enabled: Bool
 }
 
-private struct LiveActivitySettings: Decodable, Sendable {
-  var pinnedThreads: Bool
+/// `getLiveActivitySettings`: whether a Live Activity shows each pinned
+/// Thread, and after how many minutes with no update it shows as stale.
+public struct LiveActivitySettings: Decodable, Sendable, Equatable {
+  public var pinnedThreads: Bool
+  public var staleMinutes: Int
 }

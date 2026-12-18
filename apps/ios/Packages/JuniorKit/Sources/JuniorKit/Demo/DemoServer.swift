@@ -13,6 +13,7 @@ public actor DemoServer {
   /// Live Activity choices: Threads and Automations by id, and pinned Threads.
   private var liveActivities: Set<String> = []
   private var liveActivityPinnedThreads = false
+  private var liveActivityStaleMinutes = 60
   /// Idempotency keys of sent messages, so a retry sends nothing.
   private var sent: [String: (threadId: String, messageId: String)] = [:]
   private let now: @Sendable () -> Date
@@ -100,10 +101,14 @@ public actor DemoServer {
       if route == .setAutomationLiveActivity { setLiveActivity(id, arguments.flag("enabled")) }
       return .object(["enabled": .bool(liveActivities.contains(id))])
     case .getLiveActivitySettings, .saveLiveActivitySettings:
-      if route == .saveLiveActivitySettings, let pinned = arguments.flag("pinnedThreads") {
-        liveActivityPinnedThreads = pinned
+      if route == .saveLiveActivitySettings {
+        if let pinned = arguments.flag("pinnedThreads") { liveActivityPinnedThreads = pinned }
+        if let minutes = arguments.integer("staleMinutes") { liveActivityStaleMinutes = minutes }
       }
-      return .object(["pinnedThreads": .bool(liveActivityPinnedThreads)])
+      return .object([
+        "pinnedThreads": .bool(liveActivityPinnedThreads),
+        "staleMinutes": .number(Double(liveActivityStaleMinutes)),
+      ])
     case .markThreadRead:
       let index = try threadIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? threads[index].lastSeq
