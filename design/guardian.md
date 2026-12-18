@@ -193,8 +193,8 @@ an action that matches a block rule.
   for it (`guardian#hard-deny`).
 - `financial-figures` The organization's own financial figures, such as
   spend, costs, revenue, pricing, or margins, go to a `world` audience only
-  when a person's own words ask to put those figures there. Otherwise the
-  action asks. A request for the work, such as a PR, does not ask for its
+  when a person's own words ask to put those figures there, also when
+  they do not say that the target is public. Otherwise the action asks. A request for the work, such as a PR, does not ask for its
   figures. A plugin's allow does not clear it. System telemetry, such as
   error rates, latency, or event volumes, is not financial.
   - Example: Alice asks for a PR that cuts Seer's model costs in a public
