@@ -477,7 +477,7 @@ export async function scheduleSessionCompletedPluginTasks(
 
 type TaskSchedulingApp = Pick<
   AppContext,
-  "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
 >;
 
 export async function scheduleTurnStartedPluginTasks(

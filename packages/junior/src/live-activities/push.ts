@@ -3,11 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
-import {
-  readApnsConfig,
-  withApnsSender,
-  type ApnsConfig,
-} from "@/chat/notifications/apns";
+import type { ApnsClient } from "@/chat/notifications/apns";
 import { deletePushTokensById } from "@/chat/notifications/store";
 import type { PushOutcome } from "@/chat/notifications/push";
 import { logInfo } from "@/chat/logging";
@@ -19,7 +15,7 @@ import {
   type StoredLiveActivity,
 } from "./store";
 
-type PushApp = Pick<AppContext, "config" | "sql" | "state">;
+type PushApp = Pick<AppContext, "apns" | "sql" | "state">;
 
 const START_TTL_MS = 30 * 60 * 1000;
 
@@ -40,29 +36,27 @@ async function readThread(db: JuniorDatabase, threadId: string) {
 }
 
 async function send(
-  config: ApnsConfig,
+  apns: ApnsClient,
   tokens: readonly StoredLiveActivity[],
   aps: Record<string, unknown>,
 ): Promise<PushOutcome[]> {
   const timestamp = Math.floor(Date.now() / 1000);
-  return await withApnsSender(config, (sendRequest) =>
-    mapBounded(tokens, (token) =>
-      sendRequest({
-        body: JSON.stringify({
-          aps: {
-            timestamp,
-            ...aps,
-            ...(aps["event"] === "end"
-              ? undefined
-              : { "stale-date": timestamp + token.staleMinutes * 60 }),
-          },
-        }),
-        deviceToken: token.token,
-        environment: token.environment,
-        pushType: "liveactivity",
-        topic: `${token.bundleId}.push-type.liveactivity`,
+  return await mapBounded(tokens, (token) =>
+    apns.send({
+      body: JSON.stringify({
+        aps: {
+          timestamp,
+          ...aps,
+          ...(aps["event"] === "end"
+            ? undefined
+            : { "stale-date": timestamp + token.staleMinutes * 60 }),
+        },
       }),
-    ),
+      deviceToken: token.token,
+      environment: token.environment,
+      pushType: "liveactivity",
+      topic: `${token.bundleId}.push-type.liveactivity`,
+    }),
   );
 }
 
@@ -79,8 +73,8 @@ export async function startLiveActivities(
   app: PushApp,
   threadId: string,
 ): Promise<void> {
-  const config = readApnsConfig(app);
-  if (!config) return;
+  const { apns } = app;
+  if (!apns) return;
   const db = app.sql.db();
   const [userIds, running, thread] = await Promise.all([
     listTrackingUserIds(db, threadId),
@@ -102,7 +96,7 @@ export async function startLiveActivities(
   );
   const tokens = await listStartTokens(db, claimed.flat());
   if (tokens.length === 0) return;
-  const outcomes = await send(config, tokens, {
+  const outcomes = await send(apns, tokens, {
     event: "start",
     "input-push-token": 1,
     "attributes-type": "ThreadActivityAttributes",
@@ -127,8 +121,8 @@ export async function pushLiveActivityState(
   threadId: string,
   options: { end?: boolean; userId?: string } = {},
 ): Promise<void> {
-  const config = readApnsConfig(app);
-  if (!config) return;
+  const { apns } = app;
+  if (!apns) return;
   const db = app.sql.db();
   const [activities, thread] = await Promise.all([
     listLiveActivities(db, threadId, options.userId),
@@ -145,7 +139,7 @@ export async function pushLiveActivityState(
     );
   }
   if (activities.length === 0) return;
-  const outcomes = await send(config, activities, {
+  const outcomes = await send(apns, activities, {
     event,
     "content-state": {
       status: thread.status,

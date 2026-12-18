@@ -5,7 +5,7 @@ import { pushLiveActivityState, startLiveActivities } from "./push";
 export const LIVE_ACTIVITIES_REGISTRATION_NAME = "live-activities";
 
 export function liveActivitiesRegistration(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "sql" | "state">,
 ): PluginRegistration {
   return {
     manifest: {

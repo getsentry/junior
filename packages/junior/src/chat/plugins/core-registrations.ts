@@ -23,7 +23,6 @@ import {
   NOTIFICATIONS_REGISTRATION_NAME,
   notificationsTaskRegistration,
 } from "@/chat/notifications/task";
-import { readApnsConfig } from "@/chat/notifications/apns";
 import { readPushConfig } from "@/chat/notifications/push";
 import {
   LIVE_ACTIVITIES_REGISTRATION_NAME,
@@ -82,6 +81,6 @@ export function coreRegistrations(
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
-    ...(readApnsConfig(app) ? [liveActivitiesRegistration(app)] : []),
+    ...(app.apns ? [liveActivitiesRegistration(app)] : []),
   ];
 }

@@ -8,7 +8,6 @@ import {
   type SignedInOperation,
   writeAnnotations,
 } from "@/api/operation";
-import { readApnsConfig } from "@/chat/notifications/apns";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
 import { apnsTokenBodySchema } from "@/api/schema/notification";
@@ -79,7 +78,7 @@ export const startLiveActivityOperation = defineOperation({
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, { threadId, ...activity }, { app }) => {
-    if (!readApnsConfig(app)) {
+    if (!app.apns) {
       throwApiError(503, "Apple push notifications are not configured.");
     }
     await requireThread(app, viewer, threadId);
