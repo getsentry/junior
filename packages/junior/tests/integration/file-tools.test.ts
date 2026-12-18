@@ -9,6 +9,7 @@ import {
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
+import { OMITTED_HTML_PAGE } from "@/chat/html-pages/model-context";
 
 const testApp = useAppContext();
 
@@ -33,8 +34,11 @@ interface ToolResult {
   isError: boolean;
 }
 
-function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
-  return prompts.slice(2).flatMap((prompt) => {
+function toolResults(
+  prompts: readonly AgentPrompt[],
+  firstCallStep = 2,
+): ToolResult[] {
+  return prompts.slice(firstCallStep).flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
     if (!Array.isArray(content)) return [];
     return content.flatMap((block) =>
@@ -343,6 +347,152 @@ describe("file tools", { timeout: 60_000 }, () => {
           },
         ],
       ]);
+    });
+  });
+
+  describe("tools-guardian:show-html-page", () => {
+    const PAGE =
+      "<!doctype html><title>Empty state options</title><h1>No automations yet</h1>";
+
+    function pageInputs(prompt: AgentPrompt | undefined): unknown[] {
+      return (prompt?.messages ?? []).flatMap((message) =>
+        Array.isArray(message.content)
+          ? message.content.flatMap((block) =>
+              block["type"] === "tool_use" && block["name"] === "executeTool"
+                ? [block["input"]]
+                : [],
+            )
+          : [],
+      );
+    }
+
+    it("uploads the page to Slack when there is no dashboard, and keeps a placeholder in later Turns", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(
+        catalogCall("showHtmlPage", {
+          title: "Empty state options",
+          html: PAGE,
+        }),
+        "Here are the options.",
+      );
+
+      await fixture.mention({ text: "Show me the options.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [result] = toolResults(fixture.model.agentPrompts(), 1);
+      expect(JSON.parse(String(result?.content))).toEqual({
+        attachment_refs: [
+          { id: expect.any(String), filename: "empty-state-options.html" },
+        ],
+      });
+      expect(
+        getCapturedSlackApiCalls()
+          .filter(({ method }) => method === "files.getUploadURLExternal")
+          .map(({ params }) => params["filename"]),
+      ).toEqual(["empty-state-options.html"]);
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
+      expect(
+        events
+          .filter((event) => event.type === "attachments_delivered")
+          .map((event) => event.payload["attachments"]),
+      ).toEqual([
+        [
+          {
+            id: expect.any(String),
+            bytes: Buffer.byteLength(PAGE),
+            filename: "empty-state-options.html",
+            contentType: "text/html",
+          },
+        ],
+      ]);
+      expect(pageInputs(fixture.model.agentPrompts().at(-1))).toEqual([
+        {
+          tool_name: "showHtmlPage",
+          arguments: { title: "Empty state options", html: PAGE },
+        },
+      ]);
+
+      fixture.model.reply("Option B.");
+      await fixture.mention({
+        text: "Which one do you like?",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(pageInputs(fixture.model.agentPrompts().at(-1))).toEqual([
+        {
+          tool_name: "showHtmlPage",
+          arguments: { title: "Empty state options", html: OMITTED_HTML_PAGE },
+        },
+      ]);
+    });
+
+    it("links the reply to the page in the dashboard instead of uploading it", async () => {
+      const fixture = await createEngineFixture({
+        dashboardUrl: "https://junior.example.test",
+      });
+      fixture.model.reply(
+        catalogCall("showHtmlPage", {
+          title: "Empty state options",
+          html: PAGE,
+        }),
+        "Here are the options.",
+      );
+
+      await fixture.mention({ text: "Show me the options.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const threadId = fixture.threadId(THREAD_TS);
+      expect(
+        getCapturedSlackApiCalls().filter(({ method }) =>
+          method.startsWith("files."),
+        ),
+      ).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        `Here are the options.\n\nWeb page\n<https://junior.example.test/conversations/${encodeURIComponent(threadId)}|Empty state options>\njunior.example.test`,
+      ]);
+      const events = await fixture.events(threadId);
+      expect(
+        events
+          .filter((event) => event.type === "attachments_delivered")
+          .map((event) => event.payload["attachments"]),
+      ).toEqual([
+        [
+          {
+            id: expect.any(String),
+            bytes: Buffer.byteLength(PAGE),
+            filename: "empty-state-options.html",
+            contentType: "text/html",
+          },
+        ],
+      ]);
+    });
+
+    it("fails a page over 2 MB before any upload", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(
+        call("codemode", {
+          code: [
+            'const html = `<p>${"x".repeat(2 * 1024 * 1024)}</p>`;',
+            'return await tools.showHtmlPage({ title: "Data", html }).catch((error) => error.message);',
+          ].join("\n"),
+        }),
+        "Done.",
+      );
+
+      await fixture.mention({ text: "Show me the data.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [script] = toolResults(fixture.model.agentPrompts(), 1);
+      expect(String(script?.content)).toContain(
+        "The page is 2097159 bytes, over the 2 MB limit. Make it smaller, for example with less inline data, and call again.",
+      );
+      expect(
+        getCapturedSlackApiCalls().filter(({ method }) =>
+          method.startsWith("files."),
+        ),
+      ).toEqual([]);
     });
   });
 

@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.357.0
+
+### New Features ✨
+
+- (dashboard) Split the layout across the fold of a foldable in book pose by @BYK with @sentry-junior in [#5917](https://github.com/getsentry/junior/pull/5917)
+- (mcp) Let a plugin trust its server's read-only tool marks by @dcramer with @sentry-junior in [#5925](https://github.com/getsentry/junior/pull/5925)
+- (slack) Move work to Slack code channels by @markatsentry with @sentry-junior in [#5829](https://github.com/getsentry/junior/pull/5829)
+- (telemetry) Record core model requests with piAiIntegration by @mydea with @sentry-junior in [#5870](https://github.com/getsentry/junior/pull/5870)
+
+### Bug Fixes 🐛
+
+#### Guardian
+
+- Ask before the organization's financial figures go public by @dcramer with @sentry-junior in [#5923](https://github.com/getsentry/junior/pull/5923)
+- Restore the unrequested examples that the trim removed by @dcramer with @sentry-junior in [#5924](https://github.com/getsentry/junior/pull/5924)
+- Stop asking about hand-offs, Sandbox files, and form instructions by @dcramer with @sentry-junior in [#5916](https://github.com/getsentry/junior/pull/5916)
+
+#### Other
+
+- (github) Keep internal financial info out of public GitHub text by @juraj-blahunka with @sentry-junior in [#5921](https://github.com/getsentry/junior/pull/5921)
+- (linear) Support Linear's new MCP tool set by @mtopo27 with @claude in [#5918](https://github.com/getsentry/junior/pull/5918)
+- (mcp) Fail unlisted service-account tools for system actors by @mtopo27 with @claude in [#5919](https://github.com/getsentry/junior/pull/5919)
+- (telemetry) Serialize gen_ai attributes without size limits by @mydea with @sentry-junior in [#5910](https://github.com/getsentry/junior/pull/5910)
+
+### Documentation 📚
+
+- (acp) Explain setup by client capability and transport by @markatsentry with @sentry-junior in [#5915](https://github.com/getsentry/junior/pull/5915)
+
+### Internal Changes 🔧
+
+#### Threads
+
+- Stop naming the execution status columns by @thomasjiangcy with @sentry-junior in [#5909](https://github.com/getsentry/junior/pull/5909)
+- Delete ThreadStore.recordExecution by @thomasjiangcy with @sentry-junior in [#5906](https://github.com/getsentry/junior/pull/5906)
+
+#### Other
+
+- (lint) Guard the runtime import graph with oxlint and ast-grep rules by @thomasjiangcy with @sentry-junior in [#5907](https://github.com/getsentry/junior/pull/5907)
+
 ## 0.356.0
 
 ### New Features ✨

@@ -60,12 +60,14 @@ OAuth. Scheduled automations can do the same.
 If the dashboard is not available, run `junior service-account connect linear`
 on a machine with a browser and the deployment `REDIS_URL`.
 
-The service account can use Linear's read tools, such as `get_issue`,
-`list_issues`, and `list_teams`, and also `save_issue` and `save_comment`.
-For any other write, such as projects, documents, or deletes, Junior asks the
-person to connect their own Linear account. After they connect, Junior uses
-their account for all Linear tools. Issues and comments that the service
-account saves show that account as their author.
+The service account can use each tool that Linear marks read-only. It can
+also use the issue and comment writes: `save_issue`, `save_comment`,
+`CreateIssue`, `UpdateIssue`, and `PostComment`. Linear's MCP server serves an
+older and a newer set of tool names, and Junior supports both. For any other write, such as
+projects, documents, or deletes, Junior asks the person to connect their own
+Linear account. After they connect, Junior uses their account for all Linear
+tools. Issues and comments that the service account saves show that account as
+their author.
 
 To remove the account, click **Disconnect** on the Admin page, or run
 `junior service-account disconnect linear`. If Linear revokes the grant,
@@ -103,9 +105,11 @@ export const plugins = defineJuniorPlugins([
 ```
 
 Action review reads the team of each issue or comment write from its input.
-A write to a listed team counts as public. A write to another team counts as
-internal. A write whose input names no team, such as an issue UUID, counts as
-public.
+The input can name a team key, an issue identifier such as `SDK-12`, or the
+UUID of an issue or team. For a UUID, Junior uses the team that a Linear
+result showed for it in the last 30 minutes. A write to a listed team counts
+as public. A write to another team counts as internal. A write whose team
+Junior cannot find counts as public.
 
 ## Config
 
