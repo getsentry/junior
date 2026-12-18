@@ -84,6 +84,7 @@ import {
   compat__webMessage,
   type CompatVisibleMessage,
 } from "./compat__input-message";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createEngineContext } from "./engine-context";
 import { turnGroupKey } from "./group-key";
 import {

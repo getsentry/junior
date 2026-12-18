@@ -12,6 +12,7 @@ import {
   type ObjectLinkRead,
   type ObjectLinkType,
 } from "./link-types";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { readObjectLinkTypes, resolveObjectLinks } from "./resolve";
 
 export interface ObjectCardSource {
