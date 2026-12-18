@@ -16,6 +16,7 @@ import {
   type SignInWaiter,
 } from "./auth-gate";
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
+import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { TurnMcp } from "./mcp";
 import type { TurnRequester } from "./requester";
 import type { TurnContextDeps } from "./turn-context";
@@ -81,6 +82,28 @@ export function withMcpAuthGate(
       return signIn
         ? await signInWait(deps, turn, signIn, result.details)
         : result;
+    },
+  };
+}
+
+export function withPluginMcpSignIn(
+  deps: TurnContextDeps,
+  turn: ClaimedTurn,
+  mcp: Pick<TurnMcp, "pendingSignIn">,
+  plugin: string | undefined,
+  tool: ToolDefinition,
+): ToolDefinition {
+  if (!plugin) return tool;
+  return {
+    ...tool,
+    async execute(args, context) {
+      try {
+        return await tool.execute(args, context);
+      } catch (error) {
+        const signIn = mcp.pendingSignIn(plugin);
+        if (!signIn || !isToolInputError(error)) throw error;
+        return await signInWait(deps, turn, signIn);
+      }
     },
   };
 }

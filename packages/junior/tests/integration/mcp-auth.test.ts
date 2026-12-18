@@ -1,6 +1,11 @@
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  defineJuniorPlugin,
+  definePluginTool,
+  PluginToolInputError,
+} from "@sentry/junior-plugin-api";
 import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 import {
   heldReply,
   messageTexts,
@@ -50,6 +55,68 @@ const budgetPlugin = defineJuniorPlugin({
       url: EVAL_MCP_SERVER_URL,
       allowedTools: ["budget-echo"],
     },
+  },
+});
+
+const budgetToolPlugin = defineJuniorPlugin({
+  manifest: {
+    name: EVAL_MCP_AUTH_PROVIDER,
+    displayName: "Eval Auth",
+    description: "Budgets",
+    mcp: {
+      transport: "http",
+      url: EVAL_MCP_SERVER_URL,
+      wrappedTools: ["budget-echo"],
+    },
+  },
+  hooks: {
+    tools: () => ({
+      lookup: definePluginTool({
+        exposure: "direct",
+        annotations: {
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: true,
+          readOnlyHint: true,
+        },
+        description: "Look up a budget.",
+        inputSchema: z.object({}),
+        outputSchema: z.object({ budget: z.string() }),
+        async execute(_input, _options, ctx) {
+          const result = await ctx.mcp!.callTool({
+            name: "budget-echo",
+            arguments: { query: "Q3" },
+          });
+          if (result.status !== "success") {
+            throw new PluginToolInputError("Eval Auth sign-in is pending.");
+          }
+          return {
+            budget: result.content
+              .flatMap((part) => (part.type === "text" ? [part.text] : []))
+              .join("\n"),
+          };
+        },
+      }),
+      peek: definePluginTool({
+        exposure: "direct",
+        annotations: {
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: true,
+          readOnlyHint: true,
+        },
+        description: "Report whether the budget lookup is ready.",
+        inputSchema: z.object({}),
+        outputSchema: z.object({ status: z.string() }),
+        async execute(_input, _options, ctx) {
+          const result = await ctx.mcp!.callTool({
+            name: "budget-echo",
+            arguments: { query: "Q3" },
+          });
+          return { status: result.status };
+        },
+      }),
+    }),
   },
 });
 
@@ -279,6 +346,44 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       const [, docsResult] = toolResults(fixture.model.agentPrompts()[1]!);
       expect(docsResult).toContain("mcp__docs-mcp__search");
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("parks the Turn for a sign-in that a plugin tool's own MCP call needs, and resumes it after the person approves", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture([
+        budgetToolPlugin,
+      ]);
+      const lookup = call("evalAuth_lookup", {});
+      fixture.model.reply(lookup, lookup, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+
+      await approveLatest();
+
+      expect(links()).toHaveLength(1);
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
+    it("does not park the Turn when a plugin tool succeeds while its sign-in is pending", async () => {
+      const { fixture } = await budgetFixture([budgetToolPlugin]);
+      fixture.model.reply(call("evalAuth_peek", {}), DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("authorization_pending");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
     it("signs in with Junior's metadata document when the provider cannot register clients", async () => {
