@@ -1051,6 +1051,28 @@ importers:
 
   packages/junior-maintenance: {}
 
+  packages/junior-mcp-gateway:
+    dependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.6.0
+        version: 2.6.0
+      p-limit:
+        specifier: 'catalog:'
+        version: 7.3.3
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(publint@0.3.21)(tsx@4.22.3)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/junior-notion:
     dependencies:
       '@sentry/junior-plugin-api':
