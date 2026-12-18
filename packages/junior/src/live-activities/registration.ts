@@ -21,6 +21,7 @@ export function liveActivitiesRegistration(
         },
       },
       updateLiveActivities: {
+        trigger: "turn_ended",
         async run(context) {
           await pushLiveActivityState(app, context.threadId);
         },
