@@ -146,13 +146,16 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     const fixture = await createEngineFixture({});
     fixture.model.reply("Done.", "Done again.", "Checked.", "Posted.");
     await fixture.linkSlackUser();
+    expect(
+      await request(fixture, "GET", "/api/live-activities/settings"),
+    ).toEqual({ available: false, pinnedThreads: false, staleMinutes: 60 });
     await saveStartToken(fixture);
     expect(
       await request(fixture, "PUT", "/api/live-activities/settings", {
         pinnedThreads: true,
         staleMinutes: 15,
       }),
-    ).toEqual({ pinnedThreads: true, staleMinutes: 15 });
+    ).toEqual({ available: true, pinnedThreads: true, staleMinutes: 15 });
     const threadId = await fixture.webMessage({ text: "watch this" });
     await fixture.drain();
     expect(apple).toEqual([]);

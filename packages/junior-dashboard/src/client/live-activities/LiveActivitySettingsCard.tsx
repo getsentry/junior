@@ -1,9 +1,4 @@
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LIVE_ACTIVITY_STALE_MINUTES,
   liveActivitySettingsSchema,
@@ -12,17 +7,13 @@ import {
 import { InlineError } from "../components/InlineError";
 import { Field, FieldLabel } from "../components/ui/field";
 import { NativeSelect } from "../components/ui/native-select";
-import { fetchDashboardJson, put } from "../http";
+import { put } from "../http";
 import { SettingFrame } from "../pages/settings/SettingFrame";
 import { LiveActivityCheckbox } from "./LiveActivityCheckbox";
-
-const SETTINGS_PATH = "/api/live-activities/settings";
-
-const settingsQuery = queryOptions({
-  queryKey: ["dashboard", "live-activity", SETTINGS_PATH],
-  queryFn: ({ signal }) =>
-    fetchDashboardJson(liveActivitySettingsSchema, SETTINGS_PATH, signal),
-});
+import {
+  LIVE_ACTIVITY_SETTINGS_PATH,
+  liveActivitySettingsQuery,
+} from "./liveActivitySettingsQuery";
 
 function minutesLabel(minutes: number): string {
   if (minutes < 60) return `${minutes} minutes`;
@@ -32,12 +23,14 @@ function minutesLabel(minutes: number): string {
 
 function StaleMinutesSelect() {
   const queryClient = useQueryClient();
-  const settings = useQuery(settingsQuery).data;
+  const settings = useQuery(liveActivitySettingsQuery).data;
   const save = useMutation({
     mutationFn: (staleMinutes: number) =>
-      put(liveActivitySettingsSchema, SETTINGS_PATH, { staleMinutes }),
+      put(liveActivitySettingsSchema, LIVE_ACTIVITY_SETTINGS_PATH, {
+        staleMinutes,
+      }),
     onSuccess: (saved) =>
-      queryClient.setQueryData(settingsQuery.queryKey, saved),
+      queryClient.setQueryData(liveActivitySettingsQuery.queryKey, saved),
   });
   const options = [
     ...new Set([
@@ -51,7 +44,7 @@ function StaleMinutesSelect() {
         Show as stale with no update for
       </FieldLabel>
       <NativeSelect
-        disabled={!settings || save.isPending}
+        disabled={!settings?.available || save.isPending}
         id="live-activity-stale-minutes"
         onChange={(event) => save.mutate(Number(event.currentTarget.value))}
         value={settings?.staleMinutes ?? ""}
@@ -82,8 +75,8 @@ export function LiveActivitySettingsCard() {
         className="mt-4"
         id="live-activity-pinned-threads"
         label="Show pinned threads"
-        path={SETTINGS_PATH}
-        query={settingsQuery}
+        path={LIVE_ACTIVITY_SETTINGS_PATH}
+        query={liveActivitySettingsQuery}
         schema={liveActivitySettingsSchema}
       />
       <StaleMinutesSelect />
