@@ -262,21 +262,21 @@ const { app } = await createApp({
 already joined. Leave it unset in production unless you are testing that path.
 
 `code-channels` gives a root Turn in a public Slack channel the
-`openCodeChannel` tool. The tool asks Slack to make a
-[code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
-a new Thread there with the task. Slack posts a card in the origin Slack
-thread. In the code channel, every message goes to that Thread, with no
-mention. Junior posts its replies at the top level. When a person writes in a
-Slack thread there, Junior replies in that thread. A code channel stays
-bound to its Thread when the flag turns off.
+`openCodeChannel` tool. Slack makes a
+[code channel](https://docs.slack.dev/ai/slack-code/) for the work and posts a
+card in the origin Slack thread. A new Thread starts there with the task. When
+Slack refuses, the work stays in the origin Slack thread.
 
-When someone mentions Junior at the top level of a public code channel that
-Junior did not make, Junior takes the channel and starts a Thread there. While
-a Turn runs, the channel shows that Junior is working. After the Turn, it
-shows that Junior waits for an answer or is done. When the Thread has pull
-requests, Junior adds a tab for each one, puts their repositories in the
-context bar, and sets the pull request status of the channel.
-`closeCodeChannel` posts a summary and archives the channel.
+In a code channel, every message goes to its Thread, with no mention. Junior
+replies at the top level, or in a Slack thread when a person writes in one. A
+mention at the top level of a public code channel that Junior did not make
+binds that channel to a new Thread. A code channel stays bound to its Thread
+when the flag turns off.
+
+The channel shows when Junior is working, waits for an answer, or is ready for
+the next message. For each pull request of the Thread, Junior adds a tab and
+puts its repository in the context bar. It also sets the pull request status
+of the channel. `closeCodeChannel` posts a summary and archives the channel.
 
 Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
