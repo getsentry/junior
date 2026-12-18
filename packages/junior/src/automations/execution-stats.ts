@@ -169,7 +169,7 @@ export async function refreshAutomationLastRun(
 }
 
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   automationId: string,
   options: {
     threadId?: string;
