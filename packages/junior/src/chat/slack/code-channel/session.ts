@@ -6,7 +6,7 @@ import {
   codeRepositoryUrl,
   linkedCodeProviders,
 } from "@/chat/code/links";
-import { logException, logWarn } from "@/chat/logging";
+import { logWarn } from "@/chat/logging";
 import { SlackActionError } from "@/chat/slack/client";
 import { hasOpenQuestion } from "@/inbox/waiting";
 import {
@@ -102,10 +102,7 @@ async function bestEffort(task: () => Promise<void>): Promise<void> {
   try {
     await task();
   } catch (error) {
-    if (!(error instanceof SlackActionError)) {
-      logException(error, "slack.code_channel.sync_failed");
-      return;
-    }
+    if (!(error instanceof SlackActionError)) throw error;
     logWarn("slack.code_channel.sync_failed", {
       "exception.message": error.message,
       ...(error.apiError

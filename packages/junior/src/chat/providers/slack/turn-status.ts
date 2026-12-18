@@ -69,11 +69,7 @@ export async function showStepStatus(
     loadingMessages: string[];
   },
 ): Promise<StepStatus | undefined> {
-  const codeChannelStatus = await showCodeChannelStepStatus(
-    app,
-    engineCtx,
-    args,
-  );
+  const codeChannelStatus = await showCodeChannelStepStatus(app, args);
   if (codeChannelStatus) return codeChannelStatus;
   const target = slackStatusTarget(args.inputs);
   if (!target) return undefined;
@@ -159,8 +155,7 @@ export async function showStepStatus(
 
 async function showCodeChannelStepStatus(
   app: StepStatusApp,
-  engineCtx: Pick<EngineContext, "executor">,
-  args: { turnId: string; threadId: string },
+  args: { threadId: string },
 ): Promise<StepStatus | undefined> {
   const channel = await readThreadCodeChannel(app, args.threadId);
   if (!channel) return undefined;
@@ -168,16 +163,17 @@ async function showCodeChannelStepStatus(
     showCodeChannelStatus(app, channel.channelId, "processing"),
   );
   return {
-    afterCall: async (_call, result) => result,
+    async afterCall(_call, result) {
+      if (result.waits) {
+        await inWorkspace(app, channel, () =>
+          showCodeChannelStatus(app, channel.channelId, "suspended"),
+        );
+      }
+      return result;
+    },
     afterScriptCall: async () => {},
     show() {},
-    async release() {
-      const turn = await findTurn(engineCtx, args.turnId);
-      if (turn?.state !== "waiting") return;
-      await inWorkspace(app, channel, () =>
-        showCodeChannelStatus(app, channel.channelId, "suspended"),
-      );
-    },
+    release: async () => {},
   };
 }
 
