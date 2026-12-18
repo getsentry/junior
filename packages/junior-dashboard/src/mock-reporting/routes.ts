@@ -62,6 +62,7 @@ import {
   notificationScheduleSchema,
   notificationSettingsSchema,
   automationLiveActivitySchema,
+  liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
   type NotificationSchedule,
@@ -180,7 +181,11 @@ function mockNotificationSettings(schedule: NotificationSchedule) {
   );
 }
 
-const MOCK_LIVE_ACTIVITY_SETTINGS = { pinnedThreads: false, staleMinutes: 60 };
+const MOCK_LIVE_ACTIVITY_SETTINGS = {
+  available: true,
+  pinnedThreads: false,
+  staleMinutes: 60,
+};
 
 export function createMockReportingApi(): Hono<{
   Variables: JuniorApiVariables;
@@ -225,9 +230,9 @@ export function createMockReportingApi(): Hono<{
     jsonResponse(liveActivitySettingsSchema, MOCK_LIVE_ACTIVITY_SETTINGS),
   );
   app.put("/live-activities/settings", async (c) => {
-    const body = liveActivitySettingsSchema
-      .partial()
-      .safeParse(await c.req.json().catch(() => undefined));
+    const body = liveActivitySettingsBodySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
     if (!body.success) return errorResponse("Invalid request body.", 400);
     return jsonResponse(liveActivitySettingsSchema, {
       ...MOCK_LIVE_ACTIVITY_SETTINGS,

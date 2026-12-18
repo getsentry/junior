@@ -334,6 +334,7 @@ export {
 export {
   automationLiveActivitySchema,
   LIVE_ACTIVITY_STALE_MINUTES,
+  liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
 } from "../live-activities/schema";

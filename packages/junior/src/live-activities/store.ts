@@ -9,7 +9,7 @@ import {
 } from "@/db/schema";
 import type { ApnsEnvironment } from "@/chat/notifications/store";
 import { LIVE_ACTIVITY_DEFAULT_STALE_MINUTES } from "@/db/schema/users";
-import type { LiveActivitySettings } from "./schema";
+import type { LiveActivitySettings, LiveActivitySettingsBody } from "./schema";
 
 export interface StoredLiveActivity {
   bundleId: string;
@@ -119,26 +119,37 @@ export async function readLiveActivitySettings(
   db: JuniorDatabase,
   userId: string,
 ): Promise<LiveActivitySettings> {
-  const [row] = await db
-    .select({
-      pinnedThreads: juniorUsers.liveActivityPinnedThreads,
-      staleMinutes: juniorUsers.liveActivityStaleMinutes,
-    })
-    .from(juniorUsers)
-    .where(eq(juniorUsers.id, userId))
-    .limit(1);
-  return (
-    row ?? {
-      pinnedThreads: false,
-      staleMinutes: LIVE_ACTIVITY_DEFAULT_STALE_MINUTES,
-    }
-  );
+  const [[row], [token]] = await Promise.all([
+    db
+      .select({
+        pinnedThreads: juniorUsers.liveActivityPinnedThreads,
+        staleMinutes: juniorUsers.liveActivityStaleMinutes,
+      })
+      .from(juniorUsers)
+      .where(eq(juniorUsers.id, userId))
+      .limit(1),
+    db
+      .select({ id: juniorPushTokens.id })
+      .from(juniorPushTokens)
+      .where(
+        and(
+          eq(juniorPushTokens.userId, userId),
+          eq(juniorPushTokens.kind, "apns_live_activity_start"),
+        ),
+      )
+      .limit(1),
+  ]);
+  return {
+    available: token !== undefined,
+    pinnedThreads: row?.pinnedThreads ?? false,
+    staleMinutes: row?.staleMinutes ?? LIVE_ACTIVITY_DEFAULT_STALE_MINUTES,
+  };
 }
 
 export async function saveLiveActivitySettings(
   db: JuniorDatabase,
   userId: string,
-  settings: Partial<LiveActivitySettings>,
+  settings: LiveActivitySettingsBody,
   nowMs: number,
 ): Promise<void> {
   await db
