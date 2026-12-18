@@ -30,14 +30,6 @@ public final class AppModel {
   public var sendsAfterCountdown: Bool {
     didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
   }
-  /// The ids of the Threads that you track with a Live Activity.
-  public internal(set) var liveActivityThreads: Set<String> {
-    didSet { UserDefaults.standard.set(Array(liveActivityThreads), forKey: "liveActivityThreads") }
-  }
-  /// A Live Activity also tracks each pinned Thread.
-  public var tracksPinnedThreads: Bool {
-    didSet { UserDefaults.standard.set(tracksPinnedThreads, forKey: "tracksPinnedThreads") }
-  }
 
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
@@ -104,8 +96,6 @@ public final class AppModel {
     self.sendCountdown = defaults.object(forKey: "sendCountdown") as? Int ?? 3
     self.sendsAfterCountdown = defaults.bool(forKey: "sendsAfterCountdown")
     self.locksAskJuniorDictation = defaults.bool(forKey: "locksAskJuniorDictation")
-    self.liveActivityThreads = Set(defaults.stringArray(forKey: "liveActivityThreads") ?? [])
-    self.tracksPinnedThreads = defaults.bool(forKey: "tracksPinnedThreads")
     self.fixedNow = launch.fixedNow
     self.changelogBadge = BundledChangelog.hasUnseen()
   }

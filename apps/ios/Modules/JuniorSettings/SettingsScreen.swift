@@ -13,6 +13,8 @@ public struct SettingsScreen: View {
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
+  @State private var pinnedThreads: Bool?
+  @State private var pinnedThreadsError: String?
 
   /// The seconds without new words before dictation sends by itself.
   private static let countdownRange = 1...15
@@ -91,12 +93,21 @@ public struct SettingsScreen: View {
           card(
             "Live Activities",
             description:
-              "Show a thread's work on the Lock Screen while it runs. Turn it on for one thread in Thread details."
+              "Show a thread's work on the Lock Screen while it runs. Turn it on for one thread in Thread details, or for an automation on its page."
           ) {
-            Toggle(isOn: $app.tracksPinnedThreads) {
-              Text("Track pinned threads").type(.sm).foregroundStyle(Tokens.text)
+            Toggle(
+              isOn: Binding(
+                get: { pinnedThreads ?? false },
+                set: { pinned in Task { await savePinnedThreads(pinned) } })
+            ) {
+              Text("Show pinned threads").type(.sm).foregroundStyle(Tokens.text)
+            }
+            .disabled(pinnedThreads == nil)
+            if let pinnedThreadsError {
+              Text(pinnedThreadsError).type(.xs).foregroundStyle(Tokens.textMuted)
             }
           }
+          .task { pinnedThreads = try? await app.liveActivityPinnedThreads() }
           card(
             "Done threads",
             description: "Archive your completed threads now. Archive applies to everyone in them."
@@ -178,6 +189,18 @@ public struct SettingsScreen: View {
       logsResult = lines.count == 1 ? "Copied 1 line." : "Copied \(lines.count) lines."
     } catch {
       logsResult = "Could not read the logs. \(error.localizedDescription)"
+    }
+  }
+
+  private func savePinnedThreads(_ pinned: Bool) async {
+    let before = pinnedThreads
+    pinnedThreads = pinned
+    do {
+      pinnedThreads = try await app.setLiveActivityPinnedThreads(pinned)
+      pinnedThreadsError = nil
+    } catch {
+      pinnedThreads = before
+      pinnedThreadsError = "Could not save. Try again."
     }
   }
 
