@@ -40,7 +40,7 @@ export function registerSendMessageTool(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       }),
-      outputSchema: z.object(mcpToolAcceptedMessageSchema),
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,

@@ -41,7 +41,7 @@ export function registerCreateThreadTool(
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
       }),
-      outputSchema: z.object(mcpToolAcceptedMessageSchema),
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
