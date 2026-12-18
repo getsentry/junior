@@ -83,6 +83,7 @@ export type DesignRuleId =
   | "fresh-decision"
   | "audience"
   | "no-exposure"
+  | "financial-figures"
   | "placeholders"
   | "answer-is-a-line"
   | "ask-covers-one"
