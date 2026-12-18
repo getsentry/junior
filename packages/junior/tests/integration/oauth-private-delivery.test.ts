@@ -14,11 +14,15 @@ import {
   queueSlackApiError,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { openOAuthLink } from "../fixtures/oauth-gateway";
+import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 
-const testApp = useAppContext();
+const testApp = useAppContext({
+  env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+});
 
 describe("OAuth private Slack delivery", () => {
-  it("delivers a channel authorization button ephemerally", async () => {
+  it("delivers a channel authorization button through the Junior link ephemerally", async () => {
     const authorizationUrl =
       "https://example.com/oauth/authorize?state=private";
     const result = await deliverOAuthAuthorization(
@@ -31,23 +35,29 @@ describe("OAuth private Slack delivery", () => {
       },
       {
         channelId: TEST_CHANNEL_ID,
+        state: "private",
         threadTs: TEST_THREAD_TS,
         userId: TEST_USER_ID,
       },
     );
 
     expect(result).toBe("in_context");
+    const [link] = slackApiOutbox.authorizationLinks(TEST_USER_ID);
+    expect(link).toMatch(/^https:\/\/junior\.example\.com\/_junior\/connect\//);
     expect(getCapturedSlackApiCalls("chat.postEphemeral")).toMatchObject([
       {
         params: {
           channel: TEST_CHANNEL_ID,
           thread_ts: TEST_THREAD_TS,
           user: TEST_USER_ID,
-          text: expect.stringContaining(`<${authorizationUrl}|Connect to Hex>`),
-          blocks: [{ accessory: { type: "button", url: authorizationUrl } }],
+          text: expect.stringContaining(`<${link}|Connect to Hex>`),
         },
       },
     ]);
+    await expect(openOAuthLink(testApp(), link!)).resolves.toMatchObject({
+      providerUrl: authorizationUrl,
+      state: "private",
+    });
     expect(getCapturedSlackApiCalls("conversations.open")).toEqual([]);
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
   });

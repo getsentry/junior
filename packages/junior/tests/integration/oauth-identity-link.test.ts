@@ -64,6 +64,7 @@ describe("oauth identity link", () => {
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "loopback",
         catalog: configured.catalog,
         engineCtx: createEngineContext(configured),
       },
@@ -114,6 +115,7 @@ describe("oauth identity link", () => {
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "loopback",
         catalog: configured.catalog,
         engineCtx: createEngineContext(configured),
       },
@@ -201,6 +203,7 @@ describe("oauth identity link", () => {
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "loopback",
         catalog: configured.catalog,
         engineCtx: createEngineContext(configured),
       },

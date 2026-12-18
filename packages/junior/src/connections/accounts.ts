@@ -95,6 +95,7 @@ export async function startConnection(
     actorId: actor.userId,
     actor,
     authorization: {
+      callback: "gateway",
       createState: async () => randomBytes(32).toString("hex"),
       deliver: (next) => {
         request = next;

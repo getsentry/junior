@@ -206,6 +206,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -225,6 +226,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -246,6 +248,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -277,6 +280,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -311,6 +315,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -344,6 +349,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -371,6 +377,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -407,6 +414,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -469,6 +477,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -532,6 +541,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -600,6 +610,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -638,6 +649,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -669,6 +681,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -699,6 +712,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -728,6 +742,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -754,6 +769,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -775,6 +791,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },
@@ -796,6 +813,7 @@ describe("oauth callback handler", () => {
       testWaitUntil,
       {
         botName: testApp().config.bot.name,
+        callback: "loopback",
         catalog,
         engineCtx: createEngineContext(testApp()),
       },

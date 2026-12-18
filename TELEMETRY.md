@@ -66,6 +66,11 @@ attributes. Nested logs and spans inherit them.
   person connected an account, and Junior now holds their token. The plugin
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
   `dashboard.credential.unlinked` (audit) is a disconnect.
+- `oauth.gateway.owner_mismatch` and `oauth.gateway.opened_elsewhere` (warn):
+  Junior refused a `/_junior/connect` link, because a signed-in person is not
+  the person it was sent to, or another browser opened it first.
+  `oauth.callback.browser_mismatch` (warn) is a provider callback from a
+  browser that did not open the link. It adds `app.credential.provider`.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
   `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
   `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.

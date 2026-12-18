@@ -1,5 +1,9 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthCallbackRoute,
+} from "@/chat/oauth-authorization";
+import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 
 import { formatProviderLabel, parseOAuthStatePayload } from "@/chat/oauth-flow";
@@ -47,6 +51,7 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
   botName: string;
+  callback: OAuthCallbackRoute;
   catalog: AppContext["catalog"];
   engineCtx: HostEngineContext;
 }
@@ -229,6 +234,14 @@ export async function GET(
       400,
     );
   }
+
+  const otherBrowser = await rejectCallbackFromOtherBrowser(app, request, {
+    botName: options.botName,
+    callback: options.callback,
+    provider,
+    state,
+  });
+  if (otherBrowser) return otherBrowser;
 
   await stateAdapter.delete(stateKey);
 

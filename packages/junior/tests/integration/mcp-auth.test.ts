@@ -292,7 +292,9 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
       expect(links()).toHaveLength(1);
-      const authorization = new URL(links()[0]!);
+      const authorization = new URL(
+        (await fixture.openLink(links()[0]!)).providerUrl,
+      );
       expect(authorization.searchParams.get("client_id")).toBe(clientId);
 
       await approveLatest();
@@ -354,8 +356,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
           }
           await fixture.drain();
 
-          const approval = await fetch(links()[0]!, { redirect: "manual" });
-          const page = await fixture.request(approval.headers.get("location")!);
+          const page = await fixture.authorize(links()[0]!);
           await fixture.drain();
 
           expect(await page.text()).toContain("no longer waits");
@@ -722,8 +723,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.drain();
       expect(links()).toHaveLength(2);
 
-      const approval = await fetch(links()[0]!, { redirect: "manual" });
-      const page = await fixture.request(approval.headers.get("location")!);
+      const page = await fixture.authorize(links()[0]!);
       await fixture.drain();
 
       expect(page.status).toBe(400);
@@ -858,7 +858,9 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
 
       expect(links()).toHaveLength(2);
       expect(
-        new URL(links()[1]!).searchParams.get("scope")?.split(" "),
+        new URL((await fixture.openLink(links()[1]!)).providerUrl).searchParams
+          .get("scope")
+          ?.split(" "),
       ).toContain("mcp:write");
       await approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
@@ -870,8 +872,8 @@ function hasAuthorizeLink(text: string): boolean {
   return (text.match(/https:\/\/[^\s|>)]+/g) ?? []).some((link) => {
     const url = new URL(link);
     return (
-      url.origin === "https://eval-auth.example.test" &&
-      url.pathname === "/oauth/authorize"
+      url.origin === "https://junior.example.test" &&
+      url.pathname.startsWith("/_junior/connect/")
     );
   });
 }

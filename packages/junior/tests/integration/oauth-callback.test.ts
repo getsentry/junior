@@ -63,6 +63,7 @@ describe("oauth callback integration", () => {
       testWaitUntil,
       {
         botName: app.config.bot.name,
+        callback: "loopback",
         catalog: app.catalog,
         engineCtx: createEngineContext(app),
       },

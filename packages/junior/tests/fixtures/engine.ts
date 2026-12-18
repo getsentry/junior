@@ -417,6 +417,38 @@ export async function createEngineFixture({
     }
     return await dashboardRequest(ADMIN_EMAIL, url, init);
   };
+  const browserCookies = new Map<string, string>();
+  const browserCookieHeader = () =>
+    [...browserCookies].map(([name, value]) => `${name}=${value}`).join("; ");
+  const openLink = async (link: string) => {
+    const opened = await deployed.app.request(link, {
+      headers: { cookie: browserCookieHeader() },
+    });
+    const providerUrl = opened.headers.get("location");
+    if (!providerUrl) {
+      throw new Error(`The sign-in link returned ${opened.status}`);
+    }
+    const cookie = opened.headers.get("set-cookie")?.split(";")[0];
+    if (cookie) {
+      const separator = cookie.indexOf("=");
+      browserCookies.set(
+        cookie.slice(0, separator),
+        cookie.slice(separator + 1),
+      );
+    }
+    return { providerUrl };
+  };
+  const authorize = async (link: string) => {
+    const { providerUrl } = await openLink(link);
+    const approval = await fetch(providerUrl, { redirect: "manual" });
+    const location = approval.headers.get("location");
+    if (!location) {
+      throw new Error(`The authorization link returned ${approval.status}`);
+    }
+    return await deployed.app.request(location, {
+      headers: { cookie: browserCookieHeader() },
+    });
+  };
   const serviceAccountPath = (provider: string) =>
     `/api/service-accounts/${encodeURIComponent(provider)}`;
 
@@ -432,13 +464,10 @@ export async function createEngineFixture({
     },
     wakesRetriedByQueue: () => coreDelays.failedPushes(),
     coreQueueRetries: () => coreDelays.retries(),
+    openLink,
+    authorize,
     approve: async (link: string) => {
-      const approval = await fetch(link, { redirect: "manual" });
-      const location = approval.headers.get("location");
-      if (!location) {
-        throw new Error(`The authorization link returned ${approval.status}`);
-      }
-      const response = await deployed.app.request(location);
+      const response = await authorize(link);
       if (!response.ok) {
         throw new Error(`The OAuth callback returned ${response.status}`);
       }

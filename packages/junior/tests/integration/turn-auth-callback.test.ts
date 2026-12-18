@@ -24,6 +24,7 @@ import {
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import { patchConfig } from "../fixtures/config";
+import type { OpenedOAuthLink } from "../fixtures/oauth-gateway";
 
 let app: AppContext;
 const testApp = () => app;
@@ -167,18 +168,18 @@ describe("the sign-in callback of a core Turn", () => {
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const mine = await harness.send({ text: "List my issues." });
     await harness.runUntilIdle();
-    const state = await linkState();
+    const link = await linkState();
     const theirs = await harness.send({
       text: "List mine too.",
       actor: { ...ACTOR, userId: "U456" },
       actorIdentityId: await harness.addActor(),
     });
     await harness.runUntilIdle();
-    const key = `oauth-state:${state}`;
+    const key = `oauth-state:${link.state}`;
     const stored = (await testApp().state.get(key)) as object;
     await testApp().state.set(key, { ...stored, userId: "U456" });
 
-    await completeSignIn(state);
+    await completeSignIn(link);
     await harness.runUntilIdle();
 
     for (const { turnId } of [mine, theirs]) {
@@ -348,7 +349,7 @@ describe("the sign-in callback of a core Turn", () => {
 
   it("continues each of the person's Turns that needs the sign-in when they use one link", async () => {
     let signInDuringStep = false;
-    let webLink: string | undefined;
+    let webLink: OpenedOAuthLink | undefined;
     await startHarness(
       () => bash,
       async () => {

@@ -39,6 +39,9 @@ import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
+import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
+import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
@@ -619,7 +622,19 @@ async function mountApp({
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(context, c.req.raw, c.req.param("provider"), {
       botName: context.config.bot.name,
+      callback: "gateway",
       engineCtx,
+    });
+  });
+
+  app.get(OAUTH_GATEWAY_ROUTE, async (c) => {
+    const session = await signInAuth?.getSession(c.req.raw);
+    const signedInUser = session?.user.emailVerified
+      ? await findUserByEmail(context, session.user.email)
+      : undefined;
+    return await oauthGatewayGET(context, c.req.raw, c.req.param("linkId"), {
+      botName: context.config.bot.name,
+      signedInUser,
     });
   });
 
@@ -635,6 +650,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
+        callback: "gateway",
         catalog: context.catalog,
         engineCtx,
       },

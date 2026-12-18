@@ -175,6 +175,7 @@ export async function startCoreChatSession(
           app,
           sandboxEgressSignals: args.sandboxEgressSignals,
           localSignIn: {
+            callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);

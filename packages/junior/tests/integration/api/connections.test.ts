@@ -25,6 +25,7 @@ import {
   waitUntilCallbacks,
 } from "../../fixtures/oauth-callback-after-harness";
 import { resetTestEnv } from "../../fixtures/stub-env";
+import { openOAuthLink } from "../../fixtures/oauth-gateway";
 
 function authenticatedApi(appContext: AppContext, email: string) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -107,26 +108,27 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    const authorization = new URL(authorizationUrl);
+    const opened = await openOAuthLink(appContext, authorizationUrl);
+    const authorization = new URL(opened.providerUrl);
     expect(authorization.origin + authorization.pathname).toBe(
       "https://example.com/junior-eval-oauth/oauth/authorize",
     );
     expect(authorization.searchParams.get("redirect_uri")).toBe(
       "https://junior.example.com/api/oauth/callback/eval-oauth",
     );
-    const state = authorization.searchParams.get("state");
-    expect(state).toBeTruthy();
 
     waitUntilCallbacks.length = 0;
     const callbackResponse = await handleOAuthCallback(
       appContext,
       new Request(
-        `https://junior.example.com/api/oauth/callback/eval-oauth?state=${state}&code=eval-oauth-code`,
+        `https://junior.example.com/api/oauth/callback/eval-oauth?state=${opened.state}&code=eval-oauth-code`,
+        { headers: { cookie: opened.cookie } },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: appContext.config.bot.name,
+        callback: "gateway",
         catalog: appContext.catalog,
         engineCtx: createEngineContext(appContext),
       },
@@ -194,7 +196,11 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    expect(new URL(authorizationUrl).searchParams.get("redirect_uri")).toBe(
+    expect(authorizationUrl).toMatch(
+      /^https:\/\/dashboard\.example\.com\/_junior\/connect\//,
+    );
+    const { providerUrl } = await openOAuthLink(appContext, authorizationUrl);
+    expect(new URL(providerUrl).searchParams.get("redirect_uri")).toBe(
       "https://dashboard.example.com/api/oauth/callback/eval-oauth",
     );
   });

@@ -31,6 +31,7 @@ import { createEvalProviderAccountApp } from "./eval-provider-account";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { resetTestEnv } from "./stub-env";
 import { ACTOR, createTurnHarness, type TurnHarness } from "./turn-harness";
+import { openOAuthLink, type OpenedOAuthLink } from "./oauth-gateway";
 
 export const PROVIDER = "eval-oauth";
 export const REASON = `auth:plugin:${PROVIDER}:${ACTOR.userId}`;
@@ -159,9 +160,10 @@ export async function createSignInHarness(
   return harness;
 }
 
-export function signInRequest(state: string): Request {
+export function signInRequest(link: OpenedOAuthLink): Request {
   return new Request(
-    `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${state}&code=${EVAL_OAUTH_CODE}`,
+    `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${link.state}&code=${EVAL_OAUTH_CODE}`,
+    { headers: { cookie: link.cookie } },
   );
 }
 
@@ -169,6 +171,7 @@ export const callbackOptions = (
   app: Pick<AppContext, "catalog" | "config">,
 ) => ({
   botName: app.config.bot.name,
+  callback: "gateway" as const,
   catalog: app.catalog,
 });
 
@@ -214,7 +217,7 @@ export function createSignInHelpers(
   app: () => AppContext,
   current: () => TurnHarness,
 ) {
-  async function linkState(webActorId?: string): Promise<string> {
+  async function linkState(webActorId?: string): Promise<OpenedOAuthLink> {
     const url = webActorId
       ? (
           await getWebAuthorization(app(), {
@@ -223,12 +226,12 @@ export function createSignInHelpers(
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
-    return new URL(url!).searchParams.get("state")!;
+    return await openOAuthLink(app(), url!);
   }
-  async function completeSignIn(state: string) {
+  async function completeSignIn(link: OpenedOAuthLink) {
     const response = await oauthCallback(
       app(),
-      signInRequest(state),
+      signInRequest(link),
       PROVIDER,
       testWaitUntil,
       { ...callbackOptions(app()), engineCtx: current().engineCtx },

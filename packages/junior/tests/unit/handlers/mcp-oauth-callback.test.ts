@@ -17,6 +17,7 @@ import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { persistThreadRuntimeState } from "@/chat/runtime/thread-state";
 import { coerceThreadState } from "@/chat/state/thread";
 import { GET } from "@/handlers/mcp-oauth-callback";
+import type { OAuthCallbackRoute } from "@/chat/oauth-authorization";
 import {
   createWaitUntilCollector,
   type WaitUntilCollector,
@@ -49,6 +50,7 @@ let waitUntil: WaitUntilCollector;
 async function callback(
   query: string,
   app: AppContext = testApp(),
+  route: OAuthCallbackRoute = "loopback",
 ): Promise<Response> {
   return await GET(
     app,
@@ -59,6 +61,7 @@ async function callback(
     PROVIDER,
     {
       botName: testApp().config.bot.name,
+      callback: route,
       engineCtx: createEngineContext(app),
     },
   );
@@ -210,6 +213,25 @@ describe("mcp oauth callback handler", () => {
       "This authorization link is no longer active.",
     );
     expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
+  });
+
+  it("refuses a callback from a browser that did not open the link", async () => {
+    const signIn = await approveSignIn({
+      threadId: SLACK_THREAD_ID,
+      channelId: "C123",
+      threadTs: "1700000000.001",
+    });
+    await waitForSignIn({
+      threadId: SLACK_THREAD_ID,
+      authSessionId: signIn.state,
+    });
+
+    const response = await callback(signIn.query, testApp(), "gateway");
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Open the link in this browser");
+    expect(await getMcpAuthSession(testApp(), signIn.state)).toBeDefined();
+    expect(waitUntil.pendingCount()).toBe(0);
   });
 
   it("rechecks the exact attempt inside shared credential mutations", async () => {
