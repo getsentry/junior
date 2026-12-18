@@ -15,6 +15,7 @@ import { readThreadAccessFromSql } from "./access";
 export async function setThreadDeliveryForViewer(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "slackAdapter"

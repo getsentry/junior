@@ -127,6 +127,7 @@ function submittedAnswer(
 export async function actOnInboxItem(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -337,7 +338,10 @@ async function leavePluginItemOnDismiss(
 }
 
 async function closeTodoItem(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   item: InboxItem,
   user: User,
   nowMs: number,

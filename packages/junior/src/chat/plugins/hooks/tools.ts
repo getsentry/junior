@@ -97,7 +97,7 @@ function pluginToolDefinitions(
 export function getStaticPluginToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};

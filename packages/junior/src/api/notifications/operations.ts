@@ -6,15 +6,17 @@ import { isPausedBySlack } from "@/chat/notifications/slack";
 import {
   deletePushToken,
   listPushTokens,
+  NOTIFICATION_TOKEN_KINDS,
   readNotificationSchedule,
   saveNotificationSchedule,
   savePushToken,
 } from "@/chat/notifications/store";
-import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
 import {
-  readWebPushConfig,
+  readPushConfig,
   sendPushNotificationToUser,
-} from "@/chat/notifications/web-push";
+} from "@/chat/notifications/push";
+import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
+import { readWebPushConfig } from "@/chat/notifications/web-push";
 import { throwApiError } from "../http";
 import {
   defineOperation,
@@ -42,7 +44,7 @@ async function readSettings(
   const schedule = await readNotificationSchedule(db, userId);
   const [{ source, timezone }, devices, slackPausedNow] = await Promise.all([
     resolveNotificationTimezone(app, { db, nowMs, schedule, userId }),
-    listPushTokens(db, userId, ["web"]),
+    listPushTokens(db, userId, NOTIFICATION_TOKEN_KINDS),
     isPausedBySlack(app, db, userId, nowMs),
   ]);
   const config = readWebPushConfig(app);
@@ -174,7 +176,7 @@ export const sendTestNotificationOperation = defineOperation({
   output: testNotificationResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
   run: async (viewer, _input, { app }) => {
-    const config = readWebPushConfig(app);
+    const config = readPushConfig(app);
     if (!config) throwApiError(503, "Push notifications are not configured.");
     const result = await sendPushNotificationToUser({
       config,

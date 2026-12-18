@@ -99,7 +99,10 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 }
 
 async function withTodosLock<T>(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
   callback: (
@@ -124,7 +127,10 @@ async function withTodosLock<T>(
 }
 
 export async function changeTodos(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
@@ -221,7 +227,10 @@ export async function changeTodos(
 }
 
 export async function setTodoStatusByUser(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -315,7 +324,10 @@ export async function listParentTodoIds(
 }
 
 export async function closeTodosForChild(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: {
     childThreadId: string;
@@ -407,7 +419,10 @@ async function readChildArchives(
 }
 
 async function settleChildTodos(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
   todos: readonly Todo[],
@@ -477,7 +492,10 @@ async function settleChildTodos(
 }
 
 export async function listTodos(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
 ): Promise<Todo[]> {

@@ -61,7 +61,7 @@ function reportTodo(
 export async function requireThreadTodos(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   options: { viewer?: User | undefined } = {},

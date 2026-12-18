@@ -14,7 +14,7 @@ type RegisteredParentAgentField = {
 export function parentAgentFields(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): Map<string, RegisteredParentAgentField> {
   return new Map(
@@ -28,7 +28,7 @@ export function parentAgentFields(
 export async function loadParentAgentFields(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     threadId: string;

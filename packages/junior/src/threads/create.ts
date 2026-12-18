@@ -156,6 +156,7 @@ export async function createThreadForViewer(
 export async function appendThreadMessageForViewer(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "queue"
