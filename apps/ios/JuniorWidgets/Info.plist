@@ -21,6 +21,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- The TestFlight lane sets it. Without it, the extension starts no
+	     Sentry SDK. -->
+	<key>SentryDSN</key>
+	<string>$(SENTRY_DSN)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

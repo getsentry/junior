@@ -238,11 +238,3 @@ final class ThreadModel {
     return lines.joined(separator: "\n")
   }
 }
-
-extension ThreadState {
-  /// A Turn that waits for the viewer to connect an account needs them, so it
-  /// does not count as work here.
-  var isWorking: Bool {
-    (thread.turnActive || !pendingMessages.isEmpty) && authorization == nil
-  }
-}

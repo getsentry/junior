@@ -111,6 +111,7 @@ private struct ActivityStatus {
       case "working": ("Working", "ellipsis.circle.fill", Self.accent)
       case "needs_input": ("Needs input", "exclamationmark.circle.fill", .orange)
       case "failed": ("Failed", "xmark.circle.fill", .red)
+      case "unreachable": ("Couldn't reach Junior", "wifi.exclamationmark", .secondary)
       case "stopped": ("Stopped", "stop.circle.fill", .secondary)
       default: ("Done", "checkmark.circle.fill", .green)
       }
