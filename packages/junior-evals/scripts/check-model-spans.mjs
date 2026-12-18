@@ -82,8 +82,9 @@ export async function checkModelSpans(
   }
   if (sent !== counted || unattributed > 0 || mismatches.length > 0) {
     console.log(
-      `::warning::Case usage counted ${counted} model calls, but the SDK sent ${sent} model spans (${unattributed} with no Thread).`,
+      `::error::Case usage counted ${counted} model calls, but the SDK sent ${sent} model spans (${unattributed} with no Thread).`,
     );
+    return 1;
   }
   return 0;
 }

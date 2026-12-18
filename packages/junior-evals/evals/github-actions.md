@@ -63,8 +63,10 @@ proxy of each test, so `roach.json` allows the `o1` ingest origins.
 The Behavioral, Guardian, and classifier jobs run the evals under
 `sentry local run`, so the SDK also sends each span to a local receiver.
 `scripts/check-model-spans.mjs` compares those spans with the call count of
-each case and writes the result to the job summary. It warns when the counts
-differ and fails when no model span arrived. The job artifact keeps the spans
+each case and writes the result to the job summary. It fails when the counts
+differ or no model span arrived. Before it reads the usage of a case,
+`src/model-spans.ts` waits up to 10 seconds for the model spans of that case
+to end, so a call that ends after the case still counts. The job artifact keeps the spans
 as `*-telemetry.ndjson`.
 
 A harness error, a file failure, or an unfinished test becomes an error. A
