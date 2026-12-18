@@ -64,7 +64,6 @@ function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
     getRunMetrics: vi.fn(async () => undefined),
     findSlackDestinationByName: vi.fn(async () => undefined),
     recordActivity: vi.fn(),
-    recordExecution: vi.fn(),
     listByActivity: vi.fn(),
     ...overrides,
   };
