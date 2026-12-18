@@ -55,6 +55,18 @@ export function isHtmlPageAttachment(
   );
 }
 
+export function isHtmlPageCard(card: {
+  kind: string;
+  plugin: string;
+  subject?: { kind: string } | undefined;
+}): boolean {
+  return (
+    card.kind === "object" &&
+    card.plugin === "junior" &&
+    card.subject?.kind === "html_page"
+  );
+}
+
 export function readHtmlPageMessage(
   data: unknown,
   frameId: string,

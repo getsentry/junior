@@ -15,13 +15,19 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import {
+  ANNOTATION_SUBJECT_KINDS,
+  CORE_ANNOTATION_PLUGIN,
+} from "@/chat/plugins/annotations";
+import { saveObjectAnnotations } from "@/threads/annotation-results";
 
 /** @runBuilt showHtmlPage */
 export function createShowHtmlPageTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   state: ToolState,
   attachments: FileAttachments,
-  delivery: FileDelivery | undefined,
+  uploadWithoutDashboard: FileDelivery | undefined,
 ) {
   return zodTool({
     exposure: "deferred",
@@ -33,7 +39,7 @@ export function createShowHtmlPageTool(
       readOnlyHint: false,
     },
     description:
-      "Show one finished, self-contained HTML page, such as a chart, diagram, comparison, or mockup, in this conversation, above your reply. The dashboard renders it in a sandboxed frame with no network access, so inline all CSS, scripts, and images. Slack gets it as an .html file. Do not restate the page in your reply. Returns the page's attachment reference.",
+      "Show one finished, self-contained HTML page, such as a chart, diagram, comparison, or mockup, in this conversation, above your reply. The dashboard renders it in a sandboxed frame with no network access, so inline all CSS, scripts, and images. Slack shows a link to it. Do not restate the page in your reply. Returns the page's attachment reference.",
     executionMode: "sequential",
     inputSchema: z
       .object({
@@ -54,7 +60,7 @@ export function createShowHtmlPageTool(
       })
       .strict(),
     outputSchema: sendFilesResultSchema,
-    execute: ({ title, html }, options) => {
+    execute: async ({ title, html }, options) => {
       const data = Buffer.from(html, "utf8");
       if (data.byteLength > HTML_PAGE_MAX_BYTES) {
         throw new ToolInputError(
@@ -63,7 +69,8 @@ export function createShowHtmlPageTool(
         );
       }
       const filename = htmlPageFilename(title);
-      return deliverFiles(
+      const url = getDashboardThreadLink(app, attachments.threadId);
+      const result = await deliverFiles(
         app,
         [
           {
@@ -76,8 +83,27 @@ export function createShowHtmlPageTool(
         ],
         options,
         state,
-        { attachments, delivery },
+        { attachments, delivery: url ? undefined : uploadWithoutDashboard },
       );
+      const page = result.attachment_refs[0];
+      if (!url || !page) return result;
+      const objectCards = await saveObjectAnnotations(
+        app,
+        attachments.threadId,
+        CORE_ANNOTATION_PLUGIN,
+        [
+          {
+            action: "created",
+            key: `html-page:${page.id}`,
+            kind: "object",
+            objectType: "web_page",
+            subject: { id: page.id, kind: ANNOTATION_SUBJECT_KINDS.htmlPage },
+            title,
+            url,
+          },
+        ],
+      );
+      return { ...result, objectCards };
     },
   });
 }

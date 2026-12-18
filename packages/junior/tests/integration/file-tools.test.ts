@@ -366,7 +366,7 @@ describe("file tools", { timeout: 60_000 }, () => {
       );
     }
 
-    it("uploads the page, records it, and keeps a placeholder in later Turns", async () => {
+    it("uploads the page to Slack when there is no dashboard, and keeps a placeholder in later Turns", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply(
         catalogCall("showHtmlPage", {
@@ -425,6 +425,47 @@ describe("file tools", { timeout: 60_000 }, () => {
           tool_name: "showHtmlPage",
           arguments: { title: "Empty state options", html: OMITTED_HTML_PAGE },
         },
+      ]);
+    });
+
+    it("links the reply to the page in the dashboard instead of uploading it", async () => {
+      const fixture = await createEngineFixture({
+        dashboardUrl: "https://junior.example.test",
+      });
+      fixture.model.reply(
+        catalogCall("showHtmlPage", {
+          title: "Empty state options",
+          html: PAGE,
+        }),
+        "Here are the options.",
+      );
+
+      await fixture.mention({ text: "Show me the options.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const threadId = fixture.threadId(THREAD_TS);
+      expect(
+        getCapturedSlackApiCalls().filter(({ method }) =>
+          method.startsWith("files."),
+        ),
+      ).toEqual([]);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([
+        `Here are the options.\n\nWeb page\n<https://junior.example.test/conversations/${encodeURIComponent(threadId)}|Empty state options>\njunior.example.test`,
+      ]);
+      const events = await fixture.events(threadId);
+      expect(
+        events
+          .filter((event) => event.type === "attachments_delivered")
+          .map((event) => event.payload["attachments"]),
+      ).toEqual([
+        [
+          {
+            id: expect.any(String),
+            bytes: Buffer.byteLength(PAGE),
+            filename: "empty-state-options.html",
+            contentType: "text/html",
+          },
+        ],
       ]);
     });
 
