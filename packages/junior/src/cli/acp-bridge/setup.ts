@@ -2,8 +2,22 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import * as acp from "@agentclientprotocol/sdk";
+import * as z from "zod";
+import { initializeParamsSchema } from "../../api/acp/schema";
 import { JUNIOR_VERSION } from "../../version";
 import type { AcpSignIn } from "./sign-in";
+
+const setupInitializeSchema = initializeParamsSchema
+  .pick({ protocolVersion: true })
+  .strip()
+  .extend({
+    clientCapabilities: z
+      .object({
+        auth: z.object({ terminal: z.boolean().optional() }).optional(),
+        _meta: z.record(z.string(), z.unknown()).nullish(),
+      })
+      .optional(),
+  });
 
 export function setupEndpoint(input: string): string {
   const url = URL.parse(input.trim());
@@ -92,6 +106,14 @@ export async function signInAndSave({
 }
 
 export function setupAgent(): acp.AgentApp {
+  const terminalSetup: acp.AuthMethod = {
+    type: "terminal",
+    id: "junior",
+    name: "Set up and sign in",
+    description:
+      "Enter your deployment URL and sign in. You can also run junior acp setup in a terminal.",
+    args: ["acp", "setup"],
+  };
   function requireSetup(): never {
     throw acp.RequestError.authRequired(
       undefined,
@@ -100,21 +122,21 @@ export function setupAgent(): acp.AgentApp {
   }
   return acp
     .agent({ name: "junior" })
-    .onRequest(acp.methods.agent.initialize, () => ({
-      protocolVersion: acp.PROTOCOL_VERSION,
-      agentInfo: { name: "junior", version: JUNIOR_VERSION },
-      agentCapabilities: {},
-      authMethods: [
-        {
-          type: "terminal",
-          id: "junior",
-          name: "Set up and sign in",
-          description:
-            "Enter your deployment URL and sign in. You can also run junior acp setup in a terminal.",
-          args: ["acp", "setup"],
-        },
-      ],
-    }))
+    .onRequest(
+      acp.methods.agent.initialize,
+      setupInitializeSchema,
+      ({ params }): acp.InitializeResponse => {
+        const caps = params.clientCapabilities;
+        const terminalAuth =
+          caps?.auth?.terminal ?? caps?._meta?.["terminal-auth"] === true;
+        return {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          agentInfo: { name: "junior", version: JUNIOR_VERSION },
+          agentCapabilities: {},
+          authMethods: terminalAuth ? [terminalSetup] : [],
+        };
+      },
+    )
     .onRequest(acp.methods.agent.session.new, requireSetup)
     .onRequest(acp.methods.agent.session.load, requireSetup)
     .onRequest(acp.methods.agent.authenticate, requireSetup);

@@ -7,7 +7,10 @@ import {
   useServiceAccountMcpServer,
 } from "../../fixtures/service-account-mcp";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
-import { McpServiceAccountRequiredError } from "@/chat/mcp/errors";
+import {
+  McpServiceAccountRequiredError,
+  McpToolError,
+} from "@/chat/mcp/errors";
 import {
   deleteMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
@@ -90,13 +93,26 @@ function unconnectedActorAuth(): OAuthClientProvider {
   };
 }
 
+function createSystemManager(onAuthorizationRequired = vi.fn()) {
+  const mcpAuth = createMcpAuthOrchestration(testApp(), {
+    threadId: "conversation-service-account-system",
+    getConfiguration: () => ({}),
+    sessionId: "turn-service-account-system",
+    userMessage: "file the weekly report",
+  });
+  return new McpToolManager(testApp(), [plugin], {
+    authProviderFactory: mcpAuth.authProviderFactory,
+    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+    onAuthorizationRequired,
+  });
+}
+
 function createManager(
   onAuthorizationRequired = vi.fn(),
   managedPlugin = plugin,
   authProviderFactory = unconnectedActorAuth,
 ) {
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
-    abortAgent: vi.fn(),
     actorId: ACTOR_ID,
     threadId: "conversation-service-account",
     getConfiguration: () => ({}),
@@ -129,7 +145,7 @@ describe("MCP service account auth", () => {
     await deleteMcpServiceAccountCredentials(testApp(), PROVIDER);
   });
 
-  it("reads through the service account and sends other tools to the actor's own connection", async () => {
+  it("reads through the service account and sends other tools to the actor's own connection, or fails them for a system actor", async () => {
     useServiceAccountMcpServer();
     const onAuthorizationRequired = vi.fn(async () => false);
 
@@ -186,6 +202,25 @@ describe("MCP service account auth", () => {
     } finally {
       await manager.close();
     }
+    onAuthorizationRequired.mockClear();
+
+    const system = createSystemManager(onAuthorizationRequired);
+    try {
+      await system.activateProvider(PROVIDER);
+      await expect(tool(system, "search").execute({})).resolves.toMatchObject({
+        content: [{ type: "text", text: "access-1" }],
+      });
+      const failure = await tool(system, "create")
+        .execute({})
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(McpToolError);
+      expect(failure).toMatchObject({
+        message: expect.stringMatching(/^Docs MCP tool create /),
+      });
+    } finally {
+      await system.close();
+    }
+    expect(onAuthorizationRequired).not.toHaveBeenCalled();
   });
 
   it("uses only the service account when the plugin allows no actor connections", async () => {

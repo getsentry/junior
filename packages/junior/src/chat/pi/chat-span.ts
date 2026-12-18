@@ -153,7 +153,10 @@ export function setChatSpanEndAttributes(
   if (!isAssistantMessage(response)) {
     return;
   }
-  span.setAttributes(buildEndAttributes(response));
+  span.setAttributes({
+    ...buildEndAttributes(response),
+    ...chatRequestStorage.getStore()?.endAttributes?.(response),
+  });
 }
 
 export function withChatSpanAttributes(
@@ -164,15 +167,7 @@ export function withChatSpanAttributes(
     if (!span) {
       return base(model, context, options);
     }
-    const telemetry = chatRequestStorage.getStore();
     span.setAttributes(buildStartAttributes(context.messages));
-    const stream = base(model, context, traceRequestHooks(span, options));
-    const endAttributes = telemetry?.endAttributes;
-    if (endAttributes) {
-      void stream.result().then((message) => {
-        span.setAttributes(endAttributes(message) ?? {});
-      });
-    }
-    return stream;
+    return base(model, context, traceRequestHooks(span, options));
   };
 }

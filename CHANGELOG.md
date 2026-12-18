@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.356.0
+
+### New Features ✨
+
+- (dashboard) Open published artifacts in the side panel and collapse the Artifacts list by @thomasjiangcy with @sentry-junior in [#5899](https://github.com/getsentry/junior/pull/5899)
+
+### Bug Fixes 🐛
+
+- (mcp) Ask for an MCP sign-in only when the model uses the provider by @thomasjiangcy with @sentry-junior in [#5900](https://github.com/getsentry/junior/pull/5900)
+
+### Internal Changes 🔧
+
+#### Threads
+
+- Derive turnActive from open Turns and stop writing the execution columns by @thomasjiangcy with @sentry-junior in [#5903](https://github.com/getsentry/junior/pull/5903)
+- Write Thread status at Turn lifecycle events by @thomasjiangcy with @sentry-junior in [#5902](https://github.com/getsentry/junior/pull/5902)
+
+#### Other
+
+- (lint) Run type-aware Oxlint rules in pnpm lint, not before each commit by @thomasjiangcy with @sentry-junior in [#5897](https://github.com/getsentry/junior/pull/5897)
+- (typecheck) Keep declaration signatures in the type check cache by @thomasjiangcy with @sentry-junior in [#5896](https://github.com/getsentry/junior/pull/5896)
+
+## 0.355.0
+
+### New Features ✨
+
+- (acp) Set up a deployment URL during terminal sign-in by @markatsentry with @sentry-junior in [#5890](https://github.com/getsentry/junior/pull/5890)
+
+### Bug Fixes 🐛
+
+- (acp) Offer terminal setup only when the client opts in by @markatsentry with @sentry-junior in [#5894](https://github.com/getsentry/junior/pull/5894)
+
+### Internal Changes 🔧
+
+- (ios) Take iPhone Duo screenshots closed, open like a book, and fully open by @armcknight with @sentry-junior in [#5447](https://github.com/getsentry/junior/pull/5447)
+- (telemetry) Stop emitting main's requeue events and the Turn engine tag by @thomasjiangcy with @sentry-junior in [#5891](https://github.com/getsentry/junior/pull/5891)
+
 ## 0.354.3
 
 ### Bug Fixes 🐛

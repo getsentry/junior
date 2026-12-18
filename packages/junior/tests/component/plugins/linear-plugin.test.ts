@@ -4,7 +4,7 @@ import { serviceAccountAllows } from "@/chat/credentials/service-account";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 
 describe("Linear plugin package", () => {
-  it("lets the optional service account call reads and issue and comment saves", () => {
+  it("lets the optional service account call reads and issue and comment writes of both tool sets", () => {
     const registration = linearPlugin();
     const manifest = parseInlinePluginManifest(
       {
@@ -17,12 +17,32 @@ describe("Linear plugin package", () => {
     const tools = manifest.accounts?.serviceAccount?.tools ?? [];
     expect(manifest.accounts?.userOAuth).toBeUndefined();
     expect(
-      tools.filter((tool) => !/^(get|list|search|extract)_/.test(tool)),
-    ).toEqual(["save_issue", "save_comment"]);
-    expect(serviceAccountAllows(manifest, { tool: "get_issue" })).toBe(true);
-    expect(serviceAccountAllows(manifest, { tool: "save_issue" })).toBe(true);
-    expect(serviceAccountAllows(manifest, { tool: "save_project" })).toBe(
-      false,
+      tools.filter(
+        (tool) =>
+          !/^(get|list|search|extract)_/.test(tool) &&
+          !/^(Get|List|Search|Retrieve|Describe|Extract|Read|View)[A-Z]/.test(
+            tool,
+          ),
+      ),
+    ).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
+    for (const tool of ["get_issue", "ListUsers", "RetrieveEntities"]) {
+      expect(serviceAccountAllows(manifest, { tool })).toBe(true);
+    }
+    for (const tool of ["save_project", "DeleteIssue", "CreateProject"]) {
+      expect(serviceAccountAllows(manifest, { tool })).toBe(false);
+    }
+    expect(manifest.mcp?.guardian?.skipReview).toEqual(
+      expect.arrayContaining([
+        "ListUsers",
+        "RetrieveEntities",
+        "GetCurrentUser",
+      ]),
     );
   });
 
@@ -61,7 +81,13 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
+    expect(Object.keys(tools)).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
   });
 
   it("gives a write that names an issue by UUID the team Junior read", async () => {

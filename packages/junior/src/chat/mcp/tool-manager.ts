@@ -230,6 +230,7 @@ export class McpToolManager {
   async activateProvider(
     provider: string,
     authorizationContext?: McpAuthorizationContext,
+    { signIn = true }: { signIn?: boolean } = {},
   ): Promise<boolean> {
     if (this.activeProviders.has(provider)) {
       return false;
@@ -274,6 +275,7 @@ export class McpToolManager {
           plugin.manifest.name,
           error,
           authorizationContext,
+          signIn,
         ))
       ) {
         return false;
@@ -405,24 +407,24 @@ export class McpToolManager {
       await this.options.serviceAccountProviderFactory?.(plugin);
     if (serviceAccount) {
       this.serviceAccountProviders.add(plugin.manifest.name);
-    }
-    const client = await this.newClient(plugin, serviceAccount);
-    this.clientsByProvider.set(plugin.manifest.name, client);
-    return client;
-  }
-
-  private async newClient(
-    plugin: PluginDefinition,
-    serviceAccount?: OAuthClientProvider,
-  ): Promise<PluginMcpClient> {
-    if (!serviceAccount && serviceAccountOnly(plugin.manifest)) {
+    } else if (serviceAccountOnly(plugin.manifest)) {
       throw new McpServiceAccountRequiredError(
         plugin.manifest.name,
         plugin.manifest.displayName,
       );
     }
-    const authProvider =
-      serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
+    const client = this.newClient(
+      plugin,
+      serviceAccount ?? (await this.options.authProviderFactory?.(plugin)),
+    );
+    this.clientsByProvider.set(plugin.manifest.name, client);
+    return client;
+  }
+
+  private newClient(
+    plugin: PluginDefinition,
+    authProvider: OAuthClientProvider | undefined,
+  ): PluginMcpClient {
     return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
       ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
@@ -441,16 +443,19 @@ export class McpToolManager {
     ) {
       return client;
     }
-    if (serviceAccountOnly(plugin.manifest)) {
-      throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
-      );
-    }
     const existing = this.actorClientsByProvider.get(provider);
     if (existing) {
       return existing;
     }
-    const actorClient = await this.newClient(plugin);
+    const authProvider = serviceAccountOnly(plugin.manifest)
+      ? undefined
+      : await this.options.authProviderFactory?.(plugin);
+    if (!authProvider) {
+      throw new McpToolError(
+        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
+      );
+    }
+    const actorClient = this.newClient(plugin, authProvider);
     this.actorClientsByProvider.set(provider, actorClient);
     return actorClient;
   }
@@ -601,6 +606,7 @@ export class McpToolManager {
                       ? { intent: options.authorizationIntent }
                       : undefined),
                   },
+                  true,
                 ))
               ) {
                 const parkedContent = [
@@ -646,7 +652,8 @@ export class McpToolManager {
   private async handleAuthorizationRequired(
     provider: string,
     error: McpAuthorizationRequiredError,
-    context?: McpAuthorizationContext,
+    context: McpAuthorizationContext | undefined,
+    signIn: boolean,
   ): Promise<boolean> {
     const plugin = this.pluginsByProvider.get(provider);
     if (plugin && serviceAccountOnly(plugin.manifest)) {
@@ -655,6 +662,10 @@ export class McpToolManager {
         provider,
         plugin.manifest.displayName,
       );
+    }
+    if (!signIn) {
+      this.forgetProvider(provider);
+      return false;
     }
     if (!this.options.onAuthorizationRequired) {
       return false;

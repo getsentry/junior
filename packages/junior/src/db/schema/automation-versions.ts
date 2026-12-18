@@ -7,6 +7,7 @@ import {
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomations } from "./automations";
 
 export const juniorAutomationVersions = pgTable(

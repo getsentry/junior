@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { rangeHeader, type AttachmentStorage } from "./storage";
 import { mapBounded } from "@/fan-out";
 import type { S3StorageConfig } from "@/config";

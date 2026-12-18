@@ -37,6 +37,7 @@ import {
 import type { StepResult } from "@/core/turn/step";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
@@ -461,7 +462,8 @@ export async function commitStep(
   {
     executor,
     recordTurnEnd,
-  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
+    recordTurnsChanged,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd" | "recordTurnsChanged">,
   turn: TurnLease & { threadId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
@@ -578,7 +580,9 @@ export async function commitStep(
         await recordTurnEnd({ executor }, turn);
       }
       if (wait) {
-        return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
+        const cancelled = await cancelOlderWaits({ executor }, turn, wait);
+        await recordTurnsChanged({ executor }, turn.threadId);
+        return { cancelled };
       }
       return outcome === "waiting" ? "continue" : outcome;
     }),

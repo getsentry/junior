@@ -12,7 +12,7 @@ import type { TurnRecord } from "@/core/turn/state";
 import type { TurnFailureCode } from "@/db/schema/turns";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 
-export function compat__turnFailureLabels(failure: {
+export function turnFailureLabels(failure: {
   failureCode?: TurnFailureCode | null;
   failureReason?: string | null;
 }): {
@@ -32,11 +32,11 @@ export function compat__turnFailureLabels(failure: {
   return failureReason ? { failureCode, failureReason } : { failureCode };
 }
 
-export async function compat__failedTurnUpdate(
+export async function failedTurnAgentUpdate(
   engineCtx: Pick<EngineContext, "executor">,
   turn: Pick<TurnRecord, "turnId" | "failureCode" | "failureReason">,
 ): Promise<AgentUpdate> {
-  const { failureCode, failureReason } = compat__turnFailureLabels(turn);
+  const { failureCode, failureReason } = turnFailureLabels(turn);
   if (failureReason === "cut_off_output") {
     return failedTurnUpdate(failureCode, CUT_OFF_ERRORS.length);
   }

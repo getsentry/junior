@@ -1,6 +1,6 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { parseDestination } from "@/chat/destination";
-import type { ThreadExecutionStatus, ThreadSource } from "../store";
+import type { ThreadSource } from "../store";
 import type { juniorDestinations } from "@/db/schema";
 
 type DestinationRow = typeof juniorDestinations.$inferSelect;
@@ -37,21 +37,6 @@ export function sourceFromValue(value: unknown): ThreadSource | undefined {
     return value;
   }
   return undefined;
-}
-
-export function executionStatusFromValue(
-  value: unknown,
-): ThreadExecutionStatus {
-  if (
-    value === "failed" ||
-    value === "idle" ||
-    value === "paused" ||
-    value === "pending" ||
-    value === "running"
-  ) {
-    return value;
-  }
-  throw new Error("Thread record execution status is invalid");
 }
 
 export function destinationFromRow(

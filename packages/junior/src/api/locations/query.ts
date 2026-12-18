@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelThread } from "@/threads/sql/listed";
@@ -413,8 +413,8 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
         ${juniorUsers.primaryEmailNormalized},
         ${juniorIdentities.email}
       )`,
-      executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      turnActive: threadIsActiveSql(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
       parentThreadId: juniorThreads.parentThreadId,

@@ -43,7 +43,7 @@ import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 
 useDatabase();
 
@@ -463,9 +463,13 @@ describe("cache warming gap segments", () => {
         definitionsKey,
       );
       await (
-        await recorder.wrap(modelStreamFor(testApp()))(model, imageContext, {
-          apiKey: "test-gateway-key",
-        })
+        await recorder.wrap(tracedModelStreamFor(testApp()))(
+          model,
+          imageContext,
+          {
+            apiKey: "test-gateway-key",
+          },
+        )
       ).result();
       await recorder.record(finalReply);
       const warmup = scheduledWarmup(testApp());
