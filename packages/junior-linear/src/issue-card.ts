@@ -5,6 +5,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { LINEAR_SUBJECT_KINDS } from "./inbox-subjects.js";
+import { readLinearResult } from "./mcp-result.js";
 
 const namedFact = z
   .union([z.string(), z.object({ name: z.string() })])
@@ -64,31 +65,6 @@ export function readLinearIssue(result: {
   structuredContent?: unknown;
 }) {
   return readLinearResult(result, issueResultSchema);
-}
-
-export function readLinearResult<T extends z.ZodType>(
-  result: {
-    content?: PluginMcpContent[] | undefined;
-    structuredContent?: unknown;
-  },
-  schema: T,
-): z.ZodSafeParseResult<z.output<T>> {
-  if (result.structuredContent !== undefined) {
-    return schema.safeParse(result.structuredContent);
-  }
-  for (const part of result.content ?? []) {
-    if (part.type !== "text") continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(part.text);
-    } catch (error) {
-      if (error instanceof SyntaxError) continue;
-      throw error;
-    }
-    const parsed = schema.safeParse(value);
-    if (parsed.success) return parsed;
-  }
-  return schema.safeParse(undefined);
 }
 
 export function linearSavedIssue(issue: LinearIssue): SavedObjectAnnotation {

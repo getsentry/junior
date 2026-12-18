@@ -2,6 +2,7 @@ import type {
   BeforeMcpToolHookContext,
   PluginWorkOwner,
 } from "@sentry/junior-plugin-api";
+import { LINEAR_WRITE_TOOLS } from "./write-tools.js";
 
 const SLACK_USER_ID = /^[UW][A-Z0-9]{5,}$/;
 
@@ -31,26 +32,11 @@ function ownerLabel(owner: PluginWorkOwner | undefined): string | undefined {
   return name ? `**${name.replaceAll("*", "\\*")}**` : undefined;
 }
 
-function bodyField(
-  tool: string,
-  args: Record<string, unknown>,
-): "description" | "body" | undefined {
-  if (args["id"] !== undefined) return undefined;
-  if (tool === "save_comment") return "body";
-  if (tool !== "save_issue") return undefined;
-  const description = args["description"];
-  const hasDescription =
-    typeof description === "string" && !!description.trim();
-  return hasDescription || args["template"] === undefined
-    ? "description"
-    : undefined;
-}
-
 export async function addRequestFooter(
   ctx: BeforeMcpToolHookContext,
 ): Promise<Record<string, unknown> | void> {
   const args = ctx.tool.arguments;
-  const field = bodyField(ctx.tool.name, args);
+  const field = LINEAR_WRITE_TOOLS.get(ctx.tool.name)?.footerField?.(args);
   if (!field) return;
   const label = ownerLabel(await ctx.resolveWorkOwner());
   const link = ctx.threadLink

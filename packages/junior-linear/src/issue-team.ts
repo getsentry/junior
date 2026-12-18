@@ -3,10 +3,11 @@ import type {
   PluginCache,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { readLinearResult } from "./issue-card.js";
+import { readLinearResult } from "./mcp-result.js";
 
 const ISSUE_TEAM_TTL_MS = 30 * 60 * 1000;
 export const LINEAR_ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
+export const LINEAR_TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
 
 const issueSchema = z.object({
   identifier: z.string().optional(),
