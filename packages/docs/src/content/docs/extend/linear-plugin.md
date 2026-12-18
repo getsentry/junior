@@ -60,11 +60,10 @@ OAuth. Scheduled automations can do the same.
 If the dashboard is not available, run `junior service-account connect linear`
 on a machine with a browser and the deployment `REDIS_URL`.
 
-Linear's MCP server serves an older and a newer set of tool names. Junior
-supports both sets. The service account can use the read tools of both sets,
-such as `get_issue`, `list_issues`, `RetrieveEntities`, and `ListUsers`. It can
+The service account can use each tool that Linear marks read-only. It can
 also use the issue and comment writes: `save_issue`, `save_comment`,
-`CreateIssue`, `UpdateIssue`, and `PostComment`. For any other write, such as
+`CreateIssue`, `UpdateIssue`, and `PostComment`. Linear's MCP server serves an
+older and a newer set of tool names, and Junior supports both. For any other write, such as
 projects, documents, or deletes, Junior asks the person to connect their own
 Linear account. After they connect, Junior uses their account for all Linear
 tools. Issues and comments that the service account saves show that account as

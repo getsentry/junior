@@ -93,14 +93,17 @@ function unconnectedActorAuth(): OAuthClientProvider {
   };
 }
 
-function createSystemManager(onAuthorizationRequired = vi.fn()) {
+function createSystemManager(
+  onAuthorizationRequired = vi.fn(),
+  managedPlugin = plugin,
+) {
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
     threadId: "conversation-service-account-system",
     getConfiguration: () => ({}),
     sessionId: "turn-service-account-system",
     userMessage: "file the weekly report",
   });
-  return new McpToolManager(testApp(), [plugin], {
+  return new McpToolManager(testApp(), [managedPlugin], {
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
     onAuthorizationRequired,
@@ -221,6 +224,38 @@ describe("MCP service account auth", () => {
       await system.close();
     }
     expect(onAuthorizationRequired).not.toHaveBeenCalled();
+  });
+
+  it("lets the service account call tools that the server marks read-only, without review, when the plugin trusts the marks", async () => {
+    useServiceAccountMcpServer();
+    await connectServiceAccount();
+    const trustingPlugin: PluginDefinition = {
+      ...plugin,
+      manifest: {
+        ...plugin.manifest,
+        mcp: {
+          ...plugin.manifest.mcp!,
+          allowedTools: ["search", "create", "lookup", "purge"],
+          trustReadOnlyHints: true,
+        },
+      },
+    };
+    const system = createSystemManager(vi.fn(), trustingPlugin);
+    try {
+      await system.activateProvider(PROVIDER);
+      expect(tool(system, "lookup").skipReview).toBe(true);
+      await expect(tool(system, "lookup").execute({})).resolves.toMatchObject({
+        content: [{ type: "text", text: "access-1" }],
+      });
+      for (const rawName of ["create", "purge"]) {
+        expect(tool(system, rawName).skipReview).toBeUndefined();
+        await expect(tool(system, rawName).execute({})).rejects.toBeInstanceOf(
+          McpToolError,
+        );
+      }
+    } finally {
+      await system.close();
+    }
   });
 
   it("uses only the service account when the plugin allows no actor connections", async () => {
