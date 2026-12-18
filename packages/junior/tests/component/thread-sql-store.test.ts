@@ -126,7 +126,6 @@ describe("conversation SQL store", () => {
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
-        executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
         threadId: "child:missing-parent",
@@ -134,7 +133,6 @@ describe("conversation SQL store", () => {
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
-        executionStatus: "idle",
       });
 
       await expect(
@@ -196,7 +194,6 @@ describe("conversation SQL store", () => {
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
-        executionStatus: "idle" as const,
       };
       await expect(
         fixture.sql
@@ -1070,9 +1067,8 @@ INSERT INTO junior_threads (
   actor_json,
   created_at,
   last_activity_at,
-  updated_at,
-  execution_status
-) VALUES ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7)
+  updated_at
+) VALUES ($1, $2::jsonb, $3::jsonb, $4, $5, $6)
 `,
         [
           "slack:C123:invalid-json",
@@ -1081,7 +1077,6 @@ INSERT INTO junior_threads (
           new Date(1_000).toISOString(),
           new Date(1_000).toISOString(),
           new Date(1_000).toISOString(),
-          "idle",
         ],
       );
       await fixture.sql.execute(
@@ -1091,9 +1086,8 @@ INSERT INTO junior_threads (
   actor_json,
   created_at,
   last_activity_at,
-  updated_at,
-  execution_status
-) VALUES ($1, $2::jsonb, $3, $4, $5, $6)
+  updated_at
+) VALUES ($1, $2::jsonb, $3, $4, $5)
 `,
         [
           "slack:C123:legacy-actor",
@@ -1101,7 +1095,6 @@ INSERT INTO junior_threads (
           new Date(1_000).toISOString(),
           new Date(1_000).toISOString(),
           new Date(1_000).toISOString(),
-          "idle",
         ],
       );
 

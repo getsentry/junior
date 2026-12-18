@@ -60,13 +60,12 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     await db.execute(
       `insert into junior_threads
         (thread_id, root_thread_id, kind, visibility, source,
-         title, created_at, last_activity_at, last_message_at, updated_at,
-         execution_status)
+         title, created_at, last_activity_at, last_message_at, updated_at)
       select 'scale:root:' || n, 'scale:root:' || n, 'thread', 'private',
         'slack', 'Scale root ' || n, ${SEED_TIME} - n * interval '1 minute',
         ${SEED_TIME} - n * interval '1 minute',
         ${SEED_TIME} - n * interval '1 minute',
-        ${SEED_TIME} - n * interval '1 minute', 'idle'
+        ${SEED_TIME} - n * interval '1 minute'
       from generate_series(1, $1) n`,
       [scale.roots],
     );
@@ -82,22 +81,20 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     await db.execute(
       `insert into junior_threads
         (thread_id, root_thread_id, parent_thread_id, kind,
-         visibility, created_at, last_activity_at, updated_at,
-         execution_status)
+         visibility, created_at, last_activity_at, updated_at)
       select 'scale:tree:' || n, 'scale:root:1',
         case when n = 1 then 'scale:root:1' else 'scale:tree:' || (n - 1) end,
-        'thread', 'private', ${SEED_TIME}, ${SEED_TIME}, ${SEED_TIME}, 'idle'
+        'thread', 'private', ${SEED_TIME}, ${SEED_TIME}, ${SEED_TIME}
       from generate_series(1, $1) n`,
       [scale.treeDepth],
     );
     await db.execute(
       `insert into junior_threads
         (thread_id, root_thread_id, parent_thread_id, kind,
-         visibility, created_at, last_activity_at, updated_at,
-         execution_status)
+         visibility, created_at, last_activity_at, updated_at)
       select 'scale:tree:' || level || ':task:' || n, 'scale:root:1',
         'scale:tree:' || level, 'task', 'private', ${SEED_TIME}, ${SEED_TIME},
-        ${SEED_TIME}, 'idle'
+        ${SEED_TIME}
       from generate_series(1, $1) level, generate_series(1, $2) n`,
       [scale.treeDepth, scale.treeFanOut],
     );
@@ -113,10 +110,10 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     await db.execute(
       `insert into junior_threads
         (thread_id, root_thread_id, kind, space_id, visibility,
-         title, created_at, last_activity_at, updated_at, execution_status)
+         title, created_at, last_activity_at, updated_at)
       select 'scale:lead:' || n, 'scale:lead:' || n, 'thread',
         'scale-space-' || n, 'private', 'Scale Space ' || n, ${SEED_TIME},
-        ${SEED_TIME}, ${SEED_TIME}, 'idle'
+        ${SEED_TIME}, ${SEED_TIME}
       from generate_series(1, $1) n`,
       [scale.spaces],
     );
@@ -130,11 +127,10 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     await db.execute(
       `insert into junior_threads
         (thread_id, root_thread_id, parent_thread_id, kind,
-         visibility, created_at, last_activity_at, updated_at,
-         execution_status)
+         visibility, created_at, last_activity_at, updated_at)
       select 'scale:lead:' || space || ':thread:' || n, 'scale:lead:' || space,
         'scale:lead:' || space, 'thread', 'private', ${SEED_TIME},
-        ${SEED_TIME}, ${SEED_TIME}, 'idle'
+        ${SEED_TIME}, ${SEED_TIME}
       from generate_series(1, $1) space, generate_series(1, $2) n`,
       [scale.spaces, scale.spaceThreads],
     );

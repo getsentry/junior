@@ -240,7 +240,6 @@ describe("personal spend API", () => {
         actorIdentityId: "system-identity",
         threadId: "local:system-spend",
         createdAt: now,
-        executionStatus: "idle",
         lastActivityAt: now,
         rootThreadId: "local:system-spend",
         schemaVersion: 1,
