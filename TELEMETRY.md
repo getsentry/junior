@@ -29,7 +29,6 @@ table documents its attributes and how to read them. Paths are under
 | `app.dispatch.id`                   | agent dispatch               | task and dispatch logs      |
 | `app.inbox_item.id`                | Inbox item                  | Inbox, delivery logs  |
 | `app.turn.id` / `app.turn.step_seq` | core Turn / one of its steps | core step spans and logs    |
-| `app.turn.engine`                   | Turn engine, always `core` | `queue.process` and `chat.turn` spans, turn logs |
 | `app.turn.source_kind`              | Source kind that started a Turn, such as `slack`, `web`, `event`, `parent_message` or `scheduled_automation` | `chat.turn`, `gen_ai.invoke_agent`, and the `gen_ai.*` spans in the Turn |
 | `app.event.event_type`              | on a Turn's spans: the types of its Events, sorted and comma-joined, such as `agent.update` or `timer.fired` | same spans as `app.turn.source_kind` |
 | `vcs.change.id`                     | Code change number           | code change record spans    |
@@ -89,7 +88,7 @@ attributes. Nested logs and spans inherit them.
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended, Turn-settled or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `turn.settled.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `turn-steps/turn-settled.ts`, `delivery/retry.ts` |
-| Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced`, `end_unpublished` or `end_unhandled`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed`; also `conversation.work.pending.requeued` (`queued_lost`, `input_unplaced`) and `conversation.work.lease_expired.requeued` (`lease_expired`), the names that main used | `core/turn/sweep.ts`, `delivery/sweep.ts`, `turn-steps/compat__engine-telemetry.ts` |
+| Core Turn, input or reply stuck after a lost queue message | `turn.sweep.requeued` (warning; `app.turn.sweep.reason` `queued_lost`, `lease_expired`, `input_unplaced`, `end_unpublished` or `end_unhandled`, `app.turn.sweep.stalled_ms`), metric `turn.sweep.requeued`, spans `turn.sweep` and `delivery.sweep`, `turn.sweep.failed`, `turn.stop.reconcile.failed`, `turn.stop.wake.failed` | `core/turn/sweep.ts`, `delivery/sweep.ts` |
 | Core Turn failed on each try | `conversation.work.dead_lettered` (warning; one per input; `app.inbound.attempt_count` is the claims of the last step) | `turn-steps/turn-logs.ts` |
 | Core Turn started or ended, in development only | `agent.turn.started`, `agent.turn.completed`, `agent.turn.failed` | `turn-steps/turn-logs.ts` |
 | Core Turn wait ended late or never resumed | `app.turn.sweep.wait_expired` on span `turn.sweep`; the Turn ends `cancelled` with end reason `wait_expired` | `core/turn/wait.ts`, `core/turn/sweep.ts` |

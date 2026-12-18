@@ -1,5 +1,5 @@
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { getMcpAuthSession, putMcpAuthSession } from "@/chat/mcp/auth-store";
@@ -73,9 +73,7 @@ const slackSource = createSlackSource({
 
 describe("createMcpAuthOrchestration", () => {
   it("returns a deterministic error instead of delivering auth links when authorization is disabled", async () => {
-    const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
       threadId: THREAD_ID,
       sessionId: "scheduled:sched_1:1000",
       actorId: "U123",
@@ -84,7 +82,6 @@ describe("createMcpAuthOrchestration", () => {
       threadTs: "1700000000.000000",
       userMessage: "<scheduled-automation-run />",
       getConfiguration: () => ({}),
-      interactiveAuthEnabled: false,
     });
 
     const provider = await redirect(
@@ -102,13 +99,10 @@ describe("createMcpAuthOrchestration", () => {
       await getMcpAuthSession(testApp(), provider.authSessionId),
     ).toBeUndefined();
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(abortAgent).not.toHaveBeenCalled();
   });
 
   it("does not enter the user OAuth pause path for bot-authenticated providers", async () => {
-    const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
       threadId: THREAD_ID,
       sessionId: "run_bot",
       actorId: "U123",
@@ -117,7 +111,6 @@ describe("createMcpAuthOrchestration", () => {
       threadTs: "1700000000.000000",
       userMessage: "use MCP",
       getConfiguration: () => ({}),
-      recordPendingAuth: vi.fn(),
     });
 
     const provider = await orchestration.authProviderFactory(botAuthPlugin());
@@ -129,42 +122,10 @@ describe("createMcpAuthOrchestration", () => {
     ).resolves.toBe(false);
 
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(abortAgent).not.toHaveBeenCalled();
     expect(orchestration.getPendingPause()).toBeUndefined();
   });
 
-  it("fails before preparing and delivering an auth link when pending auth cannot be recorded", async () => {
-    const abortAgent = vi.fn();
-    const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
-      threadId: THREAD_ID,
-      sessionId: "run_new",
-      actorId: "U123",
-      channelId: "C123",
-      threadTs: "1700000000.000000",
-      userMessage: "use MCP",
-      getConfiguration: () => ({}),
-    });
-
-    await expect(orchestration.authProviderFactory(plugin())).rejects.toThrow(
-      `Missing pending auth recorder for MCP authorization pause "${PROVIDER}"`,
-    );
-
-    expect(slackApiOutbox.calls()).toEqual([]);
-    expect(abortAgent).not.toHaveBeenCalled();
-  });
-
   it("updates the surviving attempt when reusing a pending link", async () => {
-    const abortAgent = vi.fn();
-    const recordPendingAuth = vi.fn();
-    const pendingAuth = {
-      authSessionId: "auth_existing",
-      kind: "mcp" as const,
-      provider: PROVIDER,
-      actorId: "U123",
-      sessionId: "run_1",
-      linkSentAtMs: Date.now(),
-    };
     await putMcpAuthSession(testApp(), {
       schemaVersion: 2,
       authSessionId: "auth_existing",
@@ -179,16 +140,21 @@ describe("createMcpAuthOrchestration", () => {
     });
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
       threadId: THREAD_ID,
       sessionId: "run_1",
       actorId: "U123",
       channelId: "C123",
       threadTs: "1700000000.000000",
       userMessage: "use MCP",
-      pendingAuth,
       getConfiguration: () => ({ region: "us" }),
-      recordPendingAuth,
+      coreTurn: {
+        threadId: THREAD_ID,
+        turnId: "run_1",
+        reusableLink: async () => ({
+          authSessionId: "auth_existing",
+          expiresAtMs: Date.now() + 60_000,
+        }),
+      },
     });
 
     const provider = await redirect(
@@ -207,7 +173,8 @@ describe("createMcpAuthOrchestration", () => {
       await getMcpAuthSession(testApp(), provider.authSessionId),
     ).toBeUndefined();
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(recordPendingAuth).toHaveBeenCalledWith(pendingAuth);
-    expect(abortAgent).toHaveBeenCalledTimes(1);
+    expect(orchestration.getPendingPause()?.disposition).toBe(
+      "link_already_sent",
+    );
   });
 });

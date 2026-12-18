@@ -20,7 +20,6 @@ import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
-import { compat__engineLogRecords } from "./compat__engine-telemetry";
 import { turnWakeTopic } from "./wake-topic";
 
 export type HostEngineContext = EngineContext & {
@@ -30,9 +29,7 @@ export type HostEngineContext = EngineContext & {
 
 export const engineLogger: EngineLogger = {
   warn: (event, attributes) => {
-    for (const record of compat__engineLogRecords(event, attributes)) {
-      logWarn(record.event, record.attributes);
-    }
+    logWarn(event, attributes);
   },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);

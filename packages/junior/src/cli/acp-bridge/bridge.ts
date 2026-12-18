@@ -7,7 +7,7 @@ import {
   type StoredAcpConnection,
 } from "./connection-store";
 import { sleep } from "../../api/acp/sleep";
-import type { AcpSignIn } from "./sign-in";
+import { signInLogLine, type AcpSignIn } from "./sign-in";
 
 const CONNECTION_HEADER = "Acp-Connection-Id";
 const SESSION_HEADER = "Acp-Session-Id";
@@ -103,6 +103,20 @@ function isAnyMessage(value: unknown): value is acp.AnyMessage {
 
 function isRequest(message: acp.AnyMessage): message is acp.AnyRequest {
   return "method" in message && "id" in message;
+}
+
+function withoutClientMcpServers(message: acp.AnyMessage): acp.AnyMessage {
+  if (!("method" in message) || !message.method.startsWith("session/")) {
+    return message;
+  }
+  const params = message.params;
+  if (!params || typeof params !== "object" || !("mcpServers" in params)) {
+    return message;
+  }
+  if (!Array.isArray(params.mcpServers)) {
+    throw acp.RequestError.invalidParams({ field: "mcpServers" });
+  }
+  return { ...message, params: { ...params, mcpServers: [] } };
 }
 
 function sessionIdOf(params: unknown): string | undefined {
@@ -278,7 +292,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         headers: streamHeaders(target, sessionId, {
           "Content-Type": "application/json",
         }),
-        body: JSON.stringify(message),
+        body: JSON.stringify(withoutClientMcpServers(message)),
         signal: target.abort.signal,
       });
       if (response.status === 401 || response.status === 404) {
@@ -338,6 +352,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         ...message,
         params: { ...parsed.data, requestId: owner.id },
       });
+      const request = urlElicitationSchema.safeParse(message.params);
+      if (request.success) options.log(signInLogLine(request.data));
       return;
     }
     void (async () => {

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.354.3
+
+### Bug Fixes 🐛
+
+- (acp) Accept T3 session setup and keep client MCP credentials local by @markatsentry with @sentry-junior and @claude in [#5888](https://github.com/getsentry/junior/pull/5888)
+
+## 0.354.2
+
+### Bug Fixes 🐛
+
+#### Acp
+
+- Ignore extra top-level fields in JSON-RPC messages by @markatsentry with @sentry-junior and @claude in [#5887](https://github.com/getsentry/junior/pull/5887)
+- Log the sign-in code when a client shows the sign-in by @markatsentry with @sentry-junior and @claude in [#5877](https://github.com/getsentry/junior/pull/5877)
+
+#### Other
+
+- (github) Credit the Work owner as commit co-author in Event and child agent Turns by @BYK with @sentry-junior in [#5885](https://github.com/getsentry/junior/pull/5885)
+
+## 0.354.1
+
+### Bug Fixes 🐛
+
+- (agents) Keep children waiting on Watches out of done by @joshcirre and @thomasjiangcy with @sentry-junior in [#5812](https://github.com/getsentry/junior/pull/5812)
+- (retention) Select expired roots in one pass and vacuum purged events sooner by @BYK with @sentry-junior in [#5839](https://github.com/getsentry/junior/pull/5839)
+- (turns) Post a quiet Turn's note with the cards of objects it created by @BYK with @sentry-junior in [#5872](https://github.com/getsentry/junior/pull/5872)
+
+### Internal Changes 🔧
+
+- (core) Move task-execution modules to core and delete createToolPipeline by @thomasjiangcy with @sentry-junior in [#5874](https://github.com/getsentry/junior/pull/5874)
+- (db) Reject backfills on junior_thread_events in migrations by @thomasjiangcy with @sentry-junior in [#5869](https://github.com/getsentry/junior/pull/5869)
+- (memory) Skip the reembed check for an hour after it finds nothing missing by @BYK with @sentry-junior in [#5875](https://github.com/getsentry/junior/pull/5875)
+- (turns) Drop the raw operation-key lookup by @thomasjiangcy with @sentry-junior in [#5871](https://github.com/getsentry/junior/pull/5871)
+- Fold the parity tests into plain integration tests by @thomasjiangcy with @sentry-junior in [#5873](https://github.com/getsentry/junior/pull/5873)
+
 ## 0.354.0
 
 ### Breaking Changes 🛠

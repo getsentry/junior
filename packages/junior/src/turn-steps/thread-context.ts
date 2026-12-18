@@ -10,7 +10,7 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
-import { compat__isFailureNoticeMessageId } from "@/delivery/compat__turn-ended";
+import { compat__isNoticeMessageId } from "@/delivery/compat__turn-ended";
 import { findFailedUnreadInputs } from "@/core/turn/inbox";
 import {
   compat__isPersonMessageId,
@@ -61,7 +61,7 @@ async function loadThreadContext(
       .filter(
         (id) =>
           (compat__isPersonMessageId(id) && !failed.has(id)) ||
-          compat__isFailureNoticeMessageId(id),
+          compat__isNoticeMessageId(id),
       ),
     hasHistory: history.length > 0,
     turnId: turn.turnId,

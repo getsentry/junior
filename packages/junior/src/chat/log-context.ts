@@ -17,7 +17,6 @@ export interface LogContext {
   userFullName?: string | undefined;
   runId?: string | undefined;
   turnId?: string | undefined;
-  turnEngine?: "core";
   turnSourceKind?: string | undefined;
   eventType?: string | undefined;
   actorType?: string;
@@ -55,7 +54,6 @@ export function logContextToAttributes(context: LogContext): LogAttributes {
     "user.full_name": context.userFullName,
     "app.run.id": context.runId,
     "app.turn.id": context.turnId,
-    "app.turn.engine": context.turnEngine,
     "app.turn.source_kind": context.turnSourceKind,
     "app.event.event_type": context.eventType,
     "app.actor.type": context.actorType,

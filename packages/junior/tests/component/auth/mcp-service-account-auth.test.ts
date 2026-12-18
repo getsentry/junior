@@ -96,7 +96,6 @@ function createManager(
   authProviderFactory = unconnectedActorAuth,
 ) {
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
-    abortAgent: vi.fn(),
     actorId: ACTOR_ID,
     threadId: "conversation-service-account",
     getConfiguration: () => ({}),

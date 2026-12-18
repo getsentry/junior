@@ -173,6 +173,7 @@ export interface CommandEnvHookContext extends PluginContext {
   juniorRoot: string;
   actor?: Actor | undefined;
   actors?: Actor[];
+  resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
   };

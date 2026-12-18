@@ -230,6 +230,7 @@ export class McpToolManager {
   async activateProvider(
     provider: string,
     authorizationContext?: McpAuthorizationContext,
+    { signIn = true }: { signIn?: boolean } = {},
   ): Promise<boolean> {
     if (this.activeProviders.has(provider)) {
       return false;
@@ -274,6 +275,7 @@ export class McpToolManager {
           plugin.manifest.name,
           error,
           authorizationContext,
+          signIn,
         ))
       ) {
         return false;
@@ -601,6 +603,7 @@ export class McpToolManager {
                       ? { intent: options.authorizationIntent }
                       : undefined),
                   },
+                  true,
                 ))
               ) {
                 const parkedContent = [
@@ -646,7 +649,8 @@ export class McpToolManager {
   private async handleAuthorizationRequired(
     provider: string,
     error: McpAuthorizationRequiredError,
-    context?: McpAuthorizationContext,
+    context: McpAuthorizationContext | undefined,
+    signIn: boolean,
   ): Promise<boolean> {
     const plugin = this.pluginsByProvider.get(provider);
     if (plugin && serviceAccountOnly(plugin.manifest)) {
@@ -655,6 +659,10 @@ export class McpToolManager {
         provider,
         plugin.manifest.displayName,
       );
+    }
+    if (!signIn) {
+      this.forgetProvider(provider);
+      return false;
     }
     if (!this.options.onAuthorizationRequired) {
       return false;

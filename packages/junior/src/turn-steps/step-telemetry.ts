@@ -86,7 +86,7 @@ export function inThreadLogContext<
   handler: (message: M, ...args: A) => Promise<void>,
 ): (message: M, ...args: A) => Promise<void> {
   return (message, ...args) =>
-    withLogContext({ threadId: message.threadId, turnEngine: "core" }, () => {
+    withLogContext({ threadId: message.threadId }, () => {
       Sentry.getCurrentScope().setConversationId(message.threadId);
       return handler(message, ...args);
     });
@@ -192,7 +192,6 @@ export function stepTelemetry(
         threadId: turn.threadId,
         rootThreadId: root,
         turnId: turn.turnId,
-        turnEngine: "core",
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
         assistantUserName: bot.name,
