@@ -4,7 +4,7 @@ import {
   openCodeChannelThread,
   type CodeChannelOrigin,
 } from "@/chat/slack/code-channel/open";
-import { ownsCodeChannel } from "@/chat/slack/code-channel/thread";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -74,13 +74,7 @@ export function createOpenCodeChannelTool(
           "openCodeChannel requires an active tool call ID. No change to the call can fix this.",
         );
       }
-      if (
-        await ownsCodeChannel(app, {
-          channelId: origin.channelId,
-          threadId: context.threadId,
-          teamId: origin.teamId,
-        })
-      ) {
+      if (await readThreadCodeChannel(app, context.threadId)) {
         throw new ToolInputError(
           "This Thread is already in its code channel. Do the work here.",
         );

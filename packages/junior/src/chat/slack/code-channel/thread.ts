@@ -17,17 +17,6 @@ export async function readCodeChannelThreadId(
   });
 }
 
-export async function ownsCodeChannel(
-  app: Pick<AppContext, "sql">,
-  args: {
-    channelId: string | undefined;
-    threadId: string;
-    teamId: string | undefined;
-  },
-): Promise<boolean> {
-  return (await readCodeChannelThreadId(app, args)) === args.threadId;
-}
-
 export async function readThreadCodeChannel(
   app: Pick<AppContext, "sql">,
   threadId: string,
