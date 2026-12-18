@@ -3,7 +3,7 @@ import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Delivery } from "@/delivery/deliver";
@@ -47,7 +47,7 @@ import {
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { inSourceSlackWorkspace } from "./slack-installation";
-import { gatewayModelSpans } from "./model-spans";
+import { gatewayModelTelemetry } from "./model-telemetry";
 import {
   inThreadLogContext,
   recordWakeOutcome,
@@ -61,7 +61,6 @@ import {
 } from "./prompt";
 import type { HostEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
-import { engineTracer } from "./tracer";
 import { createWakeSandboxes, type WakeSandboxes } from "./wake-sandboxes";
 
 const MAX_ATTEMPTS = 5;
@@ -71,10 +70,10 @@ export function createGatewayModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
   wrapSend: WrapModelSend,
 ): ModelClient {
-  const send = wrapSend(modelStreamFor(app));
+  const send = wrapSend(tracedModelStreamFor(app));
   const fitImages = createContextImageFitter();
   return modelClient({
-    spans: gatewayModelSpans(app.config.bot.name),
+    telemetry: gatewayModelTelemetry(app.config.bot.name),
     apiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
     resolveModel: resolveGatewayModel,
     send: async (model, context, options) =>
@@ -83,7 +82,6 @@ export function createGatewayModelClient(
         { ...context, messages: await fitImages(context.messages) },
         options,
       ),
-    tracer: engineTracer,
   });
 }
 

@@ -46,7 +46,7 @@ import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import { turnFailureLabels } from "./turn-failure";
 import { inputSource } from "./input-source";
-import { modelFailureAttributes } from "./model-spans";
+import { modelFailureAttributes } from "./model-telemetry";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
