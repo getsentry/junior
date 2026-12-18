@@ -1,6 +1,8 @@
 ---
 name: cloudflare
 description: Cloudflare production operations via the Cloudflare API MCP server. Use when users ask to investigate Workers errors or performance, check build or deployment status, query logs, inspect DNS records, check load balancer pool health, review Zero Trust tunnels, or manage Cloudflare resources. Do not use for Sentry issues, GitHub/Linear ticketing, or non-Cloudflare infrastructure.
+metadata:
+  mcp-gateway: true
 ---
 
 # Cloudflare Operations

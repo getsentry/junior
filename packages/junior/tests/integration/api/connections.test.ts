@@ -1,3 +1,4 @@
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import type { AppContext } from "@/app/context";
@@ -20,10 +21,16 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { createEvalProviderAccountApp } from "../../fixtures/eval-provider-account";
+import { createMcpTestApp, viewerCookie } from "../../fixtures/mcp-http";
 import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../../fixtures/oauth-callback-after-harness";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 function authenticatedApi(appContext: AppContext, email: string) {
@@ -171,6 +178,64 @@ describe("connections API", () => {
       expect.objectContaining({ connected: false, provider: "eval-oauth" }),
     ]);
     expect(await evalOAuthIdentities(appContext)).toEqual([]);
+  });
+
+  it("connects an MCP account only for the person who started the sign-in", async () => {
+    useServiceAccountMcpServer();
+    const { defineJuniorPlugins } = await import("@/app");
+    const { app, context } = await createMcpTestApp({
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "docs-mcp",
+            displayName: "Docs",
+            description: "Docs MCP server",
+            mcp: { transport: "http", url: SERVICE_ACCOUNT_MCP_URL },
+          },
+        }),
+      ]),
+    });
+    const api = authenticatedApi(context, "person@example.com");
+    const started = await api.request(
+      "http://localhost/api/connections/docs-mcp",
+      {
+        body: "{}",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    const { authorizationUrl } = (await started.json()) as {
+      authorizationUrl: string;
+    };
+    const { searchParams } = new URL(authorizationUrl);
+    const callback = await app.request(
+      `${searchParams.get("redirect_uri")}?code=${SERVICE_ACCOUNT_MCP_CODE}&state=${searchParams.get("state")}`,
+    );
+    const finish = async (email: string) =>
+      await app.request(callback.headers.get("location")!, {
+        headers: { cookie: viewerCookie(email) },
+      });
+
+    const other = await finish("other@example.com");
+    const before = await listConnections(api);
+    const own = await finish("person@example.com");
+    const after = await listConnections(api);
+    await api.request("http://localhost/api/connections/docs-mcp", {
+      method: "DELETE",
+    });
+
+    expect(other.status).toBe(400);
+    expect(before).toEqual([
+      {
+        connected: false,
+        description: "Docs MCP server",
+        displayName: "Docs",
+        provider: "docs-mcp",
+      },
+    ]);
+    expect(own.status).toBe(200);
+    expect(after).toEqual([expect.objectContaining({ connected: true })]);
+    expect(await listConnections(api)).toEqual(before);
   });
 
   it("sends the OAuth callback to the host dashboard base URL", async () => {
