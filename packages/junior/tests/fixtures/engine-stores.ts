@@ -3,6 +3,7 @@ import { recordCodeChange } from "@/chat/code/store";
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import { projectThreadMessages } from "@/threads/message-projection";
 import { readThreadMetadata } from "@/threads/metadata/store";
 import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { ThreadEvent } from "./engine";
@@ -46,6 +47,10 @@ export function engineStores(app: AppContext) {
         .orderBy(asc(juniorThreadEvents.seq)),
     unindexedEvents: (threadId: string) =>
       readUnindexedEventTypes(app.sql.db(), threadId),
+    threadMessages: async (threadId: string) =>
+      projectThreadMessages(
+        await app.stores.events.loadMessageHistory(threadId),
+      ),
     replaceHistory: (threadId: string, replacement: CompactionReplacement) =>
       app.stores.events.replaceHistory(threadId, replacement),
     recordCodeChange: (provider: string, input: CodeChangeInput) =>

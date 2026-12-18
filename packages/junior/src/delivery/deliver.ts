@@ -16,10 +16,10 @@ import {
 } from "@/turn-steps/run-answer";
 import {
   compat__bindReplySlackThread,
-  compat__noticeText,
   compat__writeReplySettled,
-  compat__writeTurnEnded,
 } from "@/delivery/compat__turn-ended";
+import { writeTurnEnded } from "@/delivery/turn-end";
+import { noticeText } from "@/delivery/turn-notices";
 import { deliverToThread, type ThreadWake } from "@/delivery/thread";
 import {
   threadDestinationSchema,
@@ -249,7 +249,7 @@ async function deliverStream(
   }
   for (const turnId of settledTurnIds) {
     // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
-    await compat__writeTurnEnded(
+    await writeTurnEnded(
       { executor, state },
       { threadId: stream.threadId, turnId },
       botName,
@@ -389,17 +389,17 @@ async function sendNextRow(
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
-  const noticeText = event
-    ? (compat__noticeText(event) ?? replyFailedNoticeText(app, event))
+  const notice = event
+    ? (noticeText(event) ?? replyFailedNoticeText(app, event))
     : undefined;
   const text =
-    noticeText ??
+    notice ??
     (event ? (replyText(event) ?? runAnswerReplyText(event)) : undefined);
   if (!text) {
     return markFailed("The event is not a reply");
   }
   const writeSettled = async (createdAtMs: number) => {
-    if (noticeText === undefined) {
+    if (notice === undefined) {
       await compat__writeReplySettled(
         { executor, state },
         {
@@ -420,9 +420,7 @@ async function sendNextRow(
       destination,
       text,
       turnId: row.turnId,
-      ...(noticeText === undefined
-        ? { replyEventSeq: row.eventSeq }
-        : undefined),
+      ...(notice === undefined ? { replyEventSeq: row.eventSeq } : undefined),
     });
   } catch (error) {
     const attempts = row.attempts + 1;
@@ -458,7 +456,7 @@ async function sendNextRow(
         updatedAt: new Date(),
       })
       .where(eq(juniorTurnOutbox.id, row.id));
-    if (noticeText === undefined) {
+    if (notice === undefined) {
       await recordReplyFailed(
         { executor, state },
         {

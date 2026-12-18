@@ -37,8 +37,23 @@ export function turnTerminalKey(turnId: string): string {
 }
 
 export async function hasTurnStarted(
-  { executor }: { executor: JuniorSqlDatabase },
+  ctx: { executor: JuniorSqlDatabase },
   turn: { threadId: string; turnId: string },
+): Promise<boolean> {
+  return await hasTurnEvent(ctx, turn.threadId, turnStartedKey(turn.turnId));
+}
+
+export async function hasTurnEnded(
+  ctx: { executor: JuniorSqlDatabase },
+  turn: { threadId: string; turnId: string },
+): Promise<boolean> {
+  return await hasTurnEvent(ctx, turn.threadId, turnTerminalKey(turn.turnId));
+}
+
+async function hasTurnEvent(
+  { executor }: { executor: JuniorSqlDatabase },
+  threadId: string,
+  idempotencyKey: string,
 ): Promise<boolean> {
   const [row] = await executor
     .db()
@@ -46,8 +61,8 @@ export async function hasTurnStarted(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.threadId),
-        eq(juniorThreadEvents.idempotencyKey, turnStartedKey(turn.turnId)),
+        eq(juniorThreadEvents.threadId, threadId),
+        eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     )
     .limit(1);

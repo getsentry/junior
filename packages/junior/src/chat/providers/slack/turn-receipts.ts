@@ -31,7 +31,7 @@ import type { StepTools, ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
+import { hasFailureNotice } from "@/delivery/turn-notices";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
@@ -87,7 +87,7 @@ async function settleTurnReceipts(
     turn.failureEventId &&
     (await getsFailureNotice(engineCtx, turn))
   ) {
-    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+    if (!(await hasFailureNotice(engineCtx, turn))) {
       throw new TurnRepliesPendingError(turnId);
     }
     await settledTurnReplies(engineCtx, turnId);

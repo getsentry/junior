@@ -69,6 +69,8 @@ const messageHistoryEventTypes = [
   "message",
   "message_updated",
   "message_handled",
+  "turn_started",
+  "turn_completed",
 ] as const;
 
 function eventAddressesJunior(data: ThreadEventData): boolean {
