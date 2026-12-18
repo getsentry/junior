@@ -18,10 +18,12 @@ export interface ThreadStatusColumns {
 
 const ACTIVE_EXECUTION_STATUSES = ["pending", "running", "paused"];
 
-function passiveHeldSql(
+export const PASSIVE_HELD_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function passiveHeldSql(
   thread: Pick<ThreadStatusColumns, "passiveHeldAt">,
 ): SQL<boolean> {
-  return sql<boolean>`${thread.passiveHeldAt} is not null`;
+  return sql<boolean>`coalesce(${thread.passiveHeldAt} > now() - (${PASSIVE_HELD_TTL_MS} * interval '1 millisecond'), false)`;
 }
 
 function coreTurnInStateSql(

@@ -9,7 +9,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { readThreadFeedFromSql } from "@/threads/list";
 import { SLACK_DESTINATION, THREAD_ID } from "../fixtures/thread-work";
 import {
@@ -1340,6 +1340,43 @@ ORDER BY metric
       });
     } finally {
       vi.useRealTimers();
+      await fixture.close();
+    }
+  });
+
+  it("reads a held passive message as pending only while the held list can still exist", async () => {
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+
+    try {
+      const store = createSqlStore(fixture.sql, testApp().state);
+      await migrateSchema(fixture.sql);
+      await store.recordExecution({
+        threadId: THREAD_ID,
+        createdAtMs: 1_000,
+        destination: SLACK_DESTINATION,
+        execution: {
+          runId: "run-completed",
+          status: "idle",
+          updatedAtMs: 2_000,
+        },
+        metrics: null,
+        lastActivityAtMs: 2_000,
+        updatedAtMs: 2_000,
+      });
+      const heldSince = async (at: ReturnType<typeof sql>) => {
+        await fixture.sql
+          .db()
+          .update(juniorThreads)
+          .set({ passiveHeldAt: at })
+          .where(eq(juniorThreads.threadId, THREAD_ID));
+        return (await store.get({ threadId: THREAD_ID }))?.execution?.status;
+      };
+
+      await expect(heldSince(sql`now()`)).resolves.toBe("pending");
+      await expect(heldSince(sql`now() - interval '25 hours'`)).resolves.toBe(
+        "idle",
+      );
+    } finally {
       await fixture.close();
     }
   });

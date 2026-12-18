@@ -1,3 +1,4 @@
+import { PASSIVE_HELD_TTL_MS } from "@/threads/sql/status";
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -78,7 +79,6 @@ type PassiveRouteApp = Pick<
   | "stores"
 >;
 
-const HELD_TTL_MS = 24 * 60 * 60 * 1000;
 const HELD_MAX = 100;
 const ROUTE_LOCK_WAIT_MS = 30_000;
 
@@ -133,7 +133,7 @@ export async function holdSubscribedSlackMessage(
   }
   await app.state.appendToList(heldKey(threadId), inbound, {
     maxLength: HELD_MAX,
-    ttlMs: HELD_TTL_MS,
+    ttlMs: PASSIVE_HELD_TTL_MS,
   });
   await markHeldMessage(app, threadId);
   await passiveRouteTopic.publish(engine, { threadId });

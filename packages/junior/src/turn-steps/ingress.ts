@@ -70,12 +70,12 @@ import { parseSlackMetadata } from "@/chat/slack/message/metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
+import { wakeForInput } from "@/core/turn/schedule";
 import {
-  appendInput,
-  wakeForInput,
-  writeExclusiveInput,
-  writeInput,
-} from "@/core/turn/schedule";
+  appendThreadInput,
+  writeExclusiveThreadInput,
+  writeThreadInput,
+} from "./input-writes";
 import {
   compat__dispatchMessage,
   compat__isExplicitSlackMention,
@@ -676,7 +676,7 @@ async function appendAcceptedInput(
     input,
     showsWorking,
     async (i) => {
-      if (!(await writeInput(engine, i)).duplicate) return "written";
+      if (!(await writeThreadInput(engine, i)).duplicate) return "written";
       await keepFilesOfDuplicateInput(engine, i);
       return "duplicate";
     },
@@ -704,7 +704,7 @@ export async function appendExclusiveCoreInboundMessage(
     engine,
     input,
     showsWorkingWhenAccepted(message.source),
-    (i) => writeExclusiveInput(engine, i),
+    (i) => writeExclusiveThreadInput(engine, i),
   );
   if (written === "active") return { status: "active" };
   await wakeForInput(engine, input);
@@ -739,7 +739,7 @@ export async function appendCoreInboundMessages(
   await engine.executor.transaction(async () => {
     for (const input of inputs) {
       // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
-      await writeInput(engine, input);
+      await writeThreadInput(engine, input);
     }
   });
   await wakeForInput(engine, {
@@ -752,7 +752,7 @@ export async function writeCoreParentMessage(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
 ): Promise<void> {
-  await writeInput(
+  await writeThreadInput(
     { executor: app.sql },
     await coreInput(app, message, await parentMessageFacts(app, message)),
   );
@@ -821,7 +821,7 @@ export async function writeCoreAgentInput(
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
-  await writeInput(
+  await writeThreadInput(
     { executor: app.sql },
     await coreInput(app, message, await agentInputFacts(app, message, sender)),
   );
@@ -835,7 +835,7 @@ export async function appendCoreAgentInput(
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
-  await appendInput(
+  await appendThreadInput(
     createEngineContext(app),
     await coreInput(app, message, await agentInputFacts(app, message, sender)),
   );

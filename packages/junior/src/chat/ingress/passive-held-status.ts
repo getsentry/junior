@@ -14,7 +14,7 @@ export async function markHeldMessage(
   const marked = await db
     .update(thread)
     .set({
-      passiveHeldAt: sql`coalesce(${thread.passiveHeldAt}, now())`,
+      passiveHeldAt: sql`now()`,
       detailVersion: nextDetailVersion,
     })
     .where(
