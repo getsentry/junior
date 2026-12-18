@@ -7,7 +7,11 @@ import {
   MCP_TEST_VIEWER,
   withModernMcpClient,
 } from "../../../fixtures/mcp-http";
-import { appendMcpMessages, seedMcpThread } from "../../../fixtures/mcp-tools";
+import {
+  appendMcpMessages,
+  seedMcpInboxItem,
+  seedMcpThread,
+} from "../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -118,5 +122,62 @@ describe("MCP Events", () => {
         }),
       ),
     ).rejects.toThrow("Thread not found.");
+  });
+
+  it("sends inbox_item.added for an item added after the cursor", async () => {
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    await seedMcpThread(testApp(), {
+      threadId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Release review",
+    });
+    await seedMcpInboxItem(testApp(), {
+      threadId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Older item",
+    });
+    const token = await connectMcpClient(
+      app,
+      MCP_TEST_VIEWER,
+      "inbox_items:read",
+    );
+
+    const received = await withModernMcpClient(
+      app,
+      token,
+      async (_client, events) => {
+        const started = await events.subscribe({
+          name: "inbox_item.added",
+          delivery: "poll",
+        });
+        const { cursor } = started;
+        await started.cancel();
+        const added = await seedMcpInboxItem(testApp(), {
+          threadId: THREAD_ID,
+          email: MCP_TEST_VIEWER,
+          title: "Approve the release",
+        });
+        const resumed = await events.subscribe({
+          name: "inbox_item.added",
+          cursor,
+          delivery: "poll",
+        });
+        for await (const event of resumed) {
+          return { added: added.id, event: event.data };
+        }
+        return undefined;
+      },
+    );
+
+    expect(received?.event).toEqual({
+      item: expect.objectContaining({
+        id: received?.added,
+        title: "Approve the release",
+        status: "open",
+        canAct: true,
+      }),
+    });
   });
 });

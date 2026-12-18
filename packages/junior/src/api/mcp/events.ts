@@ -4,7 +4,8 @@ import {
   type EventResult,
 } from "@modelcontextprotocol/server/ext/events";
 import * as z from "zod";
-import { logException } from "@/chat/logging";
+import type { McpScope } from "@/api/oauth/scopes";
+import { registerInboxItemAddedEvent } from "@/inbox/operations/inbox-item-added-event";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import {
   readThreadEventPageAfter,
@@ -19,6 +20,7 @@ import {
   mcpToolMessageSchema,
   withMcpReactions,
 } from "./thread";
+import { reportedEventCheck } from "./event-check";
 import { isThreadParticipant, type McpToolContext } from "./tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
@@ -137,30 +139,43 @@ async function checkThreadUpdates(
   return readThreadUpdates(context, threadId, afterSeq, maxEvents);
 }
 
-export function createMcpEvents(context: McpToolContext): EventsExtension {
-  const events = new EventsExtension({ defaultNextPollMs: 5_000 });
+function registerThreadUpdatedEvent(
+  events: EventsExtension,
+  context: McpToolContext,
+): void {
   events.registerEvent("thread.updated", {
     description:
       "A new message in one of your threads, or the end of a Turn in it. The cursor is the same `cursor` that getThread, sendMessage, and createThread return.",
     inputSchema: z.object({ threadId: mcpThreadIdSchema }),
     payloadSchema: threadUpdatedSchema,
-    check: async (ctx, { threadId }, cursor) => {
-      try {
-        return await checkThreadUpdates(
-          context,
-          threadId,
-          cursor,
-          ctx.maxEvents ?? EVENT_SCAN_LIMIT,
-        );
-      } catch (error) {
-        if (!(error instanceof EventsError)) {
-          logException(error, "mcp.events.check.failed", {
-            "gen_ai.conversation.id": threadId,
-          });
-        }
-        throw error;
-      }
-    },
+    check: (ctx, { threadId }, cursor) =>
+      reportedEventCheck(
+        () =>
+          checkThreadUpdates(
+            context,
+            threadId,
+            cursor,
+            ctx.maxEvents ?? EVENT_SCAN_LIMIT,
+          ),
+        { "gen_ai.conversation.id": threadId },
+      ),
   });
+}
+
+export function createMcpEvents(
+  context: McpToolContext,
+  scopes: readonly McpScope[],
+): EventsExtension | undefined {
+  const registrations = [
+    ...(scopes.includes("conversations:read")
+      ? [registerThreadUpdatedEvent]
+      : []),
+    ...(scopes.includes("inbox_items:read")
+      ? [registerInboxItemAddedEvent]
+      : []),
+  ];
+  if (registrations.length === 0) return undefined;
+  const events = new EventsExtension({ defaultNextPollMs: 5_000 });
+  for (const register of registrations) register(events, context);
   return events;
 }

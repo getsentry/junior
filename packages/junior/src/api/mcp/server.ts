@@ -42,14 +42,17 @@ function createMcpServer(
   context: McpToolContext,
   scopes: readonly McpScope[],
 ): McpServer {
-  const events = scopes.includes("conversations:read");
+  const events = createMcpEvents(context, scopes);
   const server = new McpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
-        ? writeInstructions(context.app.config.bot.name, events)
+        ? writeInstructions(
+            context.app.config.bot.name,
+            scopes.includes("conversations:read"),
+          )
         : readInstructions(context.app.config.bot.name),
-      ...(events ? { extensions: [createMcpEvents(context)] } : undefined),
+      ...(events ? { extensions: [events] } : undefined),
     },
   );
   for (const scope of scopes) {
