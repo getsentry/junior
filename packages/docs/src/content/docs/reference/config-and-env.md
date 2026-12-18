@@ -261,6 +261,14 @@ const { app } = await createApp({
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
 
+`code-channels` gives a root Turn in a public Slack channel the
+`openCodeChannel` tool. The tool asks Slack to make a
+[code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
+a new Thread there with the task. Slack posts a card in the origin Slack
+thread. In the code channel, every message goes to that Thread, with no
+mention, and Junior posts its replies at the top level. A code channel stays
+bound to its Thread when the flag turns off.
+
 Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
 `experimental.subagents` was removed; remove it from your config, because
