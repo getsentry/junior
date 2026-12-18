@@ -7,6 +7,7 @@ prerequisites:
   - /operate/dashboard/
 related:
   - /concepts/threads/
+  - /operate/mcp-gateway/
   - /reference/handler-surface/
   - /operate/security-hardening/
 ---
@@ -14,6 +15,8 @@ related:
 Junior has a remote MCP server at `/api/mcp`. An MCP client, such as Claude Code, can use it to read your Junior Threads, Inbox items, and Automations. The client signs in through your Junior dashboard with Google. It can see only the Threads that you started or take part in.
 
 Only the `:write` scopes start agent work. With `conversations:write`, a client can start a Thread and send messages as you. With `automations:write`, it can create an Automation and run one now. No tool answers an Inbox item.
+
+To use the tools of Junior's plugins, such as Linear, in your MCP client, connect it to the [MCP gateway](/operate/mcp-gateway/).
 
 ## Before you start
 

@@ -55,6 +55,10 @@ metadata:
 - The list does not give access to a tool. Junior leaves out a tool that the current Turn cannot use, and a tool that the model already has.
 - Junior ignores names that it does not know and logs a warning.
 
+### Share a skill with other agents
+
+Set `metadata.mcp-gateway: true` to serve a skill through the [MCP gateway](/operate/mcp-gateway/#give-an-agent-your-skills). Then an agent such as Claude Code can read it.
+
 ## Plugins
 
 Junior loads plugins only from explicit app configuration. A plugin can register:

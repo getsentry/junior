@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { defineJuniorPlugins, type JuniorAppOptions } from "@/app";
+import type { AppContext } from "@/app/context-types";
 import {
   finishMcpServiceAccountSignIn,
   startMcpServiceAccountSignIn,
@@ -16,8 +17,10 @@ import {
   updateViewerDisplayName,
 } from "@/chat/plugins/viewer";
 import { startConnection } from "@/connections/accounts";
+import { handleGatewayRequest } from "@/mcp-gateway/route";
 import { webActorFromUser } from "@/threads/web-input";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
+import { patchConfig } from "../fixtures/config";
 import {
   callMcpTool,
   connectMcpClient,
@@ -131,9 +134,18 @@ describe("MCP gateway", () => {
   });
 
   it("refuses an agent that is not on the list, at sign-in and on its next call", async () => {
-    const before = await createGatewayApp([]);
-    const token = await signIn(before.app);
-    const { app } = await createGatewayApp([], { mcpGateway: { agents: {} } });
+    const listed = await createGatewayApp([]);
+    const token = await signIn(listed.app);
+    const requestWith = (app: AppContext) =>
+      handleGatewayRequest(
+        app,
+        new Request(mcpTestUrl("gateway"), {
+          method: "DELETE",
+          headers: { authorization: `Bearer ${token}` },
+        }),
+      );
+    const mcpGateway = { agents: {} };
+    const { app } = await createGatewayApp([], { mcpGateway });
 
     const authorize = await app.request(
       mcpAuthorizeUrl(
@@ -146,14 +158,15 @@ describe("MCP gateway", () => {
         "/api/mcp-gateway/oauth/authorize",
       ),
     );
-    const nextCall = await app.request(mcpTestUrl("gateway"), {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-    });
+    const onList = await requestWith(listed.context);
+    const offList = await requestWith(
+      patchConfig(listed.context, { mcpGateway }),
+    );
 
     expect(authorize.status).toBe(400);
     expect(await authorize.text()).toContain(MCP_CLIENT_ID);
-    expect(nextCall.status).toBe(401);
+    expect(onList.status).toBe(405);
+    expect(offList.status).toBe(401);
   });
 
   it("uses the service account where it may, and the person's own account once they connect it", async () => {
