@@ -2,6 +2,8 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "@dashboard/lib/utils";
 import { useMobileLayout } from "@dashboard/layoutMedia";
 
+import { runMenuShortcut, useMenuShortcut } from "./menuShortcut";
+
 import {
   PHONE_MENU_GROUP_CLASS,
   PHONE_MENU_ITEM_CLASS,
@@ -31,6 +33,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   className,
   children,
+  onKeyDown,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
@@ -57,6 +60,10 @@ function DropdownMenuContent({
             className,
             PHONE_SHEET_POPUP_CLASS,
           )}
+          onKeyDown={(event) => {
+            runMenuShortcut(event);
+            onKeyDown?.(event);
+          }}
           {...props}
         >
           {mobile ? (
@@ -87,22 +94,30 @@ const DROPDOWN_MENU_ITEM_CLASS =
   "group/dropdown-menu-item relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:[&_svg]:text-destructive";
 
 function DropdownMenuItem({
+  children,
   className,
   inset,
+  shortcut,
   variant = "default",
   ...props
 }: MenuPrimitive.Item.Props & {
   inset?: boolean;
+  shortcut?: string | undefined;
   variant?: "default" | "destructive";
 }) {
+  const menuShortcut = useMenuShortcut(shortcut);
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
       className={cn(DROPDOWN_MENU_ITEM_CLASS, PHONE_MENU_ITEM_CLASS, className)}
+      {...menuShortcut.props}
       {...props}
-    />
+    >
+      {children}
+      {menuShortcut.hint}
+    </MenuPrimitive.Item>
   );
 }
 
