@@ -7,6 +7,7 @@ import { migrateSchema } from "@/threads/sql/migrations";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { juniorThreads, juniorIdentities, juniorTurns } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 export async function turnActorIdentityId(
   app: AppContext,
@@ -34,11 +35,11 @@ export async function recordTurn(
     runId: string;
   },
 ) {
-  await createSqlStore(fixture.sql, app.state).recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, args.actor),
     threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId },
+    runId: args.runId,
     lastActivityAtMs: args.atMs,
     metrics: {
       durationMs: args.durationMs ?? 0,
@@ -85,11 +86,11 @@ export async function seedPeople(
     visibility: "public",
     nowMs: Date.parse("2026-06-10T10:03:00.000Z"),
   });
-  await store.recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, alice),
     threadId: "slack:C1:123",
     createdAtMs: Date.parse("2026-06-10T10:03:00.000Z"),
-    execution: { runId: "turn-1" },
+    runId: "turn-1",
     lastActivityAtMs: Date.parse("2026-06-10T10:04:00.000Z"),
     metrics: {
       durationMs: 1_000,
@@ -117,7 +118,7 @@ export async function seedPeople(
     source: "slack",
     title: "Private project plan",
   });
-  await store.recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, providerAlice),
     threadId: "slack:C4:456",
     createdAtMs: Date.parse("2026-06-12T11:00:00.000Z"),
@@ -126,7 +127,7 @@ export async function seedPeople(
       teamId: "T1",
       channelId: "C4",
     },
-    execution: { runId: "turn-2" },
+    runId: "turn-2",
     lastActivityAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
     metrics: {
       durationMs: 500,

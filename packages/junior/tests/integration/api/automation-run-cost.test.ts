@@ -21,6 +21,7 @@ import { juniorThreads } from "@/db/schema/threads";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { useAppContext } from "../../fixtures/app-context";
+import { recordThreadRun } from "../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -97,10 +98,10 @@ describe("Automation run cost", () => {
         updatedAtMs: nowMs,
       });
       const recordTurn = async (runId: string, costUsd: number) =>
-        await threadStore.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           threadId: runThreadId,
           createdAtMs: runAtMs,
-          execution: { runId },
+          runId,
           lastActivityAtMs: Date.now(),
           metrics: {
             durationMs: 1_000,

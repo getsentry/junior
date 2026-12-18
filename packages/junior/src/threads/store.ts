@@ -51,7 +51,6 @@ export interface Thread {
    */
   destination?: Destination | undefined;
   execution: ThreadExecution;
-  executionMetrics?: ThreadRunMetrics & { runId?: string };
   kind: ThreadKind;
   lastActivityAtMs: number;
   parentThreadId?: string;
@@ -150,21 +149,6 @@ export interface ThreadStore {
     title?: string;
     kind?: TopLevelThreadKind;
     spaceId?: string | undefined;
-    visibility?: ThreadPrivacy | undefined;
-  }): Promise<void>;
-  recordExecution(args: {
-    actorIdentityId?: string | undefined;
-    channelName?: string | undefined;
-    threadId: string;
-    createdAtMs: number;
-    destination?: Destination | undefined;
-    execution: ThreadExecution;
-    lastActivityAtMs: number;
-    metrics: ThreadRunMetrics | null;
-    actor?: StoredSlackActor | undefined;
-    source?: ThreadSource | undefined;
-    title?: string | undefined;
-    updatedAtMs: number;
     visibility?: ThreadPrivacy | undefined;
   }): Promise<void>;
   listByActivity(args?: { limit?: number; offset?: number }): Promise<Thread[]>;

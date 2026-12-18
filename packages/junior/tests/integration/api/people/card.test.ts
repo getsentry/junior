@@ -12,6 +12,7 @@ import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { patchConfig } from "../../../fixtures/config";
 import { createTestApp } from "../../../fixtures/test-app";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const DASHBOARD = "https://junior.example.com";
 const HOUR_MS = 60 * 60 * 1000;
@@ -45,7 +46,7 @@ async function anaTurn(
     title: args.title,
     visibility: args.visibility,
   });
-  await app.stores.threads.recordExecution({
+  await recordThreadRun(app.sql, app.state, {
     actorIdentityId: await resolveActorIdentityId(app, app.sql, {
       email: ana.email,
       fullName: ana.fullName,
@@ -55,7 +56,7 @@ async function anaTurn(
     }),
     threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId },
+    runId: args.runId,
     lastActivityAtMs: args.atMs,
     metrics: { durationMs: 1_000 },
     updatedAtMs: args.atMs,
