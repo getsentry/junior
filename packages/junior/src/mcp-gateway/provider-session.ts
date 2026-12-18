@@ -52,7 +52,7 @@ function knownProblem(
     error instanceof McpAuthorizationRequiredError ||
     error instanceof McpServiceAccountToolError ||
     (error instanceof McpProviderError && error.status === 401);
-  if (refused && plugin && hasMcpSignIn(plugin)) return "not_connected";
+  if (refused && plugin && hasMcpSignIn(plugin)) return "needs_sign_in";
   if (error instanceof McpToolError) return { error: error.message };
   if (error instanceof Error && isToolInputError(error)) {
     return { error: error.message };

@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/server";
 import pLimit from "p-limit";
 import * as z from "zod";
@@ -15,25 +16,18 @@ import { errorResult, textResult } from "./tool-result";
 export const CONNECT_ACCOUNT = "connect_account";
 
 const LIST_CONCURRENCY = 8;
+const LIST_TIMEOUT_MS = 10_000;
 
 const savedToolsSchema = z.array(providerToolSchema);
 
-function prefix(provider: Provider): string {
-  return `${provider.name.replaceAll("-", "_")}_`;
-}
-
-function hasPrefix(provider: Provider, name: string): boolean {
-  return name.replaceAll("-", "_").startsWith(prefix(provider));
-}
-
 function publicName(provider: Provider, tool: string): string {
-  return hasPrefix(provider, tool) ? tool : `${prefix(provider)}${tool}`;
+  return `${provider.name}__${tool}`;
 }
 
 function isProblem<T extends object>(
   answer: T | ProviderProblem,
 ): answer is ProviderProblem {
-  return answer === "not_connected" || "error" in answer;
+  return answer === "needs_sign_in" || "error" in answer;
 }
 
 async function readTools(
@@ -42,18 +36,38 @@ async function readTools(
   provider: Provider,
 ): Promise<ProviderTool[] | ProviderProblem> {
   const tools = await session.listTools(provider.name);
-  if (!isProblem(tools)) await toolLists.save(provider.name, tools);
+  if (!isProblem(tools) && tools.length > 0) {
+    await toolLists.save(provider.name, tools);
+  }
   return tools;
 }
 
+async function readToolsInTime(
+  gateway: McpGateway,
+  session: ProviderSession,
+  provider: Provider,
+): Promise<ProviderTool[] | ProviderProblem> {
+  const tools = await Promise.race([
+    readTools(gateway, session, provider),
+    setTimeout(LIST_TIMEOUT_MS, undefined, { ref: false }),
+  ]);
+  if (!tools)
+    throw new Error(`${provider.name} did not list its tools in time`);
+  return tools;
+}
+
+function connectStep({ connectUrl }: McpGateway): string {
+  return `Ask the person to connect the account at ${connectUrl}. If it shows as connected there, they disconnect it first.`;
+}
+
 function problemResult(
-  { connectUrl }: McpGateway,
+  gateway: McpGateway,
   { displayName }: Provider,
   problem: ProviderProblem,
 ): CallToolResult {
   return errorResult(
-    problem === "not_connected"
-      ? `No ${displayName} account is connected. Ask the person to connect it at ${connectUrl}, then try again.`
+    problem === "needs_sign_in"
+      ? `${displayName} needs a sign-in. ${connectStep(gateway)} Then try again.`
       : problem.error,
   );
 }
@@ -62,15 +76,15 @@ function connectAccountTool(providers: Provider[]): Tool {
   const names = providers.map((provider) => provider.displayName).join(", ");
   return {
     name: CONNECT_ACCOUNT,
-    description: `Get the link where the person connects an account. These have no tools until somebody connects one: ${names}.`,
+    description: `Get the link where the person connects an account. These have no tools until the person signs in: ${names}.`,
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: true, openWorldHint: false },
   };
 }
 
-export function callConnectAccount({ connectUrl }: McpGateway): CallToolResult {
+export function callConnectAccount(gateway: McpGateway): CallToolResult {
   return textResult(
-    `Ask the person to connect the account at ${connectUrl}, then to reconnect this MCP server. Its tools show up after that.`,
+    `${connectStep(gateway)} Then they reconnect this MCP server, and the tools show up.`,
   );
 }
 
@@ -91,13 +105,13 @@ export async function listProviderTools(
         savedToolsSchema.safeParse(saved[provider.name]).data ??
         (await reportErrors(
           gateway,
-          () => readTools(gateway, session, provider),
+          () => readToolsInTime(gateway, session, provider),
           [],
         )),
     }),
   );
   const unconnected = listed
-    .filter(({ tools }) => tools === "not_connected")
+    .filter(({ tools }) => tools === "needs_sign_in")
     .map(({ provider }) => provider);
   return [
     ...(unconnected.length > 0 ? [connectAccountTool(unconnected)] : []),
@@ -122,9 +136,9 @@ export async function callProviderTool(
   },
 ): Promise<CallToolResult | undefined> {
   const { name, ...input } = call;
-  const [provider] = gateway.providers
-    .filter((candidate) => hasPrefix(candidate, name))
-    .sort((left, right) => right.name.length - left.name.length);
+  const provider = gateway.providers.find((candidate) =>
+    name.startsWith(publicName(candidate, "")),
+  );
   if (!provider) return undefined;
   const tools = await readTools(gateway, session, provider);
   if (isProblem(tools)) return problemResult(gateway, provider, tools);

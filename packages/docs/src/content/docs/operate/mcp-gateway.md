@@ -100,6 +100,7 @@ Add it only to a skill that works without Junior's Sandbox, its Threads, and its
 
 - [Guardian](/concepts/security-and-authority/guardian/) does not review these calls. Guardian compares an action with what a person asked in a Thread, and here there is no Thread. The permission settings of the agent decide which calls run.
 - The gateway has only the tools of MCP servers that plugins connect. It does not have the tools that a plugin defines in code, such as the GitHub tools, or the tools of Junior itself.
+- **Settings** connects only the `oauth` account of a plugin that has both an `oauth` block and an MCP server. The MCP tools of such a plugin need a service account here.
 
 ## Access and tokens
 
@@ -116,7 +117,7 @@ Ask the agent to use an account that you connected:
 Use junior-tools to list my open Linear issues.
 ```
 
-The agent calls a tool that starts with `linear_`, and shows your issues.
+The agent calls a tool that starts with `linear__`, and shows your issues.
 
 You can also check the gateway without an agent:
 
@@ -129,14 +130,14 @@ The first request returns `401` with a `WWW-Authenticate` header. The second req
 
 ## Troubleshooting
 
-| Symptom                                         | Cause and fix                                                                                                                                                                                                |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `404` on `/api/mcp-gateway`                     | `mcpGateway` is not set, or the dashboard does not require sign-in. Set the two, and deploy again.                                                                                                            |
-| "This app is not on the list of allowed agents" | Add the client ID from the page to `mcpGateway.agents`, and deploy again.                                                                                                                                     |
-| "No Linear account is connected"                | Connect the account in **Settings**, under **Identities**. Then ask the agent to try again.                                                                                                                   |
-| A provider has no tools                         | Nobody has connected an account of this provider. Connect one, then reconnect the MCP server in the agent.                                                                                                    |
-| A new tool of a provider is missing             | The gateway keeps the tool list of a provider for up to 30 days, and reads it again on each call to that provider. Call another tool of the same provider, then reconnect the MCP server in the agent.        |
-| The agent asks you to connect again             | The connection is 30 days old, or the agent is not on the list anymore. In Claude Code, run `/mcp`. For Codex, run `codex mcp login junior-tools`.                                                             |
+| Symptom                                         | Cause and fix                                                                                                                                                                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `404` on `/api/mcp-gateway`                     | `mcpGateway` is not set, or the dashboard does not require sign-in. Set the two, and deploy again.                                                                                                                                               |
+| "This app is not on the list of allowed agents" | Add the client ID from the page to `mcpGateway.agents`, and deploy again.                                                                                                                                                                        |
+| "Linear needs a sign-in"                        | You have not connected the account, or Linear does not accept it anymore. Open **Settings** and select **Identities**. If the account shows as connected, disconnect it. Then connect it, and ask the agent to try again.                        |
+| A provider has no tools                         | You have not connected an account of this provider, or the provider did not answer in 10 seconds. Connect the account, then reconnect the MCP server in the agent. For a provider that fails, look for `mcp_gateway.request.failed` in the logs. |
+| A new tool of a provider is missing             | The gateway keeps the tools that it listed for you for one day, and reads them again on each call to that provider. Call another tool of the same provider, then reconnect the MCP server in the agent.                                          |
+| The agent asks you to connect again             | The connection is 30 days old, or the agent is not on the list anymore. In Claude Code, run `/mcp`. For Codex, run `codex mcp login junior-tools`.                                                                                               |
 
 ## Next step
 

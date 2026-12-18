@@ -44,6 +44,10 @@ import {
 } from "../fixtures/service-account-mcp";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
+import {
+  mcpHandshakeResponse,
+  type McpJsonRpcMessage,
+} from "../msw/handlers/mcp-handshake";
 import { mswServer } from "../msw/server";
 
 const AGENTS = { "Claude Code": MCP_CLIENT_ID };
@@ -83,13 +87,16 @@ async function createGatewayApp(
 const signIn = async (app: Hono, email = MCP_TEST_VIEWER) =>
   await connectMcpClient(app, email, "", "gateway");
 
-const toolNames = async (app: Hono, token: string) =>
+const listTools = async (app: Hono, token: string) =>
   await withMcpClient(
     app,
     token,
-    async (client) => (await client.listTools()).tools.map(({ name }) => name),
+    async (client) => (await client.listTools()).tools,
     "gateway",
   );
+
+const toolNames = async (app: Hono, token: string) =>
+  (await listTools(app, token)).map(({ name }) => name);
 
 async function call(
   app: Hono,
@@ -169,28 +176,15 @@ describe("MCP gateway", () => {
     expect(offList.status).toBe(401);
   });
 
-  it("uses the service account where it may, and the person's own account once they connect it", async () => {
-    useServiceAccountMcpServer();
+  it("uses a person's own account for that person only, and the service account where it may", async () => {
+    const provider = useServiceAccountMcpServer();
     const { app, context } = await createGatewayApp([docsPlugin]);
-    const token = await signIn(app);
-    const unconnected = await toolNames(app, token);
     const plugin = context.catalog.getDefinition("docs-mcp")!;
-    const serviceAccount = await startMcpServiceAccountSignIn(context, {
-      plugin,
-      redirectUrl: `${MCP_TEST_ORIGIN}/api/service-accounts/docs-mcp/callback`,
-    });
-    await finishMcpServiceAccountSignIn(context, {
-      callback: new URLSearchParams({
-        code: SERVICE_ACCOUNT_MCP_CODE,
-        state: serviceAccount.authorizationUrl.searchParams.get("state")!,
-      }),
-      plugin,
-    });
-
-    const names = await toolNames(app, token);
-    const shared = await call(app, token, "docs_mcp_search");
-    const refused = await call(app, token, "docs_mcp_create");
     const viewer = await resolveViewerUser(context, MCP_TEST_VIEWER);
+    const token = await signIn(app);
+    const otherToken = await signIn(app, MCP_TEST_OTHER_VIEWER);
+
+    const unconnected = await toolNames(app, token);
     const started = await startConnection(
       context,
       "docs-mcp",
@@ -206,27 +200,43 @@ describe("MCP gateway", () => {
       `${MCP_TEST_ORIGIN}/api/oauth/callback/mcp/docs-mcp?code=${SERVICE_ACCOUNT_MCP_CODE}&state=${state}`,
       { headers: { cookie } },
     );
-    const own = await call(app, token, "docs_mcp_create");
-    const other = await call(
-      app,
-      await signIn(app, MCP_TEST_OTHER_VIEWER),
-      "docs_mcp_create",
-    );
+    const connected = await toolNames(app, token);
+    const own = await call(app, token, "docs-mcp__create");
+    const otherUnconnected = await toolNames(app, otherToken);
+
+    const serviceAccount = await startMcpServiceAccountSignIn(context, {
+      plugin,
+      redirectUrl: `${MCP_TEST_ORIGIN}/api/service-accounts/docs-mcp/callback`,
+    });
+    await finishMcpServiceAccountSignIn(context, {
+      callback: new URLSearchParams({
+        code: SERVICE_ACCOUNT_MCP_CODE,
+        state: serviceAccount.authorizationUrl.searchParams.get("state")!,
+      }),
+      plugin,
+    });
+    const otherConnected = await toolNames(app, otherToken);
+    const shared = await call(app, otherToken, "docs-mcp__search");
+    const refused = await call(app, otherToken, "docs-mcp__create");
+    provider.revokeGrant();
+    const revoked = await call(app, token, "docs-mcp__create");
 
     expect(unconnected).toEqual(["connect_account"]);
-    expect(names).toEqual([
-      "docs_mcp_create",
-      "docs_mcp_lookup",
-      "docs_mcp_purge",
-      "docs_mcp_search",
+    expect(connected).toEqual([
+      "docs-mcp__create",
+      "docs-mcp__lookup",
+      "docs-mcp__purge",
+      "docs-mcp__search",
     ]);
-    expect(shared).toEqual({ isError: false, text: "access-1" });
+    expect(own).toEqual({ isError: false, text: "access-1" });
+    expect(otherUnconnected).toEqual(["connect_account"]);
+    expect(otherConnected).toEqual(connected);
+    expect(shared).toEqual({ isError: false, text: "access-2" });
     expect(refused).toEqual({
       isError: true,
-      text: `No Docs account is connected. Ask the person to connect it at ${MCP_TEST_ORIGIN}/settings#identities, then try again.`,
+      text: `Docs needs a sign-in. Ask the person to connect the account at ${MCP_TEST_ORIGIN}/settings#identities. If it shows as connected there, they disconnect it first. Then try again.`,
     });
-    expect(own).toEqual({ isError: false, text: "access-2" });
-    expect(other.isError).toBe(true);
+    expect(revoked).toEqual(refused);
   });
 
   it("serves a plugin's skill, and names the person and their agent on a write", async () => {
@@ -255,12 +265,12 @@ describe("MCP gateway", () => {
     const skill = await loadSkill();
     const linked = await loadSkill("references/issue-writing.md");
     const outside = await loadSkill("../../package.json");
-    const write = await call(app, token, "linear_save_issue", {
+    const write = await call(app, token, "linear__save_issue", {
       title: "Slow modal",
       description: "It takes two seconds.",
     });
 
-    expect(names).toEqual(["load_skill", "linear_save_issue"]);
+    expect(names).toEqual(["load_skill", "linear__save_issue"]);
     expect(skill.text).toContain("# Linear Operations");
     expect(linked.text).toMatch(/^# /);
     expect(outside.isError).toBe(true);
@@ -274,18 +284,51 @@ describe("MCP gateway", () => {
     ]);
   });
 
-  it("keeps the other tools when a provider fails, and says that a failed call may have run", async () => {
+  it("keeps the tools it listed when a provider fails, and says that a failed call may have run", async () => {
+    let deployTools: object[] | undefined;
     mswServer.use(
-      http.all(BROKEN_URL, () => new HttpResponse(null, { status: 503 })),
+      http.get(BROKEN_URL, () => new HttpResponse(null, { status: 405 })),
+      http.post(BROKEN_URL, async ({ request }) => {
+        if (!deployTools) return new HttpResponse(null, { status: 503 });
+        const message = (await request.json()) as McpJsonRpcMessage;
+        return message.method === "tools/list"
+          ? HttpResponse.json({
+              jsonrpc: "2.0",
+              id: message.id,
+              result: { tools: deployTools },
+            })
+          : mcpHandshakeResponse(message, "broken");
+      }),
     );
     serveMcpServer("https://mcp.linear.app/mcp", [{ name: "list_issues" }]);
     const { app } = await createGatewayApp([brokenPlugin, linearPlugin()]);
     const token = await signIn(app);
 
-    const names = await toolNames(app, token);
-    const failed = await call(app, token, "broken_deploy");
+    const failing = await toolNames(app, token);
+    deployTools = [];
+    const empty = await toolNames(app, token);
+    deployTools = [
+      {
+        name: "deploy",
+        inputSchema: {
+          type: "object",
+          properties: { conversationId: { type: "string" } },
+        },
+      },
+    ];
+    const listed = await listTools(app, token);
+    deployTools = undefined;
+    const kept = await listTools(app, token);
+    const failed = await call(app, token, "broken__deploy");
 
-    expect(names).toEqual(["load_skill", "linear_list_issues"]);
+    expect(failing).toEqual(["load_skill", "linear__list_issues"]);
+    expect(empty).toEqual(failing);
+    expect(listed.map(({ name }) => name)).toEqual([
+      "load_skill",
+      "broken__deploy",
+      "linear__list_issues",
+    ]);
+    expect(kept).toEqual(listed);
     expect(failed.isError).toBe(true);
     expect(failed.text).toContain("its result is unknown");
   });

@@ -90,7 +90,7 @@ describe("connections API", () => {
     vi.unstubAllEnvs();
   });
 
-  it("connects and disconnects a plugin account for the dashboard viewer", async () => {
+  it("connects and disconnects the OAuth account of a plugin that also has an MCP server", async () => {
     const app = authenticatedApi(appContext, "person@example.com");
     const otherApp = authenticatedApi(appContext, "other@example.com");
 

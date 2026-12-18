@@ -27,9 +27,9 @@ import { htmlCallbackResponse } from "@/handlers/oauth-html";
 type SignInApp = Pick<AppContext, "catalog" | "config" | "sql" | "state">;
 
 export function hasMcpSignIn({ manifest }: PluginDefinition): boolean {
-  const { mcp } = manifest;
+  const { mcp, oauth } = manifest;
   return Boolean(
-    mcp && !mcp.auth && !mcp.headers && !serviceAccountOnly(manifest),
+    mcp && !oauth && !mcp.auth && !mcp.headers && !serviceAccountOnly(manifest),
   );
 }
 
