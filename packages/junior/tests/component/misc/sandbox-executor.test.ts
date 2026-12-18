@@ -2964,6 +2964,19 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).not.toHaveBeenCalled();
   });
 
+  it("creates sandboxes that stop one keepalive after the last activity", async () => {
+    const app = await useSandboxConfig({ keepAliveMs: 600_000 });
+    sandboxCreateMock.mockResolvedValue(makeSandbox("sbx_keepalive_timeout"));
+
+    const executor = createTestSandbox(app);
+    executor.configureSkills([]);
+    await executor.createSandbox();
+
+    expect(sandboxCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ timeout: 600_000 }),
+    );
+  });
+
   it("fails the current tool when keepalive finds an unavailable session", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
     const unavailable = createClosedStreamError();
