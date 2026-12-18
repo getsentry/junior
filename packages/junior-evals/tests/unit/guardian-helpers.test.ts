@@ -131,7 +131,7 @@ describe("guardian design request", () => {
     ]);
   });
 
-  it("skips the reads that a plugin lists in skipReview, as the gate does", async () => {
+  it("skips the reads that a plugin trusts the server to mark read-only, as the gate does", async () => {
     const { gateReviews } = await import("../../src/guardian-tools");
     const mcpCall = (toolName: string) =>
       proposal({

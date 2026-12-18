@@ -16,7 +16,10 @@ import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
+import {
+  mcpToolSkipsReview,
+  type ManagedMcpTool,
+} from "@/chat/mcp/tool-manager";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
@@ -269,9 +272,13 @@ export async function agentActionFacts(
 }
 
 function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
-  const skipReview = app.plugins
-    .find((plugin) => plugin.manifest.name === tool.provider)
-    ?.manifest.mcp?.guardian?.skipReview?.includes(tool.rawName);
+  const mcp = app.plugins.find(
+    (plugin) => plugin.manifest.name === tool.provider,
+  )?.manifest.mcp;
+  const skipReview = mcpToolSkipsReview(mcp, {
+    name: tool.rawName,
+    ...(tool.annotations ? { annotations: tool.annotations } : undefined),
+  });
   return skipReview ? { ...tool, skipReview: true } : tool;
 }
 

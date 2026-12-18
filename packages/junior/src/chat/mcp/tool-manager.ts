@@ -22,7 +22,10 @@ import {
   serviceAccountAllows,
   serviceAccountOnly,
 } from "@/chat/credentials/service-account";
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type {
+  PluginMcpConfig,
+  PluginRegistration,
+} from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
@@ -71,14 +74,26 @@ function logMissingToolAnnotations(
   });
 }
 
+type McpToolMarks = Pick<PluginMcpListedTool, "name" | "annotations">;
+
 function trustedReadOnly(
-  plugin: PluginDefinition,
-  tool: PluginMcpListedTool,
+  mcp: PluginMcpConfig | undefined,
+  tool: McpToolMarks,
 ): boolean {
   return (
-    plugin.manifest.mcp?.trustReadOnlyHints === true &&
+    mcp?.trustReadOnlyHints === true &&
     tool.annotations?.readOnlyHint === true &&
     tool.annotations.destructiveHint !== true
+  );
+}
+
+export function mcpToolSkipsReview(
+  mcp: PluginMcpConfig | undefined,
+  tool: McpToolMarks,
+): boolean {
+  return (
+    mcp?.guardian?.skipReview?.includes(tool.name) === true ||
+    trustedReadOnly(mcp, tool)
   );
 }
 
@@ -88,7 +103,7 @@ function serviceAccountAllowsTool(
 ): boolean {
   return (
     serviceAccountAllows(plugin.manifest, { tool: tool.name }) ||
-    trustedReadOnly(plugin, tool)
+    trustedReadOnly(plugin.manifest.mcp, tool)
   );
 }
 
@@ -514,8 +529,7 @@ export class McpToolManager {
       ...(tool.title?.trim() ? { title: tool.title.trim() } : undefined),
       ...(outputSchema ? { outputSchema } : undefined),
       ...(annotations ? { annotations } : undefined),
-      ...(plugin.manifest.mcp?.guardian?.skipReview?.includes(tool.name) ||
-      trustedReadOnly(plugin, tool)
+      ...(mcpToolSkipsReview(plugin.manifest.mcp, tool)
         ? { skipReview: true }
         : undefined),
       execute: async (args, options) => {
