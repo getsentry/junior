@@ -176,6 +176,7 @@ export async function turnWakeConsumer(
           );
           status = await showStepStatus(app, engineCtx, {
             turnId: turn.turnId,
+            threadId: turn.threadId,
             inputs,
             loadingMessages: bot.loadingMessages,
           });

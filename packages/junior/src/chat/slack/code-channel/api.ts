@@ -83,3 +83,80 @@ export async function createCodeChannel(
   }
   return { status: "created", channelId: await callCreate(app, args) };
 }
+
+export type CodeChannelStatus = "active" | "processing" | "suspended";
+
+export type ContextBarItem = {
+  icon: "folder";
+  key: string;
+  label: string;
+  url?: string;
+};
+
+export type PullRequestStatus = "closed" | "merged" | "open";
+
+async function callAgentsMethod(
+  app: Pick<AppContext, "config">,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<void> {
+  await withSlackRetries(() => getSlackClient(app).apiCall(method, params), 3, {
+    action: method,
+    idempotent: true,
+  });
+}
+
+export async function setCodeChannelStatus(
+  app: Pick<AppContext, "config">,
+  channelId: string,
+  status: CodeChannelStatus,
+): Promise<void> {
+  await callAgentsMethod(app, "agents.sessions.setStatus", {
+    channel_id: channelId,
+    status,
+  });
+}
+
+export async function setCodeChannelProperties(
+  app: Pick<AppContext, "config">,
+  channelId: string,
+  codeChannel: {
+    context_bar_items: ContextBarItem[];
+    pr_status?: PullRequestStatus;
+  },
+): Promise<void> {
+  await callAgentsMethod(app, "agents.conversations.setProperties", {
+    channel_id: channelId,
+    code_channel: codeChannel,
+  });
+}
+
+export async function setCodeChannelPullRequestView(
+  app: Pick<AppContext, "config">,
+  channelId: string,
+  view: { prUrl: string; viewKey: string },
+): Promise<void> {
+  await callAgentsMethod(app, "agents.conversations.setView", {
+    channel_id: channelId,
+    type: "pull_request",
+    view_key: view.viewKey,
+    pr_url: view.prUrl,
+  });
+}
+
+export async function archiveCodeChannel(
+  app: Pick<AppContext, "config">,
+  channelId: string,
+  summaryMessageTs: string | undefined,
+): Promise<void> {
+  try {
+    await callAgentsMethod(app, "agents.conversations.archive", {
+      channel_id: channelId,
+      ...(summaryMessageTs
+        ? { summary_message_ts: summaryMessageTs }
+        : undefined),
+    });
+  } catch (error) {
+    if (slackErrorCode(error) !== "already_archived") throw error;
+  }
+}

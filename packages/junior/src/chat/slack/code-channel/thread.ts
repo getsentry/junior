@@ -1,5 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import { getThreadIdByWholeChannel } from "@/threads/sql/bindings";
+import {
+  getThreadIdByWholeChannel,
+  getWholeChannelOfThread,
+  unbindWholeChannel,
+} from "@/threads/sql/bindings";
 
 export async function readCodeChannelThreadId(
   app: Pick<AppContext, "sql">,
@@ -22,4 +26,27 @@ export async function ownsCodeChannel(
   },
 ): Promise<boolean> {
   return (await readCodeChannelThreadId(app, args)) === args.threadId;
+}
+
+export async function readThreadCodeChannel(
+  app: Pick<AppContext, "sql">,
+  threadId: string,
+): Promise<{ channelId: string; teamId: string } | undefined> {
+  const binding = await getWholeChannelOfThread(app.sql, {
+    provider: "slack",
+    threadId,
+  });
+  return binding
+    ? {
+        channelId: binding.providerDestinationId,
+        teamId: binding.providerTenantId,
+      }
+    : undefined;
+}
+
+export async function closeThreadCodeChannel(
+  app: Pick<AppContext, "sql">,
+  threadId: string,
+): Promise<void> {
+  await unbindWholeChannel(app.sql, { provider: "slack", threadId });
 }

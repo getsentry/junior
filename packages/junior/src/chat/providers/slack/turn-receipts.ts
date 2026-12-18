@@ -19,6 +19,7 @@ import type { QueueConsumer } from "@/queue/contract";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   clearTurnStatus,
+  settleCodeChannelTurn,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
@@ -44,6 +45,8 @@ import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
+type SettleApp = ReceiptApp & Pick<AppContext, "plugins" | "sql">;
+
 type SlackReceipt = {
   teamId: string;
   channelId: string;
@@ -51,7 +54,7 @@ type SlackReceipt = {
 };
 
 export function slackReceiptTurnEndedConsumer(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
@@ -63,17 +66,18 @@ export function slackReceiptTurnEndedConsumer(
 }
 
 async function settleTurnReceipts(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
   turnId: string,
 ): Promise<void> {
   const inputs = await findTurnInputs(engineCtx, turnId);
   const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
-  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
-    return;
-  }
   const turn = await findTurn(engineCtx, turnId);
   if (!turn) {
+    return;
+  }
+  await settleCodeChannelTurn(app, engineCtx, turn);
+  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
     return;
   }
   if (turn.state === "completed") {

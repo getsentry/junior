@@ -16,6 +16,9 @@ import {
   claimProviderThread,
   WHOLE_CHANNEL_THREAD_ID,
 } from "@/threads/sql/bindings";
+import { getThreadInfo, isPublicSlackChannel } from "@/chat/slack/channel";
+import { SlackActionError } from "@/chat/slack/client";
+import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { createCodeChannel } from "./api";
 
 export type CodeChannelOrigin = {
@@ -76,10 +79,28 @@ export async function openCodeChannelThread(
     });
     return created;
   }
+  await bindCodeChannelThread(app, {
+    channelId: created.channelId,
+    teamId: args.origin.teamId,
+    threadId,
+    title: args.title,
+  });
+  return { status: "opened", channelId: created.channelId, threadId };
+}
+
+async function bindCodeChannelThread(
+  app: Pick<AppContext, "sql" | "stores">,
+  args: {
+    channelId: string;
+    teamId: string;
+    threadId: string;
+    title: string;
+  },
+): Promise<string> {
   const destination = {
     platform: "slack" as const,
-    teamId: args.origin.teamId,
-    channelId: created.channelId,
+    teamId: args.teamId,
+    channelId: args.channelId,
   };
   const threadStore = app.stores.threads;
   await threadStore.recordDestinationVisibility({
@@ -87,7 +108,7 @@ export async function openCodeChannelThread(
     visibility: "public",
   });
   await threadStore.recordActivity({
-    threadId: threadId,
+    threadId: args.threadId,
     destination,
     kind: "thread",
     source: "internal",
@@ -95,16 +116,45 @@ export async function openCodeChannelThread(
     visibility: "public",
   });
   const bound = await claimProviderThread(app.sql, {
-    threadId: threadId,
+    threadId: args.threadId,
     provider: "slack",
-    providerDestinationId: created.channelId,
-    providerTenantId: args.origin.teamId,
+    providerDestinationId: args.channelId,
+    providerTenantId: args.teamId,
     providerThreadId: WHOLE_CHANNEL_THREAD_ID,
   });
   if (!bound) {
     throw new Error(
-      `Code channel ${created.channelId} is bound to another Thread`,
+      `Code channel ${args.channelId} is bound to another Thread`,
     );
   }
-  return { status: "opened", channelId: created.channelId, threadId };
+  return args.threadId;
+}
+
+export async function adoptCodeChannel(
+  app: Pick<AppContext, "config" | "sql" | "stores">,
+  args: { channelId: string | undefined; teamId: string | undefined },
+): Promise<string | undefined> {
+  const channelId = parseSlackChannelId(args.channelId);
+  if (
+    !channelId ||
+    !args.teamId ||
+    !isExperimentalFeatureEnabled(app, "code-channels")
+  ) {
+    return undefined;
+  }
+  const info = await getThreadInfo(app, channelId).catch((error: unknown) => {
+    if (error instanceof SlackActionError) return undefined;
+    throw error;
+  });
+  if (!info?.codeChannel || !isPublicSlackChannel(info)) return undefined;
+  const digest = createHash("sha256")
+    .update(`${args.teamId}\0${channelId}`)
+    .digest("hex")
+    .slice(0, 32);
+  return await bindCodeChannelThread(app, {
+    channelId,
+    teamId: args.teamId,
+    threadId: `code-channel:${digest}`,
+    title: info.codeChannel.title ?? info.name ?? channelId,
+  });
 }

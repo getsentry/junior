@@ -36,6 +36,7 @@ import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write"
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
 import { openCodeChannelToolDefinition } from "@/chat/slack/tools/open-code-channel";
+import { closeCodeChannelToolDefinition } from "@/chat/slack/tools/close-code-channel";
 import { slackThreadSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
 import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
@@ -293,6 +294,13 @@ const CORE_TOOLS = {
       scope.listedTools.postsToLocation &&
       isExperimentalFeatureEnabled(scope.app, "code-channels"),
     definition: () => openCodeChannelToolDefinition,
+  },
+  closeCodeChannel: {
+    when: (scope) =>
+      slackOnly(scope) &&
+      scope.listedTools.postsToLocation &&
+      isExperimentalFeatureEnabled(scope.app, "code-channels"),
+    definition: () => closeCodeChannelToolDefinition,
   },
   searchConversationMessages: {
     when: slackOnly,

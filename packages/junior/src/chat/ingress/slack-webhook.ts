@@ -29,6 +29,7 @@ import {
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { shouldIgnoreMessageSubtype } from "./slack-message-subtypes";
 import { readCodeChannelThreadId } from "@/chat/slack/code-channel/thread";
+import { adoptCodeChannel } from "@/chat/slack/code-channel/open";
 import {
   joinCreatedSlackChannel,
   slackChannelCreatedEnvelopeSchema,
@@ -225,12 +226,16 @@ async function routeParsedMessage(
   }
 
   const isDirectMessage = isDmEvent(args.event);
+  const channel = {
+    channelId: args.event.channel,
+    teamId: args.installation.teamId,
+  };
   const codeChannelThreadId = isDirectMessage
     ? undefined
-    : await readCodeChannelThreadId(app, {
-        channelId: args.event.channel,
-        teamId: args.installation.teamId,
-      });
+    : ((await readCodeChannelThreadId(app, channel)) ??
+      (isMention && !args.event.thread_ts
+        ? await adoptCodeChannel(app, channel)
+        : undefined));
   const isSubscribed =
     !isDirectMessage &&
     !isMention &&

@@ -89,3 +89,54 @@ export async function getThreadIdByWholeChannel(
     providerThreadId: WHOLE_CHANNEL_THREAD_ID,
   });
 }
+
+export async function getWholeChannelOfThread(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; threadId: string },
+): Promise<
+  | Pick<ProviderThreadBinding, "providerDestinationId" | "providerTenantId">
+  | undefined
+> {
+  const rows = await executor
+    .db()
+    .select({
+      providerDestinationId: juniorThreadBindings.providerDestinationId,
+      providerTenantId: juniorThreadBindings.providerTenantId,
+    })
+    .from(juniorThreadBindings)
+    .where(
+      and(
+        eq(juniorThreadBindings.threadId, args.threadId),
+        eq(juniorThreadBindings.provider, args.provider),
+        eq(juniorThreadBindings.providerThreadId, WHOLE_CHANNEL_THREAD_ID),
+      ),
+    )
+    .limit(1);
+  return rows[0];
+}
+
+export async function unbindWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; threadId: string },
+): Promise<void> {
+  await executor
+    .db()
+    .delete(juniorThreadBindings)
+    .where(
+      and(
+        eq(juniorThreadBindings.threadId, args.threadId),
+        eq(juniorThreadBindings.provider, args.provider),
+        eq(juniorThreadBindings.providerThreadId, WHOLE_CHANNEL_THREAD_ID),
+      ),
+    );
+}
+
+export async function ownsWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: Omit<ProviderThreadReference, "providerThreadId"> & {
+    threadId: string;
+  },
+): Promise<boolean> {
+  const { threadId, ...channel } = args;
+  return (await getThreadIdByWholeChannel(executor, channel)) === threadId;
+}

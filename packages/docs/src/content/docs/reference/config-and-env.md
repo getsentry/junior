@@ -269,6 +269,14 @@ thread. In the code channel, every message goes to that Thread, with no
 mention, and Junior posts its replies at the top level. A code channel stays
 bound to its Thread when the flag turns off.
 
+When someone mentions Junior at the top level of a public code channel that
+Junior did not make, Junior takes the channel and starts a Thread there. While
+a Turn runs, the channel shows that Junior is working. After the Turn, it
+shows that Junior waits for an answer or is done. When the Thread has pull
+requests, Junior adds a tab for each one, puts their repositories in the
+context bar, and sets the pull request status of the channel.
+`closeCodeChannel` posts a summary and archives the channel.
+
 Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
 `experimental.subagents` was removed; remove it from your config, because
