@@ -13,9 +13,9 @@ import {
 } from "./events/issue.js";
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
-import { issueTeam, rememberIssueTeam } from "./issue-team.js";
 import { linearIssueLinks } from "./links/issues.js";
 import { addRequestFooter } from "./request-footer.js";
+import { issueTeam, rememberTeams, teamKeyById } from "./teams.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
 import { LINEAR_WRITE_TOOLS, type LinearWriteTarget } from "./write-tools.js";
@@ -158,6 +158,7 @@ async function writeTeam(
   cache: PluginCache,
 ): Promise<string | undefined> {
   if (target.kind === "teamKey") return target.key;
+  if (target.kind === "teamId") return await teamKeyById(cache, target.id);
   if (target.kind === "issueId") return await issueTeam(cache, target.id);
   return undefined;
 }
@@ -177,7 +178,7 @@ async function writeGuardian(
   const named =
     target.kind === "named"
       ? target.named
-      : target.kind === "issueId"
+      : target.kind === "teamId" || target.kind === "issueId"
         ? target.id
         : undefined;
   return { target: named ? `Linear ${named}` : "Linear", audience: "world" };
@@ -245,7 +246,7 @@ export function linearPlugin(
     hooks: {
       beforeMcpTool: addRequestFooter,
       async afterMcpTool(ctx) {
-        await rememberIssueTeam(ctx);
+        await rememberTeams(ctx);
         return await annotateSavedIssue(ctx);
       },
       guardian: {

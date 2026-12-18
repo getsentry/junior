@@ -38,14 +38,15 @@ export async function addRequestFooter(
   const args = ctx.tool.arguments;
   const field = LINEAR_WRITE_TOOLS.get(ctx.tool.name)?.footerField?.(args);
   if (!field) return;
+  const current = args[field] ?? "";
+  if (typeof current !== "string") return;
   const label = ownerLabel(await ctx.resolveWorkOwner());
   const link = ctx.threadLink
     ? `[View Session](${ctx.threadLink.url})`
     : undefined;
   const action = `Action taken by ${ctx.agentName}${label ? ` via ${label}` : ""}`;
   const line = [action, link].filter(Boolean).join(" · ");
-  const current = args[field];
-  const text = typeof current === "string" ? current.trimEnd() : "";
+  const text = current.trimEnd();
   if (text.endsWith(line)) return;
   return {
     ...args,

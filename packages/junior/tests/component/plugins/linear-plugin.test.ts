@@ -4,7 +4,7 @@ import { serviceAccountAllows } from "@/chat/credentials/service-account";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 
 describe("Linear plugin package", () => {
-  it("lets the optional service account call reads of both tool sets and issue and comment saves", () => {
+  it("lets the optional service account call reads and issue and comment writes of both tool sets", () => {
     const registration = linearPlugin();
     const manifest = parseInlinePluginManifest(
       {
@@ -24,7 +24,13 @@ describe("Linear plugin package", () => {
             tool,
           ),
       ),
-    ).toEqual(["save_issue", "save_comment"]);
+    ).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
     for (const tool of ["get_issue", "ListUsers", "RetrieveEntities"]) {
       expect(serviceAccountAllows(manifest, { tool })).toBe(true);
     }
@@ -75,7 +81,13 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
+    expect(Object.keys(tools)).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
   });
 
   it("gives a write that names an issue by UUID the team Junior read", async () => {

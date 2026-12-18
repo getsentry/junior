@@ -1,12 +1,10 @@
 import type { AnnotationAction } from "@sentry/junior-plugin-api";
-import {
-  isLinearUuid,
-  LINEAR_ISSUE_KEY,
-  LINEAR_TEAM_KEY,
-} from "./issue-team.js";
+import * as z from "zod";
+import { isLinearUuid, LINEAR_ISSUE_KEY, LINEAR_TEAM_KEY } from "./teams.js";
 
 export type LinearWriteTarget =
   | { kind: "teamKey"; key: string }
+  | { kind: "teamId"; id: string }
   | { kind: "issueId"; id: string }
   | { kind: "named"; named: string }
   | { kind: "none" };
@@ -40,6 +38,22 @@ function issueTarget(value: unknown): LinearWriteTarget {
     : { kind: "named", named };
 }
 
+const teamRef = z.union([
+  z.object({ key: z.string() }),
+  z.object({ id: z.string() }),
+]);
+const idRef = z.object({ id: z.string() });
+const commentTarget = z.object({ type: z.string(), id: z.string() });
+
+function teamRefTarget(value: unknown): LinearWriteTarget {
+  const team = teamRef.safeParse(value).data;
+  if (!team) return { kind: "none" };
+  if ("key" in team) return teamTarget(team.key);
+  return isLinearUuid(team.id)
+    ? { kind: "teamId", id: team.id }
+    : { kind: "named", named: team.id };
+}
+
 function descriptionFooter(input: Input) {
   const description = input["description"];
   const hasDescription =
@@ -71,6 +85,37 @@ export const LINEAR_WRITE_TOOLS: ReadonlyMap<string, LinearWriteTool> = new Map<
     {
       target: (input) => issueTarget(input["issueId"]),
       footerField: (input) => (input["id"] === undefined ? "body" : undefined),
+    },
+  ],
+  [
+    "CreateIssue",
+    {
+      target: (input) => teamRefTarget(input["team"]),
+      footerField: descriptionFooter,
+      issueAction: () => "created",
+    },
+  ],
+  [
+    "UpdateIssue",
+    {
+      target: (input) =>
+        input["team"] === undefined
+          ? issueTarget(idRef.safeParse(input["issue"]).data?.id)
+          : teamRefTarget(input["team"]),
+      issueAction: () => "changed",
+    },
+  ],
+  [
+    "PostComment",
+    {
+      target: (input) => {
+        const target = commentTarget.safeParse(input["target"]).data;
+        if (!target) return { kind: "none" };
+        return target.type === "Issue"
+          ? issueTarget(target.id)
+          : { kind: "named", named: `${target.type} ${target.id}` };
+      },
+      footerField: () => "body",
     },
   ],
 ]);

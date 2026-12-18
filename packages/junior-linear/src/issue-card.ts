@@ -6,6 +6,7 @@ import type {
 import * as z from "zod";
 import { LINEAR_SUBJECT_KINDS } from "./inbox-subjects.js";
 import { readLinearResult } from "./mcp-result.js";
+import { isLinearUuid } from "./teams.js";
 
 const namedFact = z
   .union([z.string(), z.object({ name: z.string() })])
@@ -46,7 +47,13 @@ const issueSchema = z
       ctx.addIssue({ code: "custom", message: "Missing issue identifier" });
       return z.NEVER;
     }
-    return { ...issue, identifier: identifier.data.toUpperCase() };
+    return {
+      ...issue,
+      identifier: identifier.data.toUpperCase(),
+      uuid:
+        issue.uuid ??
+        (issue.id && isLinearUuid(issue.id) ? issue.id : undefined),
+    };
   });
 
 const issueResultSchema = z.union([
