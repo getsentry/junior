@@ -1,6 +1,7 @@
 import {
   defineJuniorPlugin,
   type AfterMcpToolHookContext,
+  type GuardianContext,
   type GuardianResult,
   type PluginCache,
   type PluginRegistration,
@@ -12,16 +13,12 @@ import {
 } from "./events/issue.js";
 import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
-import {
-  isLinearUuid,
-  issueTeam,
-  LINEAR_ISSUE_KEY,
-  rememberIssueTeam,
-} from "./issue-team.js";
-import { linearIssueLinks } from "./links/issues.js";
+import { LINEAR_ISSUE_READ_TOOLS, linearIssueLinks } from "./links/issues.js";
 import { addRequestFooter } from "./request-footer.js";
+import { issueTeam, rememberTeams, teamKeyById } from "./teams.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
+import { LINEAR_WRITE_TOOLS, type LinearWriteTarget } from "./write-tools.js";
 
 const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "extract_images",
@@ -45,6 +42,24 @@ const LINEAR_SERVICE_ACCOUNT_READ_TOOLS = [
   "list_teams",
   "list_users",
   "search_documentation",
+  "DescribeEntityTypes",
+  "ExtractImages",
+  "GetCurrentUser",
+  "ListCycles",
+  "ListDocuments",
+  "ListIssueLabels",
+  "ListIssues",
+  "ListProjectLabels",
+  "ListProjects",
+  "ListTeamMembers",
+  "ListTeams",
+  "ListUsers",
+  "ReadFile",
+  "ReadSkillGuide",
+  "RetrieveEntities",
+  "SearchDocumentation",
+  "SearchEntities",
+  "ViewImage",
 ] as const;
 
 const LINEAR_READ_TOOLS = [
@@ -71,15 +86,40 @@ const LINEAR_READ_TOOLS = [
   "list_release_pipelines",
   "list_releases",
   "list_templates",
+  "AggregateProjects",
+  "CheckTriageResponsibility",
+  "GetProjectUpdateDraft",
+  "GetRiskAssessment",
+  "ListAutomationRepositories",
+  "ListAutomations",
+  "ListDocumentTemplates",
+  "ListEligibleTeamsForSkillSharing",
+  "ListInboxNotifications",
+  "ListInitiativeLabels",
+  "ListIssueTemplates",
+  "ListIssueViews",
+  "ListProjectTemplates",
+  "ListProjectUpdates",
+  "ListProjectViews",
+  "ListReviewCriteria",
+  "ListTeamResources",
+  "ListUserSkills",
+  "ListWorkspaceResources",
+  "QueryIssueActivity",
+  "QueryProjectActivity",
+  "SuggestDocumentProperties",
+  "SuggestIconProperties",
+  "SuggestIssueProperties",
+  "SuggestProjectProperties",
 ] as const;
 
 async function annotateSavedIssue(
   ctx: AfterMcpToolHookContext,
 ): Promise<{ objectAnnotations: AnnotatedObject[] } | void> {
-  if (ctx.tool.name !== "save_issue") {
-    return;
-  }
-  if (!ctx.annotations) {
+  const action = LINEAR_WRITE_TOOLS.get(ctx.tool.name)?.issueAction?.(
+    ctx.tool.arguments,
+  );
+  if (!action || !ctx.annotations) {
     return;
   }
   const result = readLinearIssue(ctx.result);
@@ -92,7 +132,7 @@ async function annotateSavedIssue(
   return {
     objectAnnotations: [
       {
-        action: ctx.tool.arguments["id"] === undefined ? "created" : "changed",
+        action,
         ...linearSavedIssue(result.data),
       },
     ],
@@ -113,47 +153,35 @@ export interface LinearPluginOptions {
   reviewContext?: string;
 }
 
-const TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
-
-function writeTeam(
-  tool: string,
-  input: Record<string, unknown>,
-): { named: string; key?: string; uuid?: true } | undefined {
-  if (tool !== "save_issue" && tool !== "save_comment") return undefined;
-  const issue = tool === "save_comment" ? input["issueId"] : input["id"];
-  const team = tool === "save_issue" ? input["team"] : undefined;
-  const named =
-    typeof team === "string" && team
-      ? team
-      : typeof issue === "string" && issue
-        ? issue
-        : undefined;
-  if (!named) return undefined;
-  if (named === team) {
-    const key = TEAM_KEY.exec(named)?.[0];
-    return key ? { named, key } : { named };
-  }
-  const key = LINEAR_ISSUE_KEY.exec(named)?.[1];
-  if (key) return { named, key };
-  return isLinearUuid(named) ? { named, uuid: true } : { named };
+async function writeTeam(
+  target: LinearWriteTarget,
+  cache: PluginCache,
+): Promise<string | undefined> {
+  if (target.kind === "teamKey") return target.key;
+  if (target.kind === "teamId") return await teamKeyById(cache, target.id);
+  if (target.kind === "issueId") return await issueTeam(cache, target.id);
+  return undefined;
 }
 
 async function writeGuardian(
-  tool: "save_issue" | "save_comment",
-  input: Record<string, unknown>,
+  target: LinearWriteTarget,
   publicTeams: ReadonlySet<string>,
   cache: PluginCache,
 ): Promise<GuardianResult> {
-  const team = writeTeam(tool, input);
-  if (!team) return { target: "Linear", audience: "world" };
-  const key =
-    team.key ?? (team.uuid ? await issueTeam(cache, team.named) : undefined);
-  return key
-    ? {
-        target: `Linear team ${key}`,
-        audience: publicTeams.has(key) ? "world" : "internal",
-      }
-    : { target: `Linear ${team.named}`, audience: "world" };
+  const key = await writeTeam(target, cache);
+  if (key) {
+    return {
+      target: `Linear team ${key}`,
+      audience: publicTeams.has(key) ? "world" : "internal",
+    };
+  }
+  const named =
+    target.kind === "named"
+      ? target.named
+      : target.kind === "teamId" || target.kind === "issueId"
+        ? target.id
+        : undefined;
+  return { target: named ? `Linear ${named}` : "Linear", audience: "world" };
 }
 
 export function linearPlugin(
@@ -194,8 +222,7 @@ export function linearPlugin(
         serviceAccount: {
           tools: [
             ...LINEAR_SERVICE_ACCOUNT_READ_TOOLS,
-            "save_issue",
-            "save_comment",
+            ...LINEAR_WRITE_TOOLS.keys(),
           ],
         },
       },
@@ -209,7 +236,7 @@ export function linearPlugin(
       mcp: {
         transport: "http",
         url: "https://mcp.linear.app/mcp",
-        viewerTools: ["get_issue"],
+        viewerTools: [...LINEAR_ISSUE_READ_TOOLS],
         guardian: { skipReview: [...LINEAR_READ_TOOLS] },
       },
       name: "linear",
@@ -219,16 +246,17 @@ export function linearPlugin(
     hooks: {
       beforeMcpTool: addRequestFooter,
       async afterMcpTool(ctx) {
-        await rememberIssueTeam(ctx);
+        await rememberTeams(ctx);
         return await annotateSavedIssue(ctx);
       },
       guardian: {
-        tools: {
-          save_issue: async (input, ctx) =>
-            await writeGuardian("save_issue", input, publicTeams, ctx.cache),
-          save_comment: async (input, ctx) =>
-            await writeGuardian("save_comment", input, publicTeams, ctx.cache),
-        },
+        tools: Object.fromEntries(
+          [...LINEAR_WRITE_TOOLS].map(([name, tool]) => [
+            name,
+            async (input: Record<string, unknown>, ctx: GuardianContext) =>
+              await writeGuardian(tool.target(input), publicTeams, ctx.cache),
+          ]),
+        ),
       },
       routes(ctx) {
         return [
