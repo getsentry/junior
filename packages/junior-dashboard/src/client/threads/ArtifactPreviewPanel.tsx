@@ -40,15 +40,15 @@ import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 import { useFrameSwap } from "./useFrameSwap";
 
-export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
+export type ArtifactCard = OwnedObjectAnnotation & { url: string };
 
 export const OpenArtifactPreviewContext = createContext<
-  ((card: ArtifactPreviewCard) => void) | null
+  ((card: ArtifactCard) => void) | null
 >(null);
 
 export function isPublishedArtifactCard(
   card: OwnedObjectAnnotation,
-): card is ArtifactPreviewCard {
+): card is ArtifactCard {
   return (
     card.plugin === "junior" &&
     card.subject?.kind === "artifact" &&
@@ -58,7 +58,7 @@ export function isPublishedArtifactCard(
 
 export function isArtifactPreviewCard(
   card: OwnedObjectAnnotation,
-): card is ArtifactPreviewCard {
+): card is ArtifactCard {
   return (
     card.plugin === "junior" &&
     card.subject?.kind === "artifact_preview" &&
@@ -67,7 +67,7 @@ export function isArtifactPreviewCard(
 }
 
 export function ArtifactPreviewPanel(props: {
-  card: ArtifactPreviewCard;
+  card: ArtifactCard;
   threadId: string;
   editing: boolean;
   onClose(): void;
@@ -368,7 +368,7 @@ export function ArtifactPreviewPanel(props: {
 }
 
 export function PublishedArtifactPanel(props: {
-  card: ArtifactPreviewCard;
+  card: ArtifactCard;
   onClose(): void;
 }) {
   const url = new URL(props.card.url);

@@ -3,7 +3,7 @@ import { use } from "react";
 
 import { ObjectIcon } from "../components/ObjectIcon";
 import {
-  type ArtifactPreviewCard,
+  type ArtifactCard,
   isArtifactPreviewCard,
   isPublishedArtifactCard,
   OpenArtifactPreviewContext,
@@ -13,7 +13,7 @@ import { DetailsRow, DetailsSection } from "./DetailsList";
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
 
 type ThreadArtifact = {
-  card?: ArtifactPreviewCard;
+  card?: ArtifactCard;
   slug: string;
   title: string;
   url: string;

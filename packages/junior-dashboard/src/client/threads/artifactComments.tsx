@@ -15,7 +15,7 @@ import * as z from "zod";
 import { buttonVariants } from "../components/ui/button";
 import { BareTextarea } from "../components/ui/textarea";
 import { cn } from "../styles";
-import type { ArtifactPreviewCard } from "./ArtifactPreviewPanel";
+import type { ArtifactCard } from "./ArtifactPreviewPanel";
 
 const pageCommentSchema = z.object({
   id: z.string().min(1),
@@ -96,7 +96,7 @@ export function useArtifactComments() {
 }
 
 export function useArtifactCommentsStore(
-  card: ArtifactPreviewCard | undefined,
+  card: ArtifactCard | undefined,
   threadId: string,
 ): ArtifactCommentsStore | null {
   const [comments, setComments] = useState<readonly PageComment[]>([]);

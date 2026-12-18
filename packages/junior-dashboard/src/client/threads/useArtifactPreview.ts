@@ -6,7 +6,7 @@ import { hasPanelSpace } from "../components/DetailsPanel";
 import {
   isArtifactPreviewCard,
   isPublishedArtifactCard,
-  type ArtifactPreviewCard,
+  type ArtifactCard,
 } from "./ArtifactPreviewPanel";
 import { useArtifactCommentsStore } from "./artifactComments";
 import type { ThreadSnapshot } from "./queries";
@@ -23,8 +23,8 @@ export function useArtifactPreview(
   const slug = searchParams.get(THREAD_PREVIEW_PARAM);
   const annotations = detail?.annotations;
   const [preview, published] = useMemo(() => {
-    let previewCard: ArtifactPreviewCard | undefined;
-    let publishedCard: ArtifactPreviewCard | undefined;
+    let previewCard: ArtifactCard | undefined;
+    let publishedCard: ArtifactCard | undefined;
     if (!slug) return [previewCard, publishedCard];
     for (const annotation of annotations ?? []) {
       if (annotation.kind !== "object" || annotation.subject?.id !== slug) {
@@ -38,7 +38,7 @@ export function useArtifactPreview(
   }, [annotations, slug]);
   const editing = searchParams.get(THREAD_PREVIEW_EDIT_PARAM) === "1";
   const setPreview = useCallback(
-    (card: ArtifactPreviewCard | undefined, edit = false) =>
+    (card: ArtifactCard | undefined, edit = false) =>
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -72,7 +72,7 @@ export function useArtifactPreview(
 function useAutoOpenArtifactPreview(props: {
   threadId: string;
   detail: ThreadSnapshot | undefined;
-  open(card: ArtifactPreviewCard, edit: boolean): void;
+  open(card: ArtifactCard, edit: boolean): void;
 }) {
   const seen = useRef<{ threadId: string; seq: number }>(undefined);
   const { threadId, detail, open } = props;
