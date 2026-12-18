@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -155,6 +156,9 @@ describe("conversation child agents API", () => {
         createdAtMs: 1_200,
       },
     ]);
+    await setThreadStatus(testApp().sql.db(), [reviewer], {
+      status: "working",
+    });
 
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),

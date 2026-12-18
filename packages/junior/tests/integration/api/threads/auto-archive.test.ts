@@ -537,6 +537,11 @@ describe("conversation auto-archive API", () => {
         createdAtMs: nowMs - 3 * hour + 60_000,
       },
     ]);
+    await setThreadStatus(
+      testApp().sql.db(),
+      [connectingId, `${childConnectingId}:child`],
+      { status: "needs_input" },
+    );
     const viewer = await addParticipant({
       threadId: connectingId,
       email: "archive-auth@example.com",

@@ -1,11 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { mainExecutionIsActiveSql, threadWorkOpen } from "@/threads/sql/status";
+import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
@@ -52,17 +52,6 @@ async function settleDroppedWork(
 ): Promise<void> {
   const db = app.sql.db();
   if (await threadWorkOpen(db, threadId)) return;
-  const [mainActive] = await db
-    .select({ id: juniorThreads.threadId })
-    .from(juniorThreads)
-    .where(
-      and(
-        eq(juniorThreads.threadId, threadId),
-        mainExecutionIsActiveSql(juniorThreads),
-      ),
-    )
-    .limit(1);
-  if (mainActive) return;
   await setThreadStatus(db, [threadId], {
     status: "idle",
     replaces: "working",

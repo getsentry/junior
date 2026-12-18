@@ -9,6 +9,7 @@ import {
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
@@ -76,6 +77,7 @@ export function createEngineContext(
     owner: SERVICE_INSTANCE_ID,
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
     reportTurnEnded: async (report) => {
       await telemetry(report);
       if (backgroundCompaction) {

@@ -51,8 +51,6 @@ import {
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
-import { mainExecutionIsActiveSql, threadWorkOpen } from "./status";
-import { setThreadStatus } from "./stored-status";
 import {
   destinationFromRow,
   executionStatusFromValue,
@@ -706,7 +704,6 @@ export class SqlStore implements ThreadStore {
       db
         .select({
           actorIdentityId: juniorThreads.actorIdentityId,
-          executionStatus: juniorThreads.executionStatus,
           visibility: juniorThreads.visibility,
         })
         .from(juniorThreads)
@@ -782,14 +779,11 @@ export class SqlStore implements ThreadStore {
       })
       .returning({
         actorIdentityId: juniorThreads.actorIdentityId,
-        executionStatus: juniorThreads.executionStatus,
         parentThreadId: juniorThreads.parentThreadId,
         rootThreadId: juniorThreads.rootThreadId,
         visibility: juniorThreads.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
-        queuedWork: sql<boolean>`${mainExecutionIsActiveSql(juniorThreads)} and not exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
-        endedWork: sql<boolean>`not ${mainExecutionIsActiveSql(juniorThreads)} and exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootThreadId) {
@@ -808,17 +802,6 @@ export class SqlStore implements ThreadStore {
     }
     if (!keepsStoredParent(row.parentThreadId, conversation.parentThreadId)) {
       throw new Error(`Thread parent changed for ${conversation.threadId}`);
-    }
-    if (row.queuedWork) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: "working",
-      });
-    }
-    if (row.endedWork && !(await threadWorkOpen(db, conversation.threadId))) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: row.executionStatus === "failed" ? "failed" : "idle",
-        replaces: "working",
-      });
     }
     if (row.actorIdentityId && row.setActor && row.parentThreadId === null) {
       await recordThreadParticipant(this.executor, {
