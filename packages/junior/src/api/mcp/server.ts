@@ -73,18 +73,6 @@ async function handleLegacyRequest(
   }
 }
 
-async function handleModernRequest(
-  request: Request,
-  createServer: () => McpServer,
-): Promise<Response> {
-  const handler = createMcpHandler(createServer, { legacy: "reject" });
-  try {
-    return await handler.fetch(request);
-  } finally {
-    await handler.close();
-  }
-}
-
 export async function handleMcpServerRequest(
   request: Request,
   args: McpToolContext & { scopes: readonly McpScope[] },
@@ -93,5 +81,5 @@ export async function handleMcpServerRequest(
   const createServer = () => createMcpServer(context, scopes);
   return (await isLegacyRequest(request))
     ? handleLegacyRequest(request, createServer())
-    : handleModernRequest(request, createServer);
+    : createMcpHandler(createServer, { legacy: "reject" }).fetch(request);
 }
