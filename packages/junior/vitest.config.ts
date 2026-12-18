@@ -50,6 +50,7 @@ export default defineConfig({
     provide: { liveAiGateway: false },
     execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
     sequence: { sequencer: DurationSequencer },
+    experimental: { fsModuleCache: true },
     projects: [
       {
         extends: true,
