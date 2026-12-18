@@ -218,6 +218,7 @@ function dashboardHostRoutePaths(
     "/api/connections/*",
     "/api/notifications",
     "/api/notifications/*",
+    "/api/live-activities/*",
     "/api/images/*",
     "/api/objects",
     "/api/stats",

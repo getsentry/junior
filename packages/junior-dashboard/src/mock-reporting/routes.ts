@@ -61,6 +61,9 @@ import {
   DEFAULT_NOTIFICATION_SCHEDULE,
   notificationScheduleSchema,
   notificationSettingsSchema,
+  automationLiveActivitySchema,
+  liveActivitySettingsSchema,
+  threadLiveActivitySchema,
   type NotificationSchedule,
   updateThreadBodySchema,
   updateThreadResponseSchema,
@@ -191,6 +194,40 @@ export function createMockReportingApi(): Hono<{
     );
     if (!parsed.success) return errorResponse("Invalid schedule.", 400);
     return mockNotificationSettings(parsed.data);
+  });
+
+  app.get("/threads/:threadId/live-activity", () =>
+    jsonResponse(threadLiveActivitySchema, { enabled: false, pinned: false }),
+  );
+  app.put("/threads/:threadId/live-activity", async (c) => {
+    const body = automationLiveActivitySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(threadLiveActivitySchema, {
+      enabled: body.data.enabled,
+      pinned: false,
+    });
+  });
+  app.get("/automations/:id/live-activity", () =>
+    jsonResponse(automationLiveActivitySchema, { enabled: false }),
+  );
+  app.put("/automations/:id/live-activity", async (c) => {
+    const body = automationLiveActivitySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(automationLiveActivitySchema, body.data);
+  });
+  app.get("/live-activities/settings", () =>
+    jsonResponse(liveActivitySettingsSchema, { pinnedThreads: false }),
+  );
+  app.put("/live-activities/settings", async (c) => {
+    const body = liveActivitySettingsSchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(liveActivitySettingsSchema, body.data);
   });
 
   app.get("/code", () =>

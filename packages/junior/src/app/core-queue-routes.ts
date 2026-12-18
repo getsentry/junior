@@ -71,6 +71,7 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
+        sendPluginTask: args.sendPluginTask,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,

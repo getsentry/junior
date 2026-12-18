@@ -4,10 +4,42 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 
+const START_TOKEN = "ab".repeat(32);
 const TOKEN = "cd".repeat(32);
+const BUNDLE_ID = "io.sentry.junior";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+async function request(
+  fixture: Fixture,
+  method: string,
+  path: string,
+  body?: unknown,
+) {
+  const response = await fixture.webRequest(path, {
+    method,
+    ...(body === undefined
+      ? undefined
+      : {
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+        }),
+  });
+  expect(response.status).toBe(200);
+  return await response.json();
+}
+
+async function saveStartToken(fixture: Fixture) {
+  await request(fixture, "POST", "/api/notifications/apns-tokens", {
+    kind: "apns_live_activity_start",
+    bundleId: BUNDLE_ID,
+    environment: "development",
+    token: START_TOKEN,
+  });
+}
 
 describe("Live Activities", { timeout: 60_000 }, () => {
-  let apple: { body: any; headers: Headers }[];
+  let apple: { body: any; headers: Headers; token: string }[];
 
   beforeEach(() => {
     const { privateKey } = generateKeyPairSync("ec", {
@@ -22,54 +54,110 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     apple = [];
     mswServer.use(
       http.post(
-        `https://api.sandbox.push.apple.com/3/device/${TOKEN}`,
-        async ({ request }) => {
-          apple.push({ body: await request.json(), headers: request.headers });
+        "https://api.sandbox.push.apple.com/3/device/:token",
+        async ({ params, request: sent }) => {
+          apple.push({
+            body: await sent.json(),
+            headers: sent.headers,
+            token: String(params["token"]),
+          });
           return new HttpResponse(null, { status: 200 });
         },
       ),
     );
   });
 
-  it("ends a Thread's Live Activity when its work ends", async () => {
+  it("starts a followed Thread's Live Activity by push, and ends it when the work ends", async () => {
     const fixture = await createEngineFixture({});
-    fixture.model.reply("The deploy finished.", "Still finished.");
+    fixture.model.reply("The deploy finished.", "Still finished.", "Yes.");
+    await saveStartToken(fixture);
     const threadId = await fixture.webMessage({ text: "check the deploy" });
-    const started = await fixture.webRequest(
-      `/api/threads/${encodeURIComponent(threadId)}/live-activities`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          bundleId: "io.sentry.junior",
-          environment: "development",
-          token: TOKEN,
-        }),
-        headers: { "content-type": "application/json" },
-      },
-    );
-    expect(started.status).toBe(200);
+    const path = `/api/threads/${encodeURIComponent(threadId)}`;
+    expect(await request(fixture, "GET", `${path}/live-activity`)).toEqual({
+      enabled: false,
+      pinned: false,
+    });
+    expect(
+      await request(fixture, "PUT", `${path}/live-activity`, { enabled: true }),
+    ).toEqual({ enabled: true, pinned: false });
+    await request(fixture, "POST", `${path}/live-activities`, {
+      bundleId: BUNDLE_ID,
+      environment: "development",
+      token: TOKEN,
+    });
     await fixture.drain();
 
     const title = (await fixture.threadMetadata(threadId))?.title;
-    expect(apple).toEqual([
-      {
-        body: {
-          aps: {
-            "content-state": { status: "done", title },
-            event: "end",
-            timestamp: expect.any(Number),
-          },
-        },
-        headers: expect.any(Headers),
-      },
+    expect(apple.map(({ token, body }) => [token, body.aps.event])).toEqual([
+      [START_TOKEN, "start"],
+      [TOKEN, "update"],
+      [TOKEN, "end"],
     ]);
+    expect(apple[0]!.body.aps).toMatchObject({
+      "attributes-type": "ThreadActivityAttributes",
+      attributes: { threadId },
+      "content-state": { status: "working" },
+      alert: expect.any(Object),
+    });
+    expect(apple[2]!.body.aps["content-state"]).toEqual({
+      status: "done",
+      title,
+    });
     expect(apple[0]!.headers.get("apns-push-type")).toBe("liveactivity");
     expect(apple[0]!.headers.get("apns-topic")).toBe(
-      "io.sentry.junior.push-type.liveactivity",
+      `${BUNDLE_ID}.push-type.liveactivity`,
     );
 
     await fixture.webMessage({ text: "and now?", threadId });
     await fixture.drain();
-    expect(apple).toHaveLength(1);
+    expect(
+      apple.slice(3).map(({ token, body }) => [token, body.aps.event]),
+    ).toEqual([[START_TOKEN, "start"]]);
+
+    await request(fixture, "PUT", `${path}/live-activity`, { enabled: false });
+    await fixture.webMessage({ text: "once more", threadId });
+    await fixture.drain();
+    expect(apple).toHaveLength(4);
+  });
+
+  it("starts Live Activities for pinned Threads and for followed automations", async () => {
+    const fixture = await createEngineFixture({});
+    fixture.model.reply("Done.", "Done again.", "Checked.", "Posted.");
+    await fixture.linkSlackUser();
+    await saveStartToken(fixture);
+    expect(
+      await request(fixture, "PUT", "/api/live-activities/settings", {
+        pinnedThreads: true,
+      }),
+    ).toEqual({ pinnedThreads: true });
+    const threadId = await fixture.webMessage({ text: "watch this" });
+    await fixture.drain();
+    expect(apple).toEqual([]);
+    const path = `/api/threads/${encodeURIComponent(threadId)}`;
+    await request(fixture, "PATCH", `${path}/pin`, { pinned: true });
+    expect(await request(fixture, "GET", `${path}/live-activity`)).toEqual({
+      enabled: false,
+      pinned: true,
+    });
+    await fixture.webMessage({ text: "again", threadId });
+    await fixture.drain();
+    expect(apple.map(({ body }) => body.aps.attributes)).toEqual([
+      { threadId },
+    ]);
+
+    const automationId = await fixture.scheduledRunDue("check the deploy");
+    expect(
+      await request(
+        fixture,
+        "PUT",
+        `/api/automations/${encodeURIComponent(automationId)}/live-activity`,
+        { enabled: true },
+      ),
+    ).toEqual({ enabled: true });
+    await fixture.drain();
+    const [runThreadId] = await fixture.automationRunThreads(automationId);
+    expect(apple.slice(1).map(({ body }) => body.aps.attributes)).toEqual([
+      { threadId: runThreadId },
+    ]);
   });
 });

@@ -30,6 +30,9 @@ export const juniorUsers = pgTable(
     autoArchiveGraceHours: integer("auto_archive_grace_hours")
       .notNull()
       .default(AUTO_ARCHIVE_DEFAULT_GRACE_HOURS),
+    liveActivityPinnedThreads: boolean("live_activity_pinned_threads")
+      .notNull()
+      .default(false),
     preferences: jsonb("preferences")
       .$type<Record<string, unknown>>()
       .notNull()

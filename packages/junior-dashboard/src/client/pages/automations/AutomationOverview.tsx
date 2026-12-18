@@ -25,6 +25,7 @@ import { automationPath, formatCostSummary } from "../../format";
 import { pathWithSearch } from "../../searchParams";
 import { dashboardInlineLinkClass } from "../../styles";
 import { AutomationCost } from "./AutomationCost";
+import { AutomationLiveActivity } from "../../live-activities/AutomationLiveActivity";
 import { AutomationOutcomeList } from "./AutomationOutcomeFields";
 import {
   AUTOMATION_RUN_PARAM,
@@ -366,6 +367,7 @@ function AutomationSettings(props: { automation: AutomationSummary }) {
             : `${agentNamePossessive()} only`}
         </Fact>
       </FactList>
+      <AutomationLiveActivity automationId={automation.id} />
     </FactSection>
   );
 }
