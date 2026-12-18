@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 
 import { acquireBodyScrollLock, releaseBodyScrollLock } from "./bodyScrollLock";
-import { MOBILE_LAYOUT_QUERY } from "./layoutMedia";
+import { DESKTOP_LAYOUT_QUERY } from "./layoutMedia";
 
 const viewportHeightProperty = "--dashboard-viewport-height";
 const viewportOffsetTopProperty = "--dashboard-viewport-offset-top";
@@ -86,7 +86,7 @@ export function useMobileViewportHeight(
     const root = rootRef.current;
     if (!enabled || !root || typeof window === "undefined") return;
 
-    const mobile = window.matchMedia(MOBILE_LAYOUT_QUERY);
+    const desktop = window.matchMedia(DESKTOP_LAYOUT_QUERY);
     const viewport = window.visualViewport;
     let frame: number | undefined;
     let lastHeight = "";
@@ -94,7 +94,7 @@ export function useMobileViewportHeight(
     let lastKeyboardOpen = "";
     let lastDockPadding = "";
     let restingLayoutHeight = Math.round(window.innerHeight);
-    let wasMobile = mobile.matches;
+    let wasMobile = !desktop.matches;
     let documentScrollLocked = false;
 
     const setDocumentScrollLocked = (locked: boolean) => {
@@ -138,7 +138,7 @@ export function useMobileViewportHeight(
         const visualHeight = viewport?.height ?? layoutHeight;
         const visualOffsetTop = viewport?.offsetTop ?? 0;
         const editableFocused = isEditableElement(document.activeElement);
-        const isMobile = mobile.matches;
+        const isMobile = !desktop.matches;
         if (!isMobile) {
           restingLayoutHeight = nextRestingLayoutHeight({
             keyboardOpen: false,
@@ -210,7 +210,7 @@ export function useMobileViewportHeight(
     };
 
     syncHeight();
-    mobile.addEventListener("change", syncHeight);
+    desktop.addEventListener("change", syncHeight);
     window.addEventListener("resize", syncHeight);
     viewport?.addEventListener("resize", syncHeight);
     viewport?.addEventListener("scroll", syncHeight);
@@ -218,7 +218,7 @@ export function useMobileViewportHeight(
     document.addEventListener("focusout", syncHeight);
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
-      mobile.removeEventListener("change", syncHeight);
+      desktop.removeEventListener("change", syncHeight);
       window.removeEventListener("resize", syncHeight);
       viewport?.removeEventListener("resize", syncHeight);
       viewport?.removeEventListener("scroll", syncHeight);
