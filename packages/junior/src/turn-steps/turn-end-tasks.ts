@@ -64,7 +64,6 @@ async function runCoreTurnEndTasks(
     {
       threadId: turn.threadId,
       rootThreadId,
-      turnEngine: "core",
       ...requesterLogContext(found),
     },
     () => runEndedTurnTasks(app, ctx, turn, send),

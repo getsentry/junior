@@ -45,7 +45,6 @@ describe("the run context of a Turn", { timeout: 60_000 }, () => {
     const context = {
       "gen_ai.conversation.id": threadId,
       "app.conversation.root_id": threadId,
-      "app.turn.engine": "core",
       "app.platform": "slack",
       "user.id": expect.any(String),
     };
