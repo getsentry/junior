@@ -35,6 +35,7 @@ import { mswServer } from "../msw/server";
 import { queueSlackApiError } from "../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
+const WORKER_LEASE_GONE_SECONDS = 601;
 const DONE = "All set.";
 const ASK = "Look up the Q3 budget & <draft>.";
 const ESCAPED_ASK = "Look up the Q3 budget &amp; &lt;draft&gt;.";
@@ -91,6 +92,10 @@ function toolResults(prompt: AgentPrompt): string[] {
   return message.content.flatMap((block) =>
     block["type"] === "tool_result" ? [JSON.stringify(block["content"])] : [],
   );
+}
+
+function promptText(prompt: AgentPrompt): string {
+  return [prompt.system, ...messageTexts(prompt)].join("\n");
 }
 
 function count(prompt: AgentPrompt, text: string): number {
@@ -324,38 +329,6 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         "white_check_mark",
       ]);
     });
-
-    it("completes the processing reaction while a restored provider's sign-in parks a Turn before its prompt", async () => {
-      const { fixture, approveLatest } = await budgetFixture();
-      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
-      await approveLatest();
-      revokeEvalMcpGrant();
-      const followUpTs = "1712345.000200";
-
-      await fixture.mention({
-        text: "And the Q4 budget?",
-        ts: followUpTs,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(fixture.slackReactionsShown(followUpTs)).toEqual([
-        "white_check_mark",
-      ]);
-      const added = fixture.slackReactions(followUpTs).length;
-
-      await approveLatest();
-
-      expect(fixture.slackReactions(followUpTs).slice(added)).toEqual([
-        "eyes",
-        "white_check_mark",
-      ]);
-      expect(fixture.slackReactionsShown(followUpTs)).toEqual([
-        "white_check_mark",
-      ]);
-    });
   });
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
@@ -402,83 +375,52 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:mcp-restore-connected-providers", () => {
-    it("parks a later Turn whose restored provider needs a new sign-in, before its prompt", async () => {
+    it("runs a later Turn whose restored provider needs a new sign-in, and asks for it only when the model uses the provider", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
-      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        DONE,
+        searchBudget,
+        searchBudget,
+        DONE,
+      );
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
       await approveLatest();
       revokeEvalMcpGrant();
 
-      const followUp = "And the Q4 budget?";
       await fixture.mention({
-        text: followUp,
+        text: "And the Q4 budget?",
         ts: "1712345.000200",
         threadTs: THREAD_TS,
       });
       await fixture.drain();
 
       expect(links()).toHaveLength(2);
-      expect(fixture.model.agentPrompts()).toHaveLength(3);
+      const prompts = fixture.model.agentPrompts();
+      expect(prompts).toHaveLength(4);
+      expect(promptText(prompts[3]!)).toContain(
+        "<provider>eval-auth</provider>\n    <needs-sign-in />",
+      );
 
       await approveLatest();
 
-      const prompts = fixture.model.agentPrompts();
-      expect(prompts).toHaveLength(4);
-      expect(count(prompts[3]!, followUp)).toBe(1);
-      expect(count(prompts[3]!, "<context>")).toBe(1);
-      expect(
-        [prompts[3]!.system, ...messageTexts(prompts[3]!)].some((text) =>
-          text.includes("<provider>eval-auth</provider>"),
-        ),
-      ).toBe(false);
+      expect(fixture.model.agentPrompts()).toHaveLength(6);
+      expect(toolResults(fixture.model.agentPrompts()[5]!).join()).toContain(
+        "mcp__eval-auth__budget-echo",
+      );
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    it("keeps a steering message steered when the Turn it joined waits for a restored provider's sign-in first", async () => {
-      const { fixture, approveLatest } = await budgetFixture();
-      const step = heldReply(call("systemTime", {}));
-      fixture.model.reply(searchBudget, searchBudget, DONE, step, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
-      await approveLatest();
-
-      await fixture.mention({
-        text: "check the deploy",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await step.requested;
-      revokeEvalMcpGrant();
-      const steer = "actually check the other service";
-      await fixture.mention({
-        text: steer,
-        ts: "1712345.000300",
-        threadTs: THREAD_TS,
-      });
-      step.release();
-      await fixture.drain();
-      expect(fixture.model.agentPrompts()).toHaveLength(4);
-
-      await approveLatest();
-
-      const prompts = fixture.model.agentPrompts().map(messageTexts);
-      expect(prompts).toHaveLength(5);
-      const turnContexts = (texts: string[]) =>
-        texts.filter((text) => text.includes("<runtime-turn-context>")).length;
-      expect(turnContexts(prompts[4]!)).toBe(turnContexts(prompts[3]!));
-      expect(prompts[4]!.at(-1)).toContain(steer);
-      expect(prompts[4]!.at(-1)).not.toContain("author_name=");
-    });
-
-    it("answers a Turn that comes while another waits on its restored provider, with no new link", async () => {
+    it("runs a message that comes after a sign-in wait expired, with no new link", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       fixture.model.reply(
         searchBudget,
         searchBudget,
         DONE,
+        searchBudget,
         "It is noon.",
-        DONE,
       );
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
@@ -486,38 +428,6 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       revokeEvalMcpGrant();
       await fixture.mention({
         text: "And the Q4 budget?",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      expect(links()).toHaveLength(2);
-
-      await fixture.mention({
-        text: "What time is it?",
-        ts: "1712345.000300",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(links()).toHaveLength(2);
-      expect(fixture.model.agentPrompts()).toHaveLength(4);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
-
-      await approveLatest();
-      expect(fixture.model.agentPrompts()).toHaveLength(5);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-    });
-
-    it("answers no message whose sign-in link expired, and keeps it out of later requests", async () => {
-      const { fixture, links, approveLatest } = await budgetFixture();
-      fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
-      await approveLatest();
-      revokeEvalMcpGrant();
-      const followUp = "And the Q4 budget?";
-      await fixture.mention({
-        text: followUp,
         ts: "1712345.000200",
         threadTs: THREAD_TS,
       });
@@ -532,17 +442,13 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      expect(links()).toHaveLength(2);
 
+      expect(links()).toHaveLength(2);
       const prompts = fixture.model.agentPrompts();
-      expect(prompts).toHaveLength(4);
-      expect(count(prompts.at(-1)!, "What time is it?")).toBe(1);
-      expect(count(prompts.at(-1)!, followUp)).toBe(0);
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-      const messages = (
-        await fixture.events(fixture.threadId(THREAD_TS))
-      ).filter((event) => JSON.stringify(event).includes(followUp));
-      expect(messages.length).toBeGreaterThan(0);
+      expect(prompts).toHaveLength(5);
+      expect(count(prompts[4]!, "What time is it?")).toBe(1);
+      expect(promptText(prompts[4]!)).toContain("<needs-sign-in />");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe("It is noon.");
     });
   });
 
@@ -757,7 +663,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:sign-in-link-reuse", () => {
-    it("sends a second private link when one step needs the same sign-in twice", async () => {
+    it("sends one private link when one step needs the same sign-in twice", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow"]);
       const searchTwice = {
@@ -769,18 +675,45 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
 
-      expect(links()).toHaveLength(2);
+      expect(links()).toHaveLength(1);
       await approveLatest();
-      expect(links()).toHaveLength(2);
+      expect(links()).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    it("expires the callback of a sign-in that a newer link replaced", async () => {
+    it("reuses the link when a later step needs the sign-in after the person's next message", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture();
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "Try the budget again.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
+        expect.stringMatching(/^<runtime-turn-context>/),
+        expect.stringMatching(
+          /^<current-instruction author_id="U0TEST" author_name="Test User" slack_ts="[\d.]+">\nTry the budget again\.\n<\/current-instruction>$/,
+        ),
+      ]);
+      await approveLatest();
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("sends a new link once the old one is too old to reuse, and expires the old link's callback", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow"]);
       fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
+      await fixture.advanceTime(11 * 60);
       await fixture.mention({
         text: "Try the budget again.",
         ts: "1712345.000200",
@@ -799,29 +732,40 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    it("sends a new link when a later step needs the sign-in after the person's next message", async () => {
-      const { fixture, links, approveLatest } = await budgetFixture();
-      mockGuardianModel(["allow"]);
-      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+    it("posts the sign-in notice once when a lost worker's step runs again", async () => {
+      let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
+      let lost = false;
+      const crash = defineJuniorPlugin({
+        manifest: {
+          name: "crash",
+          displayName: "Crash",
+          description: "Kills the worker after the first MCP search",
+        },
+        hooks: {
+          afterToolExecute: async ({ tool }) => {
+            if (tool.name !== "searchMcpTools" || lost) return;
+            lost = true;
+            await fixture.loseWorker();
+          },
+        },
+      });
+      const setup = await budgetFixture([budgetPlugin, crash]);
+      fixture = setup.fixture;
+      fixture.model.reply(searchBudget, searchBudget, searchBudget, DONE);
 
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
-      await fixture.mention({
-        text: "Try the budget again.",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
+      await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS);
+      await fixture.heartbeat();
       await fixture.drain();
 
-      expect(links()).toHaveLength(2);
-      expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
-        expect.stringMatching(/^<runtime-turn-context>/),
-        expect.stringMatching(
-          /^<current-instruction author_id="U0TEST" author_name="Test User" slack_ts="[\d.]+">\nTry the budget again\.\n<\/current-instruction>$/,
-        ),
-      ]);
-      await approveLatest();
-      expect(links()).toHaveLength(2);
+      expect(lost).toBe(true);
+      expect(
+        fixture
+          .slackPosts(THREAD_TS)
+          .filter((text) => text.includes("I need access to your Eval Auth")),
+      ).toHaveLength(1);
+      await setup.approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
@@ -858,7 +802,13 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
     it("asks the person to sign in again after they disconnect the provider on App Home", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow"]);
-      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        callBudget,
+        DONE,
+        searchBudget,
+      );
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
       await approveLatest();
@@ -874,7 +824,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
 
       expect(links()).toHaveLength(2);
       expect(links()[1]).not.toBe(links()[0]);
-      expect(fixture.model.agentPrompts()).toHaveLength(4);
+      expect(fixture.model.agentPrompts()).toHaveLength(5);
     });
 
     it("sends a new link when the provider revokes the grant before the Turn resumes", async () => {

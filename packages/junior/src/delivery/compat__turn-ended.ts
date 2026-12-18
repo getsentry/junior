@@ -203,11 +203,18 @@ export async function compat__bindReplySlackThread(
 const failureNoticeMessageId = (turnId: string) =>
   `${turnId}:assistant:failure`;
 
-export const compat__isFailureNoticeMessageId = (messageId: string) =>
-  messageId.endsWith(":assistant:failure");
+const signInNoticeMessageId = (
+  turnId: string,
+  stepSeq: number,
+  provider: string,
+) => `${turnId}:assistant:sign-in:${stepSeq}:${provider}`;
 
-const failureNoticePayloadSchema = z.object({
-  messageId: z.string().endsWith(":assistant:failure"),
+export const compat__isNoticeMessageId = (messageId: string) =>
+  messageId.endsWith(":assistant:failure") ||
+  messageId.includes(":assistant:sign-in:");
+
+const noticePayloadSchema = z.object({
+  messageId: z.string().refine(compat__isNoticeMessageId),
   role: z.literal("assistant"),
   text: z.string().min(1),
 });
@@ -273,28 +280,73 @@ export async function compat__writeFailureNotice(
       },
     },
   ]);
+  return await eventSeq(executor, args.threadId, idempotencyKey);
+}
+
+export function compat__noticeText(
+  row: Pick<typeof juniorThreadEvents.$inferSelect, "type" | "payload">,
+): string | undefined {
+  return row.type === "message"
+    ? noticePayloadSchema.safeParse(row.payload).data?.text
+    : undefined;
+}
+
+export async function compat__writeSignInNotice(
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  args: {
+    botName: string;
+    threadId: string;
+    turnId: string;
+    stepSeq: number;
+    provider: string;
+    text: string;
+  },
+): Promise<number> {
+  const message = toStoredThreadMessage({
+    id: signInNoticeMessageId(args.turnId, args.stepSeq, args.provider),
+    role: "assistant",
+    text: normalizeThreadText(args.text),
+    createdAtMs: Date.now(),
+    author: { userName: args.botName, isBot: true },
+    meta: { source: "slack" as const },
+  });
+  const idempotencyKey = `message:${message.messageId}`;
+  await createSqlThreadEventStore(executor, state).append(args.threadId, [
+    {
+      idempotencyKey,
+      createdAtMs: message.createdAtMs,
+      data: {
+        type: "message",
+        messageId: message.messageId,
+        role: message.role,
+        text: message.text,
+        ...(message.meta ? { meta: message.meta } : undefined),
+      },
+    },
+    handledEvent(message.messageId, message.createdAtMs),
+  ]);
+  return await eventSeq(executor, args.threadId, idempotencyKey);
+}
+
+async function eventSeq(
+  executor: EngineContext["executor"],
+  threadId: string,
+  idempotencyKey: string,
+): Promise<number> {
   const [row] = await executor
     .db()
     .select({ seq: juniorThreadEvents.seq })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, args.threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
   if (!row) {
-    throw new Error(`No failure notice for Turn ${args.turnId}`);
+    throw new Error(`No event ${idempotencyKey} in Thread ${threadId}`);
   }
   return row.seq;
-}
-
-export function compat__failureNoticeText(
-  row: Pick<typeof juniorThreadEvents.$inferSelect, "type" | "payload">,
-): string | undefined {
-  return row.type === "message"
-    ? failureNoticePayloadSchema.safeParse(row.payload).data?.text
-    : undefined;
 }
 
 export async function compat__writeTurnEnded(
