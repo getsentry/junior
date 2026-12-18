@@ -32,7 +32,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
   });
 
   it("ends a Thread's Live Activity when its work ends", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture({});
     fixture.model.reply("The deploy finished.", "Still finished.");
     const threadId = await fixture.webMessage({ text: "check the deploy" });
     const started = await fixture.webRequest(
