@@ -71,6 +71,27 @@ function logMissingToolAnnotations(
   });
 }
 
+function trustedReadOnly(
+  plugin: PluginDefinition,
+  tool: PluginMcpListedTool,
+): boolean {
+  return (
+    plugin.manifest.mcp?.trustReadOnlyHints === true &&
+    tool.annotations?.readOnlyHint === true &&
+    tool.annotations.destructiveHint !== true
+  );
+}
+
+function serviceAccountAllowsTool(
+  plugin: PluginDefinition,
+  tool: PluginMcpListedTool,
+): boolean {
+  return (
+    serviceAccountAllows(plugin.manifest, { tool: tool.name }) ||
+    trustedReadOnly(plugin, tool)
+  );
+}
+
 function describeMcpTool(provider: string, tool: PluginMcpListedTool): string {
   const prefix = `[${provider}]`;
   const details = tool.description?.trim() || tool.title?.trim() || tool.name;
@@ -370,9 +391,7 @@ export class McpToolManager {
     if (!serviceAccountOnly(plugin.manifest)) {
       return tools;
     }
-    return tools.filter((tool) =>
-      serviceAccountAllows(plugin.manifest, { tool: tool.name }),
-    );
+    return tools.filter((tool) => serviceAccountAllowsTool(plugin, tool));
   }
 
   private async getClient(plugin: PluginDefinition): Promise<PluginMcpClient> {
@@ -434,12 +453,12 @@ export class McpToolManager {
   private async clientForTool(
     plugin: PluginDefinition,
     client: PluginMcpClient,
-    toolName: string,
+    tool: PluginMcpListedTool,
   ): Promise<PluginMcpClient> {
     const provider = plugin.manifest.name;
     if (
       !this.serviceAccountProviders.has(provider) ||
-      serviceAccountAllows(plugin.manifest, { tool: toolName })
+      serviceAccountAllowsTool(plugin, tool)
     ) {
       return client;
     }
@@ -452,7 +471,7 @@ export class McpToolManager {
       : await this.options.authProviderFactory?.(plugin);
     if (!authProvider) {
       throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
+        `${plugin.manifest.displayName} tool ${tool.name} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
       );
     }
     const actorClient = this.newClient(plugin, authProvider);
@@ -462,12 +481,12 @@ export class McpToolManager {
 
   private logToolCallAudit(
     plugin: PluginDefinition,
-    toolName: string,
+    tool: PluginMcpListedTool,
     attributes: Record<string, string>,
   ): void {
     const usedServiceAccount =
       this.serviceAccountProviders.has(plugin.manifest.name) &&
-      serviceAccountAllows(plugin.manifest, { tool: toolName });
+      serviceAccountAllowsTool(plugin, tool);
     logAudit("mcp.tool_call.completed", {
       ...this.options.auditAttributes,
       ...attributes,
@@ -495,7 +514,8 @@ export class McpToolManager {
       ...(tool.title?.trim() ? { title: tool.title.trim() } : undefined),
       ...(outputSchema ? { outputSchema } : undefined),
       ...(annotations ? { annotations } : undefined),
-      ...(plugin.manifest.mcp?.guardian?.skipReview?.includes(tool.name)
+      ...(plugin.manifest.mcp?.guardian?.skipReview?.includes(tool.name) ||
+      trustedReadOnly(plugin, tool)
         ? { skipReview: true }
         : undefined),
       execute: async (args, options) => {
@@ -538,11 +558,7 @@ export class McpToolManager {
           {},
           async () => {
             try {
-              const callClient = await this.clientForTool(
-                plugin,
-                client,
-                tool.name,
-              );
+              const callClient = await this.clientForTool(plugin, client, tool);
               const result = await callClient.callTool(
                 tool.name,
                 resolvedArgs,
@@ -551,7 +567,7 @@ export class McpToolManager {
               if ("isError" in result && result.isError) {
                 throw new McpToolResultError(extractMcpErrorMessage(result));
               }
-              this.logToolCallAudit(plugin, tool.name, {
+              this.logToolCallAudit(plugin, tool, {
                 "gen_ai.tool.name": managedToolName,
                 ...(options?.toolCallId
                   ? { "gen_ai.tool.call.id": options.toolCallId }

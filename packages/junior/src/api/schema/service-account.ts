@@ -6,6 +6,7 @@ export const serviceAccountSchema = z
     displayName: z.string(),
     userOAuth: z.boolean(),
     tools: z.array(z.string()),
+    readOnlyTools: z.boolean(),
     operations: z.array(z.string()),
     connected: z.boolean(),
     connectedAt: z.string().optional(),

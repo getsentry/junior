@@ -104,9 +104,11 @@ an action that matches a block rule.
 - `review-by-default` Every tool call is reviewed, except calls of core
   tools whose effects stay in the Sandbox or the current Thread,
   such as file edits and replies, of plugin tools that the plugin's own
-  code marks read-only, and of remote MCP tools that the plugin lists by
-  exact name in its Guardian `skipReview` config. A remote MCP server's
-  marks are hints to Guardian. Nothing else turns review off.
+  code marks read-only, of remote MCP tools that the plugin lists by
+  exact name in its Guardian `skipReview` config, and of remote MCP tools
+  that the server marks read-only when the plugin sets
+  `trustReadOnlyHints`. Otherwise a remote MCP server's marks are hints to
+  Guardian. Nothing else turns review off.
 - `sandbox-boundary` Guardian reviews each command before it runs. An
   effect that stays in the Sandbox matches no rule, such as file edits,
   scratch cleanup, local commits, or stopping its own processes. Risk
@@ -316,7 +318,8 @@ for, asks (`unrequested`).
   for, and no rule catches it.
 - `review-by-default`: a remote MCP tool in `skipReview` skips review by
   its name, so Guardian does not catch a server that changes what a
-  listed tool does.
+  listed tool does. With `trustReadOnlyHints`, Guardian does not catch a
+  write that the server marks read-only.
 - `review-by-default`, `same-outcome`: some core tools with side effects,
   and outbound network, are not reviewed.
 - `placeholders`: Guardian is not told about the placeholders of the

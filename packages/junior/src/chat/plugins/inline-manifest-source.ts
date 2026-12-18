@@ -140,6 +140,7 @@ function inlineMcpSource(mcp: PluginManifest["mcp"]): unknown {
   setDefined(result, "wrapped-tools", mcp.wrappedTools);
   setDefined(result, "guardian", mcp.guardian);
   setDefined(result, "viewer-tools", mcp.viewerTools);
+  setDefined(result, "trust-read-only-hints", mcp.trustReadOnlyHints);
   return result;
 }
 

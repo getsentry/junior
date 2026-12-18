@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../../junior-linear/src/index.js";
-import { serviceAccountAllows } from "@/chat/credentials/service-account";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 
 describe("Linear plugin package", () => {
-  it("lets the optional service account call reads and issue and comment writes of both tool sets", () => {
+  it("trusts Linear's read-only marks and lists only the issue and comment writes of both tool sets", () => {
     const registration = linearPlugin();
     const manifest = parseInlinePluginManifest(
       {
@@ -14,36 +13,16 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    const tools = manifest.accounts?.serviceAccount?.tools ?? [];
     expect(manifest.accounts?.userOAuth).toBeUndefined();
-    expect(
-      tools.filter(
-        (tool) =>
-          !/^(get|list|search|extract)_/.test(tool) &&
-          !/^(Get|List|Search|Retrieve|Describe|Extract|Read|View)[A-Z]/.test(
-            tool,
-          ),
-      ),
-    ).toEqual([
+    expect(manifest.mcp?.trustReadOnlyHints).toBe(true);
+    expect(manifest.mcp?.guardian?.skipReview).toBeUndefined();
+    expect(manifest.accounts?.serviceAccount?.tools).toEqual([
       "save_issue",
       "save_comment",
       "CreateIssue",
       "UpdateIssue",
       "PostComment",
     ]);
-    for (const tool of ["get_issue", "ListUsers", "RetrieveEntities"]) {
-      expect(serviceAccountAllows(manifest, { tool })).toBe(true);
-    }
-    for (const tool of ["save_project", "DeleteIssue", "CreateProject"]) {
-      expect(serviceAccountAllows(manifest, { tool })).toBe(false);
-    }
-    expect(manifest.mcp?.guardian?.skipReview).toEqual(
-      expect.arrayContaining([
-        "ListUsers",
-        "RetrieveEntities",
-        "GetCurrentUser",
-      ]),
-    );
   });
 
   it("gives each team write the audience of its team", async () => {
