@@ -69,6 +69,10 @@ describe("personal sign-in links", () => {
     });
   }
 
+  function providerState({ providerUrl }: GatewayRedirect): string {
+    return new URL(providerUrl).searchParams.get("state")!;
+  }
+
   async function storedTokens() {
     return await createUserTokenStore(junior.context).get(
       TEST_USER_ID,
@@ -94,7 +98,7 @@ describe("personal sign-in links", () => {
   it("connects the account only in the browser that opened the Slack link", async () => {
     const link = await sendSlackLink();
     expect(link).toMatch(
-      /^https:\/\/junior\.example\.com\/_junior\/connect\/[\w-]{43}$/,
+      /^https:\/\/junior\.example\.com\/_junior\/connect\/[\w-]{22}\.[\w-]{43}$/,
     );
 
     const response = await open(link);
@@ -102,7 +106,7 @@ describe("personal sign-in links", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("set-cookie")).toMatch(
-      /^junior_oauth_[0-9a-f]{24}=[\w-]{43}; Path=\/; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/,
+      /^__Host-junior_oauth_[\w-]{22}=[\w-]{43}; Path=\/; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/,
     );
     const opened = gatewayRedirect(response);
     expect(opened.providerUrl).toMatch(
@@ -121,6 +125,33 @@ describe("personal sign-in links", () => {
     expect(await storedTokens()).toMatchObject({
       accessToken: "eval-oauth-access-token",
     });
+  });
+
+  it("keeps the sign-in when another browser brings back a provider error", async () => {
+    const opened = gatewayRedirect(await open(await sendSlackLink()));
+    const callback = new URL(
+      `${GOOGLE_SIGN_IN_BASE_URL}/api/oauth/callback/${PROVIDER}`,
+    );
+    callback.searchParams.set("error", "access_denied");
+    callback.searchParams.set("state", providerState(opened));
+
+    expect((await open(callback.toString())).status).toBe(403);
+
+    expect((await finish(opened, opened.cookie)).status).toBe(200);
+  });
+
+  it("accepts no browser record that Junior did not encrypt", async () => {
+    const opened = gatewayRedirect(await open(await sendSlackLink()));
+    const cookieName = opened.cookie.split("=")[0]!;
+    await junior.context.state.set(
+      `junior:oauth_gateway:v1:browser:${providerState(opened)}`,
+      { cookieName, token: "forged" },
+    );
+
+    const refused = await finish(opened, `${cookieName}=forged`);
+
+    expect(refused.status).toBe(403);
+    expect(await storedTokens()).toBeUndefined();
   });
 
   it("opens again in the same browser and not in another one", async () => {
@@ -161,10 +192,10 @@ describe("personal sign-in links", () => {
     expect(response.status).toBe(302);
   });
 
-  it("says that an unknown link expired", async () => {
-    const response = await open(
-      `${GOOGLE_SIGN_IN_BASE_URL}/_junior/connect/unknown`,
-    );
+  it("says that a link with the wrong secret expired", async () => {
+    const link = await sendSlackLink();
+
+    const response = await open(`${link.slice(0, -43)}${"A".repeat(43)}`);
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("Link expired");

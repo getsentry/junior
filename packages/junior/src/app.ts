@@ -624,7 +624,7 @@ async function mountApp({
     const signedInUser = session?.user.emailVerified
       ? await findUserByEmail(context, session.user.email)
       : undefined;
-    return await oauthGatewayGET(context, c.req.raw, c.req.param("linkId"), {
+    return await oauthGatewayGET(context, c.req.raw, c.req.param("link"), {
       botName: context.config.bot.name,
       signedInUser,
     });

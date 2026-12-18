@@ -217,12 +217,13 @@ describe("mcp oauth callback handler", () => {
     expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
   });
 
-  it("refuses a browser that did not open the link and keeps the sign-in", async () => {
+  it.each([
+    "code=auth-code&state=state-123",
+    "error=access_denied&state=state-123",
+  ])("refuses a browser that did not open the link: %s", async (query) => {
     await putSlackAuthSession("state-123");
 
-    const response = await callback("code=auth-code&state=state-123", {
-      openedLink: false,
-    });
+    const response = await callback(query, { openedLink: false });
 
     expect(response.status).toBe(403);
     expect(await response.text()).toContain("Open the link in this browser");

@@ -180,10 +180,21 @@ export async function GET(
   if (!state) {
     return htmlResponse(options.botName, "missing_state");
   }
+  const rejectOtherBrowser = async () =>
+    await rejectCallbackFromOtherBrowser(app, request, {
+      botName: options.botName,
+      callback: options.callback,
+      provider,
+      state,
+    });
   if (error) {
     try {
       const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
+        const rejected = await rejectOtherBrowser();
+        if (rejected) {
+          return rejected;
+        }
         try {
           await runCurrentMcpCredentialMutation(
             app,
@@ -241,14 +252,7 @@ export async function GET(
 
   try {
     const pendingSession = await getMcpAuthSession(app, state);
-    const rejected = pendingSession
-      ? await rejectCallbackFromOtherBrowser(app, request, {
-          botName: options.botName,
-          callback: options.callback,
-          provider,
-          state,
-        })
-      : undefined;
+    const rejected = pendingSession ? await rejectOtherBrowser() : undefined;
     if (rejected) {
       return rejected;
     }

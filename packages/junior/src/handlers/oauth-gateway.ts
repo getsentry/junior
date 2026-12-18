@@ -56,13 +56,13 @@ async function belongsToSomeoneElse(
 }
 
 export async function GET(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   request: Request,
-  linkId: string,
+  presentedLink: string,
   options: { botName: string; signedInUser: User | undefined },
 ): Promise<Response> {
   const { botName, signedInUser } = options;
-  const link = await readOAuthGatewayLink(app, linkId);
+  const link = await readOAuthGatewayLink(app, presentedLink);
   if (!link) {
     return page(
       botName,
@@ -103,7 +103,7 @@ export async function GET(
 }
 
 export async function rejectCallbackFromOtherBrowser(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   request: Request,
   input: {
     botName: string;

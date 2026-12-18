@@ -183,10 +183,21 @@ export async function GET(
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
 
+  const rejectOtherBrowser = async (signInState: string) =>
+    await rejectCallbackFromOtherBrowser(app, request, {
+      botName: options.botName,
+      callback: options.callback,
+      provider,
+      state: signInState,
+    });
+
   if (errorParam) {
-    if (state) {
-      const cleanupAdapter = app.state;
-      await cleanupAdapter.delete(`oauth-state:${state}`);
+    if (state && (await app.state.get(`oauth-state:${state}`))) {
+      const rejected = await rejectOtherBrowser(state);
+      if (rejected) {
+        return rejected;
+      }
+      await app.state.delete(`oauth-state:${state}`);
     }
 
     if (errorParam === "access_denied") {
@@ -235,12 +246,7 @@ export async function GET(
     );
   }
 
-  const rejected = await rejectCallbackFromOtherBrowser(app, request, {
-    botName: options.botName,
-    callback: options.callback,
-    provider,
-    state,
-  });
+  const rejected = await rejectOtherBrowser(state);
   if (rejected) {
     return rejected;
   }

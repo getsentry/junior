@@ -41,7 +41,7 @@ describe("OAuth private Slack delivery", () => {
     expect(result).toBe("in_context");
     const [link] = slackApiOutbox.authorizationLinks(TEST_USER_ID);
     expect(link).toMatch(
-      /^https:\/\/junior\.example\.com\/_junior\/connect\/[\w-]{43}$/,
+      /^https:\/\/junior\.example\.com\/_junior\/connect\/[\w-]{22}\.[\w-]{43}$/,
     );
     expect(getCapturedSlackApiCalls("chat.postEphemeral")).toMatchObject([
       {
