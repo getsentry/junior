@@ -25,6 +25,7 @@ import {
 import { readAgentConfig } from "@/threads/agent-config";
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { assertThreadTakesDestination } from "@/threads/destination-rule";
+import { ownsWholeChannel } from "@/threads/sql/bindings";
 import {
   isTopLevel,
   showsWorkingWhenAccepted,
@@ -163,7 +164,17 @@ async function slackFacts(
   const slackMessage = Message.fromJSON(saved.message);
   const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
-  const threadTs = raw?.threadTs ?? raw?.messageTs;
+  const inCodeChannel = await ownsWholeChannel(app.sql, {
+    provider: "slack",
+    providerDestinationId: destination.channelId,
+    providerTenantId: destination.teamId,
+    threadId: message.threadId,
+  });
+  const repliedTs =
+    raw?.threadTs !== raw?.messageTs ? raw?.threadTs : undefined;
+  const threadTs = inCodeChannel
+    ? repliedTs
+    : (raw?.threadTs ?? raw?.messageTs);
   const channelFacts = await resolveSlackChannelFacts(
     app,
     slackMessage,

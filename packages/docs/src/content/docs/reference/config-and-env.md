@@ -251,12 +251,32 @@ const { app } = await createApp({
     // with the saveUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // Slack code channels. Junior can move long work from a public channel
+    // to its own code channel. Needs the `code_channels:manage` scope.
+    "code-channels": true,
   },
 });
 ```
 
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
+
+`code-channels` gives a root Turn in a public Slack channel the
+`openCodeChannel` tool. The tool asks Slack to make a
+[code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
+a new Thread there with the task. Slack posts a card in the origin Slack
+thread. In the code channel, every message goes to that Thread, with no
+mention. Junior posts its replies at the top level. When a person writes in a
+Slack thread there, Junior replies in that thread. A code channel stays
+bound to its Thread when the flag turns off.
+
+When someone mentions Junior at the top level of a public code channel that
+Junior did not make, Junior takes the channel and starts a Thread there. While
+a Turn runs, the channel shows that Junior is working. After the Turn, it
+shows that Junior waits for an answer or is done. When the Thread has pull
+requests, Junior adds a tab for each one, puts their repositories in the
+context bar, and sets the pull request status of the channel.
+`closeCodeChannel` posts a summary and archives the channel.
 
 Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
