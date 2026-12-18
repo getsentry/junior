@@ -63,6 +63,11 @@ struct RootView: View {
       openDictationIfRequested()
     }
     .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
+    .onChange(of: app.requestedDashboardPath, initial: true) { _, path in
+      guard let path else { return }
+      app.requestedDashboardPath = nil
+      window.open(dashboardPath: path)
+    }
     .onOpenURL { url in
       if let path = AppLink.dashboardPath(url) { window.open(dashboardPath: path) }
     }

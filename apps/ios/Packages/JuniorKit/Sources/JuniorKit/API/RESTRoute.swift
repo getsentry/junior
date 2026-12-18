@@ -7,20 +7,20 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case listThreads, getThread, listThreadMessages, markThreadRead
   case createThread, sendThreadMessage, createAttachmentUpload
   case stopThread, cancelQueuedMessages, archiveThreads, pinThread, updateThread, leaveThread
-  case startLiveActivity, saveApnsToken
+  case startLiveActivity, saveApnsToken, deleteApnsToken
   case getThreadLiveActivity, setThreadLiveActivity, getAutomationLiveActivity, setAutomationLiveActivity
   case getLiveActivitySettings, saveLiveActivitySettings
-  case searchInboxItems, countInboxItems, getInboxItem
+  case searchInboxItems, countInboxItems, getInboxItem, actOnInboxItem
   case searchAutomations, getAutomation, listAutomationExecutions
 
   var method: String {
     switch self {
     case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads,
-      .startLiveActivity, .saveApnsToken:
+      .startLiveActivity, .saveApnsToken, .actOnInboxItem:
       "POST"
     case .markThreadRead, .setThreadLiveActivity, .setAutomationLiveActivity, .saveLiveActivitySettings: "PUT"
     case .pinThread, .updateThread: "PATCH"
-    case .cancelQueuedMessages, .leaveThread: "DELETE"
+    case .cancelQueuedMessages, .leaveThread, .deleteApnsToken: "DELETE"
     default: "GET"
     }
   }
@@ -41,13 +41,14 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .updateThread: "/api/threads/:threadId"
     case .leaveThread: "/api/threads/:threadId/participants/me"
     case .startLiveActivity: "/api/threads/:threadId/live-activities"
-    case .saveApnsToken: "/api/notifications/apns-tokens"
+    case .saveApnsToken, .deleteApnsToken: "/api/notifications/apns-tokens"
     case .getThreadLiveActivity, .setThreadLiveActivity: "/api/threads/:threadId/live-activity"
     case .getAutomationLiveActivity, .setAutomationLiveActivity: "/api/automations/:id/live-activity"
     case .getLiveActivitySettings, .saveLiveActivitySettings: "/api/live-activities/settings"
     case .searchInboxItems: "/api/inbox-items"
     case .countInboxItems: "/api/inbox-items/count"
     case .getInboxItem: "/api/inbox-items/:id"
+    case .actOnInboxItem: "/api/inbox-items/:id/actions"
     case .searchAutomations: "/api/automations"
     case .getAutomation: "/api/automations/:id"
     case .listAutomationExecutions: "/api/automations/:id/executions"
