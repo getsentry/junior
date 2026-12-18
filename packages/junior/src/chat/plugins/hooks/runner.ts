@@ -73,7 +73,7 @@ export interface AfterMcpToolHookInput {
 
 export interface BeforeMcpToolHookInput {
   arguments: Record<string, unknown>;
-  threadId: string;
+  threadId?: string | undefined;
   provider: string;
   toolName: string;
 }
@@ -125,6 +125,7 @@ export function createPluginHookRunner(
   input: {
     actor?: Actor | undefined;
     actors?: (() => Actor[]) | undefined;
+    agentName?: string | undefined;
     resolveActorIdentity?: WorkOwnerInput["resolveActor"] | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
@@ -156,14 +157,15 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const threadUrl = getDashboardThreadLink(app, tool.threadId);
+      const threadUrl =
+        tool.threadId && getDashboardThreadLink(app, tool.threadId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
         async () =>
           await hook({
             ...basePluginContext(app, plugin),
-            agentName: app.config.bot.name,
+            agentName: input.agentName ?? app.config.bot.name,
             ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {

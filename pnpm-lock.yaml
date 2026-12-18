@@ -457,6 +457,9 @@ importers:
       '@sentry/http':
         specifier: 1.0.0
         version: 1.0.0
+      '@sentry/junior-mcp-gateway':
+        specifier: workspace:*
+        version: link:../junior-mcp-gateway
       '@sentry/junior-plugin-api':
         specifier: workspace:*
         version: link:../junior-plugin-api
@@ -5046,6 +5049,9 @@ packages:
 
   '@sentry/junior-github@file:packages/junior-github':
     resolution: {directory: packages/junior-github, type: directory}
+
+  '@sentry/junior-mcp-gateway@file:packages/junior-mcp-gateway':
+    resolution: {directory: packages/junior-mcp-gateway, type: directory}
 
   '@sentry/junior-plugin-api@file:packages/junior-plugin-api':
     resolution: {directory: packages/junior-plugin-api, type: directory}
@@ -14842,6 +14848,12 @@ snapshots:
       - typebox
       - valibot
 
+  '@sentry/junior-mcp-gateway@file:packages/junior-mcp-gateway':
+    dependencies:
+      '@modelcontextprotocol/server': 2.5.0
+      p-limit: 7.3.3
+      zod: 4.6.7
+
   '@sentry/junior-plugin-api@file:packages/junior-plugin-api':
     dependencies:
       '@types/mdast': 4.0.4
@@ -15034,6 +15046,7 @@ snapshots:
       '@neondatabase/serverless': 1.1.0
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
+      '@sentry/junior-mcp-gateway': file:packages/junior-mcp-gateway
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
       '@sentry/node': 11.27.0
       '@sinclair/typebox': 0.34.52
@@ -15165,6 +15178,7 @@ snapshots:
       '@neondatabase/serverless': 1.1.0
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
+      '@sentry/junior-mcp-gateway': file:packages/junior-mcp-gateway
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
       '@sentry/node': 11.27.0
       '@sinclair/typebox': 0.34.52
@@ -15296,6 +15310,7 @@ snapshots:
       '@neondatabase/serverless': 1.1.0
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
+      '@sentry/junior-mcp-gateway': file:packages/junior-mcp-gateway
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
       '@sentry/node': 11.27.0
       '@sinclair/typebox': 0.34.52

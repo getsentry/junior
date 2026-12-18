@@ -690,7 +690,7 @@ export class McpToolManager {
   }
 
   getResolvedActiveTools(
-    options: { provider?: string } = {},
+    options: { provider?: string; withWrapped?: boolean } = {},
   ): ManagedMcpTool[] {
     const resolved: ManagedMcpTool[] = [];
 
@@ -704,7 +704,7 @@ export class McpToolManager {
       );
       resolved.push(
         ...(this.toolsByProvider.get(provider) ?? []).filter(
-          (tool) => !wrappedTools.has(tool.rawName),
+          (tool) => options.withWrapped || !wrappedTools.has(tool.rawName),
         ),
       );
     }

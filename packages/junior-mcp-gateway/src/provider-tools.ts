@@ -16,6 +16,8 @@ export const CONNECT_ACCOUNT = "connect_account";
 
 const LIST_CONCURRENCY = 8;
 
+const savedToolsSchema = z.array(providerToolSchema);
+
 function prefix(provider: Provider): string {
   return `${provider.name.replaceAll("-", "_")}_`;
 }
@@ -34,21 +36,13 @@ function isProblem<T extends object>(
   return answer === "not_connected" || "error" in answer;
 }
 
-async function savedTools(
-  { toolLists }: McpGateway,
-  provider: Provider,
-): Promise<ProviderTool[] | undefined> {
-  const saved = await toolLists.get(provider.name);
-  return z.array(providerToolSchema).safeParse(saved).data;
-}
-
 async function readTools(
   { toolLists }: McpGateway,
   session: ProviderSession,
   provider: Provider,
 ): Promise<ProviderTool[] | ProviderProblem> {
   const tools = await session.listTools(provider.name);
-  if (!isProblem(tools)) await toolLists.set(provider.name, tools);
+  if (!isProblem(tools)) await toolLists.save(provider.name, tools);
   return tools;
 }
 
@@ -84,17 +78,22 @@ export async function listProviderTools(
   gateway: McpGateway,
   session: ProviderSession,
 ): Promise<Tool[]> {
+  const saved = await reportErrors(
+    gateway,
+    () => gateway.toolLists.readAll(),
+    {},
+  );
   const listed = await pLimit(LIST_CONCURRENCY).map(
     gateway.providers,
     async (provider) => ({
       provider,
-      tools: await reportErrors(
-        gateway,
-        async () =>
-          (await savedTools(gateway, provider)) ??
-          (await readTools(gateway, session, provider)),
-        [],
-      ),
+      tools:
+        savedToolsSchema.safeParse(saved[provider.name]).data ??
+        (await reportErrors(
+          gateway,
+          () => readTools(gateway, session, provider),
+          [],
+        )),
     }),
   );
   const unconnected = listed

@@ -95,7 +95,8 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import { MCP_PATH } from "@/api/mcp/paths";
+import { handleMcpRequest } from "@/api/mcp/route";
 import {
   mountOAuthRoutes,
   OAUTH_ROUTE_PATHS,
@@ -105,6 +106,10 @@ import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
 } from "@/api/acp/authorization-page";
+import type { McpGatewayOptions } from "@/config/mcp-gateway";
+import { mcpConnectionCallbackRoute } from "@/connections/mcp-sign-in";
+import { MCP_GATEWAY_PATH } from "@/mcp-gateway/path";
+import { handleGatewayRequest } from "@/mcp-gateway/route";
 import {
   createSignInAuth,
   resolveSignInAuthConfig,
@@ -141,6 +146,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
   limits?: RuntimeLimits;
+  mcpGateway?: McpGatewayOptions;
   memory?: MemoryOptions;
   slack?: {
     processingReactionEmoji?: string;
@@ -226,6 +232,7 @@ function appConfigInput(
     experimental: options?.experimental,
     functionMaxDurationSeconds: build?.functionMaxDurationSeconds,
     limits: options?.limits,
+    mcpGateway: options?.mcpGateway,
     memory: {
       disableExtraction: options?.memory?.disableExtraction,
       disableRecall: options?.memory?.disableRecall,
@@ -459,11 +466,6 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const consentRoutes = oauthConsentRoutes({
-    agentName: config.bot.name,
-    baseURL: context.config.deployment.baseUrl,
-    state: context.state,
-  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -492,7 +494,8 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? consentRoutes : []),
+          mcpConnectionCallbackRoute(context),
+          ...(mcpEnabled ? oauthConsentRoutes(context) : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -507,7 +510,7 @@ async function mountApp({
   validateDashboardRouteOwnership({
     authenticatedRoutes,
     coreRoutePaths: mcpEnabled
-      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      ? [MCP_PATH, MCP_GATEWAY_PATH, ...OAUTH_ROUTE_PATHS]
       : [],
     dashboard,
     routes: pluginRoutes,
@@ -570,21 +573,15 @@ async function mountApp({
     getAcpRuntime().handleRequest(c.req.raw),
   );
   if (mcpEnabled) {
-    let handleMcpRequest: ReturnType<typeof createMcpHttpHandler> | undefined;
-    app.on(["GET", "POST", "DELETE"], MCP_ROUTE_PATHS, (c) => {
-      handleMcpRequest ??= createMcpHttpHandler({
-        allowedDomains,
-        app: context,
-        baseURL: context.config.deployment.baseUrl,
-        attachmentStorage,
-        state: context.state,
-      });
-      return handleMcpRequest(c.req.raw);
-    });
-    mountOAuthRoutes(app, {
-      baseURL: context.config.deployment.baseUrl,
-      state: context.state,
-    });
+    app.on(["GET", "POST", "DELETE"], MCP_PATH, (c) =>
+      handleMcpRequest(context, c.req.raw),
+    );
+    if (config.mcpGateway) {
+      app.on(["GET", "POST", "DELETE"], MCP_GATEWAY_PATH, (c) =>
+        handleGatewayRequest(context, c.req.raw),
+      );
+    }
+    mountOAuthRoutes(app, context);
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(
