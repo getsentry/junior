@@ -35,6 +35,10 @@ export async function createEvalProviderAccountApp(
             tokenEndpoint: "https://example.com/junior-eval-oauth/oauth/token",
             scope: "read",
           },
+          mcp: {
+            transport: "http",
+            url: "https://example.com/junior-eval-oauth/mcp",
+          },
         },
         hooks: {
           resolveOAuthAccount: () => account,

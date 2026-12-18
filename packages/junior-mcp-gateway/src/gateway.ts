@@ -21,7 +21,7 @@ export type ProviderTool = z.output<typeof providerToolSchema>;
 
 export type ToolResult = Pick<CallToolResult, "content" | "structuredContent">;
 
-export type ProviderProblem = "not_connected" | { error: string };
+export type ProviderProblem = "needs_sign_in" | { error: string };
 
 export interface ProviderSession {
   callTool(call: {

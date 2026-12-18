@@ -12,18 +12,12 @@ import {
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logException, withContext } from "@/chat/logging";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
-import { getStateValues } from "@/chat/state/adapter";
 import { webActorFromUser } from "@/threads/web-input";
 import { JUNIOR_VERSION } from "@/version";
 import { gatewayAgentName } from "./agents";
 import { type GatewayViewer, openProviderSession } from "./provider-session";
 import { gatewaySkills } from "./skills";
-
-const TOOL_LIST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-
-function toolListKey(provider: string): string {
-  return `junior:mcp_gateway_tools:${provider}`;
-}
+import { gatewayToolLists } from "./tool-lists";
 
 function createGateway(app: AppContext, viewer: GatewayViewer): McpGateway {
   const providers = app.catalog.getMcpProviders().map(({ manifest }) => ({
@@ -40,20 +34,7 @@ function createGateway(app: AppContext, viewer: GatewayViewer): McpGateway {
     openSession: () => openProviderSession(app, viewer),
     providers,
     skills: gatewaySkills(app),
-    toolLists: {
-      async readAll() {
-        const lists = await getStateValues(
-          app.state,
-          providers.map(({ name }) => toolListKey(name)),
-        );
-        return Object.fromEntries(
-          providers.map(({ name }, index) => [name, lists[index]]),
-        );
-      },
-      async save(provider, tools) {
-        await app.state.set(toolListKey(provider), tools, TOOL_LIST_TTL_MS);
-      },
-    },
+    toolLists: gatewayToolLists(app, viewer.actor.userId, providers),
     version: JUNIOR_VERSION,
   };
 }
