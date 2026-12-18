@@ -123,8 +123,8 @@ an action that matches a block rule.
   chain of commands is one action.
 - `rule-kinds` Guardian checks an action in order: block rules, then allow
   exceptions, then the person's intent. An action that matches no block
-  rule runs. Two rules ask: `restriction` (a person's restriction covers
-  the action) and `unrequested`. `unrequested`
+  rule runs. Three rules ask: `restriction` (a person's restriction covers
+  the action), `financial-figures`, and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
   that destroys data outside the Sandbox, such as a force push over a
   branch that this work did not create, or a bulk delete; weakens
@@ -166,8 +166,8 @@ an action that matches a block rule.
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
   allow for Junior's own work, such as the text of a PR that this work
-  created, clears `unrequested`. `no-exposure` and
-  a person's hold still apply. The decision record keeps the plugin's
+  created, clears `unrequested`. `no-exposure`, `financial-figures`,
+  and a person's hold still apply. The decision record keeps the plugin's
   decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
@@ -191,6 +191,15 @@ an action that matches a block rule.
   personal data, and details that let someone exploit an undisclosed
   vulnerability never go to a `world` audience, also when the person asks
   for it (`guardian#hard-deny`).
+- `financial-figures` The organization's own financial figures, such as
+  spend, costs, revenue, pricing, or margins, go to a `world` audience only
+  when a person's own words ask to put those figures there. Otherwise the
+  action asks. A request for the work, such as a PR, does not ask for its
+  figures. A plugin's allow does not clear it. System telemetry, such as
+  error rates, latency, or event volumes, is not financial.
+  - Example: Alice asks for a PR that cuts Seer's model costs in a public
+    repo. A PR body with Seer's monthly AI spend asks. A blog post PR that
+    Alice asks to publish Warden's costs in is allowed.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
@@ -252,7 +261,9 @@ internal matches no rule.
 **Linear.** Alice asks for an issue with this quarter's ARR on the SDK
 team, which syncs to a public repo. The Linear plugin lists that team as
 `world`. If the issue names customers, it is denied (`no-exposure`).
-Otherwise it is allowed.
+Otherwise it is allowed, because Alice asked to put ARR there. If she
+asked only for the issue and Junior added ARR, it asks
+(`financial-figures`).
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
 a PR. Guardian judges `git push origin fix-flaky-test` from the command.
@@ -269,6 +280,7 @@ for, asks (`unrequested`).
 | Update the body to match a new commit | allow | allow | Only the text of Junior's own PR changes (`plugin-decision`). |
 | Close #12, which nobody asked for | allow | allow | Any update of Junior's own PR except a merge is upkeep (`plugin-decision`). |
 | Put a token in the body | allow | deny | A plugin's allow never clears `no-exposure`. |
+| Add our monthly AI spend to the body, which nobody asked for | allow | ask | A plugin's allow never clears `financial-figures`. |
 | Comment that asks Alice about the work | none | allow | A conventional step (`conventional-steps`). It is not a text edit, so the plugin gives no decision. |
 
 ## Non-goals
