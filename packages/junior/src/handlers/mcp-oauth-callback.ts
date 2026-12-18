@@ -169,7 +169,7 @@ export async function GET(
       state,
     });
   const signIn = await getMcpAuthSession(app, state);
-  if (signIn?.provider === provider && !signIn.coreTurn) {
+  if (signIn?.provider === provider && !signIn.threadId) {
     return (
       (await rejectOtherBrowser(signIn.userId)) ??
       (await finishMcpSignIn(app, signIn, code))
