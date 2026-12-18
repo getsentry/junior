@@ -67,9 +67,14 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     );
   });
 
-  it("starts a followed Thread's Live Activity by push, and ends it when the work ends", async () => {
+  it("starts a followed Thread's Live Activity by push, and ends it when the work ends or fails", async () => {
     const fixture = await createEngineFixture({});
-    fixture.model.reply("The deploy finished.", "Still finished.", "Yes.");
+    fixture.model.reply(
+      "The deploy finished.",
+      "Still finished.",
+      { text: "", error: { status: 400, message: "Bad request" } },
+      "Yes.",
+    );
     await saveStartToken(fixture);
     const threadId = await fixture.webMessage({ text: "check the deploy" });
     const path = `/api/threads/${encodeURIComponent(threadId)}`;
@@ -114,10 +119,27 @@ describe("Live Activities", { timeout: 60_000 }, () => {
       apple.slice(3).map(({ token, body }) => [token, body.aps.event]),
     ).toEqual([[START_TOKEN, "start"]]);
 
+    await fixture.webMessage({ text: "retry it", threadId });
+    await request(fixture, "POST", `${path}/live-activities`, {
+      bundleId: BUNDLE_ID,
+      environment: "development",
+      token: TOKEN,
+    });
+    await fixture.drain();
+    expect(
+      apple.slice(4).map(({ token, body }) => [token, body.aps.event]),
+    ).toEqual([
+      [TOKEN, "update"],
+      [TOKEN, "end"],
+    ]);
+    expect(apple[5]!.body.aps["content-state"]).toMatchObject({
+      status: "failed",
+    });
+
     await request(fixture, "PUT", `${path}/live-activity`, { enabled: false });
     await fixture.webMessage({ text: "once more", threadId });
     await fixture.drain();
-    expect(apple).toHaveLength(4);
+    expect(apple).toHaveLength(6);
   });
 
   it("starts Live Activities for pinned Threads and for followed automations", async () => {

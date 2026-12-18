@@ -8,6 +8,7 @@ import type {
   PluginRunContext,
   PluginRunTranscriptEntry,
   PluginRunTranscriptProvenance,
+  PluginSessionTaskDefinition,
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
@@ -474,11 +475,13 @@ export async function scheduleSessionCompletedPluginTasks(
   await sendSessionTasks(tasks, coreParams, send);
 }
 
+type TaskSchedulingApp = Pick<
+  AppContext,
+  "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+>;
+
 export async function scheduleTurnStartedPluginTasks(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: TaskSchedulingApp,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
@@ -489,12 +492,21 @@ export async function scheduleTurnStartedPluginTasks(
   );
 }
 
+export async function scheduleTurnEndedPluginTasks(
+  app: TaskSchedulingApp,
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
+  await sendSessionTasks(
+    sessionTasks(app, "turn_ended"),
+    pluginTaskParamsSchema.parse(params),
+    send,
+  );
+}
+
 function sessionTasks(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  trigger: "turn_started" | "turn_completed",
+  app: TaskSchedulingApp,
+  trigger: NonNullable<PluginSessionTaskDefinition["trigger"]>,
 ): { name: string; plugin: string }[] {
   return getRegistrations(app).flatMap((plugin) =>
     Object.entries(plugin.tasks ?? {})

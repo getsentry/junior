@@ -86,7 +86,7 @@ export interface PluginTaskContext extends PluginContext {
 
 export interface PluginSessionTaskDefinition {
   payload?: undefined;
-  trigger?: "turn_started" | "turn_completed";
+  trigger?: "turn_started" | "turn_completed" | "turn_ended";
   run(ctx: PluginTaskContext): Promise<void> | void;
 }
 
