@@ -55,10 +55,12 @@ import { deriveSql, readSqlEnv, sqlEnvNames, sqlSchema } from "@/config/sql";
 import { readStateEnv, stateEnvNames, stateSchema } from "@/config/state";
 import { deriveTrust, trustSchema } from "@/config/trust";
 import { readWebPushEnv, webPushSchema } from "@/config/web-push";
+import { apnsSchema, readApnsEnv } from "@/config/apns";
 import { artifactsSchema, readArtifactsEnv } from "@/config/artifacts";
 
 const configObjectSchema = z.strictObject({
   aiGateway: aiGatewaySchema,
+  apns: apnsSchema,
   artifacts: artifactsSchema,
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
@@ -139,6 +141,7 @@ const ENV_NAMES: Record<string, string> = {
 function readEnv(env: Env): ConfigInput {
   return {
     aiGateway: readAiGatewayEnv(env),
+    apns: readApnsEnv(env),
     artifacts: readArtifactsEnv(env),
     attachmentStorage: readAttachmentStorage(env),
     bot: readBotEnv(env),
