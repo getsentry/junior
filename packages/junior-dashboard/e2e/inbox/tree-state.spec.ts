@@ -32,7 +32,7 @@ test.describe("new UI", () => {
       async (route) => {
         const detail = await mockThreadDetail(route);
         return route.fulfill({
-          json: { ...detail, treeState: "working" },
+          json: { ...detail, status: "idle", treeState: "working" },
         });
       },
     );
@@ -92,16 +92,13 @@ test.describe("new UI", () => {
       .getByRole("link")
       .click();
     await expect(page).toHaveURL(/\/conversations\/slack%3ACQA456/);
-    await expect(
-      page
-        .locator("header")
-        .filter({
-          has: page.getByRole("heading", {
-            name: "Package release and self-update",
-          }),
-        })
-        .getByRole("img", { name: "Working" }),
-    ).toBeVisible();
+    const header = page.locator("header").filter({
+      has: page.getByRole("heading", {
+        name: "Package release and self-update",
+      }),
+    });
+    await expect(header).toBeVisible();
+    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
     await screenshot(page, "inbox-tree-state-header", {
       lightTheme: true,
       view: "desktop",

@@ -358,7 +358,10 @@ export function ThreadPage(props: {
   const restore = () =>
     spaceRoot ? spaceActions.archive(false) : setArchived(false);
   const indicatorState = conversation
-    ? statusIndicatorState(conversation)
+    ? statusIndicatorState({
+        archivedAt: conversation.archivedAt,
+        status: conversation.status,
+      })
     : undefined;
   const links = threadLinks(threadDetail);
   const title =
