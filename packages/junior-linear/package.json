@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-linear",
-  "version": "0.354.3",
+  "version": "0.355.0",
   "private": false,
   "publishConfig": {
     "access": "public"

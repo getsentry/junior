@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.355.0
+
+### New Features ✨
+
+- (acp) Set up a deployment URL during terminal sign-in by @markatsentry with @sentry-junior in [#5890](https://github.com/getsentry/junior/pull/5890)
+
+### Bug Fixes 🐛
+
+- (acp) Offer terminal setup only when the client opts in by @markatsentry with @sentry-junior in [#5894](https://github.com/getsentry/junior/pull/5894)
+
+### Internal Changes 🔧
+
+- (ios) Take iPhone Duo screenshots closed, open like a book, and fully open by @armcknight with @sentry-junior in [#5447](https://github.com/getsentry/junior/pull/5447)
+- (telemetry) Stop emitting main's requeue events and the Turn engine tag by @thomasjiangcy with @sentry-junior in [#5891](https://github.com/getsentry/junior/pull/5891)
+
 ## 0.354.3
 
 ### Bug Fixes 🐛
