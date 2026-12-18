@@ -1,23 +1,32 @@
 import { useState, useSyncExternalStore } from "react";
 
-export const DESKTOP_LAYOUT_QUERY =
-  "(width >= 48rem) and ((width >= 64rem) or (height >= 30rem))";
+import { SPLIT_VIEWPORT_QUERY } from "../splitViewport";
 
-export const MOBILE_LAYOUT_QUERY =
-  "(width < 48rem) or ((width < 64rem) and (height < 30rem))";
+const DESKTOP_LAYOUT_QUERIES = [
+  "(width >= 48rem) and ((width >= 64rem) or (height >= 30rem))",
+  SPLIT_VIEWPORT_QUERY,
+];
 
-function subscribeToMobileLayout(onChange: () => void) {
-  const media = window.matchMedia(MOBILE_LAYOUT_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+export function isDesktopLayout(): boolean {
+  return DESKTOP_LAYOUT_QUERIES.some(
+    (query) => window.matchMedia(query).matches,
+  );
+}
+
+export function isMobileLayout(): boolean {
+  return !isDesktopLayout();
+}
+
+export function subscribeToLayout(onChange: () => void): () => void {
+  const media = DESKTOP_LAYOUT_QUERIES.map((query) => window.matchMedia(query));
+  for (const list of media) list.addEventListener("change", onChange);
+  return () => {
+    for (const list of media) list.removeEventListener("change", onChange);
+  };
 }
 
 export function useMobileLayout(): boolean {
-  return useSyncExternalStore(
-    subscribeToMobileLayout,
-    () => window.matchMedia(MOBILE_LAYOUT_QUERY).matches,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeToLayout, isMobileLayout, () => false);
 }
 
 export function useMobileLayoutWhileOpen(open: boolean): boolean {

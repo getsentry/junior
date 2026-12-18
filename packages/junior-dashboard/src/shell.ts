@@ -18,6 +18,7 @@ import {
   dashboardClientBuildName,
   readDashboardClientManifest,
 } from "./public-assets";
+import { SPLIT_VIEWPORT_SCRIPT } from "./splitViewport";
 import { DASHBOARD_THEME_COLORS, DASHBOARD_THEME_SCRIPT } from "./theme";
 
 export const DASHBOARD_AVATAR_HEADER_PATH = "/_junior/dashboard/avatar.png";
@@ -239,6 +240,7 @@ export function renderDashboard(
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="${DASHBOARD_THEME_COLOR}" />
   <script>${DASHBOARD_THEME_SCRIPT}</script>
+  <script>${SPLIT_VIEWPORT_SCRIPT}</script>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="${escapeHtml(agentName)}" />
