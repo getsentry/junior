@@ -11,6 +11,11 @@ SWIFT_STRICT_CONCURRENCY = complete
 MARKETING_VERSION = 0.325.0
 CURRENT_PROJECT_VERSION = 1
 
+// Debug builds get development push tokens, and the beta's Release builds
+// production ones. The app and the widgets tell Junior which.
+JUNIOR_APS_ENVIRONMENT = development
+JUNIOR_APS_ENVIRONMENT[config=Release] = production
+
 // Ad-hoc "Sign to Run Locally" for the simulator, so the Keychain works.
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
 ENABLE_USER_SCRIPT_SANDBOXING = YES

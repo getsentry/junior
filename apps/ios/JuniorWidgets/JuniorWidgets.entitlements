@@ -4,6 +4,9 @@
 <dict>
 	<!-- The app's application identifier, as in JuniorShare.entitlements, so
 	     the widgets read the app's sign-in (KeychainCredentialStore). -->
+	<!-- Push tokens that reload the widgets (WidgetPushTokens.swift). -->
+	<key>aps-environment</key>
+	<string>$(JUNIOR_APS_ENVIRONMENT)</string>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(JUNIOR_BUNDLE_ID)</string>
