@@ -18,7 +18,6 @@ import { resolveViewerTaskCandidate } from "@/automations/read";
 import { pushLiveActivityState, startLiveActivities } from "./push";
 import {
   automationLiveActivitySchema,
-  liveActivityResponseSchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
   type ThreadLiveActivity,
@@ -30,6 +29,8 @@ import {
   savePinnedThreadsSetting,
   setFollow,
 } from "./store";
+
+const liveActivityResponseSchema = z.object(threadIdInput).strict();
 
 async function requireThread(
   app: Pick<AppContext, "sql">,
