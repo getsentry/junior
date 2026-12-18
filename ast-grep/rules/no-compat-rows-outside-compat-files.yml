@@ -1,6 +1,7 @@
-# Core Turns write the visible messages and Turn lifecycle events that main's
-# readers need only from `compat__*.ts` files, so deleting those files deletes
-# every write once the readers read `junior_turns`.
+# Core Turns write the visible messages and the Turn end and handled events
+# that main's readers need only from `compat__*.ts` files, so deleting those
+# files deletes every write once the readers read `junior_turns`. Core writes
+# `turn_started` itself, when it takes a Turn's inputs.
 id: no-compat-rows-outside-compat-files
 language: TypeScript
 severity: error
@@ -15,7 +16,7 @@ rule:
   any:
     - all:
         - kind: string
-        - regex: ^["'](turn_started|turn_completed|turn_failed|message_handled)["']$
+        - regex: ^["'](turn_completed|turn_failed|message_handled)["']$
     - pattern: appendThreadMessages($$$)
     - pattern: commitAcceptedReply($$$)
     - pattern: claimProviderThread($$$)

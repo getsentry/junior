@@ -16,7 +16,7 @@ import {
   turnEndStatus,
   type ThreadStatusWrite,
 } from "@/threads/sql/stored-status";
-import { turnTerminalKey } from "@/threads/turn-lifecycle";
+import { hasTurnStarted, turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
@@ -358,7 +358,7 @@ export async function compat__writeTurnEnded(
 ): Promise<void> {
   const turn = await findTurn({ executor }, message.turnId);
   const endedAt = turn?.endedAt;
-  if (!turn || !endedAt || !turn.startedAt) {
+  if (!turn || !endedAt || !(await hasTurnStarted({ executor }, turn))) {
     return;
   }
   const [pending] = await executor

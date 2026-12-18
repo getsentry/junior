@@ -411,17 +411,29 @@ export async function dropUnclaimedInputsWhere(
 export async function takeUnreadInputs(
   { executor }: Pick<EngineContext, "executor">,
   claim: TurnLease & { threadId: string },
+  {
+    inputIds,
+    recordInputsTaken,
+  }: {
+    inputIds: ReadonlySet<string>;
+    recordInputsTaken?: (unread: UnreadInput[]) => Promise<void>;
+  },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
     withThreadEventLock(executor, claim.threadId, async () => {
       if (!(await holdsLease({ executor }, claim))) {
         return undefined;
       }
-      const unread = await findUnreadInputs({ executor }, claim.turnId);
+      const unread = (
+        await findUnreadInputs({ executor }, claim.turnId)
+      ).filter((input) => inputIds.has(input.inputId));
       await markInputsAttempted(
         { executor },
         unread.map((input) => input.inputId),
       );
+      if (unread.length > 0) {
+        await recordInputsTaken?.(unread);
+      }
       return unread;
     }),
   );
