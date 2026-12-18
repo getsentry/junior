@@ -112,12 +112,9 @@ final class ThreadModel {
     }
   }
 
-  /// A Turn that waits for the viewer to connect an account needs them, so it
-  /// does not count as work here.
   private func followLiveActivity(_ app: AppModel) {
     guard let state else { return }
-    let working = (state.thread.turnActive || !state.pendingMessages.isEmpty) && state.authorization == nil
-    app.updateLiveActivity(state.thread, working: working)
+    app.followLiveActivity(state.thread, working: state.isWorking)
   }
 
   /// The page opens at the newest message, so reading it marks it read.
@@ -175,7 +172,7 @@ final class ThreadModel {
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
       if let authorization = accepted.authorization { state?.authorization = authorization }
-      app.startLiveActivity(threadId, title: thread?.title)
+      if let thread { app.followLiveActivity(thread, working: true) }
       await refresh(app)
       return true
     } catch {
@@ -239,5 +236,13 @@ final class ThreadModel {
       lines.append("")
     }
     return lines.joined(separator: "\n")
+  }
+}
+
+extension ThreadState {
+  /// A Turn that waits for the viewer to connect an account needs them, so it
+  /// does not count as work here.
+  var isWorking: Bool {
+    (thread.turnActive || !pendingMessages.isEmpty) && authorization == nil
   }
 }

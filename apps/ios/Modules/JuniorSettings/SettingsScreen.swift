@@ -89,6 +89,15 @@ public struct SettingsScreen: View {
             }
           }
           card(
+            "Live Activities",
+            description:
+              "Show a thread's work on the Lock Screen while it runs. Turn it on for one thread in Thread details."
+          ) {
+            Toggle(isOn: $app.tracksPinnedThreads) {
+              Text("Track pinned threads").type(.sm).foregroundStyle(Tokens.text)
+            }
+          }
+          card(
             "Done threads",
             description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
