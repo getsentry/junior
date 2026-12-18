@@ -73,14 +73,11 @@ export function htmlPageLinkUrl(href: string): string | undefined {
 }
 
 export function htmlPageTitle(html: string): string | undefined {
-  const text = (fragment: string | undefined) =>
-    fragment
-      ?.replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, " ")
-      .trim() || undefined;
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const text = (value: string | null | undefined) =>
+    value?.replace(/\s+/g, " ").trim() || undefined;
   return (
-    text(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]) ??
-    text(html.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i)?.[1])
+    text(page.title) ?? text(page.querySelector("h1, h2, h3")?.textContent)
   );
 }
 

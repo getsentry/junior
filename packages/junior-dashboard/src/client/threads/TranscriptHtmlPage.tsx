@@ -1,7 +1,14 @@
 import type { MessageAttachment } from "@sentry/junior/api/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Code2, Download } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { InlineError } from "../components/InlineError";
 import { buttonVariants } from "../components/ui/button";
@@ -122,7 +129,11 @@ export function TranscriptHtmlPage(props: {
       ) ?? null,
     staleTime: Infinity,
   });
-  const title = (page.data && htmlPageTitle(page.data)) || filename;
+  const pageTitle = useMemo(
+    () => (page.data ? htmlPageTitle(page.data) : undefined),
+    [page.data],
+  );
+  const title = pageTitle ?? filename;
 
   return (
     <figure
