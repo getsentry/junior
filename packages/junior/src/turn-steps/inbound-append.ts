@@ -1,13 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { ThreadStore } from "@/threads/store";
 import { hasInput } from "@/core/turn/inbox";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import {
   appendCoreInboundMessage,
   appendExclusiveCoreInboundMessage,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/turn-steps/ingress";
 import type {
   AppendInboundMessageResult,
