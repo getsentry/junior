@@ -493,34 +493,34 @@ async function handleSlackEvent(args: {
           return;
         }
 
-        if (
-          event.type === "agent_session_stopped" &&
-          event.channel &&
-          !event.thread_ts
-        ) {
-          if (!(await isSlackWorkspaceMember(args.services.app, event, state)))
-            return;
+        if (event.type === "agent_session_stopped" && event.channel) {
           const channelId = event.channel;
           const threadId = await readCodeChannelThreadId(args.services.app, {
             channelId,
             teamId: installation.teamId,
           });
-          if (!threadId) return;
-          await stopCodeChannelThread(args.services.app, {
-            adapter,
-            threadId,
-            threadStore: args.services.threadStore,
-            request: event.event_ts
-              ? slackStopButtonRequest({
-                  channelId,
-                  threadId,
-                  eventTs: event.event_ts,
-                  installation,
-                })
-              : undefined,
-            state,
-          });
-          return;
+          if (!threadId && !event.thread_ts) return;
+          if (threadId) {
+            if (
+              !(await isSlackWorkspaceMember(args.services.app, event, state))
+            )
+              return;
+            await stopCodeChannelThread(args.services.app, {
+              adapter,
+              threadId,
+              threadStore: args.services.threadStore,
+              request: event.event_ts
+                ? slackStopButtonRequest({
+                    channelId,
+                    threadId,
+                    eventTs: event.event_ts,
+                    installation,
+                  })
+                : undefined,
+              state,
+            });
+            return;
+          }
         }
 
         if (

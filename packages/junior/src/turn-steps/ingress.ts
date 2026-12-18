@@ -170,7 +170,9 @@ async function slackFacts(
     providerTenantId: destination.teamId,
     threadId: message.threadId,
   }))
-    ? undefined
+    ? raw?.threadTs !== raw?.messageTs
+      ? raw?.threadTs
+      : undefined
     : (raw?.threadTs ?? raw?.messageTs);
   const channelFacts = await resolveSlackChannelFacts(
     app,

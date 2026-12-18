@@ -76,7 +76,7 @@ async function settleTurnReceipts(
   if (!turn) {
     return;
   }
-  await settleCodeChannelTurn(app, engineCtx, turn);
+  const inCodeChannel = await settleCodeChannelTurn(app, engineCtx, turn);
   if (receipts.length === 0 && !slackStatusTarget(inputs)) {
     return;
   }
@@ -91,7 +91,7 @@ async function settleTurnReceipts(
     }
     await settledTurnReplies(engineCtx, turnId);
   }
-  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (!inCodeChannel) await clearTurnStatus(app, engineCtx, turn, inputs);
   if (receipts.length === 0) {
     return;
   }

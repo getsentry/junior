@@ -266,7 +266,8 @@ already joined. Leave it unset in production unless you are testing that path.
 [code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
 a new Thread there with the task. Slack posts a card in the origin Slack
 thread. In the code channel, every message goes to that Thread, with no
-mention, and Junior posts its replies at the top level. A code channel stays
+mention. Junior posts its replies at the top level. When a person writes in a
+Slack thread there, Junior replies in that thread. A code channel stays
 bound to its Thread when the flag turns off.
 
 When someone mentions Junior at the top level of a public code channel that

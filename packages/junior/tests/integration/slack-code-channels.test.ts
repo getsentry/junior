@@ -42,6 +42,7 @@ const codeChannelMessage = async (
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   text: string,
   ts: string,
+  threadTs?: string,
 ) => {
   const slackTs = fixture.slackTs(ts);
   await fixture.slackEvent({
@@ -52,6 +53,7 @@ const codeChannelMessage = async (
     text,
     ts: slackTs,
     event_ts: slackTs,
+    ...(threadTs ? { thread_ts: fixture.slackTs(threadTs) } : undefined),
   });
   await fixture.drain();
 };
@@ -78,6 +80,7 @@ describe("Slack code channels", { timeout: 120_000 }, () => {
     fixture.model.replyIn("fix the flaky check", openCodeChannel, "Moved.");
     fixture.model.replyIn("TASK-FLAKY", "Looking into it here.");
     fixture.model.replyIn("also check the retry", "Pushed the fix.");
+    fixture.model.replyIn("why this retry count", "Three covers the flake.");
     fixture.model.replyIn(
       "wrap it up",
       {
@@ -146,6 +149,12 @@ describe("Slack code channels", { timeout: 120_000 }, () => {
       }),
     ]);
 
+    await codeChannelMessage(
+      fixture,
+      "why this retry count",
+      "1712345.000350",
+      "1712345.000300",
+    );
     await codeChannelMessage(fixture, "wrap it up", "1712345.000400");
 
     expect(codeChannelPosts()).toEqual([
@@ -157,12 +166,18 @@ describe("Slack code channels", { timeout: 120_000 }, () => {
         text: expect.stringContaining("Pushed the fix."),
         threadTs: undefined,
       },
+      {
+        text: expect.stringContaining("Three covers the flake."),
+        threadTs: fixture.slackTs("1712345.000300"),
+      },
       { text: "SUMMARY: fixed the deploy check.", threadTs: undefined },
     ]);
     expect(codeChannelCalls("agents.conversations.archive")).toEqual([
       expect.objectContaining({ summary_message_ts: expect.any(String) }),
     ]);
     expect(codeChannelStatuses()).toEqual([
+      "processing",
+      "active",
       "processing",
       "active",
       "processing",

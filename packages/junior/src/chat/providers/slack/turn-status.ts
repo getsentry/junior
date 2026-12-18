@@ -69,8 +69,14 @@ export async function showStepStatus(
     loadingMessages: string[];
   },
 ): Promise<StepStatus | undefined> {
+  const codeChannelStatus = await showCodeChannelStepStatus(
+    app,
+    engineCtx,
+    args,
+  );
+  if (codeChannelStatus) return codeChannelStatus;
   const target = slackStatusTarget(args.inputs);
-  if (!target) return await showCodeChannelStepStatus(app, engineCtx, args);
+  if (!target) return undefined;
   try {
     const progress = stepProgressStatus(
       await loadTurnAgentHistory(engineCtx, args.turnId),
@@ -179,18 +185,19 @@ export async function settleCodeChannelTurn(
   app: StepStatusApp,
   engineCtx: Pick<EngineContext, "executor">,
   turn: { turnId: string; threadId: string; state: string },
-): Promise<void> {
-  if (turn.state !== "completed" && turn.state !== "failed") return;
+): Promise<boolean> {
   const channel = await readThreadCodeChannel(app, turn.threadId);
-  if (!channel) return;
+  if (!channel) return false;
+  if (turn.state !== "completed" && turn.state !== "failed") return true;
   const next = await findOpenTurn(engineCtx, turn.threadId);
-  if (next && next.turnId !== turn.turnId) return;
+  if (next && next.turnId !== turn.turnId) return true;
   await inWorkspace(app, channel, () =>
     endCodeChannelTurn(app, {
       channelId: channel.channelId,
       threadId: turn.threadId,
     }),
   );
+  return true;
 }
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
