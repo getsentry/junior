@@ -296,7 +296,6 @@ export async function createChild(
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
-      executionStatus: "idle",
     });
   await app.stores.events.append(args.parentThreadId, [
     {

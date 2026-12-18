@@ -78,7 +78,6 @@ export async function seedThread(
       createdAt: new Date(BASE_MS),
       lastActivityAt: at,
       updatedAt: at,
-      executionStatus: "idle",
       visibility: destination
         ? destination.visibility === "public"
           ? "public"

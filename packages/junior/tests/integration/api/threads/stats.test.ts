@@ -152,7 +152,6 @@ describe("conversation stats API", () => {
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
-        executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
         threadId: "slack:C1:stopped",
@@ -160,7 +159,6 @@ describe("conversation stats API", () => {
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
-        executionStatus: "failed",
         stoppedAt: childAt,
       });
       await store.recordExecution({
@@ -307,7 +305,6 @@ describe("conversation stats API", () => {
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
-            executionStatus: "idle",
           },
           {
             threadId: "automation:run:task",
@@ -317,7 +314,6 @@ describe("conversation stats API", () => {
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
-            executionStatus: "idle",
           },
         ]);
       for (const [threadId, costUsd] of [

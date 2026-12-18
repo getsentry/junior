@@ -245,7 +245,6 @@ export async function seedPeople(
     createdAt: now,
     lastActivityAt: now,
     updatedAt: now,
-    executionStatus: "idle",
   });
 }
 
