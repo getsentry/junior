@@ -44,9 +44,13 @@ const EXTERNAL_UPLOAD_KEY = "__files.upload.external__";
 const PRIVATE_FILE_DOWNLOAD_KEY = "__files.download.private__";
 
 export const SUPPORTED_SLACK_API_METHODS = [
+  "agents.conversations.archive",
+  "agents.conversations.create",
+  "agents.conversations.setProperties",
+  "agents.conversations.setView",
+  "agents.sessions.setStatus",
   "assistant.search.context",
   "assistant.threads.setStatus",
-  "agents.sessions.setStatus",
   "auth.test",
   "bots.info",
   "team.info",
@@ -217,12 +221,19 @@ async function parseSlackApiRequestBody(
 }
 
 const DEFAULT_SLACK_API_BODIES = {
+  "agents.conversations.archive": () => ({ ok: true }),
+  "agents.conversations.create": () => ({
+    ok: true,
+    channel_id: "C0CODE001",
+  }),
+  "agents.conversations.setProperties": () => ({ ok: true }),
+  "agents.conversations.setView": () => ({ ok: true }),
+  "agents.sessions.setStatus": () => ({ ok: true }),
   "assistant.search.context": () => ({
     ok: true,
     results: { messages: [], next_cursor: "" },
   }),
   "assistant.threads.setStatus": () => slackOk(),
-  "agents.sessions.setStatus": () => slackOk(),
   "assistant.threads.setSuggestedPrompts": () => slackOk(),
   "assistant.threads.setTitle": () => slackOk(),
   "auth.test": () => authTestOk(),

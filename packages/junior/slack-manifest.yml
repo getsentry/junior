@@ -11,6 +11,8 @@ features:
   unfurl_domains:
     # Set to the dashboard host, so dashboard conversation links get previews.
     - example.com
+  code_channels:
+    enabled: true
 oauth_config:
   scopes:
     bot:
@@ -22,6 +24,7 @@ oauth_config:
       - channels:join
       - channels:read
       - chat:write
+      - code_channels:manage
       - dnd:read
       - files:read
       - files:write

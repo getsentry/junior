@@ -195,7 +195,6 @@ describe("dashboard model usage reporting", () => {
         lastActivityAt: childAt,
         updatedAt: childAt,
         durationMs: 700,
-        executionStatus: "idle",
         usage: { totalTokens: 7, cost: { total: 0.002 } },
       });
     await testApp()
@@ -316,7 +315,6 @@ describe("dashboard model usage reporting", () => {
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
-        executionStatus: "idle",
       });
       const assistant = (timestamp: number, totalTokens: number) =>
         // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
@@ -407,7 +405,6 @@ describe("dashboard model usage reporting", () => {
           createdAt: new Date(500),
           lastActivityAt: new Date(500),
           updatedAt: new Date(500),
-          executionStatus: "idle",
         });
       for (const [threadId, timestamp, totalTokens] of [
         [childThreadId, 300, 5],

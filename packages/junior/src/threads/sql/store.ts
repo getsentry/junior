@@ -2,14 +2,11 @@ import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelThread } from "./listed";
-import {
-  assertThreadTakesDestination,
-  keepsStoredDestination,
-} from "../destination-rule";
+import { assertThreadTakesDestination } from "../destination-rule";
 import { rootSpaceIdSql } from "@/spaces/tree-space";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { recordThreadParticipant } from "./participants";
-import { readThreadRunMetrics, replaceThreadMetrics } from "../metrics";
+import { readThreadRunMetrics } from "../metrics";
 import type { StoredSlackActor } from "@/chat/actor";
 import {
   normalizeSessionSource,
@@ -51,12 +48,8 @@ import {
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
-import { compat__coreWorkOpen } from "./compat__core-work";
-import { mainExecutionIsActiveSql } from "./status";
-import { setThreadStatus } from "./stored-status";
 import {
   destinationFromRow,
-  executionStatusFromValue,
   msFromDate,
   requiredMsFromDate,
   sourceFromValue,
@@ -149,12 +142,9 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     throw new Error("Thread record session source is invalid");
   }
   const execution: ThreadExecution = {
-    status: executionStatusFromValue(row.executionStatus),
     lastCheckpointAtMs: msFromDate(row.lastCheckpointAt),
     lastEnqueuedAtMs: msFromDate(row.lastEnqueuedAt),
     ...(row.runId ? { runId: row.runId } : undefined),
-    updatedAtMs:
-      msFromDate(row.executionUpdatedAt) ?? requiredMsFromDate(row.updatedAt),
   };
   const location = locationFromRow(
     row.location,
@@ -170,11 +160,6 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     lastActivityAtMs: requiredMsFromDate(row.lastActivityAt),
     updatedAtMs: requiredMsFromDate(row.updatedAt),
     execution,
-    executionMetrics: {
-      durationMs: row.executionDurationMs,
-      ...(row.metricRunId ? { runId: row.metricRunId } : undefined),
-      ...(row.executionUsage ? { usage: row.executionUsage } : undefined),
-    },
     kind: threadKindOf(row.kind, row.parentThreadId),
     ...(row.parentThreadId
       ? { parentThreadId: row.parentThreadId }
@@ -223,10 +208,7 @@ function emptyThread(args: {
     ...(args.destination ? { destination: args.destination } : undefined),
     ...(args.source ? { source: args.source } : undefined),
     ...(args.sessionSource ? { sessionSource: args.sessionSource } : undefined),
-    execution: {
-      status: "idle",
-      updatedAtMs: args.nowMs,
-    },
+    execution: {},
   };
 }
 
@@ -373,130 +355,10 @@ export class SqlStore implements ThreadStore {
           title: current.title ?? args.title,
           lastActivityAtMs: Math.max(current.lastActivityAtMs, activityAtMs),
           updatedAtMs: nowMs,
-          execution: {
-            ...current.execution,
-            updatedAtMs: current.execution.updatedAtMs ?? nowMs,
-          },
           ...(args.visibility ? { visibility: args.visibility } : undefined),
         },
         stored,
       });
-    });
-  }
-  async recordExecution(args: {
-    actorIdentityId?: string | undefined;
-    channelName?: string;
-    threadId: string;
-    createdAtMs: number;
-    destination?: Destination | undefined;
-    execution: ThreadExecution;
-    lastActivityAtMs: number;
-    metrics: ThreadRunMetrics | null;
-    actor?: StoredSlackActor;
-    source?: ThreadSource;
-    title?: string;
-    updatedAtMs: number;
-    visibility?: ThreadPrivacy;
-  }): Promise<void> {
-    if (args.metrics && !args.execution.runId) {
-      throw new Error("Thread Run metrics require a Run id");
-    }
-    await this.withThreadMutation(args.threadId, async () => {
-      const existingRow = await this.readThreadRow(args.threadId);
-      const existing = existingRow ? threadFromRow(existingRow) : undefined;
-      if (!existing && !args.destination) {
-        return;
-      }
-      const incomingExecutionAt =
-        args.execution.updatedAtMs ?? args.updatedAtMs;
-      const existingExecutionAt =
-        existing?.execution.updatedAtMs ?? existing?.updatedAtMs ?? 0;
-      const latestMetricRunId = existing?.executionMetrics?.runId;
-      const olderRunFinished =
-        args.metrics !== null &&
-        args.execution.runId !== undefined &&
-        latestMetricRunId !== undefined &&
-        latestMetricRunId !== args.execution.runId &&
-        (args.execution.status === "idle" ||
-          args.execution.status === "failed") &&
-        (await readThreadRunMetrics(this.executor, {
-          threadId: args.threadId,
-          runId: args.execution.runId,
-        })) !== undefined;
-      const incomingIsFresh =
-        !olderRunFinished && incomingExecutionAt >= existingExecutionAt;
-      const execution = incomingIsFresh
-        ? args.execution
-        : (existing?.execution ?? args.execution);
-      const actor = mergeActor(existing?.actor, args.actor);
-      const source = existing?.source ?? args.source;
-      await this.upsertThread({
-        conversation: {
-          schemaVersion: 1,
-          threadId: args.threadId,
-          createdAtMs: args.createdAtMs,
-          kind: existing?.kind ?? "thread",
-          lastActivityAtMs: args.lastActivityAtMs,
-          updatedAtMs: args.updatedAtMs,
-          ...(existing?.parentThreadId
-            ? { parentThreadId: existing.parentThreadId }
-            : undefined),
-          ...(existing?.location ? { location: existing.location } : undefined),
-          ...(args.channelName ? { channelName: args.channelName } : undefined),
-          ...(args.destination && !keepsStoredDestination(existing)
-            ? { destination: args.destination }
-            : undefined),
-          ...(actor ? { actor } : undefined),
-          ...(source ? { source } : undefined),
-          ...(args.title ? { title: args.title } : undefined),
-          ...(args.visibility ? { visibility: args.visibility } : undefined),
-          execution,
-        },
-        stored: existingRow,
-      });
-      if (args.metrics && args.execution.runId) {
-        await replaceThreadMetrics(this.executor, {
-          actorIdentityId: args.actorIdentityId,
-          threadId: args.threadId,
-          runId: args.execution.runId,
-          occurredAtMs: args.createdAtMs,
-          updatedAtMs: incomingExecutionAt,
-          ...args.metrics,
-        });
-        if (incomingIsFresh) {
-          await this.executor
-            .db()
-            .update(juniorThreads)
-            .set({
-              metricRunId: args.execution.runId,
-              executionDurationMs: args.metrics.durationMs,
-              executionUsage: args.metrics.usage ?? null,
-              detailVersion: nextDetailVersion,
-            })
-            .where(eq(juniorThreads.threadId, args.threadId));
-        }
-      }
-    });
-  }
-  async failLostExecution(args: { threadId: string }): Promise<void> {
-    const thread = juniorThreads;
-    await this.executor.transaction(async () => {
-      const db = this.executor.db();
-      const failed = await db
-        .update(thread)
-        .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
-        .where(
-          and(
-            eq(thread.threadId, args.threadId),
-            mainExecutionIsActiveSql(thread),
-          ),
-        )
-        .returning({ threadId: thread.threadId });
-      await setThreadStatus(
-        db,
-        failed.map((row) => row.threadId),
-        { status: "failed", replaces: "working" },
-      );
     });
   }
   async listByActivity(
@@ -672,9 +534,7 @@ export class SqlStore implements ThreadStore {
         );
       }
     }
-    const incomingExecutionVersion = sql`coalesce(excluded.execution_updated_at, excluded.updated_at)`;
-    const currentExecutionVersion = sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`;
-    const incomingExecutionIsFresh = sql`${incomingExecutionVersion} >= ${currentExecutionVersion}`;
+    const incomingExecutionIsFresh = sql`excluded.updated_at >= ${juniorThreads.updatedAt}`;
     const upsertedDestination = await upsertDestination(
       this.executor.db(),
       destinationUpsertFromDestination({
@@ -729,7 +589,6 @@ export class SqlStore implements ThreadStore {
       db
         .select({
           actorIdentityId: juniorThreads.actorIdentityId,
-          executionStatus: juniorThreads.executionStatus,
           visibility: juniorThreads.visibility,
         })
         .from(juniorThreads)
@@ -755,11 +614,6 @@ export class SqlStore implements ThreadStore {
         createdAt: dateFromMs(conversation.createdAtMs),
         lastActivityAt: dateFromMs(conversation.lastActivityAtMs),
         updatedAt: dateFromMs(conversation.updatedAtMs),
-        executionUpdatedAt:
-          conversation.execution.updatedAtMs === undefined
-            ? null
-            : dateFromMs(conversation.execution.updatedAtMs),
-        executionStatus: conversation.execution.status,
         runId: conversation.execution.runId ?? null,
         lastCheckpointAt:
           conversation.execution.lastCheckpointAtMs === undefined
@@ -791,8 +645,6 @@ export class SqlStore implements ThreadStore {
           createdAt: sql`least(${juniorThreads.createdAt}, excluded.created_at)`,
           lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, excluded.last_activity_at)`,
           updatedAt: sql`greatest(${juniorThreads.updatedAt}, excluded.updated_at)`,
-          executionUpdatedAt: sql`case when ${incomingExecutionIsFresh} then excluded.execution_updated_at else ${juniorThreads.executionUpdatedAt} end`,
-          executionStatus: sql`case when ${incomingExecutionIsFresh} then excluded.execution_status else ${juniorThreads.executionStatus} end`,
           runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
@@ -805,14 +657,11 @@ export class SqlStore implements ThreadStore {
       })
       .returning({
         actorIdentityId: juniorThreads.actorIdentityId,
-        executionStatus: juniorThreads.executionStatus,
         parentThreadId: juniorThreads.parentThreadId,
         rootThreadId: juniorThreads.rootThreadId,
         visibility: juniorThreads.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,
-        queuedWork: sql<boolean>`${mainExecutionIsActiveSql(juniorThreads)} and not exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
-        endedWork: sql<boolean>`not ${mainExecutionIsActiveSql(juniorThreads)} and exists (select 1 from ${prior} where ${mainExecutionIsActiveSql(prior)})`,
       });
     const row = rows[0];
     if (!row?.rootThreadId) {
@@ -831,20 +680,6 @@ export class SqlStore implements ThreadStore {
     }
     if (!keepsStoredParent(row.parentThreadId, conversation.parentThreadId)) {
       throw new Error(`Thread parent changed for ${conversation.threadId}`);
-    }
-    if (row.queuedWork) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: "working",
-      });
-    }
-    if (
-      row.endedWork &&
-      !(await compat__coreWorkOpen(db, conversation.threadId))
-    ) {
-      await setThreadStatus(db, [conversation.threadId], {
-        status: row.executionStatus === "failed" ? "failed" : "idle",
-        replaces: "working",
-      });
     }
     if (row.actorIdentityId && row.setActor && row.parentThreadId === null) {
       await recordThreadParticipant(this.executor, {

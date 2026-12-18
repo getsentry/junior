@@ -70,6 +70,7 @@ import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   createVercelBackgroundCompactionQueue,

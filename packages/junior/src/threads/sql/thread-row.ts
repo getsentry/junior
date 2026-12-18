@@ -31,7 +31,6 @@ export async function ensureThreadRow(
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
-      executionStatus: "idle",
       kind: options.kind ?? "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });

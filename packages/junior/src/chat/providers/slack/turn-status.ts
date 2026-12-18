@@ -21,8 +21,15 @@ import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findOpenTurn, findTurn } from "@/core/turn/state";
 import { inputSource } from "@/turn-steps/input-source";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
+import {
+  endCodeChannelTurn,
+  showCodeChannelStatus,
+} from "@/chat/slack/code-channel/session";
 
 type StatusApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
+
+type StepStatusApp = StatusApp & Pick<AppContext, "plugins" | "sql">;
 
 type StatusTarget = { teamId: string; channelId: string; threadTs: string };
 
@@ -53,14 +60,17 @@ export function slackStatusTarget(
 }
 
 export async function showStepStatus(
-  app: StatusApp,
+  app: StepStatusApp,
   engineCtx: Pick<EngineContext, "executor">,
   args: {
     turnId: string;
+    threadId: string;
     inputs: readonly Pick<TurnInputRecord, "source">[];
     loadingMessages: string[];
   },
 ): Promise<StepStatus | undefined> {
+  const codeChannelStatus = await showCodeChannelStepStatus(app, args);
+  if (codeChannelStatus) return codeChannelStatus;
   const target = slackStatusTarget(args.inputs);
   if (!target) return undefined;
   try {
@@ -141,6 +151,47 @@ export async function showStepStatus(
     logException(error, "turn.slack_status.failed");
     return undefined;
   }
+}
+
+async function showCodeChannelStepStatus(
+  app: StepStatusApp,
+  args: { threadId: string },
+): Promise<StepStatus | undefined> {
+  const channel = await readThreadCodeChannel(app, args.threadId);
+  if (!channel) return undefined;
+  await inWorkspace(app, channel, () =>
+    showCodeChannelStatus(app, channel.channelId, "processing"),
+  );
+  return {
+    async afterCall(_call, result) {
+      if (result.waits) {
+        await inWorkspace(app, channel, () =>
+          showCodeChannelStatus(app, channel.channelId, "suspended"),
+        );
+      }
+      return result;
+    },
+    afterScriptCall: async () => {},
+    show() {},
+    release: async () => {},
+  };
+}
+
+export async function settleCodeChannelTurn(
+  app: StepStatusApp,
+  engineCtx: Pick<EngineContext, "executor">,
+  turn: { turnId: string; threadId: string; state: string },
+  channel: { channelId: string; teamId: string },
+): Promise<void> {
+  if (turn.state !== "completed" && turn.state !== "failed") return;
+  const next = await findOpenTurn(engineCtx, turn.threadId);
+  if (next && next.turnId !== turn.turnId) return;
+  await inWorkspace(app, channel, () =>
+    endCodeChannelTurn(app, {
+      channelId: channel.channelId,
+      threadId: turn.threadId,
+    }),
+  );
 }
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
@@ -242,7 +293,7 @@ async function clearStatus(
 
 function inWorkspace<T>(
   app: StatusApp,
-  target: StatusTarget,
+  target: Pick<StatusTarget, "teamId">,
   task: () => T | Promise<T>,
 ): Promise<T> {
   return runWithSlackInstallation(app, {

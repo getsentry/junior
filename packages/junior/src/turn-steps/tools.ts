@@ -77,11 +77,7 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import {
-  mcpWaitBeforeRequest,
-  openMcpSignIn,
-  withMcpAuthGate,
-} from "./mcp-sign-in";
+import { openMcpSignIn, withMcpAuthGate } from "./mcp-sign-in";
 import {
   buildTurnToolContext,
   readTurnPlace,
@@ -696,9 +692,6 @@ async function turnTools(
       : undefined),
     onSilentEnd: silentEndContinuation,
     waitBeforeRequest: async (signal) => {
-      if (toolContext.lead) return undefined;
-      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
-      if (wait) return wait;
       await pendingSwitches.beforeRequest(signal);
       return undefined;
     },

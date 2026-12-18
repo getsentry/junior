@@ -20,9 +20,11 @@ import type { QueueConsumer } from "@/queue/contract";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   clearTurnStatus,
+  settleCodeChannelTurn,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
@@ -45,6 +47,8 @@ import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
+type SettleApp = ReceiptApp & Pick<AppContext, "plugins" | "sql">;
+
 type SlackReceipt = {
   teamId: string;
   channelId: string;
@@ -52,7 +56,7 @@ type SlackReceipt = {
 };
 
 export function slackReceiptTurnEndedConsumer(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
@@ -68,17 +72,18 @@ export function slackReceiptTurnEndedConsumer(
 }
 
 async function settleTurnReceipts(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
   turnId: string,
 ): Promise<void> {
   const inputs = await findTurnInputs(engineCtx, turnId);
   const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
-  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
-    return;
-  }
   const turn = await findTurn(engineCtx, turnId);
   if (!turn) {
+    return;
+  }
+  const codeChannel = await readThreadCodeChannel(app, turn.threadId);
+  if (receipts.length === 0 && !slackStatusTarget(inputs) && !codeChannel) {
     return;
   }
   if (turn.state === "completed") {
@@ -92,7 +97,11 @@ async function settleTurnReceipts(
     }
     await settledTurnReplies(engineCtx, turnId);
   }
-  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (codeChannel) {
+    await settleCodeChannelTurn(app, engineCtx, turn, codeChannel);
+  } else {
+    await clearTurnStatus(app, engineCtx, turn, inputs);
+  }
   if (receipts.length === 0) {
     return;
   }

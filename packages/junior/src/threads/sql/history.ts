@@ -37,13 +37,7 @@ import {
   resolveEventActorIdentityId,
   stripPayloadAuthorIdentityId,
 } from "./event-actor";
-import {
-  juniorIdentities,
-  juniorLeadRequests,
-  juniorThreadEvents,
-  juniorThreads,
-} from "@/db/schema";
-import { isLead } from "../kind-behavior";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   encodeAgentHistoryPayload,
   isAgentHistoryData,
@@ -60,11 +54,6 @@ import {
 } from "@/thread-events/store";
 import { touchThreadDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
-import {
-  eventStatus,
-  setThreadStatus,
-  type ThreadStatusWrite,
-} from "./stored-status";
 import { recordThreadParticipant, rootThreadIsArchived } from "./participants";
 
 type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
@@ -194,7 +183,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     events: NewThreadEvent[],
     options: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     } = {},
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>> {
     const parsed = events.map((event) => newThreadEventSchema.parse(event));
@@ -254,20 +242,10 @@ class SqlThreadEventStore implements ThreadEventStore {
           await this.recordTurnInputParticipants(
             threadId,
             event.data.inputMessageIds,
-            event.data.turnId,
           );
         }
       }
       /* oxlint-enable no-await-in-loop */
-      const status =
-        options.status ??
-        pending
-          .map((event) => eventStatus(event.data))
-          .filter((write) => write !== undefined)
-          .at(-1);
-      if (status) {
-        await setThreadStatus(this.executor.db(), [threadId], status);
-      }
       return rows.map((row) => ({
         seq: row.seq,
         historyVersion: row.historyVersion,
@@ -278,13 +256,20 @@ class SqlThreadEventStore implements ThreadEventStore {
   private async recordTurnInputParticipants(
     threadId: string,
     inputMessageIds: readonly string[],
-    turnId: string,
   ): Promise<void> {
-    const rows = await recordTurnInputs(
-      this.executor.db(),
-      { threadId, turnId },
-      inputMessageIds,
-    );
+    const rows = await this.executor
+      .db()
+      .select()
+      .from(juniorThreadEvents)
+      .where(
+        and(
+          eq(juniorThreadEvents.threadId, threadId),
+          eq(juniorThreadEvents.type, "message"),
+          inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
+            ...inputMessageIds,
+          ]),
+        ),
+      );
     const rootArchived = await rootThreadIsArchived(this.executor, threadId);
     let restores = false;
     /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
@@ -701,51 +686,4 @@ export function createSqlThreadEventStore(
   state: StateAdapter,
 ): ThreadEventStore {
   return new SqlThreadEventStore(executor, state);
-}
-
-export async function recordTurnInputs(
-  db: JuniorDatabase,
-  { threadId, turnId }: { threadId: string; turnId: string },
-  inputMessageIds: readonly string[],
-) {
-  if (!inputMessageIds.length) return [];
-  const rows = await db
-    .select({
-      row: juniorThreadEvents,
-      kind: juniorThreads.kind,
-      author: juniorIdentities.kind,
-    })
-    .from(juniorThreadEvents)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.threadId, juniorThreadEvents.threadId),
-    )
-    .leftJoin(
-      juniorIdentities,
-      eq(juniorIdentities.id, juniorThreadEvents.actorIdentityId),
-    )
-    .where(
-      and(
-        eq(juniorThreadEvents.threadId, threadId),
-        eq(juniorThreadEvents.type, "message"),
-        inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
-          ...inputMessageIds,
-        ]),
-      ),
-    );
-
-  const inputs = rows.flatMap(({ row, kind, author }) => {
-    if (!isLead(kind) || author !== "user") return [];
-    const { data } = eventFromRow(row);
-    return data.type === "message" &&
-      data.role === "user" &&
-      !data.meta?.["eventType"] &&
-      !data.meta?.["reviewItemChanges"]
-      ? [{ leadId: threadId, messageSeq: row.seq, openedByTurn: turnId }]
-      : [];
-  });
-  if (inputs.length) {
-    await db.insert(juniorLeadRequests).values(inputs).onConflictDoNothing();
-  }
-  return rows.map(({ row }) => row);
 }

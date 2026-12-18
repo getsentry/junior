@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../../junior-linear/src/index.js";
-import { serviceAccountAllows } from "@/chat/credentials/service-account";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 
 describe("Linear plugin package", () => {
-  it("lets the optional service account call reads and issue and comment saves", () => {
+  it("trusts Linear's read-only marks and lists only the issue and comment writes of both tool sets", () => {
     const registration = linearPlugin();
     const manifest = parseInlinePluginManifest(
       {
@@ -14,16 +13,16 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    const tools = manifest.accounts?.serviceAccount?.tools ?? [];
     expect(manifest.accounts?.userOAuth).toBeUndefined();
-    expect(
-      tools.filter((tool) => !/^(get|list|search|extract)_/.test(tool)),
-    ).toEqual(["save_issue", "save_comment"]);
-    expect(serviceAccountAllows(manifest, { tool: "get_issue" })).toBe(true);
-    expect(serviceAccountAllows(manifest, { tool: "save_issue" })).toBe(true);
-    expect(serviceAccountAllows(manifest, { tool: "save_project" })).toBe(
-      false,
-    );
+    expect(manifest.mcp?.trustReadOnlyHints).toBe(true);
+    expect(manifest.mcp?.guardian?.skipReview).toBeUndefined();
+    expect(manifest.accounts?.serviceAccount?.tools).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
   });
 
   it("gives each team write the audience of its team", async () => {
@@ -61,7 +60,13 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
+    expect(Object.keys(tools)).toEqual([
+      "save_issue",
+      "save_comment",
+      "CreateIssue",
+      "UpdateIssue",
+      "PostComment",
+    ]);
   });
 
   it("gives a write that names an issue by UUID the team Junior read", async () => {

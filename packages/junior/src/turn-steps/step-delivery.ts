@@ -39,7 +39,7 @@ export function deliverAfterStep(
           and(
             eq(juniorTurnOutbox.turnId, turn.turnId),
             eq(juniorTurnOutbox.state, "pending"),
-            inArray(juniorTurns.state, ["queued", "running"]),
+            inArray(juniorTurns.state, ["queued", "running", "waiting"]),
           ),
         )
         .limit(1);

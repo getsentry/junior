@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OTHER_STEPS_AT_ONCE = 2;
 const GOMEMLIMIT = `${Math.floor(os.totalmem() / 2 / 2 ** 20)}MiB`;
 
-const OXLINT = { dir: ".", command: "oxlint" };
+const OXLINT = { dir: ".", script: "lint:oxlint" };
 const OXLINT_FILE = /\.[cm]?[jt]sx?$/;
 const OXLINT_CONFIG =
   /(?:^|\/)(?:\.oxlintrc\.json|tsconfig[^/]*\.json|package\.json|pnpm-lock\.yaml)$|^(?:tools\/oxlint|packages\/junior-dashboard\/oxlint)\//;

@@ -26,13 +26,6 @@ export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
 
 export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;
 
-export type ThreadExecutionStatus =
-  | "pending"
-  | "running"
-  | "paused"
-  | "idle"
-  | "failed";
-
 export interface ThreadRunMetrics {
   durationMs: number;
   usage?: AgentTurnUsage;
@@ -42,8 +35,6 @@ export interface ThreadExecution {
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   runId?: string | undefined;
-  status: ThreadExecutionStatus;
-  updatedAtMs?: number | undefined;
 }
 
 export interface Thread {
@@ -60,7 +51,6 @@ export interface Thread {
    */
   destination?: Destination | undefined;
   execution: ThreadExecution;
-  executionMetrics?: ThreadRunMetrics & { runId?: string };
   kind: ThreadKind;
   lastActivityAtMs: number;
   parentThreadId?: string;
@@ -162,21 +152,5 @@ export interface ThreadStore {
     spaceId?: string | undefined;
     visibility?: ThreadPrivacy | undefined;
   }): Promise<void>;
-  recordExecution(args: {
-    actorIdentityId?: string | undefined;
-    channelName?: string | undefined;
-    threadId: string;
-    createdAtMs: number;
-    destination?: Destination | undefined;
-    execution: ThreadExecution;
-    lastActivityAtMs: number;
-    metrics: ThreadRunMetrics | null;
-    actor?: StoredSlackActor | undefined;
-    source?: ThreadSource | undefined;
-    title?: string | undefined;
-    updatedAtMs: number;
-    visibility?: ThreadPrivacy | undefined;
-  }): Promise<void>;
-  failLostExecution(args: { threadId: string }): Promise<void>;
   listByActivity(args?: { limit?: number; offset?: number }): Promise<Thread[]>;
 }

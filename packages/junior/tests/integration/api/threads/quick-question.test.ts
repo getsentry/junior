@@ -317,7 +317,6 @@ describe("Quick questions", () => {
       forkedFromThreadId: source,
       rootThreadId: forkId,
       parentThreadId: null,
-      executionStatus: "idle",
     });
     const readDetail = async (id: string) =>
       threadDetailReportSchema.parse(

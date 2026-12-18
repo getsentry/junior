@@ -1,16 +1,10 @@
 import { eq } from "drizzle-orm";
 import { http } from "msw";
-import { describe, expect, it, vi } from "vitest";
-import {
-  acceptedThreadMessageSchema,
-  archiveThreadsResponseSchema,
-} from "@/api/schema";
-import {
-  threadExecutionStatusSql,
-  threadIsActiveSql,
-} from "@/threads/sql/status";
+import { describe, expect, it } from "vitest";
+import { acceptedThreadMessageSchema } from "@/api/schema";
+import { threadIsActiveSql } from "@/threads/sql/status";
+import { settleStaleWorkingThreads } from "@/threads/sql/stored-status";
 import { juniorThreads } from "@/db/schema";
-import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
 import { heldReply, type AgentStep } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { mswServer } from "../msw/server";
@@ -20,7 +14,6 @@ const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000700";
 const CHATTER_TS = "1712345.000800";
-const LATER_CHATTER_TS = "1712345.000900";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -62,7 +55,6 @@ async function readerStatus(threadId: string) {
     .sql.db()
     .select({
       active: threadIsActiveSql(juniorThreads),
-      execution: threadExecutionStatusSql(juniorThreads),
       status: juniorThreads.status,
     })
     .from(juniorThreads)
@@ -266,40 +258,27 @@ describe("Conversation status", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("turn-lifecycle:status-failed-execution-reset", () => {
-    it("archives as done after a later Turn ends a failed execution", async () => {
+  describe("turn-lifecycle:status-stale-working-settles", () => {
+    it("settles a working Thread once no work is open, but not while a message waits", async () => {
       const { threadId, fixture } = await webThread();
-      await testApp()
-        .sql.db()
-        .update(juniorThreads)
-        .set({ executionStatus: "failed" })
-        .where(eq(juniorThreads.threadId, threadId));
       fixture.model.reply("SECOND-DONE");
-      await sendSecondMessage(fixture, threadId);
+      const db = testApp().sql.db();
+      await postSecondMessage(fixture, threadId);
+      expect(await settleStaleWorkingThreads(db, 10)).toBe(0);
+      expect((await readerStatus(threadId))?.status).toBe("working");
+      await fixture.drain();
+      await db
+        .update(juniorThreads)
+        .set({ status: "working" })
+        .where(eq(juniorThreads.threadId, threadId));
 
-      vi.useFakeTimers({
-        toFake: ["Date"],
-        now: Date.now() + (AUTO_ARCHIVE_DEFAULT_GRACE_HOURS + 1) * 3_600_000,
-      });
-      const archived = await fixture
-        .webRequest("/api/threads/archive", {
-          body: JSON.stringify({ filter: "done" }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        })
-        .finally(() => {
-          vi.useRealTimers();
-        });
-      expect(archiveThreadsResponseSchema.parse(await archived.json())).toEqual(
-        {
-          threads: [{ threadId, archivedAt: expect.any(String) }],
-        },
-      );
+      expect(await settleStaleWorkingThreads(db, 10)).toBe(1);
+      expect((await readerStatus(threadId))?.status).toBe("idle");
     });
   });
 
-  describe("turn-lifecycle:status-held-thread-message-working", () => {
-    it("is working while a thread message with no mention waits for its reply decision", async () => {
+  describe("turn-lifecycle:status-held-thread-message-unchanged", () => {
+    it("keeps its status while a thread message with no mention waits for its reply decision", async () => {
       const fixture = await createEngineFixture({
         experimental: { "passive-routing": true },
       });
@@ -307,67 +286,20 @@ describe("Conversation status", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
       const threadId = fixture.threadId(THREAD_TS);
-      fixture.model.decide({ route: "stay_quiet" });
-      let held: Awaited<ReturnType<typeof readerStatus>>;
-      await fixture.together(async () => {
-        await fixture.threadMessage({
-          text: "nice, lunch after this?",
-          ts: CHATTER_TS,
-          threadTs: THREAD_TS,
-        });
-        held = await readerStatus(threadId);
-      });
-      await fixture.drain();
-
-      expect(held!).toEqual({
-        active: true,
-        execution: "pending",
-        status: "working",
-      });
-      expect(await readerStatus(threadId)).toEqual({
-        active: false,
-        execution: "idle",
-        status: "idle",
-      });
-    });
-
-    it("is working while a message held during another's decision waits for its own", async () => {
-      const fixture = await createEngineFixture({
-        experimental: { "passive-routing": true },
-      });
-      fixture.model.reply("Deploy is done.");
-      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-      await fixture.drain();
-      const threadId = fixture.threadId(THREAD_TS);
-      const first = fixture.model.decideHeld({ route: "stay_quiet" });
-      const second = fixture.model.decideHeld({ route: "stay_quiet" });
+      const decision = fixture.model.decideHeld({ route: "stay_quiet" });
       await fixture.threadMessage({
         text: "nice, lunch after this?",
         ts: CHATTER_TS,
         threadTs: THREAD_TS,
       });
       const drained = fixture.drain();
-      await first.requested;
-      await fixture.threadMessage({
-        text: "and coffee?",
-        ts: LATER_CHATTER_TS,
-        threadTs: THREAD_TS,
-      });
-      first.release();
-      await second.requested;
+      await decision.requested;
       const held = await readerStatus(threadId);
-      second.release();
+      decision.release();
       await drained;
 
-      expect({ active: held?.active, status: held?.status }).toEqual({
-        active: true,
-        status: "working",
-      });
-      expect(await readerStatus(threadId)).toEqual({
-        active: false,
-        execution: "idle",
-        status: "idle",
-      });
+      expect(held?.status).toBe("done");
+      expect((await readerStatus(threadId))?.status).toBe("done");
     });
   });
 });

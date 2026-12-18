@@ -135,6 +135,7 @@ import type { TranscriptViewMode } from "../../threads/transcriptRenderModel";
 import {
   ArtifactPreviewPanel,
   OpenArtifactPreviewContext,
+  PublishedArtifactPanel,
 } from "../../threads/ArtifactPreviewPanel";
 import { ArtifactCommentsContext } from "../../threads/artifactComments";
 import { useArtifactPreview } from "../../threads/useArtifactPreview";
@@ -168,8 +169,14 @@ export function ThreadPage(props: {
   const { closeDetails, closedByReader, detailsOpen, openDetails, reviewOpen } =
     useThreadDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
-  const [preview, setPreview, artifactComments, editing, setEditing] =
-    useArtifactPreview(props.threadId, props.detail.data);
+  const [
+    preview,
+    setPreview,
+    artifactComments,
+    editing,
+    setEditing,
+    published,
+  ] = useArtifactPreview(props.threadId, props.detail.data);
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   const [revealSeq, setRevealSeq] = useState<number>();
   const [askReveal, setAskReveal] = useState<
@@ -194,7 +201,8 @@ export function ThreadPage(props: {
     !eventOpen &&
     !turnContext &&
     !quickQuestion.thread &&
-    !preview;
+    !preview &&
+    !published;
   const zen = useZenMode();
   const detailsShown = showDetails && !zen.active;
   useLayoutEffect(() => {
@@ -544,6 +552,11 @@ export function ThreadPage(props: {
         working={conversation?.status === "working"}
       />
     </ArtifactCommentsContext>
+  ) : published ? (
+    <PublishedArtifactPanel
+      card={published}
+      onClose={() => setPreview(undefined)}
+    />
   ) : (
     <>
       {detailsShown ? (
@@ -606,9 +619,10 @@ export function ThreadPage(props: {
       className="grid h-full min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]"
     >
       <ThreadSidePanelLayout
-        sideWidth={preview ? "preview" : "details"}
+        sideWidth={preview || published ? "preview" : "details"}
         side={
           preview ||
+          published ||
           detailsShown ||
           showEvent ||
           turnContext ||

@@ -7,6 +7,11 @@ type SqlFixture = {
   };
 };
 
+export const RETIRED_THREAD_COLUMNS: readonly string[] = [
+  "execution_status",
+  "execution_updated_at",
+];
+
 export const RETIRED_INBOX_ITEM_COLUMNS: readonly string[] = [
   "automation_id",
   "dedupe_key",
@@ -61,7 +66,7 @@ export async function insertLegacyThread(
       thread.createdAt,
       thread.lastActivityAt,
       thread.updatedAt,
-      thread.executionStatus,
+      "idle",
       thread.rootThreadId ?? thread.threadId,
     ],
   );

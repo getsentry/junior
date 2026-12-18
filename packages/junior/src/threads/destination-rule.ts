@@ -15,7 +15,7 @@ export function threadTakesDestination(
   );
 }
 
-export function keepsStoredDestination(existing: Thread | undefined): boolean {
+function keepsStoredDestination(existing: Thread | undefined): boolean {
   return (
     existing !== undefined &&
     (!isTopLevel(existing) || existing.destination?.platform === "local")

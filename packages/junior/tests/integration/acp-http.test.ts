@@ -9,6 +9,7 @@ import {
   initializeRequest,
   createAcpTestApp,
   withAcpClient,
+  withRawAcpConnection,
 } from "../fixtures/acp-http";
 import { useAppContext } from "../fixtures/app-context";
 import { useAcceptingQueue } from "../fixtures/accepting-queue";
@@ -247,31 +248,45 @@ describe("remote ACP HTTP", () => {
     expect(error).toMatchObject({ code: -32000 });
   });
 
-  it("rejects unsupported MCP and prompt content at the protocol boundary", async () => {
+  it("ignores client MCP servers, accepts only the advertised model, and validates prompts", async () => {
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
       queue: { apiUrl: queueUrl() },
     });
     const harness = await createThreadFixture(appContext);
-    const errors = await withAcpClient(appContext, {
+    const result = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
         await initializeAndAuthenticate(context);
-        let mcpError: unknown;
-        try {
-          await context.request(acp.methods.agent.session.new, {
-            cwd: "/client/workspace",
-            mcpServers: [
-              { command: "example", args: [], env: [], name: "example" },
-            ],
-          });
-        } catch (error) {
-          mcpError = error;
-        }
+        const mcpServers: acp.McpServer[] = [
+          { command: "example", args: [], env: [], name: "example" },
+        ];
         const session = await context.request(acp.methods.agent.session.new, {
           cwd: "/client/workspace",
-          mcpServers: [],
+          mcpServers,
+        });
+        const loaded = await context.request(acp.methods.agent.session.load, {
+          sessionId: session.sessionId,
+          cwd: "/client/workspace",
+          mcpServers,
+        });
+        const selectModel = (sessionId: string, value: string) =>
+          context.request(acp.methods.agent.session.setConfigOption, {
+            sessionId,
+            configId: "model",
+            value,
+          });
+        const selected = await selectModel(session.sessionId, "junior");
+        await expect(
+          selectModel(session.sessionId, "other"),
+        ).rejects.toMatchObject({
+          code: -32602,
+        });
+        await expect(
+          selectModel(`local:acp:${"0".repeat(32)}`, "junior"),
+        ).rejects.toMatchObject({
+          code: -32002,
         });
         const promptErrors: unknown[] = [];
         for (const prompt of [
@@ -301,14 +316,60 @@ describe("remote ACP HTTP", () => {
             promptErrors.push(error);
           }
         }
-        return { mcpError, promptErrors };
+        return { loaded, promptErrors, selected, session };
       },
       state: harness.state,
     });
 
-    expect(errors.mcpError).toMatchObject({ code: -32602 });
-    expect(errors.promptErrors).toHaveLength(4);
-    expect(errors.promptErrors).toEqual([
+    const retriedSessions = await withRawAcpConnection(appContext, {
+      app,
+      email: harness.actor.email,
+      run: async (request) => {
+        await request(0, acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        });
+        await request("auth", acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
+        const setup = { cwd: "/client/workspace" };
+        return [
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [
+              {
+                command: "example",
+                args: [],
+                env: [{ name: "TOKEN", value: "private-sentinel" }],
+                name: "example",
+              },
+            ],
+          }),
+          await request(1, acp.methods.agent.session.new, {
+            ...setup,
+            mcpServers: [],
+          }),
+        ];
+      },
+      state: harness.state,
+    });
+
+    const configOptions = [
+      {
+        category: "model",
+        currentValue: "junior",
+        id: "model",
+        name: "Model",
+        options: [{ name: "Marky", value: "junior" }],
+        type: "select",
+      },
+    ];
+    expect(result.session.configOptions).toEqual(configOptions);
+    expect(result.loaded).toEqual({ configOptions });
+    expect(result.selected).toEqual({ configOptions });
+    expect(retriedSessions[1]).toEqual(retriedSessions[0]);
+    expect(result.promptErrors).toHaveLength(4);
+    expect(result.promptErrors).toEqual([
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
