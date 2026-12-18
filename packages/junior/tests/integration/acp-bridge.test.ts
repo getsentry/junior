@@ -277,13 +277,44 @@ async function loadSession(
 }
 
 describe("ACP stdio bridge", () => {
+  it.each<{ capabilities: acp.ClientCapabilities; offered: boolean }>([
+    { capabilities: {}, offered: false },
+    { capabilities: { terminal: true }, offered: false },
+    { capabilities: { _meta: { "terminal-auth": true } }, offered: true },
+    {
+      capabilities: {
+        auth: { terminal: false },
+        _meta: { "terminal-auth": true },
+      },
+      offered: false,
+    },
+  ])(
+    "negotiates terminal setup with $capabilities",
+    async ({ capabilities, offered }) => {
+      await acp
+        .client({ name: "setup-test" })
+        .connectWith(setupAgent(), async (context) => {
+          const result = await context.request(acp.methods.agent.initialize, {
+            protocolVersion: acp.PROTOCOL_VERSION,
+            clientCapabilities: capabilities,
+          });
+          expect(result.authMethods).toMatchObject(
+            offered ? [{ type: "terminal" }] : [],
+          );
+        });
+    },
+  );
+
   it("offers terminal setup on first use and saves the URL only after sign-in", async () => {
     const configDir = await tempDir();
     const url = "https://junior.test/api/acp";
     await acp
       .client({ name: "registry" })
       .connectWith(setupAgent(), async (context) => {
-        const result = await initializeWithoutElicitation(context);
+        const result = await context.request(acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { auth: { terminal: true } },
+        });
         expect(result.authMethods).toMatchObject([
           { type: "terminal", id: "junior", args: ["acp", "setup"] },
         ]);
