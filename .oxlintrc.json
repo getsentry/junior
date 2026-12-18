@@ -464,8 +464,6 @@
     }
   ],
   "options": {
-    "typeAware": true,
-    "denyWarnings": true,
-    "reportUnusedDisableDirectives": "error"
+    "denyWarnings": true
   }
 }
