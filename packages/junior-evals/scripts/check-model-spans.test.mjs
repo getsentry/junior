@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  compareModelSpans,
-  modelSpansByConversation,
-} from "./check-model-spans.mjs";
+import { compareModelSpans, modelSpansByThread } from "./check-model-spans.mjs";
 
 function span(attributes, type = "span") {
   return JSON.stringify({
@@ -17,9 +14,9 @@ function results(...cases) {
   return {
     testResults: [
       {
-        assertionResults: cases.map(([fullName, llmCalls, conversationId]) => {
+        assertionResults: cases.map(([fullName, llmCalls, threadId]) => {
           const run = { usage: { metadata: { llmCalls } } };
-          if (conversationId) run.artifacts = { conversationId };
+          if (threadId) run.artifacts = { threadId };
           return { fullName, meta: { harness: { run } } };
         }),
       },
@@ -27,7 +24,7 @@ function results(...cases) {
   };
 }
 
-test("counts model spans by conversation, without judge calls or eval output", () => {
+test("counts model spans by Thread, without judge calls or eval output", () => {
   const ndjson = [
     span({ "sentry.op": "gen_ai.decide", "gen_ai.conversation.id": "a" }),
     span({ "sentry.op": "gen_ai.chat", "gen_ai.conversation.id": "a" }),
@@ -44,7 +41,7 @@ test("counts model spans by conversation, without judge calls or eval output", (
   ].join("\n");
 
   assert.deepEqual(
-    modelSpansByConversation(ndjson),
+    modelSpansByThread(ndjson),
     new Map([
       ["a", 2],
       ["", 1],

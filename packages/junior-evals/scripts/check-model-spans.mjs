@@ -1,8 +1,6 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
-// Compare the model spans that reached `sentry local run` with the usage that
-// `src/model-spans.ts` gave each case. Keep these in step with that file.
 const MODEL_OPS = new Set([
   "gen_ai.chat",
   "gen_ai.decide",
@@ -10,11 +8,7 @@ const MODEL_OPS = new Set([
 ]);
 const JUDGE_PROMPT_NAME = "junior-evals.judge";
 
-/**
- * Count the model spans of each conversation in `sentry local` output. The
- * output can also hold the lines that the eval command prints.
- */
-export function modelSpansByConversation(output) {
+export function modelSpansByThread(output) {
   const counts = new Map();
   for (const line of output.split("\n")) {
     if (!line.startsWith('{"schema_version"')) continue;
@@ -27,17 +21,12 @@ export function modelSpansByConversation(output) {
     ) {
       continue;
     }
-    const conversationId = attributes["gen_ai.conversation.id"] ?? "";
-    counts.set(conversationId, (counts.get(conversationId) ?? 0) + 1);
+    const threadId = attributes["gen_ai.conversation.id"] ?? "";
+    counts.set(threadId, (counts.get(threadId) ?? 0) + 1);
   }
   return counts;
 }
 
-/**
- * The spans that the SDK sent and the calls that the results counted. A
- * case is listed when its results name its conversation, which they do only
- * when `SENTRY_DSN` is set.
- */
 export function compareModelSpans(results, spans) {
   const sent = [...spans.values()].reduce((total, count) => total + count, 0);
   let counted = 0;
@@ -47,9 +36,9 @@ export function compareModelSpans(results, spans) {
       const run = assertion.meta?.harness?.run;
       const calls = run?.usage?.metadata?.llmCalls ?? 0;
       counted += calls;
-      const conversationId = run?.artifacts?.conversationId;
-      const caseSent = conversationId ? (spans.get(conversationId) ?? 0) : 0;
-      if (conversationId && caseSent !== calls) {
+      const threadId = run?.artifacts?.threadId;
+      const caseSent = threadId ? (spans.get(threadId) ?? 0) : 0;
+      if (threadId && caseSent !== calls) {
         mismatches.push({ name: assertion.fullName, sent: caseSent, calls });
       }
     }
@@ -62,20 +51,19 @@ export function compareModelSpans(results, spans) {
   };
 }
 
-/** Write the comparison to the job summary and fail when no spans arrived. */
 export async function checkModelSpans(
   resultsPath,
   telemetryPath,
   env = process.env,
 ) {
   const results = JSON.parse(await readFile(resultsPath, "utf8"));
-  const spans = modelSpansByConversation(await readFile(telemetryPath, "utf8"));
+  const spans = modelSpansByThread(await readFile(telemetryPath, "utf8"));
   const { sent, counted, unattributed, mismatches } = compareModelSpans(
     results,
     spans,
   );
   const lines = [
-    `Model spans sent: ${sent} (${unattributed} with no conversation). Model calls in case usage: ${counted}.`,
+    `Model spans sent: ${sent} (${unattributed} with no Thread). Model calls in case usage: ${counted}.`,
     ...mismatches.map(
       ({ name, sent: caseSent, calls }) =>
         `- ${name}: ${caseSent} spans sent, ${calls} calls counted`,
@@ -94,7 +82,7 @@ export async function checkModelSpans(
   }
   if (sent !== counted || unattributed > 0 || mismatches.length > 0) {
     console.log(
-      `::warning::Case usage counted ${counted} model calls, but the SDK sent ${sent} model spans (${unattributed} with no conversation).`,
+      `::warning::Case usage counted ${counted} model calls, but the SDK sent ${sent} model spans (${unattributed} with no Thread).`,
     );
   }
   return 0;
