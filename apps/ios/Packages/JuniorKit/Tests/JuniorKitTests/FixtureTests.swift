@@ -185,6 +185,27 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(rows.last == .events(seq: 20, count: 2))
   }
 
+  @Test func decodesQuestionsAndAgentMessages() throws {
+    let json = """
+      {"messages": [
+        {"seq": 3, "messageId": "questions:3", "createdAt": "2026-08-07T12:00:00Z", "role": "assistant",
+         "text": "Ship?", "questions": [{"itemId": "item-1", "title": "Ship?", "status": "answered",
+         "answeredBy": "Ana", "fields": [{"label": "Ship", "options": ["Ship", "Hold"], "answer": "Ship"}]}]},
+        {"seq": 4, "messageId": "m4", "createdAt": "2026-08-07T12:01:00Z", "role": "user", "text": "Ana answered",
+         "questionChange": {"kind": "answered", "question": {"itemId": "item-1", "title": "Ship?",
+         "status": "answered", "fields": []}}},
+        {"seq": 5, "messageId": "m5", "createdAt": "2026-08-07T12:02:00Z", "role": "user", "text": "Done.",
+         "from": {"threadId": "web:other", "title": "Other work", "author": "Ana"}}
+      ]}
+      """
+    let page = try JSONDecoder.junior.decode(MessagePage.self, from: Data(json.utf8))
+    let question = try #require(page.messages[0].questions?.first)
+    #expect(question.itemId == "item-1" && question.status == .answered)
+    #expect(question.fields.first?.options == ["Ship", "Hold"])
+    #expect(page.messages[1].questionChange?.kind == .answered)
+    #expect(page.messages[2].from?.threadId == "web:other")
+  }
+
   @Test func mergesPagesAndDropsReadPending() throws {
     func message(_ seq: MessageSeq, _ id: MessageID, _ text: String) -> MCPMessage {
       MCPMessage(

@@ -5,9 +5,10 @@ import SwiftUI
 
 /// One transcript message (`TranscriptMessageShell.tsx`): 24pt avatar column,
 /// name and time, and the Markdown body. The public API carries user and
-/// assistant messages only, not tool calls.
+/// assistant messages and the agent's questions, not other tool calls.
 struct MessageRow: View {
   @Environment(AppModel.self) private var app
+  @Environment(WindowModel.self) private var window
   @Environment(\.sendReplyRating) private var sendReplyRating
   @Environment(\.knownObjects) private var knownObjects
   let threadId: ThreadID
@@ -22,7 +23,11 @@ struct MessageRow: View {
       avatar.padding(.top, 4)
       VStack(alignment: .leading, spacing: 8) {
         header
-        if !message.text.isEmpty {
+        if let questions = message.questions, !questions.isEmpty {
+          ForEach(questions, id: \.itemId) { QuestionCard(question: $0) }
+        } else if let change = message.questionChange {
+          QuestionChangeView(change: change)
+        } else if !message.text.isEmpty {
           MarkdownView(blocks: blocks ?? parseMarkdown(message.text), step: .base, color: Tokens.text)
         }
         if let attachments = message.attachments, !attachments.isEmpty {
@@ -31,7 +36,7 @@ struct MessageRow: View {
           }
         }
         ForEach(knownObjects.cards(message.cards)) { work in ObjectRow(work) }
-        if !message.text.isEmpty || messageLink != nil || ratingSender != nil {
+        if showsActions, !message.text.isEmpty || messageLink != nil || ratingSender != nil {
           actions
         }
       }
@@ -58,6 +63,11 @@ struct MessageRow: View {
     .padding(.vertical, -6)
   }
 
+  /// A question card or an answer is not a Reply: nothing to copy, link, or rate.
+  private var showsActions: Bool {
+    message.questions?.isEmpty != false && message.questionChange == nil
+  }
+
   /// Only Junior's Replies get thumbs.
   private var ratingSender: (@Sendable (ReplyRating) -> Void)? {
     message.isAssistant ? sendReplyRating : nil
@@ -72,7 +82,7 @@ struct MessageRow: View {
   }
 
   @ViewBuilder private var avatar: some View {
-    if message.isAssistant {
+    if message.isAssistant || message.from != nil {
       Avatar(kind: .agent)
     } else {
       Avatar(kind: .person(message.author, photo: message.authorAvatarUrl))
@@ -81,15 +91,40 @@ struct MessageRow: View {
 
   private var header: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text(message.isAssistant ? app.agentName : message.author ?? "User")
-        .type(.sm, .semibold)
-        .foregroundStyle(message.isAssistant ? Tokens.accentText : Tokens.text)
+      if let from = message.from {
+        sender(from)
+      } else {
+        Text(message.isAssistant ? app.agentName : message.author ?? "User")
+          .type(.sm, .semibold)
+          .foregroundStyle(message.isAssistant ? Tokens.accentText : Tokens.text)
+      }
       if let date = message.createdAt.date {
         Text(app.clock.messageTime(date)).type(.xs).foregroundStyle(Tokens.textMuted)
       }
     }
     .frame(minHeight: 24)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: message.from == nil ? .combine : .contain)
+  }
+
+  /// Another agent's message, as the dashboard's `TranscriptAgentMessage`:
+  /// "From <Thread>", or "<person> via <Thread>". The Thread opens on tap.
+  private func sender(_ from: MessageSender) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 4) {
+      Icon("arrow-down", size: 12).foregroundStyle(Tokens.textMuted).rotationEffect(.degrees(45))
+      if let author = from.author {
+        Text(author).type(.sm, .semibold).foregroundStyle(Tokens.text).lineLimit(1)
+        Text("via").type(.sm).foregroundStyle(Tokens.textMuted)
+      } else {
+        Text("From").type(.sm).foregroundStyle(Tokens.textMuted)
+      }
+      Button {
+        window.path.append(.thread(from.threadId))
+      } label: {
+        Text(from.title).type(.sm, .semibold).foregroundStyle(Tokens.accentText).lineLimit(1)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Opens the Thread")
+    }
   }
 }
 

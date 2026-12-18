@@ -481,6 +481,74 @@ describe("Inbox asks", { timeout: 120_000 }, () => {
     });
   });
 
+  describe("api:transcript-questions", () => {
+    it("shows the question in the REST transcript, then the answer and who gave it", async () => {
+      const fixture = await createEngineFixture();
+      const { threadId, items } = await asked(fixture, "Shipping.");
+      const itemId = items[0]!.id;
+      const messages = async () =>
+        (
+          (await (
+            await fixture.dashboardRequest(
+              "testuser@example.com",
+              `/api/threads/${encodeURIComponent(threadId)}/messages?limit=50`,
+            )
+          ).json()) as { messages: Array<Record<string, unknown>> }
+        ).messages;
+      const question = {
+        itemId,
+        title: expect.any(String),
+        fields: [
+          {
+            label: "Ship",
+            question: "Ship it?",
+            options: ["Ship", "Hold"],
+          },
+        ],
+        status: "open",
+      };
+
+      expect(await messages()).toContainEqual(
+        expect.objectContaining({
+          role: "assistant",
+          text: expect.stringContaining("Ship it?\n- Ship\n- Hold"),
+          questions: [question],
+        }),
+      );
+
+      await fixture.dashboardRequest(
+        "testuser@example.com",
+        `/api/inbox-items/${itemId}/actions`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "submit",
+            answer: { values: { q1: ["Ship"] } },
+          }),
+        },
+      );
+      await fixture.drain();
+
+      const answered = {
+        ...question,
+        fields: [{ ...question.fields[0], answer: "Ship" }],
+        status: "answered",
+        answeredBy: "Test User",
+      };
+      const after = await messages();
+      expect(after).toContainEqual(
+        expect.objectContaining({ role: "assistant", questions: [answered] }),
+      );
+      expect(after).toContainEqual(
+        expect.objectContaining({
+          role: "user",
+          questionChange: { kind: "answered", question: answered },
+        }),
+      );
+    });
+  });
+
   describe("intake:inbox-answer-dashboard", () => {
     it("closes the item on a dashboard answer and gives it to the Slack thread's next Turn", async () => {
       const fixture = await createEngineFixture();

@@ -26,6 +26,7 @@ import {
   readMcpPendingWork,
   withMcpReactions,
 } from "@/api/mcp/thread";
+import { readMcpQuestions } from "@/api/mcp/questions";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
 const RECENT_EVENT_LIMIT = 100;
@@ -48,7 +49,11 @@ async function readMessagesAfter(
     threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events, authors);
+  const scanned = mcpMessages(
+    page.events,
+    authors,
+    await readMcpQuestions(app.sql.db(), threadId, page.events),
+  );
   const messages = await withMcpReactions(
     app.sql.db(),
     threadId,
