@@ -4,11 +4,11 @@ import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logInfo } from "@/chat/logging";
 import { isPausedBySlack } from "@/chat/notifications/slack";
 import {
-  deletePushSubscription,
-  listPushSubscriptions,
+  deletePushToken,
+  listPushTokens,
   readNotificationSchedule,
   saveNotificationSchedule,
-  savePushSubscription,
+  savePushToken,
 } from "@/chat/notifications/store";
 import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
 import {
@@ -23,6 +23,8 @@ import {
   writeAnnotations,
 } from "../operation";
 import {
+  apnsTokenBodySchema,
+  apnsTokenDeleteBodySchema,
   notificationScheduleSchema,
   notificationSettingsSchema,
   pushSubscriptionBodySchema,
@@ -38,16 +40,15 @@ async function readSettings(
   const db = app.sql.db();
   const nowMs = Date.now();
   const schedule = await readNotificationSchedule(db, userId);
-  const [{ source, timezone }, subscriptions, slackPausedNow] =
-    await Promise.all([
-      resolveNotificationTimezone(app, { db, nowMs, schedule, userId }),
-      listPushSubscriptions(db, userId),
-      isPausedBySlack(app, db, userId, nowMs),
-    ]);
+  const [{ source, timezone }, devices, slackPausedNow] = await Promise.all([
+    resolveNotificationTimezone(app, { db, nowMs, schedule, userId }),
+    listPushTokens(db, userId, ["web"]),
+    isPausedBySlack(app, db, userId, nowMs),
+  ]);
   const config = readWebPushConfig(app);
   return {
     ...(config ? { publicKey: config.publicKey } : undefined),
-    deviceCount: subscriptions.length,
+    deviceCount: devices.length,
     schedule,
     slackPausedNow,
     timezone,
@@ -95,10 +96,10 @@ export const savePushSubscriptionOperation = defineOperation({
     if (!readWebPushConfig(app)) {
       throwApiError(503, "Push notifications are not configured.");
     }
-    await savePushSubscription(
+    await savePushToken(
       app.sql.db(),
       viewer.id,
-      { endpoint, keys },
+      { kind: "web", endpoint, keys },
       Date.now(),
     );
     logInfo("notification.subscription.saved");
@@ -114,11 +115,56 @@ export const deletePushSubscriptionOperation = defineOperation({
   output: notificationSettingsSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
   run: async (viewer, { endpoint }, { app }) => {
-    await deletePushSubscription(app.sql.db(), viewer.id, endpoint);
+    await deletePushToken(app.sql.db(), viewer.id, {
+      kind: "web",
+      address: endpoint,
+    });
     logInfo("notification.subscription.deleted");
     return await readSettings(app, viewer.id);
   },
   api: { method: "DELETE", path: "/api/notifications/subscriptions" },
+});
+
+export const saveApnsTokenOperation = defineOperation({
+  name: "saveApnsToken",
+  description:
+    "Save an Apple push token for notifications, widget reloads, or Live Activity starts.",
+  input: apnsTokenBodySchema,
+  output: notificationSettingsSchema,
+  annotations: writeAnnotations,
+  run: async (viewer, token, { app }) => {
+    const { apns } = app;
+    if (!apns) {
+      throwApiError(503, "Apple push notifications are not configured.");
+    }
+    if (
+      token.bundleId !== apns.topic &&
+      !token.bundleId.startsWith(`${apns.topic}.`)
+    ) {
+      throwApiError(
+        400,
+        `The bundle ID must be ${apns.topic} or start with it.`,
+      );
+    }
+    await savePushToken(app.sql.db(), viewer.id, token, Date.now());
+    logInfo("notification.subscription.saved");
+    return await readSettings(app, viewer.id);
+  },
+  api: { method: "POST", path: "/api/notifications/apns-tokens" },
+});
+
+export const deleteApnsTokenOperation = defineOperation({
+  name: "deleteApnsToken",
+  description: "Delete an Apple push token.",
+  input: apnsTokenDeleteBodySchema,
+  output: notificationSettingsSchema,
+  annotations: { ...writeAnnotations, destructiveHint: true },
+  run: async (viewer, { kind, token }, { app }) => {
+    await deletePushToken(app.sql.db(), viewer.id, { kind, address: token });
+    logInfo("notification.subscription.deleted");
+    return await readSettings(app, viewer.id);
+  },
+  api: { method: "DELETE", path: "/api/notifications/apns-tokens" },
 });
 
 export const sendTestNotificationOperation = defineOperation({
@@ -152,5 +198,7 @@ export const notificationOperations: readonly SignedInOperation[] = [
   saveNotificationScheduleOperation,
   savePushSubscriptionOperation,
   deletePushSubscriptionOperation,
+  saveApnsTokenOperation,
+  deleteApnsTokenOperation,
   sendTestNotificationOperation,
 ];

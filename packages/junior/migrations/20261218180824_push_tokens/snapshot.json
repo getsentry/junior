@@ -1,0 +1,437 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ccc21e2d-606b-4ea8-99cb-70fae21f0c99",
+  "prevIds": ["54f7b62b-3b20-42a4-a1f4-e6fb185a95e0"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_push_tokens"],
+      "writes": [
+        "s|tbl|public.junior_push_tokens",
+        "n|tbl|public.junior_push_tokens",
+        "e|tbl|public.junior_push_tokens",
+        "n|rel|public.junior_push_tokens",
+        "n|type|public.junior_push_tokens",
+        "n|rel|public.junior_push_tokens_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_push_tokens",
+        "junior_push_tokens_kind_address_uidx"
+      ],
+      "writes": [
+        "s|idx|public.junior_push_tokens_kind_address_uidx",
+        "n|idx|public.junior_push_tokens_kind_address_uidx",
+        "e|idx|public.junior_push_tokens_kind_address_uidx",
+        "n|rel|public.junior_push_tokens_kind_address_uidx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_push_tokens",
+        "n|sch|public",
+        "n|col|public.junior_push_tokens.kind",
+        "n|col|public.junior_push_tokens.address"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_push_tokens",
+        "junior_push_tokens_user_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_push_tokens_user_idx",
+        "n|idx|public.junior_push_tokens_user_idx",
+        "e|idx|public.junior_push_tokens_user_idx",
+        "n|rel|public.junior_push_tokens_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_push_tokens",
+        "n|sch|public",
+        "n|col|public.junior_push_tokens.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_push_tokens",
+        "junior_push_tokens_thread_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_push_tokens_thread_idx",
+        "n|idx|public.junior_push_tokens_thread_idx",
+        "e|idx|public.junior_push_tokens_thread_idx",
+        "n|rel|public.junior_push_tokens_thread_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_push_tokens",
+        "n|sch|public",
+        "n|col|public.junior_push_tokens.thread_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_push_tokens"],
+      "writes": [
+        "s|fk|public.junior_push_tokens.junior_push_tokens_user_id_junior_users_id_fkey",
+        "n|fk|public.junior_push_tokens.junior_push_tokens_user_id_junior_users_id_fkey",
+        "e|fk|public.junior_push_tokens.junior_push_tokens_user_id_junior_users_id_fkey",
+        "n|con|public.junior_push_tokens.junior_push_tokens_user_id_junior_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_push_tokens",
+        "n|sch|public",
+        "n|tbl|public.junior_users",
+        "n|sch|public",
+        "n|col|public.junior_push_tokens.user_id",
+        "n|col|public.junior_users.id",
+        "e|uniqueness|public.junior_users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_push_tokens"],
+      "writes": [
+        "s|fk|public.junior_push_tokens.junior_push_tokens_thread_id_junior_threads_thread_id_fkey",
+        "n|fk|public.junior_push_tokens.junior_push_tokens_thread_id_junior_threads_thread_id_fkey",
+        "e|fk|public.junior_push_tokens.junior_push_tokens_thread_id_junior_threads_thread_id_fkey",
+        "n|con|public.junior_push_tokens.junior_push_tokens_thread_id_junior_threads_thread_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_push_tokens",
+        "n|sch|public",
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_push_tokens.thread_id",
+        "n|col|public.junior_threads.thread_id",
+        "e|uniqueness|public.junior_threads.thread_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_push_tokens",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "address",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "p256dh",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "auth",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "environment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "bundle_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "thread_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_kind_address_uidx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "address",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_thread_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"thread_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_user_id_junior_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_thread_id_junior_threads_thread_id_fkey",
+        "nameExplicit": false,
+        "columns": ["thread_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_threads",
+        "columnsTo": ["thread_id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "junior_push_tokens_kind_fields",
+        "value": "case \"kind\"\n        when 'web' then \"p256dh\" is not null and \"auth\" is not null and \"environment\" is null and \"bundle_id\" is null and \"thread_id\" is null\n        when 'apns' then \"environment\" is not null and \"bundle_id\" is not null and \"p256dh\" is null and \"auth\" is null and \"thread_id\" is null\n        when 'apns_widget' then \"environment\" is not null and \"bundle_id\" is not null and \"p256dh\" is null and \"auth\" is null and \"thread_id\" is null\n        when 'apns_live_activity_start' then \"environment\" is not null and \"bundle_id\" is not null and \"p256dh\" is null and \"auth\" is null and \"thread_id\" is null\n        when 'apns_live_activity' then \"environment\" is not null and \"bundle_id\" is not null and \"p256dh\" is null and \"auth\" is null and \"thread_id\" is not null\n        else false\n      end",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

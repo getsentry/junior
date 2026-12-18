@@ -1,6 +1,12 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
+import {
+  createECDH,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  type ECDH,
+} from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createRequire } from "node:module";
 import {
@@ -28,8 +34,9 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
+  listPushTokens,
   saveNotificationSchedule,
-  savePushSubscription,
+  savePushToken,
 } from "@/chat/notifications/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -113,10 +120,11 @@ async function anaWithPhone(app: AppContext): Promise<User> {
 }
 
 async function addPhone(app: AppContext, ana: User): Promise<void> {
-  await savePushSubscription(
+  await savePushToken(
     app.sql.db(),
     ana.id,
     {
+      kind: "web",
       endpoint: PUSH_URL,
       keys: {
         auth: phone.auth.toString("base64url"),
@@ -331,6 +339,56 @@ describe("inbox item push", () => {
     });
   });
 
+  it("saves Apple push tokens only for the app's bundle IDs", async () => {
+    const { privateKey } = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+    });
+    const apnsApp = patchConfig(appContext, {
+      apns: {
+        keyId: "KEY1234567",
+        privateKey: privateKey.export({
+          format: "pem",
+          type: "pkcs8",
+        }) as string,
+        teamId: "TEAM123456",
+      },
+    });
+    const ana = await person(apnsApp, "ana@example.com");
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      context.set("viewer", ana);
+      await next();
+    });
+    api.route("/", createJuniorApi({ app: apnsApp }));
+    const token = "ab".repeat(32);
+    const request = (method: string, body: Record<string, string>) =>
+      api.request("http://localhost/api/notifications/apns-tokens", {
+        body: JSON.stringify({ token, ...body }),
+        headers: { "content-type": "application/json" },
+        method,
+      });
+    const save = (body: Record<string, string>) =>
+      request("POST", { environment: "development", ...body });
+    expect((await save({ bundleId: "com.example.other" })).status).toBe(400);
+    expect((await save({ bundleId: "io.sentry.junior" })).status).toBe(200);
+    expect(
+      (
+        await save({
+          bundleId: "io.sentry.junior.widgets",
+          kind: "apns_widget",
+        })
+      ).status,
+    ).toBe(200);
+    const kinds = async () =>
+      (await listPushTokens(apnsApp.sql.db(), ana.id, ["apns", "apns_widget"]))
+        .map((stored) => stored.kind)
+        .sort();
+    expect(await kinds()).toEqual(["apns", "apns_widget"]);
+
+    expect((await request("DELETE", { kind: "apns" })).status).toBe(200);
+    expect(await kinds()).toEqual(["apns_widget"]);
+  });
+
   it("pushes a plugin item again on the same item when its ask changes", async () => {
     const { context: configured } = await createTestApp({
       plugins: defineJuniorPlugins([
@@ -407,7 +465,7 @@ describe("inbox item push", () => {
     ).toEqual([item]);
 
     await patched.sql.db().insert(juniorInboxItemDeliveries).values({
-      channel: "web_push",
+      channel: "push",
       createdAt: new Date(),
       event: "wake",
       itemId: item!.id,
@@ -534,7 +592,7 @@ describe("inbox item push", () => {
         .where(
           and(
             eq(juniorInboxItemDeliveries.itemId, itemId),
-            eq(juniorInboxItemDeliveries.channel, "web_push"),
+            eq(juniorInboxItemDeliveries.channel, "push"),
           ),
         );
 

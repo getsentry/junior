@@ -153,6 +153,15 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
 | `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
 
+Set the three APNs keys to send push notifications to the Junior iOS app. Create a token-based (`.p8`) key for Apple Push Notifications in your Apple Developer account.
+
+| Variable                  | Required    | Purpose                                                                  |
+| ------------------------- | ----------- | ------------------------------------------------------------------------ |
+| `JUNIOR_APNS_KEY_ID`      | Conditional | ID of the APNs key. Required for iOS push notifications.                 |
+| `JUNIOR_APNS_TEAM_ID`     | Conditional | Apple Developer team ID. Required for iOS push notifications.            |
+| `JUNIOR_APNS_PRIVATE_KEY` | Conditional | Contents of the `.p8` key file. Required for iOS push notifications.     |
+| `JUNIOR_APNS_TOPIC`       | No          | Bundle ID of the iOS app. Defaults to `io.sentry.junior`.                |
+
 ## Artifacts
 
 Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
