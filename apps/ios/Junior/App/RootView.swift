@@ -62,6 +62,10 @@ struct RootView: View {
       openDictationIfRequested()
     }
     .onChange(of: app.dictationRequested, initial: true) { openDictationIfRequested() }
+    // Universal links to the dashboard (Junior.entitlements).
+    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+      if let url = activity.webpageURL { window.open(webpageURL: url) }
+    }
     .environment(window)
     .environment(inbox)
     .environment(dictationHandoff)

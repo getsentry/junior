@@ -70,6 +70,16 @@ public final class WindowModel {
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
   }
 
+  /// Open a universal link: a page of this server's dashboard here, and a
+  /// link to another server in the default browser.
+  public func open(webpageURL url: URL) {
+    if let path = app.server.dashboardPath(of: url) {
+      open(dashboardPath: path)
+    } else {
+      show(url)
+    }
+  }
+
   public func openThread(_ id: ThreadID) {
     place = .threads
     path = [.thread(id)]
