@@ -30,6 +30,9 @@ public final class AppModel {
   public var sendsAfterCountdown: Bool {
     didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
   }
+  /// After how long with no update a Live Activity shows as stale, from
+  /// Junior's Live Activity settings.
+  public internal(set) var liveActivityStaleMinutes = 60
 
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a

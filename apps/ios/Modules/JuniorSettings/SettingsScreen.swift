@@ -13,8 +13,8 @@ public struct SettingsScreen: View {
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
-  @State private var pinnedThreads: Bool?
-  @State private var pinnedThreadsError: String?
+  @State private var liveActivitySettings: LiveActivitySettings?
+  @State private var liveActivityError: String?
 
   /// The seconds without new words before dictation sends by itself.
   private static let countdownRange = 1...15
@@ -97,17 +97,35 @@ public struct SettingsScreen: View {
           ) {
             Toggle(
               isOn: Binding(
-                get: { pinnedThreads ?? false },
-                set: { pinned in Task { await savePinnedThreads(pinned) } })
+                get: { liveActivitySettings?.pinnedThreads ?? false },
+                set: { pinned in Task { await saveLiveActivitySettings(["pinnedThreads": .bool(pinned)]) } })
             ) {
               Text("Show pinned threads").type(.sm).foregroundStyle(Tokens.text)
             }
-            .disabled(pinnedThreads == nil)
-            if let pinnedThreadsError {
-              Text(pinnedThreadsError).type(.xs).foregroundStyle(Tokens.textMuted)
+            .disabled(liveActivitySettings == nil)
+            HStack {
+              Text("Show as stale with no update for").type(.sm).foregroundStyle(Tokens.text)
+              Spacer()
+              Picker(
+                "Show as stale with no update for",
+                selection: Binding(
+                  get: { liveActivitySettings?.staleMinutes ?? app.liveActivityStaleMinutes },
+                  set: { minutes in
+                    Task { await saveLiveActivitySettings(["staleMinutes": .number(Double(minutes))]) }
+                  })
+              ) {
+                ForEach(staleMinuteChoices, id: \.self) { minutes in
+                  Text(Self.minutesLabel(minutes)).tag(minutes)
+                }
+              }
+              .labelsHidden()
+            }
+            .disabled(liveActivitySettings == nil)
+            if let liveActivityError {
+              Text(liveActivityError).type(.xs).foregroundStyle(Tokens.textMuted)
             }
           }
-          .task { pinnedThreads = try? await app.liveActivityPinnedThreads() }
+          .task { liveActivitySettings = try? await app.liveActivitySettings() }
           card(
             "Done threads",
             description: "Archive your completed threads now. Archive applies to everyone in them."
@@ -192,15 +210,23 @@ public struct SettingsScreen: View {
     }
   }
 
-  private func savePinnedThreads(_ pinned: Bool) async {
-    let before = pinnedThreads
-    pinnedThreads = pinned
+  /// The choices of Junior's dashboard, and the saved value if it is not one.
+  private var staleMinuteChoices: [Int] {
+    Array(Set([15, 30, 60, 120, 240, 480] + [liveActivitySettings?.staleMinutes].compactMap { $0 })).sorted()
+  }
+
+  private static func minutesLabel(_ minutes: Int) -> String {
+    if minutes < 60 { return "\(minutes) minutes" }
+    let hours = minutes / 60
+    return hours == 1 ? "1 hour" : "\(hours) hours"
+  }
+
+  private func saveLiveActivitySettings(_ changes: [String: JSONValue]) async {
     do {
-      pinnedThreads = try await app.setLiveActivityPinnedThreads(pinned)
-      pinnedThreadsError = nil
+      liveActivitySettings = try await app.saveLiveActivitySettings(changes)
+      liveActivityError = nil
     } catch {
-      pinnedThreads = before
-      pinnedThreadsError = "Could not save. Try again."
+      liveActivityError = "Could not save. Try again."
     }
   }
 
