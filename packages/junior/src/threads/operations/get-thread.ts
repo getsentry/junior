@@ -4,7 +4,10 @@ import { throwApiError } from "@/api/http";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadDetail } from "@/threads/detail";
-import { readThreadEventPageAfter } from "@/threads/event-page";
+import {
+  cutThreadEventPage,
+  readThreadEventPageAfter,
+} from "@/threads/event-page";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import {
   mcpThread,
@@ -48,17 +51,16 @@ async function readMessagesAfter(
     threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events, authors);
-  const messages = await withMcpReactions(
-    app.sql.db(),
-    threadId,
-    scanned.slice(0, AFTER_MESSAGE_LIMIT),
+  const { items, seq, hasMore } = cutThreadEventPage(
+    page,
+    afterSeq,
+    mcpMessages(page.events, authors),
+    AFTER_MESSAGE_LIMIT,
   );
-  const cut = scanned.length > messages.length;
   return {
-    messages,
-    hasMore: cut || page.nextSeq !== undefined,
-    seq: cut ? messages.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    messages: await withMcpReactions(app.sql.db(), threadId, items),
+    hasMore,
+    seq,
   };
 }
 

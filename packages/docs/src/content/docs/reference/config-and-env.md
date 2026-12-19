@@ -368,28 +368,47 @@ npx --yes @sentry/junior acp setup
 ```
 
 Enter your deployment URL, such as `https://junior.example.com`, or the full
-endpoint URL. Use HTTPS except for a local test server. Enter the verification
-code from the terminal in your browser and sign in. Junior saves the endpoint
-in `~/.config/junior/acp-url` after sign-in succeeds. To change it, run setup
-again and reconnect.
+endpoint URL. Use HTTPS except for a local test server. On a desktop, open
+the link on the same computer. Sign in with Google, check the account, and
+select **Connect**. Your browser returns to the bridge on `127.0.0.1`.
+You do not need to type a code.
+
+Over SSH or on a machine without a desktop, enter the code from the client
+or terminal in your browser. To use this method on any machine, run
+`junior acp setup --device-code`. Older deployments also ask for a code.
+
+Junior saves the endpoint in `~/.config/junior/acp-url` after sign-in succeeds.
+To change it, run setup again and reconnect.
 
 To override the saved endpoint for one launch, append `--url` and the full
 endpoint URL to the agent command, or set `JUNIOR_ACP_URL` in the process
 environment. The flag takes priority. The bridge ignores project `.env` files.
 
-If you need to sign in again, look for the link and code in the client.
-If the client lacks URL elicitation, the bridge opens the sign-in page and
-sends a desktop notification with the code. You can also find the link and
-code in `~/.config/junior/acp-bridge.log`. Keep this file private.
+If you need to sign in again, look for the link in your client. If the client
+lacks URL elicitation, the bridge opens the sign-in page. For code sign-in,
+look for the code in a desktop notification or `~/.config/junior/acp-bridge.log`.
+Keep this file private.
 
 ### Connection reuse
 
 The bridge shares one background process per endpoint across local clients.
-It stores the connection in a user-only file in `~/.config/junior`. If you set
-`XDG_CONFIG_HOME`, the bridge uses `$XDG_CONFIG_HOME/junior` for all its files.
-The connection is valid for 24 hours. The process stops after 12 idle hours.
-After an upgrade, the next launch replaces the old process. Reconnect any
-clients that used it.
+The process stops after 12 idle hours. The next launch uses your saved sign-in.
+After an upgrade, reconnect clients that used the old process.
+
+The bridge saves credentials in a file that only your user can read in
+`~/.config/junior`. If you set `XDG_CONFIG_HOME`, the bridge uses
+`$XDG_CONFIG_HOME/junior` for all its files. Keep these files private.
+
+Junior renews access automatically during use. Each renewal replaces the
+one-hour access credential and the refresh token. Sign in again after 30 days
+without an accepted prompt. Background checks do not extend this period.
+If you signed in before the upgrade, sign in once when the old connection expires.
+
+To revoke access for all local clients that share this endpoint, run
+`junior acp logout`. If you use a different endpoint, run
+`junior acp logout --url https://junior.example.com/api/acp` with its URL.
+The bridge keeps the saved endpoint. To connect again, use your client's
+sign-in command or run `junior acp setup`.
 
 ### Protocol support
 
@@ -404,7 +423,7 @@ credentials, before it sends a request to Junior. Direct HTTP clients should
 send an empty `mcpServers` list. Junior ignores entries in that list and does
 not store them.
 
-ACP stores short-lived connection, authorization, and stream records in the
+ACP stores connection, authorization, refresh, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to
 one process. A live SSE request ends at the deployment request limit. A client

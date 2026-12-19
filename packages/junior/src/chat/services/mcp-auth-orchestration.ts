@@ -201,6 +201,8 @@ export function createMcpAuthOrchestration(
         {
           authorization: input.authorization,
           channelId: authSession.channelId,
+          provider,
+          state: authSession.authSessionId,
           threadTs: authSession.threadTs,
           userId: authSession.userId,
         },

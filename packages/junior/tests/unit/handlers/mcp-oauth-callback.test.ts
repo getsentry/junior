@@ -21,8 +21,8 @@ import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
-import type { AppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
+import { signInBrowserCookie } from "../../fixtures/oauth-gateway";
 import { useDatabase } from "../../fixtures/sql";
 import {
   EVAL_MCP_AUTH_ORIGIN,
@@ -48,17 +48,22 @@ let waitUntil: WaitUntilCollector;
 
 async function callback(
   query: string,
-  app: AppContext = testApp(),
+  { openedLink = true } = {},
 ): Promise<Response> {
+  const app = testApp();
+  const state = new URLSearchParams(query).get("state");
+  const cookie =
+    state && openedLink ? await signInBrowserCookie(app, state) : "";
   return await GET(
     app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
-      { method: "GET" },
+      { headers: { cookie } },
     ),
     PROVIDER,
     {
-      botName: testApp().config.bot.name,
+      botName: app.config.bot.name,
+      callback: "gateway",
       engineCtx: createEngineContext(app),
     },
   );
@@ -210,6 +215,22 @@ describe("mcp oauth callback handler", () => {
       "This authorization link is no longer active.",
     );
     expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
+  });
+
+  it.each([
+    "code=auth-code&state=state-123",
+    "error=access_denied&state=state-123",
+  ])("refuses a browser that did not open the link: %s", async (query) => {
+    await putSlackAuthSession("state-123");
+
+    const response = await callback(query, { openedLink: false });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Not started in this browser");
+    expect(await getMcpAuthSession(testApp(), "state-123")).toBeDefined();
+    expect(
+      await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER),
+    ).toBeUndefined();
   });
 
   it("rechecks the exact attempt inside shared credential mutations", async () => {

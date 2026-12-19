@@ -47,6 +47,7 @@ import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
 import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
+import { gatewayRedirect, type GatewayRedirect } from "./oauth-gateway";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
 import {
@@ -368,6 +369,18 @@ export async function createEngineFixture({
     await coreWakes.sendDue();
   };
 
+  const openLink = async (link: string) =>
+    gatewayRedirect(await deployed.app.request(link));
+
+  const finishSignIn = async ({ cookie, providerUrl }: GatewayRedirect) => {
+    const approval = await fetch(providerUrl, { redirect: "manual" });
+    const callback = approval.headers.get("location");
+    if (!callback) {
+      throw new Error(`The provider returned ${approval.status}`);
+    }
+    return await deployed.app.request(callback, { headers: { cookie } });
+  };
+
   const heartbeat = async () => {
     const response = await deployed.app.request(
       new Request("http://fixture.localhost/api/internal/heartbeat", {
@@ -432,13 +445,10 @@ export async function createEngineFixture({
     },
     wakesRetriedByQueue: () => coreDelays.failedPushes(),
     coreQueueRetries: () => coreDelays.retries(),
+    openLink,
+    finishSignIn,
     approve: async (link: string) => {
-      const approval = await fetch(link, { redirect: "manual" });
-      const location = approval.headers.get("location");
-      if (!location) {
-        throw new Error(`The authorization link returned ${approval.status}`);
-      }
-      const response = await deployed.app.request(location);
+      const response = await finishSignIn(await openLink(link));
       if (!response.ok) {
         throw new Error(`The OAuth callback returned ${response.status}`);
       }
