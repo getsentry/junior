@@ -17,7 +17,7 @@ import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { logException, withLogContext } from "@/chat/logging";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded, hasTurnStarted } from "@/threads/turn-lifecycle";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
@@ -48,10 +48,10 @@ async function runCoreTurnEndTasks(
   send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  if (!turn?.startedAt) {
+  if (!turn || !(await hasTurnStarted(ctx, turn))) {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
+  if (!(await hasTurnEnded(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
   const [found, rootThreadId] = await Promise.all([

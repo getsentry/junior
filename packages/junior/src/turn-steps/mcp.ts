@@ -67,7 +67,6 @@ export function openTurnMcp(
     getConfiguration: () => ({}),
     ...signIn?.input,
   });
-  const signInProviders = new Set<string>();
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -75,11 +74,8 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: async (provider, _error, context) => {
-      const handled = await mcpAuth.onAuthorizationRequired(provider, context);
-      if (handled) signInProviders.add(provider);
-      return handled;
-    },
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
     beforeToolCall: (input) =>
       pluginHooks.beforeMcpTool({ ...input, threadId }),
     onToolSuccess: (input) => pluginHooks.afterMcpTool({ ...input, threadId }),
@@ -126,10 +122,8 @@ export function openTurnMcp(
       ].sort((left, right) => left.provider.localeCompare(right.provider));
     },
     pendingSignIn(provider) {
-      const pause = mcpAuth.getPendingPause();
-      return pause && signIn && signInProviders.has(provider)
-        ? { pause, waiter: signIn.waiter }
-        : undefined;
+      const pause = mcpAuth.getPendingPause(provider);
+      return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;
     },
     async close() {
       try {

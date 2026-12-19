@@ -26,7 +26,13 @@ type Stalled = {
 export async function sweepTurns(
   ctx: Pick<
     EngineContext,
-    "executor" | "queue" | "reportTurnEnded" | "queueSecret" | "tracer" | "log"
+    | "executor"
+    | "queue"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
+    | "queueSecret"
+    | "tracer"
+    | "log"
   >,
 ): Promise<void> {
   await ctx.tracer.withSpan(

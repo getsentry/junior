@@ -7,9 +7,10 @@ import {
   promptEndpoint,
   savedEndpoint,
   setupAgent,
+  parseEndpoint,
   signInAndSave,
 } from "./acp-bridge/setup";
-import { createAcpBridge } from "./acp-bridge/bridge";
+import { ACP_LOGOUT_METHOD, createAcpBridge } from "./acp-bridge/bridge";
 import {
   acpUrlPaths,
   createFileAcpConnectionStore,
@@ -22,12 +23,13 @@ import {
   runAcpDaemon,
   spawnAcpDaemon,
 } from "./acp-bridge/daemon";
+import { desktopAvailable, desktopNotification } from "./acp-bridge/loopback";
 import { createDesktopSignIn } from "./acp-bridge/sign-in";
 
 const DAEMON_IDLE_MS = 12 * 60 * 60 * 1000;
 
 export const ACP_USAGE =
-  "usage: junior acp setup\n       junior acp [--url <https://host/api/acp>]\n       JUNIOR_ACP_URL=<url> junior acp";
+  "usage: junior acp setup [--device-code]\n       junior acp logout [--url <https://host/api/acp>]\n       junior acp [--url <https://host/api/acp>]\n       JUNIOR_ACP_URL=<url> junior acp";
 
 export function parseAcpUrl(
   argv: string[],
@@ -46,12 +48,7 @@ export function parseAcpUrl(
       return undefined;
     }
   }
-  if (!url || !URL.canParse(url)) return undefined;
-  const parsed = new URL(url);
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return undefined;
-  }
-  return parsed.href;
+  return url ? parseEndpoint(url)?.href : undefined;
 }
 
 function createLog(configDir: string): (line: string) => void {
@@ -82,15 +79,17 @@ export async function runAcp(
   const configDir = defaultAcpConfigDir(env);
   const daemon = env["JUNIOR_ACP_DAEMON"] === "1";
   const command = argv.join(" ").trim();
-  const setup = command === "setup" || command === "acp setup";
+  const logout = argv[0] === "logout";
+  const setup = /^(?:acp )?setup(?: --device-code)?$/.test(command);
   let url: string | undefined;
+  const args = logout ? argv.slice(1) : argv;
   if (setup) {
     url = daemon ? parseAcpUrl([], env) : await promptEndpoint();
-  } else if (command || env["JUNIOR_ACP_URL"]?.trim()) {
-    url = parseAcpUrl(argv, env);
+  } else if (args.length || env["JUNIOR_ACP_URL"]?.trim()) {
+    url = parseAcpUrl(args, env);
   } else {
     url = await savedEndpoint(configDir);
-    if (!url) {
+    if (!url && !logout) {
       const stream = acp.ndJsonStream(
         Writable.toWeb(process.stdout),
         nodeReadableStream(process.stdin),
@@ -103,8 +102,8 @@ export async function runAcp(
     process.stderr.write(`${ACP_USAGE}\n`);
     return 1;
   }
-  const log = createLog(configDir);
   const paths = acpUrlPaths(configDir, url);
+  const log = createLog(configDir);
   const version = await acpDaemonVersion();
   if (daemon) {
     await runAcpDaemon({
@@ -127,12 +126,24 @@ export async function runAcp(
     startDaemon: () => spawnAcpDaemon({ ...env, JUNIOR_ACP_URL: url }),
     version,
   });
-  if (setup) {
+  if (desktopAvailable(env) && !command.endsWith("--device-code")) {
+    socket.write(JSON.stringify(desktopNotification) + "\n");
+  }
+  if (setup || logout) {
     try {
       const stream = acp.ndJsonStream(
         Writable.toWeb(socket),
         nodeReadableStream(socket),
       );
+      if (logout) {
+        await acp
+          .client({ name: "junior-logout" })
+          .connectWith(stream, async (client) => {
+            await client.request(ACP_LOGOUT_METHOD, {});
+          });
+        process.stderr.write("Signed out of ACP.\n");
+        return 0;
+      }
       await signInAndSave({
         stream,
         configDir,

@@ -1,3 +1,4 @@
+import { recordInputParticipants } from "@/threads/sql/history";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -416,7 +417,7 @@ describe("conversation archive API", () => {
       ]);
     }
 
-    const startTurn = (
+    const startTurn = async (
       threadId: string,
       messageId: string,
       message: {
@@ -425,8 +426,8 @@ describe("conversation archive API", () => {
         text: string;
       },
       createdAtMs: number,
-    ) =>
-      testApp().stores.events.append(threadId, [
+    ) => {
+      await testApp().stores.events.append(threadId, [
         {
           createdAtMs,
           data: { ...message, messageId, role: "user", type: "message" },
@@ -443,6 +444,8 @@ describe("conversation archive API", () => {
           idempotencyKey: `turn:${messageId}:started`,
         },
       ]);
+      await recordInputParticipants(testApp().sql, threadId, [messageId]);
+    };
     expect((await archive(rootId, true, lastSeenAt, true)).status).toBe(200);
     const archivedTree = [threadId, ...taskSubtree].sort();
     await expect(archivedChildIds()).resolves.toEqual(archivedTree);

@@ -18,8 +18,8 @@ import {
   type ThreadMessageProvenance,
 } from "@/threads/provenance";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
-import { turnStartedKey } from "@/threads/turn-keys";
-import { turnEndStatus } from "@/threads/sql/stored-status";
+import { turnStartedKey } from "@/core/turn/started";
+import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
 import type { WebActor } from "@/chat/actor";
@@ -529,10 +529,6 @@ export async function loadHistory(
       messages: agentHistory,
       provenance: agentProvenance,
     });
-    message.threadMessage.meta = {
-      ...message.threadMessage.meta,
-      replied: true,
-    };
 
     for (const [replyIndex, historyReply] of turn.replies.entries()) {
       const repliedAtMs = tick();
@@ -571,7 +567,6 @@ export async function loadHistory(
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {
-          replied: true,
           source: conversation.surface,
           ...(slackTs ? { slackTs } : undefined),
         },
@@ -635,17 +630,16 @@ export async function loadHistory(
     }
     const outcome = turn.replies.length > 0 ? "success" : "no_reply";
     const status = turnEndStatus({ outcome });
-    await events.append(
-      threadId,
-      [
-        {
-          idempotencyKey: turnTerminalKey(turnId),
-          createdAtMs: tick(),
-          data: { type: "turn_completed", turnId, outcome },
-        },
-      ],
-      status ? { status: { status, endedTurnId: turnId } } : {},
-    );
+    await events.append(threadId, [
+      {
+        idempotencyKey: turnTerminalKey(turnId),
+        createdAtMs: tick(),
+        data: { type: "turn_completed", turnId, outcome },
+      },
+    ]);
+    if (status) {
+      await setThreadStatus(appContext.sql.db(), [threadId], { status });
+    }
   }
   /* oxlint-enable no-await-in-loop */
 

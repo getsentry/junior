@@ -15,7 +15,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { findInputTurn } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded } from "@/threads/turn-lifecycle";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
@@ -84,7 +84,7 @@ async function settleDispatchTurn(
   if (turn?.state !== "completed") {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(engineCtx, turn))) {
+  if (!(await hasTurnEnded(engineCtx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
   const replies = await settledTurnReplies(engineCtx, turn.turnId);

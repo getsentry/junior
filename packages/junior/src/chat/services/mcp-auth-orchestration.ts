@@ -77,14 +77,14 @@ export interface McpAuthOrchestration {
     context?: McpAuthorizationContext,
   ) => Promise<boolean>;
   discardSignIn: (provider: string) => Promise<void>;
-  getPendingPause: () => McpAuthorizationPauseError | undefined;
+  getPendingPause: (provider: string) => McpAuthorizationPauseError | undefined;
 }
 
 export function createMcpAuthOrchestration(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
-  let pendingPause: McpAuthorizationPauseError | undefined;
+  const pendingPauses = new Map<string, McpAuthorizationPauseError>();
   const signIns = new Map<string, Promise<boolean>>();
   const authSessionIdsByProvider = new Map<string, string>();
   const botAuthProviders = new Set<string>();
@@ -201,6 +201,8 @@ export function createMcpAuthOrchestration(
         {
           authorization: input.authorization,
           channelId: authSession.channelId,
+          provider,
+          state: authSession.authSessionId,
           threadTs: authSession.threadTs,
           userId: authSession.userId,
         },
@@ -226,11 +228,14 @@ export function createMcpAuthOrchestration(
         authSessionId: activeAuthSessionId,
       },
     });
-    pendingPause = new McpAuthorizationPauseError(
+    pendingPauses.set(
       provider,
-      providerLabel,
-      reused ? "link_already_sent" : "link_sent",
-      describeAuthorizationReason(context) ?? input.userMessage,
+      new McpAuthorizationPauseError(
+        provider,
+        providerLabel,
+        reused ? "link_already_sent" : "link_sent",
+        describeAuthorizationReason(context) ?? input.userMessage,
+      ),
     );
     return true;
   };
@@ -241,9 +246,6 @@ export function createMcpAuthOrchestration(
   ): Promise<boolean> => {
     if (botAuthProviders.has(provider)) {
       return false;
-    }
-    if (pendingPause) {
-      return true;
     }
     let signIn = signIns.get(provider);
     if (!signIn) {
@@ -265,6 +267,6 @@ export function createMcpAuthOrchestration(
     serviceAccountProviderFactory,
     onAuthorizationRequired,
     discardSignIn,
-    getPendingPause: () => pendingPause,
+    getPendingPause: (provider) => pendingPauses.get(provider),
   };
 }

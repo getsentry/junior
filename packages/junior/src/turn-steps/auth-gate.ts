@@ -20,6 +20,10 @@ import {
   startOAuthFlow,
 } from "@/chat/oauth-flow";
 import {
+  OAUTH_LINK_REUSE_WINDOW_MS,
+  wasOAuthBrowserRefusedSince,
+} from "@/chat/oauth-gateway";
+import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
 } from "@/chat/services/auth-pause";
@@ -36,7 +40,7 @@ import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import { addOutboxRows } from "@/core/turn/outbox";
-import { compat__writeSignInNotice } from "@/delivery/compat__turn-ended";
+import { writeSignInNotice } from "@/delivery/turn-notices";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -296,7 +300,7 @@ async function recordAuthPauseNotice(
     args.request || undefined,
   );
   await executor.transaction(async () => {
-    const eventSeq = await compat__writeSignInNotice(
+    const eventSeq = await writeSignInNotice(
       { executor, state: app.state },
       {
         botName: app.config.bot.name,
@@ -389,8 +393,6 @@ async function sendLink(
   return { reused };
 }
 
-const LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
-
 export async function reusableLink(
   { app, executor }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
@@ -424,7 +426,12 @@ export async function reusableLink(
   if (
     !sent ||
     sent.data.scope !== target.scope ||
-    sent.createdAtMs + LINK_REUSE_WINDOW_MS <= Date.now()
+    sent.createdAtMs + OAUTH_LINK_REUSE_WINDOW_MS <= Date.now() ||
+    (await wasOAuthBrowserRefusedSince(
+      app,
+      { credentialUserId: target.actorId, provider: target.provider },
+      sent.createdAtMs,
+    ))
   ) {
     return undefined;
   }

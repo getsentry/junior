@@ -1,10 +1,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import { replyText } from "@/core/turn/replies";
-import {
-  compat__noticeText,
-  compat__writeReplySettled,
-} from "@/delivery/compat__turn-ended";
+import { compat__writeReplySettled } from "@/delivery/compat__turn-ended";
+import { noticeText } from "@/delivery/turn-notices";
 import { recordReplyFailed } from "@/delivery/reply-failed";
 import { deliveryStreamLockKey } from "@/delivery/retry";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
@@ -94,7 +92,7 @@ async function abandonStream(
   for (const row of rows) {
     const event = events.find((each) => each.seq === row.eventSeq);
     const text =
-      event && !compat__noticeText(event)
+      event && !noticeText(event)
         ? (replyText(event) ?? runAnswerReplyText(event))
         : undefined;
     if (text === undefined) continue;

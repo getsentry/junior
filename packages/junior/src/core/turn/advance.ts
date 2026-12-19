@@ -20,6 +20,7 @@ import {
 } from "@/core/turn/failure";
 import {
   findTurnInputs,
+  findUnreadInputs,
   type TurnInputRecord,
   type UnreadInput,
 } from "@/core/turn/inbox";
@@ -49,6 +50,7 @@ import { announceWait, expireWaits } from "@/core/turn/wait";
 import { whileLeased } from "@/core/turn/lease-watch";
 import { publishWake } from "@/core/turn/wake";
 import { readEventCursor } from "@/thread-events/store";
+import type { TurnStartFacts } from "@/core/turn/started";
 
 export const STEP_DEADLINE_BUFFER_MS = 20_000;
 
@@ -83,7 +85,15 @@ export type AdvanceTurnOptions = {
   maxAttempts: number;
   maxModelAttempts: number;
   timeLimitMs: number;
-  beforeInputsRead?: (
+  beforeInputsTaken?: (
+    turn: ClaimedTurn,
+    inputs: UnreadInput[],
+  ) => Promise<TurnStartFacts>;
+  recordInputMessages?: (
+    turn: ClaimedTurn,
+    inputs: UnreadInput[],
+  ) => Promise<void>;
+  afterInputsTaken?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
@@ -125,6 +135,7 @@ export async function advanceThread(
     | "leaseMs"
     | "reportTurnEnded"
     | "recordTurnEnd"
+    | "recordTurnsChanged"
     | "log"
   >,
   { threadId }: Wake,
@@ -193,6 +204,7 @@ type EndContext = Pick<
   | "tracer"
   | "reportTurnEnded"
   | "recordTurnEnd"
+  | "recordTurnsChanged"
   | "log"
 >;
 
@@ -214,11 +226,7 @@ export async function runNextStep(
   const { executor, queue, owner, queueSecret, tracer, reportTurnEnded, log } =
     ctx;
   const { deadlineAtMs } = bounds;
-  await placeInputs(
-    { executor, queue, queueSecret, tracer, reportTurnEnded },
-    threadId,
-    options.placement,
-  );
+  await placeInputs(ctx, threadId, options.placement);
   const open = await findOpenTurn({ executor }, threadId);
   if (!open) {
     return "idle";
@@ -236,9 +244,24 @@ export async function runNextStep(
   try {
     return await inStepContext(claim, async () => {
       try {
-        const unread = await takeUnreadInputs({ executor }, claim);
+        const waiting = await findUnreadInputs({ executor }, claim.turnId);
+        const startFacts =
+          waiting.length > 0
+            ? await options.beforeInputsTaken?.(claim, waiting)
+            : undefined;
+        const { recordInputMessages } = options;
+        const unread = await takeUnreadInputs({ executor }, claim, {
+          inputIds: new Set(waiting.map((input) => input.inputId)),
+          startFacts,
+          ...(recordInputMessages && {
+            recordInputMessages: (taken) => recordInputMessages(claim, taken),
+          }),
+        });
         if (!unread) {
           return "lease_lost";
+        }
+        if (unread.length > 0) {
+          await options.afterInputsTaken?.(claim, unread);
         }
         if (claim.attempts > options.maxAttempts) {
           return (await endFailedTurn(
@@ -349,16 +372,12 @@ async function runClaimedStep(
     tools,
     maxAttempts,
     maxModelAttempts,
-    beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
     beforeModelCall,
   } = options;
   const { executor, queue, queueSecret, tracer, reportTurnEnded, log } = ctx;
-  if (unread.length > 0) {
-    await beforeInputsRead?.(claim, unread);
-  }
   const [history, facts] = await Promise.all([
     historyOmissions(claim).then((omit) =>
       loadAgentHistory({ executor }, claim.threadId, omit),

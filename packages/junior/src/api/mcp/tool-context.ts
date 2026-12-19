@@ -1,5 +1,5 @@
 import type { JuniorDatabase } from "@/db/db";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";

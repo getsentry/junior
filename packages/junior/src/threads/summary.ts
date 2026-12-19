@@ -6,7 +6,6 @@ import {
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
-import { executionIsActive } from "@/threads/sql/status";
 import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import {
@@ -40,12 +39,11 @@ type ThreadProjectionSource = Pick<
   | "location"
   | "parentThreadId"
   | "source"
+  | "stoppedAtMs"
   | "summary"
   | "title"
   | "updatedAtMs"
-> & {
-  execution: Pick<StoredThread["execution"], "status" | "updatedAtMs">;
-};
+>;
 
 function privateThreadLabel(
   slackChannel: ReturnType<typeof resolveSlackChannelContextFromThreadId>,
@@ -222,6 +220,7 @@ export function threadSummaryFromStoredThread(args: {
   space?: SpaceRef | null;
   status: ThreadReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
+  turnActive: boolean;
   usage?: ThreadUsage | undefined;
 }): ThreadSummaryReport {
   const { conversation, durationMs, usage } = args;
@@ -274,12 +273,12 @@ export function threadSummaryFromStoredThread(args: {
     ...(visibility ? { visibility } : undefined),
     ...(args.space !== undefined ? { space: args.space } : undefined),
     lastProgressAt: new Date(
-      conversation.execution.updatedAtMs ?? conversation.updatedAtMs,
+      Math.max(conversation.lastActivityAtMs, conversation.stoppedAtMs ?? 0),
     ).toISOString(),
     lastSeenAt: new Date(conversation.lastActivityAtMs).toISOString(),
     startedAt: new Date(conversation.createdAtMs).toISOString(),
     status,
-    turnActive: executionIsActive(conversation.execution.status),
+    turnActive: args.turnActive,
     surface,
     ...(args.auxiliaryCosts
       ? { auxiliaryCosts: args.auxiliaryCosts }

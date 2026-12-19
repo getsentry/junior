@@ -15,7 +15,7 @@ import {
   REPLIES_PENDING_RETRY_SECONDS,
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
-import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
+import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { recordRunBlock } from "@/turn-steps/run-answer";
@@ -121,7 +121,7 @@ export function turnEndedConsumer(
             });
           }
         }
-        await compat__writeTurnEnded(
+        await writeTurnEnded(
           engineCtx,
           message,
           bot.name,

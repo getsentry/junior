@@ -61,6 +61,7 @@ export async function sweepTurnsOf(
     queueSecret: harness.engineCtx.queueSecret,
     log: harness.engineCtx.log,
     tracer: harness.engineCtx.tracer,
+    recordTurnsChanged: harness.engineCtx.recordTurnsChanged,
   };
   await sweepTurns(ctx);
   await sweepDeliveries(ctx);

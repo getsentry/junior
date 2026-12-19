@@ -6,6 +6,7 @@ import {
   identityAvatarUrl,
   userAvatarUrlsFromJoinedPhotos,
 } from "@/chat/identities/avatar";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { labelSlackMentions, slackMentionedUserIds } from "@/chat/slack/mrkdwn";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";

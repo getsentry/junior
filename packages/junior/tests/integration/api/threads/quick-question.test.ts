@@ -12,7 +12,7 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openThreadProjection } from "@/threads/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/threads/provenance";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
@@ -317,7 +317,6 @@ describe("Quick questions", () => {
       forkedFromThreadId: source,
       rootThreadId: forkId,
       parentThreadId: null,
-      executionStatus: "idle",
     });
     const readDetail = async (id: string) =>
       threadDetailReportSchema.parse(

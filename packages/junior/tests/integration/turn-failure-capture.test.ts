@@ -156,6 +156,17 @@ describe("the failure reports of a core Turn's steps", () => {
         }),
       }),
     ]);
+    expect(
+      spans.find(
+        (span) =>
+          span.attributes?.["sentry.op"] === "gen_ai.chat" &&
+          span.attributes?.["error.type"] !== undefined,
+      )?.attributes,
+    ).toMatchObject({
+      "app.ai.provider_error.kind": "invalid_request",
+      "app.ai.provider_error.status": 400,
+      "app.ai.provider_error.summary": "Invalid request",
+    });
   });
 
   it("runs each step in an agent.step span under the Turn's agent run span", async () => {

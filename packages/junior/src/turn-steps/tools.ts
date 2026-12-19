@@ -77,7 +77,11 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import { openMcpSignIn, withMcpAuthGate } from "./mcp-sign-in";
+import {
+  openMcpSignIn,
+  withMcpAuthGate,
+  withPluginMcpSignIn,
+} from "./mcp-sign-in";
 import {
   buildTurnToolContext,
   readTurnPlace,
@@ -508,22 +512,28 @@ async function turnTools(
             turn,
             mcp,
             name,
-            withAuthSignalResult(
-              coreTool(
-                name,
-                tool,
-                (input, { callId, signal }) =>
-                  thenBuildDrafts(
-                    name,
-                    Promise.resolve(
-                      tool.execute!(input, {
-                        signal,
-                        toolCallId: callId,
-                        threadPrivacy: toolContext.threadPrivacy,
-                      }),
+            withPluginMcpSignIn(
+              deps,
+              turn,
+              mcp,
+              tool.identity?.plugin,
+              withAuthSignalResult(
+                coreTool(
+                  name,
+                  tool,
+                  (input, { callId, signal }) =>
+                    thenBuildDrafts(
+                      name,
+                      Promise.resolve(
+                        tool.execute!(input, {
+                          signal,
+                          toolCallId: callId,
+                          threadPrivacy: toolContext.threadPrivacy,
+                        }),
+                      ),
                     ),
-                  ),
-                pluginHooks,
+                  pluginHooks,
+                ),
               ),
             ),
           ),

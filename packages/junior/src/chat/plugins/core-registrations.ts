@@ -17,6 +17,7 @@ import {
 import {
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   mentionedPeopleRegistration,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/mentioned-people/registration";
 import {
   NOTIFICATIONS_REGISTRATION_NAME,
@@ -31,6 +32,7 @@ import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
 } from "@/spaces/registration";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 

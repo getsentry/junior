@@ -1,6 +1,9 @@
 import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
-import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import type {
+  OAuthAuthorization,
+  OAuthAuthorizationRequest,
+} from "@/chat/oauth-authorization";
 import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
@@ -18,8 +21,9 @@ function authorizationKey(threadId: string, actorId: string): string {
 export function createWebAuthorization(
   app: { state: StateAdapter },
   args: { actorId: string; threadId: string; turnId?: string },
-) {
+): OAuthAuthorization {
   return {
+    callback: "gateway",
     createState: async () => randomUUID(),
     deliver: async (request: OAuthAuthorizationRequest) => {
       await app.state.set(

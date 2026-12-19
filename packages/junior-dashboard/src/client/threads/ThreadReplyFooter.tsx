@@ -37,7 +37,7 @@ import {
   useSteerThreadPendingMessages,
   useStopThreadTurn,
 } from "./queries";
-import { MOBILE_LAYOUT_QUERY } from "../layoutMedia";
+import { isMobileLayout } from "../layoutMedia";
 import { getDashboardAgentName } from "../agentName";
 
 export type ReplyFocusRequest = {
@@ -107,7 +107,7 @@ function ReplyFooter(props: {
   useEffect(() => {
     if (pendingMessageVersionRef.current === pendingMessageVersion) return;
     pendingMessageVersionRef.current = pendingMessageVersion;
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, [pendingMessageVersion]);
   const committedIds = new Set(props.committedMessageIds);
@@ -299,11 +299,11 @@ function ReplyFooter(props: {
   }, []);
 
   const onMailboxLayoutChange = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
   const onComposerFocus = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
 
