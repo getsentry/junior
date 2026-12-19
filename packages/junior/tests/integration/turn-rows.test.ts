@@ -1,6 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorThreadEvents } from "@/db/schema";
+import { persistThreadMessageWindow } from "@/threads/messages";
 import {
   calls,
   delegate,
@@ -104,6 +105,38 @@ describe("Turn rows", { timeout: 30_000 }, () => {
       expect(await threadContextTexts(threadId)).toEqual([
         undefined,
         "All green.",
+      ]);
+    });
+
+    it("points a Turn's thread context only into the window after a message compaction", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.replyIn("Check again.", "Still green.");
+      fixture.model.reply("All green.");
+
+      const threadId = await fixture.webMessage({
+        text: "Check the deploy.",
+      });
+      await fixture.drain();
+      const [last] = await testApp()
+        .sql.db()
+        .select({ seq: juniorThreadEvents.seq })
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.threadId, threadId))
+        .orderBy(desc(juniorThreadEvents.seq))
+        .limit(1);
+      await persistThreadMessageWindow(testApp(), {
+        threadId,
+        historyFromSeq: last!.seq + 1,
+      });
+      await fixture.webMessage({
+        text: "Check again.",
+        threadId,
+      });
+      await fixture.drain();
+
+      expect(await threadContextTexts(threadId)).toEqual([
+        undefined,
+        undefined,
       ]);
     });
   });
