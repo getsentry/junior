@@ -140,13 +140,6 @@ async function readStreamItems(
   return (await state.getList(streamListKey(route))).map(parseStreamItem);
 }
 
-async function readStreamVersion(
-  state: AcpState,
-  route: AcpStreamRoute,
-): Promise<unknown> {
-  return await state.get(streamVersionKey(route));
-}
-
 function nextIdleDelay(delayMs: number): number {
   return Math.min(delayMs * 2, IDLE_POLL_MAX_MS);
 }
@@ -781,38 +774,30 @@ function createSseBody(args: {
         while (!abort.signal.aborted) {
           if (Date.now() >= nextMaintenanceAtMs) {
             nextMaintenanceAtMs = Date.now() + SSE_MAINTENANCE_INTERVAL_MS;
-            const live = await Sentry.suppressTracing(async () => {
-              if (
-                !(await connectionIsLive(
-                  args.state,
-                  args.route.connectionId,
-                  args.credentialHash,
-                ))
-              ) {
-                return false;
-              }
-              await args.maintain?.();
-              return true;
-            });
+            const live = await Sentry.suppressTracing(() =>
+              connectionIsLive(
+                args.state,
+                args.route.connectionId,
+                args.credentialHash,
+              ),
+            );
             if (!live) return;
+            if (args.maintain) await Sentry.suppressTracing(args.maintain);
           }
 
           const version = await Sentry.suppressTracing(() =>
-            readStreamVersion(args.state, args.route),
+            args.state.get(streamVersionKey(args.route)),
           );
-          const changed = version !== seenVersion;
-          if (!changed && Date.now() < nextFullReadAtMs) {
+          if (version === seenVersion && Date.now() < nextFullReadAtMs) {
             await sleep(idleDelayMs, abort.signal);
             idleDelayMs = nextIdleDelay(idleDelayMs);
             continue;
           }
           seenVersion = version;
           nextFullReadAtMs = Date.now() + STREAM_FULL_READ_INTERVAL_MS;
-          const items = changed
-            ? await readStreamItems(args.state, args.route)
-            : await Sentry.suppressTracing(() =>
-                readStreamItems(args.state, args.route),
-              );
+          const items = await Sentry.suppressTracing(() =>
+            readStreamItems(args.state, args.route),
+          );
           const cursorIndex = cursor
             ? items.findIndex((item) => item.id === cursor?.itemId)
             : -1;
