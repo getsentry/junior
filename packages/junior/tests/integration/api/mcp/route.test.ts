@@ -1,7 +1,3 @@
-import {
-  Client as ModernClient,
-  StreamableHTTPClientTransport as ModernClientTransport,
-} from "@modelcontextprotocol/client";
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateApiBearerToken } from "@/api/oauth/api-token";
@@ -26,6 +22,7 @@ import {
   requestMcpTokens,
   submitMcpConsent,
   withMcpClient,
+  withModernMcpClient,
 } from "../../../fixtures/mcp-http";
 import { seedMcpThread } from "../../../fixtures/mcp-tools";
 import {
@@ -251,25 +248,15 @@ describe("remote MCP HTTP", () => {
       MCP_TEST_VIEWER,
       "conversations:read",
     );
-    const client = new ModernClient(
-      { name: "junior-mcp-test", version: "1.0.0" },
-      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
-    );
-    await client.connect(
-      new ModernClientTransport(new URL(MCP_TEST_URL), {
-        fetch: async (input, init) => await app.fetch(new Request(input, init)),
-        requestInit: { headers: { authorization: `Bearer ${token}` } },
-      }),
-    );
-    const modernTools = (await client.listTools()).tools.map(
-      (tool) => tool.name,
-    );
-    const searched = await client.callTool({
-      name: "searchThreads",
-      arguments: {},
-    });
-    const protocolVersion = client.getNegotiatedProtocolVersion();
-    await client.close();
+    const { modernTools, searched, protocolVersion } =
+      await withModernMcpClient(app, token, async (client) => ({
+        modernTools: (await client.listTools()).tools.map((tool) => tool.name),
+        searched: await client.callTool({
+          name: "searchThreads",
+          arguments: {},
+        }),
+        protocolVersion: client.getNegotiatedProtocolVersion(),
+      }));
     const legacyTools = await withMcpClient(app, token, async (legacy) =>
       (await legacy.listTools()).tools.map((tool) => tool.name),
     );
