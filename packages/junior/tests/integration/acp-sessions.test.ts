@@ -37,18 +37,22 @@ async function acpFixture() {
 const sessionSchema = z.object({ sessionId: z.string() });
 const newSession = { cwd: "/client/workspace", mcpServers: [] };
 
-async function promptInNewSession(
-  context: acp.ClientContext,
-  onSession: (sessionId: string) => void,
-) {
+async function openSession(context: acp.ClientContext): Promise<string> {
   await context.request(acp.methods.agent.initialize, {
     protocolVersion: acp.PROTOCOL_VERSION,
     clientCapabilities: { elicitation: { url: {} } },
   });
   await context.request(acp.methods.agent.authenticate, { methodId: "junior" });
-  const { sessionId } = sessionSchema.parse(
+  return sessionSchema.parse(
     await context.request(acp.methods.agent.session.new, newSession),
-  );
+  ).sessionId;
+}
+
+async function promptInNewSession(
+  context: acp.ClientContext,
+  onSession: (sessionId: string) => void,
+) {
+  const sessionId = await openSession(context);
   onSession(sessionId);
   return await context.request(acp.methods.agent.session.prompt, {
     sessionId,
@@ -130,16 +134,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       const sessionId = await withAcpClient(testApp(), {
         ...client,
         run: async (context) => {
-          await context.request(acp.methods.agent.initialize, {
-            protocolVersion: acp.PROTOCOL_VERSION,
-            clientCapabilities: { elicitation: { url: {} } },
-          });
-          await context.request(acp.methods.agent.authenticate, {
-            methodId: "junior",
-          });
-          const { sessionId } = sessionSchema.parse(
-            await context.request(acp.methods.agent.session.new, newSession),
-          );
+          const sessionId = await openSession(context);
           await context.request(acp.methods.agent.session.load, {
             ...newSession,
             sessionId,

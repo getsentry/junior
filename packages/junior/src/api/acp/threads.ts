@@ -2,15 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
-import {
-  canAddThreadMessages,
-  readThreadAccessFromSql,
-  type ThreadAccess,
-} from "@/threads/access";
+import { readThreadAccessFromSql, type ThreadAccess } from "@/threads/access";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-  recordWebThreadActivity,
   webActorFromUser,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
@@ -134,6 +129,13 @@ export function createAcpThreads(
   >,
   options: ThreadOptions,
 ): AcpThreads {
+  async function canUseSession(threadId: string, user: User) {
+    return (
+      (await hasThreadAccess(options.sql.db(), threadId, user)) ||
+      (await ownsUnpromptedSession(options.state, threadId, user))
+    );
+  }
+
   return {
     async cancel({ threadId, user }) {
       if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
@@ -165,28 +167,11 @@ export function createAcpThreads(
     },
 
     async hasAccess({ threadId, user }) {
-      return (
-        (await hasThreadAccess(options.sql.db(), threadId, user)) ||
-        (await ownsUnpromptedSession(options.state, threadId, user))
-      );
+      return await canUseSession(threadId, user);
     },
 
     async prompt({ threadId, idempotencyKey, text, user }) {
-      let access = await readAccess(options.sql.db(), threadId, user);
-      if (
-        !access &&
-        (await ownsUnpromptedSession(options.state, threadId, user))
-      ) {
-        await recordWebThreadActivity(app, {
-          actor: webActorFromUser(user),
-          threadId,
-          threadStore: options.threadStore,
-          nowMs: Date.now(),
-          rootVisibility: "private",
-        });
-        access = await readAccess(options.sql.db(), threadId, user);
-      }
-      if (!canAddThreadMessages(access)) {
+      if (!(await canUseSession(threadId, user))) {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
@@ -200,6 +185,7 @@ export function createAcpThreads(
           threadId,
           idempotencyKey,
           message: text,
+          rootVisibility: "private",
         },
         {
           threadStore: options.threadStore,
