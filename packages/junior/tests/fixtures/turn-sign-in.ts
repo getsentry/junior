@@ -13,6 +13,7 @@ import {
   createSandboxEgressCredentialToken,
   readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
@@ -131,7 +132,11 @@ export async function createSignInHarness(
 ): Promise<TurnHarness> {
   const harness = await createTurnHarness(app, {
     tools: async (turn) => {
-      const deps = { executor: app.sql, app };
+      const deps = {
+        executor: app.sql,
+        app,
+        deliverSlackSignIn,
+      };
       const requester = await findTurnRequester(deps, turn);
       const gated = createAuthGate(deps, turn, requester, {
         pendingSignIn: () => undefined,
