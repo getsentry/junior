@@ -114,18 +114,18 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     let turnReads = 0;
-    let itemReads = 0;
+    let versionReads = 0;
     const streamState: AcpState = {
       acquireLock: state.acquireLock.bind(state),
       appendToList: state.appendToList.bind(state),
       delete: state.delete.bind(state),
       extendLock: state.extendLock.bind(state),
       forceReleaseLock: state.forceReleaseLock.bind(state),
-      get: state.get.bind(state),
-      getList: async (key) => {
-        itemReads += 1;
-        return await state.getList(key);
+      get: async (key) => {
+        if (key.endsWith(":version")) versionReads += 1;
+        return await state.get(key);
       },
+      getList: state.getList.bind(state),
       releaseLock: state.releaseLock.bind(state),
       set: state.set.bind(state),
     };
@@ -201,9 +201,9 @@ describe("ACP prompts on the core Turn engine", () => {
     await resumed.cancel();
     const finished = await openSessionStream();
     const streamed = await readSseUntil(finished, '"stopReason"');
-    const readsAfterResult = itemReads;
+    const readsAfterResult = versionReads;
     await vi.waitFor(() => {
-      expect(itemReads).toBeGreaterThan(readsAfterResult);
+      expect(versionReads).toBeGreaterThan(readsAfterResult);
     });
     await finished.cancel();
     const replaced = await openSessionStream();

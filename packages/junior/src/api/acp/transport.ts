@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
 import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
@@ -6,6 +6,7 @@ import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { sleep } from "./sleep";
+import * as Sentry from "@/chat/sentry";
 import { fenceLock, withLock } from "@/chat/state/locks";
 import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 
@@ -13,6 +14,8 @@ export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
+const IDLE_POLL_MAX_MS = 1_000;
+const STREAM_FULL_READ_INTERVAL_MS = 15_000;
 const MAX_STREAM_ITEMS = 1_024;
 const SSE_KEEP_ALIVE_MS = 15_000;
 const SSE_MAINTENANCE_INTERVAL_MS = 1_000;
@@ -102,6 +105,10 @@ function streamListKey(route: AcpStreamRoute): string {
   return `${streamKey(route)}:items`;
 }
 
+function streamVersionKey(route: AcpStreamRoute): string {
+  return `${streamKey(route)}:version`;
+}
+
 function streamCursorKey(route: AcpStreamRoute): string {
   return `${streamKey(route)}:cursor`;
 }
@@ -131,6 +138,17 @@ async function readStreamItems(
   route: AcpStreamRoute,
 ): Promise<StoredAcpStreamItem[]> {
   return (await state.getList(streamListKey(route))).map(parseStreamItem);
+}
+
+async function readStreamVersion(
+  state: AcpState,
+  route: AcpStreamRoute,
+): Promise<unknown> {
+  return await state.get(streamVersionKey(route));
+}
+
+function nextIdleDelay(delayMs: number): number {
+  return Math.min(delayMs * 2, IDLE_POLL_MAX_MS);
 }
 
 async function readStreamCursor(
@@ -235,6 +253,7 @@ async function appendStreamOutputWithLock(args: {
     { id, output } satisfies StoredAcpStreamItem,
     { ttlMs: ACP_STATE_TTL_MS },
   );
+  await args.state.set(streamVersionKey(route), randomUUID(), ACP_STATE_TTL_MS);
   args.existingIds.add(id);
 }
 
@@ -503,18 +522,19 @@ async function streamPrompt(args: {
   state: AcpState;
 }): Promise<boolean> {
   let cursor = args.afterSeq;
+  let idleDelayMs = EVENT_POLL_INTERVAL_MS;
+  let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
-    if (
-      !(await connectionIsLive(
-        args.state,
-        args.connectionId,
-        args.credentialHash,
-      ))
-    )
-      return false;
+    if (Date.now() >= nextLivenessCheckAtMs) {
+      nextLivenessCheckAtMs = Date.now() + SSE_MAINTENANCE_INTERVAL_MS;
+      const live = await Sentry.suppressTracing(() =>
+        connectionIsLive(args.state, args.connectionId, args.credentialHash),
+      );
+      if (!live) return false;
+    }
     const page = await args.conversations.readTurn({
       afterCursor: cursor,
       threadId: args.sessionId,
@@ -523,9 +543,11 @@ async function streamPrompt(args: {
     });
     cursor = page.cursor;
     if (page.messages.length === 0 && !page.terminal) {
-      await sleep(EVENT_POLL_INTERVAL_MS, args.signal);
+      await sleep(idleDelayMs, args.signal);
+      idleDelayMs = nextIdleDelay(idleDelayMs);
       continue;
     }
+    idleDelayMs = EVENT_POLL_INTERVAL_MS;
 
     for (const message of page.messages) {
       if (sentMessageIds.has(message.id)) continue;
@@ -752,23 +774,45 @@ function createSseBody(args: {
 
       const pump = async (): Promise<void> => {
         let cursor = await readStreamCursor(args.state, args.route);
+        let idleDelayMs = EVENT_POLL_INTERVAL_MS;
+        let nextFullReadAtMs = 0;
+        let seenVersion: unknown;
         /* oxlint-disable no-await-in-loop -- Pump stream items in order, one at a time. */
         while (!abort.signal.aborted) {
-          if (
-            !(await connectionIsLive(
-              args.state,
-              args.route.connectionId,
-              args.credentialHash,
-            ))
-          ) {
-            return;
-          }
-          if (args.maintain && Date.now() >= nextMaintenanceAtMs) {
+          if (Date.now() >= nextMaintenanceAtMs) {
             nextMaintenanceAtMs = Date.now() + SSE_MAINTENANCE_INTERVAL_MS;
-            await args.maintain();
+            const live = await Sentry.suppressTracing(async () => {
+              if (
+                !(await connectionIsLive(
+                  args.state,
+                  args.route.connectionId,
+                  args.credentialHash,
+                ))
+              ) {
+                return false;
+              }
+              await args.maintain?.();
+              return true;
+            });
+            if (!live) return;
           }
 
-          const items = await readStreamItems(args.state, args.route);
+          const version = await Sentry.suppressTracing(() =>
+            readStreamVersion(args.state, args.route),
+          );
+          const changed = version !== seenVersion;
+          if (!changed && Date.now() < nextFullReadAtMs) {
+            await sleep(idleDelayMs, abort.signal);
+            idleDelayMs = nextIdleDelay(idleDelayMs);
+            continue;
+          }
+          seenVersion = version;
+          nextFullReadAtMs = Date.now() + STREAM_FULL_READ_INTERVAL_MS;
+          const items = changed
+            ? await readStreamItems(args.state, args.route)
+            : await Sentry.suppressTracing(() =>
+                readStreamItems(args.state, args.route),
+              );
           const cursorIndex = cursor
             ? items.findIndex((item) => item.id === cursor?.itemId)
             : -1;
@@ -777,9 +821,11 @@ function createSseBody(args: {
             cursorIndex < 0 ? 0 : resuming ? cursorIndex : cursorIndex + 1,
           );
           if (pending.length === 0) {
-            await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
+            await sleep(idleDelayMs, abort.signal);
+            idleDelayMs = nextIdleDelay(idleDelayMs);
             continue;
           }
+          idleDelayMs = EVENT_POLL_INTERVAL_MS;
 
           for (const item of pending) {
             if (abort.signal.aborted) return;
