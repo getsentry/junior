@@ -129,7 +129,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(other.events[0]?.data).toMatchObject({ redacted: true });
     });
 
-    it("saves no Conversation for a session that gets no prompt", async () => {
+    it("saves no Thread for a session that gets no prompt", async () => {
       const { fixture, client } = await acpFixture();
       const sessionId = await withAcpClient(testApp(), {
         ...client,

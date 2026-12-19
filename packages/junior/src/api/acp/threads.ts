@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
-import { readThreadAccessFromSql, type ThreadAccess } from "@/threads/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
@@ -75,20 +75,15 @@ interface ThreadOptions {
   state: StateAdapter;
 }
 
-async function readAccess(
-  db: JuniorDatabase,
-  threadId: string,
-  user: User,
-): Promise<ThreadAccess | undefined> {
-  return (await readThreadAccessFromSql(db, [threadId], user)).get(threadId);
-}
-
 async function hasThreadAccess(
   db: JuniorDatabase,
   threadId: string,
   user: User,
 ): Promise<boolean> {
-  return Boolean((await readAccess(db, threadId, user))?.isParticipant);
+  const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
+    threadId,
+  );
+  return Boolean(access?.isParticipant);
 }
 
 function unpromptedSessionKey(threadId: string): string {
