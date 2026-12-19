@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { desktopAvailable } from "@/cli/acp-bridge/loopback";
 import { setupEndpoint } from "@/cli/acp-bridge/setup";
 import { parseAcpUrl } from "@/cli/acp";
 
 const URL_ARG = "https://junior.example.com/api/acp";
 
 describe("junior acp arguments", () => {
+  it("uses manual codes over SSH and in headless sessions", () => {
+    expect(desktopAvailable({}, "darwin")).toBe(true);
+    expect(desktopAvailable({ WAYLAND_DISPLAY: "wayland-0" }, "linux")).toBe(
+      true,
+    );
+    expect(desktopAvailable({}, "linux")).toBe(false);
+    expect(
+      desktopAvailable({ SSH_CONNECTION: "ssh", DISPLAY: ":0" }, "linux"),
+    ).toBe(false);
+    expect(desktopAvailable({ NO_BROWSER: "true" }, "darwin")).toBe(false);
+  });
+
   it("reads the URL from separate, joined, and single-string arguments", () => {
     expect(parseAcpUrl(["--url", URL_ARG], {})).toBe(URL_ARG);
     expect(parseAcpUrl([`--url=${URL_ARG}`], {})).toBe(URL_ARG);

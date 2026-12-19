@@ -18,8 +18,15 @@ import {
   type AcpConnection,
   type AcpRequestReceipt,
 } from "./transport";
+import {
+  ACP_AUTHORIZATION_TTL_MS,
+  acpCallbackUrl,
+  acpChallenge,
+  acpLoopbackSchema,
+  type AcpExchange,
+  type AcpLoopback,
+} from "./loopback";
 
-const ACP_AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 const LOCK_WAIT_MS = 5_000;
 const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 
@@ -31,7 +38,8 @@ const acpAuthorizationSchema = z
     expiresAtMs: z.number().int().positive(),
     requestId: jsonRpcIdSchema,
     requestKey: z.string().min(1),
-    userCodeHash: z.string().length(64),
+    userCodeHash: z.string().length(64).optional(),
+    loopback: acpLoopbackSchema.optional(),
   })
   .strict();
 
@@ -236,6 +244,7 @@ async function deleteAuthorization(
     transactionId,
   );
   await state.delete(authorizationKey(transactionId));
+  if (authorization.loopback) await state.delete(grantKey(transactionId));
 }
 
 function completionReceipt(
@@ -277,6 +286,7 @@ function cancelledMessage(
 }
 
 export async function beginAcpAuthorization(args: {
+  loopback?: AcpLoopback | undefined;
   agentName: string;
   baseURL?: string | undefined;
   connectionId: string;
@@ -316,7 +326,7 @@ export async function beginAcpAuthorization(args: {
       }
 
       const transactionId = randomUUID();
-      const userCode = createUserCode();
+      const userCode = args.loopback ? undefined : createUserCode();
       const authorization = acpAuthorizationSchema.parse({
         connectionId: args.connectionId,
         credentialHash: args.credentialHash,
@@ -324,7 +334,9 @@ export async function beginAcpAuthorization(args: {
         expiresAtMs: Date.now() + ACP_AUTHORIZATION_TTL_MS,
         requestId: args.requestId,
         requestKey: args.requestKey,
-        userCodeHash: userCodeHash(userCode),
+        ...(userCode
+          ? { userCodeHash: userCodeHash(userCode) }
+          : { loopback: args.loopback }),
       });
       await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
       await args.state.set(
@@ -353,7 +365,9 @@ export async function beginAcpAuthorization(args: {
   url.pathname = `/_junior/acp/auth/${transactionId}`;
   const params = {
     mode: "url",
-    message: `Sign in to ${args.agentName} in your browser. Enter verification code ${userCode}.`,
+    message: userCode
+      ? `Sign in to ${args.agentName} in your browser. Enter verification code ${userCode}.`
+      : `Sign in to ${args.agentName} in a browser on this computer.`,
     elicitationId: transactionId,
     requestId: args.requestId,
     url: url.toString(),
@@ -388,12 +402,86 @@ async function finishAuthorization(args: {
   return result === "full" ? "busy" : result;
 }
 
-export async function completeAcpAuthorization(args: {
+function grantKey(transactionId: string): string {
+  return `junior:acp:v1:grant:${transactionId}`;
+}
+
+const grantSchema = z.strictObject({
+  codeHash: z.string().length(64),
+  user: userSchema,
+});
+
+export async function acpSignInMode(state: AcpState, transactionId: string) {
+  const authorization = await readAuthorization(state, transactionId);
+  if (!authorization || authorization.expiresAtMs <= Date.now())
+    return "expired";
+  return authorization.loopback ? "desktop" : "code";
+}
+
+export async function approveAcpDesktop(args: {
   state: AcpState;
   transactionId: string;
   user: User;
-  userCode: string;
-}): Promise<AcpAuthorizationCompletion> {
+}): Promise<URL | undefined> {
+  const authorization = await readAuthorization(args.state, args.transactionId);
+  if (!authorization?.loopback || authorization.expiresAtMs <= Date.now())
+    return undefined;
+  const { port, state } = authorization.loopback;
+  const code = randomBytes(32).toString("base64url");
+  await args.state.set(
+    grantKey(args.transactionId),
+    grantSchema.parse({
+      codeHash: credentialHash(code),
+      user: args.user,
+    }),
+    60_000,
+  );
+  const url = acpCallbackUrl(port);
+  url.searchParams.set("code", code);
+  url.searchParams.set("state", state);
+  url.searchParams.set("transactionId", args.transactionId);
+  return url;
+}
+
+type AuthorizationProof =
+  | { user: User; userCode: string }
+  | { connectionId: string; exchange: AcpExchange };
+
+async function verifiedUser(
+  state: AcpState,
+  authorization: AcpAuthorization,
+  proof: AuthorizationProof,
+): Promise<User | undefined> {
+  if ("userCode" in proof) {
+    return !authorization.loopback &&
+      authorization.userCodeHash &&
+      userCodeMatches(proof.userCode, authorization.userCodeHash)
+      ? proof.user
+      : undefined;
+  }
+  if (
+    !authorization.loopback ||
+    authorization.connectionId !== proof.connectionId ||
+    acpChallenge(proof.exchange.verifier) !== authorization.loopback.challenge
+  )
+    return undefined;
+  const grant = grantSchema.safeParse(
+    await state.get(grantKey(authorization.elicitationId)),
+  );
+  if (
+    !grant.success ||
+    credentialHash(proof.exchange.code) !== grant.data.codeHash
+  )
+    return undefined;
+  return grant.data.user;
+}
+
+export async function completeAcpAuthorization(
+  args: {
+    state: AcpState;
+    transactionId: string;
+  } & AuthorizationProof,
+): Promise<AcpAuthorizationCompletion> {
   const result = await withLock(
     args.state,
     authorizationLockKey(args.transactionId),
@@ -423,14 +511,15 @@ export async function completeAcpAuthorization(args: {
         );
         return "expired" as const;
       }
-      if (!userCodeMatches(args.userCode, authorization.userCodeHash)) {
+      const user = await verifiedUser(args.state, authorization, args);
+      if (!user) {
         return "invalid" as const;
       }
       const binding = await bindAcpConnectionUser({
         connectionId: authorization.connectionId,
         credentialHash: authorization.credentialHash,
         state: args.state,
-        user: userSchema.parse(args.user),
+        user: userSchema.parse(user),
       });
       if (binding !== "completed") {
         const completion = await finishAuthorization({

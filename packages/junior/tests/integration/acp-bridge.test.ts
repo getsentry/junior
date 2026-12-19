@@ -111,6 +111,7 @@ function cuttableFetch(app: Hono): CuttableFetch {
 }
 
 function startBridge(args: {
+  desktop?: boolean;
   appContext: AppContext;
   email: string;
   fetch: typeof globalThis.fetch;
@@ -124,6 +125,7 @@ function startBridge(args: {
   const logs: string[] = [];
   const signIns: { message?: string | undefined; url: string }[] = [];
   const bridge = createAcpBridge({
+    desktop: args.desktop ?? false,
     fetch: args.fetch,
     log: (line) => logs.push(line),
     signIn: async (request) => {
@@ -324,6 +326,7 @@ describe("ACP stdio bridge", () => {
       });
     const { app, appContext, fixture } = await createBridgeTarget();
     const { bridge } = startBridge({
+      desktop: true,
       appContext,
       email: fixture.actor.email,
       fetch: cuttableFetch(app).fetch,
@@ -333,6 +336,7 @@ describe("ACP stdio bridge", () => {
     const attached = attachClient(bridge);
     try {
       await signInAndSave({
+        deviceCode: true,
         stream: acp.ndJsonStream(attached.input, attached.output),
         configDir,
         url,

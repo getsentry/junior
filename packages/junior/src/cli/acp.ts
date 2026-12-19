@@ -22,12 +22,13 @@ import {
   runAcpDaemon,
   spawnAcpDaemon,
 } from "./acp-bridge/daemon";
+import { desktopAvailable } from "./acp-bridge/loopback";
 import { createDesktopSignIn } from "./acp-bridge/sign-in";
 
 const DAEMON_IDLE_MS = 12 * 60 * 60 * 1000;
 
 export const ACP_USAGE =
-  "usage: junior acp setup\n       junior acp [--url <https://host/api/acp>]\n       JUNIOR_ACP_URL=<url> junior acp";
+  "usage: junior acp setup [--device-code]\n       junior acp [--url <https://host/api/acp>]\n       JUNIOR_ACP_URL=<url> junior acp";
 
 export function parseAcpUrl(
   argv: string[],
@@ -82,7 +83,7 @@ export async function runAcp(
   const configDir = defaultAcpConfigDir(env);
   const daemon = env["JUNIOR_ACP_DAEMON"] === "1";
   const command = argv.join(" ").trim();
-  const setup = command === "setup" || command === "acp setup";
+  const setup = /^(?:acp )?setup(?: --device-code)?$/.test(command);
   let url: string | undefined;
   if (setup) {
     url = daemon ? parseAcpUrl([], env) : await promptEndpoint();
@@ -109,6 +110,7 @@ export async function runAcp(
   if (daemon) {
     await runAcpDaemon({
       bridge: createAcpBridge({
+        desktop: desktopAvailable(env),
         log,
         signIn: createDesktopSignIn(log),
         store: createFileAcpConnectionStore(paths.connection),
@@ -134,6 +136,7 @@ export async function runAcp(
         nodeReadableStream(socket),
       );
       await signInAndSave({
+        deviceCode: command.endsWith("--device-code") || !desktopAvailable(env),
         stream,
         configDir,
         url,

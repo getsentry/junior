@@ -8,6 +8,7 @@ import {
   acpAuthMethod,
   ACP_AUTH_METHOD_ID,
   beginAcpAuthorization,
+  completeAcpAuthorization,
   createAcpConnectionCredential,
   cancelPendingAcpAuthorization,
   handleAcpAuthorizationResponse,
@@ -43,6 +44,12 @@ import {
   type CancelParams,
   type PromptParams,
 } from "./schema";
+import {
+  ACP_LOOPBACK_METHOD,
+  ACP_LOOPBACK_META,
+  acpExchangeSchema,
+  acpLoopbackSchema,
+} from "./loopback";
 import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
@@ -489,6 +496,19 @@ async function handleConnectedPost(args: {
 }): Promise<Response> {
   const requestId = args.call.id;
   if (requestId === undefined) {
+    if (args.call.method === ACP_LOOPBACK_METHOD) {
+      const parsed = acpExchangeSchema.safeParse(args.call.params);
+      if (!parsed.success || args.route.sessionId) return emptyResponse(400);
+      const result = await completeAcpAuthorization({
+        connectionId: args.connectionId,
+        state: args.state,
+        transactionId: parsed.data.transactionId,
+        exchange: parsed.data,
+      });
+      return emptyResponse(
+        result === "completed" ? 202 : result === "busy" ? 503 : 403,
+      );
+    }
     if (
       args.authenticated &&
       args.call.method === acp.methods.agent.session.cancel
@@ -542,7 +562,13 @@ async function handleConnectedPost(args: {
               "ACP authentication requires an enabled dashboard",
             );
           }
+          const loopback = acpLoopbackSchema
+            .optional()
+            .safeParse(params._meta?.[ACP_LOOPBACK_META]);
+          if (!loopback.success)
+            throw acp.RequestError.invalidParams({ field: ACP_LOOPBACK_META });
           return await beginAcpAuthorization({
+            loopback: loopback.data,
             agentName: args.options.browserAuth.agentName,
             baseURL: args.options.browserAuth.baseURL,
             connectionId: args.connectionId,

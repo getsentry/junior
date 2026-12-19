@@ -1,6 +1,10 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/api/html";
-import { completeAcpAuthorization } from "./auth";
+import {
+  acpSignInMode,
+  approveAcpDesktop,
+  completeAcpAuthorization,
+} from "./auth";
 import type { AcpState } from "./state";
 
 export const ACP_AUTHORIZATION_PATH = "/_junior/acp/auth/:transactionId";
@@ -56,6 +60,34 @@ function renderResult(
   });
 }
 
+function renderDesktopConfirmation(agentName: string, user: User): Response {
+  return renderHtmlPage({
+    title: `Connect ${agentName} on this computer?`,
+    bodyHtml: `    <p>Continue as <strong>${escapeHtml(user.email)}</strong>.</p>
+    <p class="warning">Only connect if you started sign-in on this computer.</p>
+    <form method="post">
+      <button name="action" value="connect" type="submit" class="primary">Connect</button>
+    </form>`,
+    headers: ACP_PAGE_HEADERS,
+    status: 200,
+  });
+}
+
+function redirectToBridge(url: URL): Response {
+  const href = escapeHtml(url.href);
+  return renderHtmlPage({
+    title: "Returning to your ACP client",
+    headHtml: `  <meta http-equiv="refresh" content="0;url=${href}">`,
+    bodyHtml: `    <p><a href="${href}">Continue</a> if the browser does not redirect you.</p>`,
+    headers: {
+      "content-security-policy":
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      "referrer-policy": "no-referrer",
+    },
+    status: 200,
+  });
+}
+
 function renderConfirmation(agentName: string): Response {
   return renderHtmlPage({
     bodyHtml: `    <p>Enter the verification code shown by your ACP client.</p>
@@ -86,18 +118,35 @@ export async function handleAcpAuthorizationPage(args: {
   const transactionId = transactionIdFromRequest(args.request);
   if (!transactionId) return renderResult(args.agentName, "expired");
   if (args.request.method === "GET") {
-    return renderConfirmation(args.agentName);
+    const mode = await acpSignInMode(args.state, transactionId);
+    if (mode === "expired") return renderResult(args.agentName, "expired");
+    return mode === "desktop"
+      ? renderDesktopConfirmation(args.agentName, args.user)
+      : renderConfirmation(args.agentName);
   }
   if (args.request.method !== "POST" || !requestHasSameOrigin(args.request)) {
     return renderResult(args.agentName, "blocked");
   }
 
-  let userCode: string | undefined;
+  let form: FormData;
   try {
-    const value = (await args.request.formData()).get("code");
-    userCode = typeof value === "string" ? value : undefined;
-  } catch {}
-  if (!userCode?.trim()) return renderResult(args.agentName, "invalid");
+    form = await args.request.formData();
+  } catch {
+    return renderResult(args.agentName, "invalid");
+  }
+  if (form.get("action") === "connect") {
+    const url = await approveAcpDesktop({
+      state: args.state,
+      transactionId,
+      user: args.user,
+    });
+    return url
+      ? redirectToBridge(url)
+      : renderResult(args.agentName, "expired");
+  }
+  const userCode = form.get("code");
+  if (typeof userCode !== "string" || !userCode.trim())
+    return renderResult(args.agentName, "invalid");
 
   const result = await completeAcpAuthorization({
     state: args.state,
