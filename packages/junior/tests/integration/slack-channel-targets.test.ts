@@ -48,7 +48,7 @@ describe("Slack channel targets", () => {
     });
   });
 
-  it("gives an update that keeps the destination no facts", async () => {
+  it("gives an update of an Automation that the caller cannot reach no facts", async () => {
     const tool = createUpdateAutomationTool(testApp(), context, NO_EVENTS);
 
     await expect(
