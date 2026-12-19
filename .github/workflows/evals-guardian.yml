@@ -49,6 +49,8 @@ jobs:
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/guardian-cases.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
+              - 'packages/junior-evals/src/model-spans.ts'
+              - 'packages/junior-evals/scripts/check-model-spans.mjs'
       - id: decision
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
@@ -142,7 +144,12 @@ jobs:
           ROACH_TOKEN: ${{ secrets.ROACH_TOKEN }}
           # Sends model spans. See packages/junior-evals/evals/github-actions.md.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:guardian
+          # `sentry local run` sets a placeholder release when this is unset.
+          # The SDK otherwise reads the commit from GITHUB_SHA.
+          SENTRY_RELEASE: ${{ github.sha }}
+        # `sentry local run` also sends the spans to a local receiver, which
+        # writes them to the telemetry file as NDJSON.
+        run: pnpm exec sentry local run --format json --attributes -- packages/junior-evals/scripts/network-jail.sh pnpm --filter @sentry/junior-evals evals:guardian > packages/junior-evals/guardian-telemetry.ndjson
       - name: Require Guardian eval results
         id: results
         if: steps.run.conclusion != 'skipped'
@@ -153,6 +160,9 @@ jobs:
             echo "::error::missing guardian eval results ($result_file). Treat setup/runtime crashes as hard failures."
             exit 1
           fi
+      - name: Check Guardian model spans
+        if: steps.results.conclusion == 'success'
+        run: node packages/junior-evals/scripts/check-model-spans.mjs packages/junior-evals/guardian-results.json packages/junior-evals/guardian-telemetry.ndjson
       - name: Publish Guardian eval summary
         if: steps.results.conclusion == 'success'
         uses: getsentry/vitest-evals@0a4754e2001919f49bdd9f883112429fd32a8ddc # v0.19.0
@@ -175,6 +185,7 @@ jobs:
           path: |
             packages/junior-evals/guardian-results.json
             packages/junior-evals/guardian-cases.tsv
+            packages/junior-evals/guardian-telemetry.ndjson
           if-no-files-found: error
           retention-days: 7
       - name: Report evals to Sentry Evals
