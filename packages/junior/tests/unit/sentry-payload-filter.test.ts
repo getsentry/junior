@@ -43,6 +43,33 @@ describe("Sentry private payload filtering", () => {
     expect(span.attributes?.["url.query"]).toBeUndefined();
   });
 
+  it("removes the link of a personal sign-in from URLs and names", () => {
+    const path = "/_junior/connect/link-id.link-secret";
+    const span = {
+      attributes: {
+        "url.full": `https://junior.example${path}`,
+        "url.path": path,
+      },
+      end_timestamp: 2,
+      is_segment: false,
+      name: `GET ${path}`,
+      span_id: "span",
+      start_timestamp: 1,
+      status: "ok",
+      trace_id: "trace",
+    } as SentrySpan;
+    const event = {
+      type: undefined,
+      request: { url: `https://junior.example${path}` },
+    } as SentryEvent;
+
+    scrubPrivateSentrySpan(span);
+    scrubPrivateSentryEvent(event);
+
+    expect(JSON.stringify([span, event])).not.toContain("link-");
+    expect(span.name).toBe("GET /_junior/connect/<link>");
+  });
+
   it("keeps only the host of private Slack file URLs", () => {
     const fileUrl =
       "https://files.slack.com/files-pri/T123-F456/private-plan.pdf";

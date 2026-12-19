@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import { readThreadMetadata } from "@/threads/metadata/store";
-import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
+import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { ThreadEvent } from "./engine";
 import { readUnindexedEventTypes } from "./event-search";
 
@@ -22,6 +22,16 @@ export function engineStores(app: AppContext) {
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.threadId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
+    turns: async (threadId: string) =>
+      await app.sql
+        .db()
+        .select({
+          state: juniorTurns.state,
+          waitReasons: juniorTurns.waitReasons,
+        })
+        .from(juniorTurns)
+        .where(eq(juniorTurns.threadId, threadId))
+        .orderBy(asc(juniorTurns.createdAt)),
     threadMetadata: async (threadId: string) =>
       await readThreadMetadata(app.sql.db(), threadId),
     events: async (threadId: string): Promise<ThreadEvent[]> =>

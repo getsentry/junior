@@ -531,12 +531,12 @@ export const mcpAcceptedMessageSchema = {
   url: z.string().optional().describe("Dashboard link."),
 };
 
-export const mcpToolAcceptedMessageSchema = {
+export const mcpToolAcceptedMessageSchema = z.object({
   ...mcpAcceptedMessageSchema,
   pendingMessages: mcpToolPendingMessagesSchema
     .optional()
     .describe(acceptedPendingMessagesDescription),
-};
+});
 
 export function mcpToolAcceptedMessage<
   T extends { pendingMessages?: McpPendingMessage[] },

@@ -13,10 +13,14 @@ import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
 import { logAudit, logException } from "@/chat/logging";
 
 import { recordAuthenticationLinked } from "@/threads/projection";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthCallbackRoute,
+} from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
@@ -69,6 +73,7 @@ function callbackPages(botName: string) {
 
 interface McpOAuthCallbackOptions {
   botName: string;
+  callback: OAuthCallbackRoute;
   engineCtx: HostEngineContext;
 }
 
@@ -175,10 +180,21 @@ export async function GET(
   if (!state) {
     return htmlResponse(options.botName, "missing_state");
   }
+  const rejectOtherBrowser = async (userId: string) =>
+    await rejectCallbackFromOtherBrowser(app, request, {
+      botName: options.botName,
+      callback: options.callback,
+      owner: { credentialUserId: userId, provider },
+      state,
+    });
   if (error) {
     try {
       const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
+        const rejected = await rejectOtherBrowser(pendingSession.userId);
+        if (rejected) {
+          return rejected;
+        }
         try {
           await runCurrentMcpCredentialMutation(
             app,
@@ -236,6 +252,12 @@ export async function GET(
 
   try {
     const pendingSession = await getMcpAuthSession(app, state);
+    const rejected = pendingSession
+      ? await rejectOtherBrowser(pendingSession.userId)
+      : undefined;
+    if (rejected) {
+      return rejected;
+    }
     const attempt =
       pendingSession?.provider === provider
         ? await readMcpAuthorizationAttempt(

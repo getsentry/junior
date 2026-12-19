@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.359.0
+
+### New Features ✨
+
+- (acp) Sign in on desktop without a code and rotate refresh credentials by @markatsentry with @sentry-junior in [#5948](https://github.com/getsentry/junior/pull/5948)
+
+### Internal Changes 🔧
+
+- (ios) Update Ruby gems by @armcknight with @sentry-junior in [#5944](https://github.com/getsentry/junior/pull/5944)
+
+## 0.358.0
+
+### New Features ✨
+
+#### MCP
+
+- Serve thread.updated and inbox_item.added as MCP Events by @markatsentry with @sentry-junior in [#5932](https://github.com/getsentry/junior/pull/5932)
+- Serve protocol 2026-07-28 from MCP SDK v2 by @markatsentry with @sentry-junior in [#5789](https://github.com/getsentry/junior/pull/5789)
+
+#### Other
+
+- (html-pages) Show HTML pages inline in the conversation by @joshcirre with @sentry-junior in [#5920](https://github.com/getsentry/junior/pull/5920)
+- (oauth) Finish personal sign-in links in the browser that opened them by @dcramer with @claude in [#5934](https://github.com/getsentry/junior/pull/5934)
+
+### Bug Fixes 🐛
+
+- (threads) Settle Threads left waiting on a main sign-in by @vbonnet with @claude in [#5937](https://github.com/getsentry/junior/pull/5937)
+
 ## 0.357.0
 
 ### New Features ✨

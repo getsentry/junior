@@ -17,6 +17,7 @@ Handled `GET` routes:
 - `/`
 - `/health`
 - `/api/internal/heartbeat`
+- `/_junior/connect/:link` (opens a personal sign-in link; the provider callback must finish in the same browser)
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 
@@ -34,9 +35,12 @@ When the app configures the dashboard, it also mounts the authenticated
 `/_junior/acp/auth/:transactionId` browser route. Direct HTTP clients must
 support ACP URL elicitation. Clients that launch a local command can use the
 [stdio bridge](/reference/config-and-env/#clients-that-only-use-stdio).
-The user enters the verification code from the client or bridge,
-then completes the dashboard Google sign-in flow. Personal tokens do not grant
-access. ACP stores transport records in the configured `StateAdapter`.
+After Google sign-in, the user confirms the account in the browser. On a
+desktop, the browser returns a one-time code to the local bridge. The bridge
+uses PKCE to redeem it. Remote users and direct HTTP clients enter a
+verification code instead. Personal tokens do not grant access.
+The bridge can [renew access and sign out](/reference/config-and-env/#connection-reuse).
+ACP stores transport records and refresh token hashes in the configured `StateAdapter`.
 Production Redis state supports requests from different app instances. Live
 SSE requests still end at the deployment request limit. Clients must reconnect
 and call `session/load` after that limit.

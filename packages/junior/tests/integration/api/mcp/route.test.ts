@@ -22,6 +22,7 @@ import {
   requestMcpTokens,
   submitMcpConsent,
   withMcpClient,
+  withModernMcpClient,
 } from "../../../fixtures/mcp-http";
 import { seedMcpThread } from "../../../fixtures/mcp-tools";
 import {
@@ -230,6 +231,44 @@ describe("remote MCP HTTP", () => {
     expect(rotatedTokens.refresh_token).not.toBe(tokens.refresh_token);
     expect(rotatedSearch).toMatchObject({
       structuredContent: { threads: [] },
+    });
+  });
+
+  it("serves a 2026-07-28 client the same tools as a 2025 client", async () => {
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    await seedMcpThread(testApp(), {
+      threadId: "slack:C123:1700000000.000100",
+      email: MCP_TEST_VIEWER,
+      title: "Viewer launch plan",
+    });
+    const token = await connectMcpClient(
+      app,
+      MCP_TEST_VIEWER,
+      "conversations:read",
+    );
+    const { modernTools, searched, protocolVersion } =
+      await withModernMcpClient(app, token, async (client) => ({
+        modernTools: (await client.listTools()).tools.map((tool) => tool.name),
+        searched: await client.callTool({
+          name: "searchThreads",
+          arguments: {},
+        }),
+        protocolVersion: client.getNegotiatedProtocolVersion(),
+      }));
+    const legacyTools = await withMcpClient(app, token, async (legacy) =>
+      (await legacy.listTools()).tools.map((tool) => tool.name),
+    );
+
+    expect(protocolVersion).toBe("2026-07-28");
+    expect(modernTools.sort()).toEqual(legacyTools.sort());
+    expect(searched.structuredContent).toEqual({
+      threads: [
+        expect.objectContaining({
+          threadId: "slack:C123:1700000000.000100",
+        }),
+      ],
     });
   });
 

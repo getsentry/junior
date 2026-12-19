@@ -210,6 +210,7 @@ function createTestSandboxRuntime(
         ReturnType<typeof createSandboxRuntime>["refreshNetworkPolicy"]
       >
     ) => await getRuntime().refreshNetworkPolicy(...args),
+    recordWorkState: async () => await getRuntime().recordWorkState(),
     close: () => getRuntime().close(),
   };
 }
@@ -2975,6 +2976,17 @@ describe("createTestSandbox", () => {
     expect(sandboxCreateMock).toHaveBeenCalledWith(
       expect.objectContaining({ timeout: 600_000 }),
     );
+  });
+
+  it("checks work state only in a sandbox that the wake already acquired", async () => {
+    const app = await useSandboxConfig();
+    const runtime = createTestSandboxRuntime(app);
+    runtime.configureSkills([]);
+
+    await runtime.recordWorkState();
+
+    expect(sandboxCreateMock).not.toHaveBeenCalled();
+    expect(sandboxGetMock).not.toHaveBeenCalled();
   });
 
   it("fails the current tool when keepalive finds an unavailable session", async () => {

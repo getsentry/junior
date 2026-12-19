@@ -292,7 +292,11 @@ export async function turnWakeConsumer(
       throw error;
     } finally {
       await cacheWarming.stop();
-      sandboxes.close();
+      try {
+        await sandboxes.recordWorkState();
+      } finally {
+        sandboxes.close();
+      }
       if (outcome !== "idle") {
         await stopChildAgentsOf(app, message.threadId, app.state);
       }

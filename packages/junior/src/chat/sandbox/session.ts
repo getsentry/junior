@@ -38,6 +38,7 @@ import type { SkillMetadata } from "@/chat/skills";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { Workspace } from "@/workspaces/types";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
+import { readSandboxWorkState } from "@/chat/sandbox/work-state";
 import {
   createToolExecutors,
   type SandboxToolExecutors,
@@ -68,6 +69,7 @@ interface SandboxRuntime {
   acquire(signal?: AbortSignal): Promise<SandboxSession>;
   tools(signal?: AbortSignal): Promise<SandboxToolExecutors>;
   refreshNetworkPolicy(traceHeaders?: TracePropagationHeaders): Promise<void>;
+  recordWorkState(): Promise<void>;
   close(): void;
 }
 
@@ -882,6 +884,35 @@ export function createSandboxRuntime(
         return;
       }
       await applyNetworkPolicy(active.session, traceHeaders);
+    },
+    async recordWorkState() {
+      const active = activeSandbox;
+      if (!active || closed) return;
+      await withSandboxSpan(
+        "sandbox.work_state",
+        "sandbox.work_state",
+        { "app.sandbox.session.id": active.session.sessionId },
+        async (setSpanAttributes) => {
+          try {
+            const report = await readSandboxWorkState(active.session);
+            setSpanAttributes({
+              "app.sandbox.work_state": report.state,
+              "app.sandbox.work_state.repos": report.repos,
+              "app.sandbox.work_state.dirty_repos": report.dirtyRepos,
+              "app.sandbox.work_state.unpushed_repos": report.unpushedRepos,
+            });
+          } catch (error) {
+            if (
+              !app.sandboxProvider.errors.isUnavailable(error) &&
+              !app.sandboxProvider.errors.isMissing(error)
+            ) {
+              throw error;
+            }
+            invalidateSession(active.session.sessionId);
+            setSpanAttributes({ "app.sandbox.work_state": "unknown" });
+          }
+        },
+      );
     },
     close() {
       closed = true;
