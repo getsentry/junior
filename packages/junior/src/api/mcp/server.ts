@@ -1,5 +1,9 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
 import type { McpScope } from "@/api/oauth/scopes";
@@ -53,12 +57,10 @@ function createMcpServer(
   return server;
 }
 
-export async function handleMcpServerRequest(
+async function handleLegacyRequest(
   request: Request,
-  args: McpToolContext & { scopes: readonly McpScope[] },
+  server: McpServer,
 ): Promise<Response> {
-  const { scopes, ...context } = args;
-  const server = createMcpServer(context, scopes);
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,
@@ -69,4 +71,15 @@ export async function handleMcpServerRequest(
   } finally {
     await server.close();
   }
+}
+
+export async function handleMcpServerRequest(
+  request: Request,
+  args: McpToolContext & { scopes: readonly McpScope[] },
+): Promise<Response> {
+  const { scopes, ...context } = args;
+  const createServer = () => createMcpServer(context, scopes);
+  return (await isLegacyRequest(request))
+    ? handleLegacyRequest(request, createServer())
+    : createMcpHandler(createServer, { legacy: "reject" }).fetch(request);
 }
