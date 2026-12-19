@@ -107,6 +107,7 @@ export interface PluginMcpConfig {
   headers?: Record<string, string>;
   oauthClient?: PluginMcpOAuthClientConfig;
   transport: "http";
+  trustReadOnlyHints?: boolean;
   url: string;
   viewerTools?: string[];
   wrappedTools?: string[];

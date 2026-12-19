@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import type { PanelSize, RemSize } from "../components/ui/resizable";
-import { DESKTOP_LAYOUT_QUERY } from "../layoutMedia";
+import { isDesktopLayout, subscribeToLayout } from "../layoutMedia";
 
 import { hasPanelSpace, useDetailsPanel } from "../components/DetailsPanel";
 
@@ -103,15 +103,7 @@ function writeWidth(key: string, px: number) {
 }
 
 export function useSidebarFits(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(DESKTOP_LAYOUT_QUERY);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(DESKTOP_LAYOUT_QUERY).matches,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeToLayout, isDesktopLayout, () => false);
 }
 
 const DETAILS_DEFAULT_OPEN_QUERY = "(min-width: 90rem)";

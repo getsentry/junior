@@ -95,6 +95,7 @@ export async function prefetchThreadLinks(
                 durationMs: 0,
                 firstHumanMessageText: firstTexts.get(threadId),
                 status: record.status,
+                turnActive: record.turnActive,
               }),
               url: canonicalUrl,
             }),

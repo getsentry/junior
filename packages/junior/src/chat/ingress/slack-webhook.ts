@@ -21,9 +21,15 @@ import {
 } from "./slack-message-input";
 import { resumeThreadDelivery } from "@/threads/delivery-pause";
 import { pushThreadInboxItemsNow } from "@/chat/notifications/inbox-item-push";
-import { handleSlackStop, slackStopButtonRequest } from "./slack-stop";
+import {
+  handleSlackStop,
+  slackStopButtonRequest,
+  stopCodeChannelThread,
+} from "./slack-stop";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { shouldIgnoreMessageSubtype } from "./slack-message-subtypes";
+import { readCodeChannelThreadId } from "@/chat/slack/code-channel/thread";
+import { adoptCodeChannel } from "@/chat/slack/code-channel/open";
 import {
   joinCreatedSlackChannel,
   slackChannelCreatedEnvelopeSchema,
@@ -220,12 +226,23 @@ async function routeParsedMessage(
   }
 
   const isDirectMessage = isDmEvent(args.event);
+  const channel = {
+    channelId: args.event.channel,
+    teamId: args.installation.teamId,
+  };
+  const codeChannelThreadId = isDirectMessage
+    ? undefined
+    : ((await readCodeChannelThreadId(app, channel)) ??
+      (isMention && !args.event.thread_ts
+        ? await adoptCodeChannel(app, channel)
+        : undefined));
   const isSubscribed =
     !isDirectMessage &&
     !isMention &&
+    !codeChannelThreadId &&
     (await args.state.isSubscribed(canonicalSlackThreadId));
   const route: SlackMessageRoute | undefined =
-    isDirectMessage || isMention
+    isDirectMessage || isMention || codeChannelThreadId
       ? "mention"
       : isSubscribed
         ? "subscribed"
@@ -266,14 +283,16 @@ async function routeParsedMessage(
     args.installation,
     args.allowedBotUserIds,
   );
-  const threadId = await resolveThreadIdForSlackThread(app, {
-    canonicalSlackThreadId,
-    ...(route === "mention" && !stopDecision
-      ? { claimAtMs: args.receivedAtMs }
-      : undefined),
-    threadStore: args.threadStore,
-    installation: args.installation,
-  });
+  const threadId =
+    codeChannelThreadId ??
+    (await resolveThreadIdForSlackThread(app, {
+      canonicalSlackThreadId,
+      ...(route === "mention" && !stopDecision
+        ? { claimAtMs: args.receivedAtMs }
+        : undefined),
+      threadStore: args.threadStore,
+      installation: args.installation,
+    }));
 
   if (stopDecision) {
     const { inbound } = await buildSlackInput(app, {
@@ -472,6 +491,35 @@ async function handleSlackEvent(args: {
         if (event.type === "app_home_opened" && event.user) {
           await publishAppHomeViewBestEffort(event.user);
           return;
+        }
+
+        if (event.type === "agent_session_stopped" && event.channel) {
+          const channelId = event.channel;
+          const threadId = await readCodeChannelThreadId(args.services.app, {
+            channelId,
+            teamId: installation.teamId,
+          });
+          if (threadId) {
+            if (
+              !(await isSlackWorkspaceMember(args.services.app, event, state))
+            )
+              return;
+            await stopCodeChannelThread(args.services.app, {
+              adapter,
+              threadId,
+              threadStore: args.services.threadStore,
+              request: event.event_ts
+                ? slackStopButtonRequest({
+                    channelId,
+                    threadId,
+                    eventTs: event.event_ts,
+                    installation,
+                  })
+                : undefined,
+              state,
+            });
+            return;
+          }
         }
 
         if (

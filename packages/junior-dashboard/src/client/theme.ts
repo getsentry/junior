@@ -44,3 +44,20 @@ export function useDashboardThemeChoice(): [
   const choice = useSyncExternalStore(subscribe, readThemeChoice);
   return [choice, saveThemeChoice];
 }
+
+function subscribeAppliedTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributeFilter: ["data-theme"],
+    attributes: true,
+  });
+  return () => observer.disconnect();
+}
+
+function readAppliedTheme(): string | undefined {
+  return document.documentElement.dataset["theme"];
+}
+
+export function useAppliedDashboardTheme(): string | undefined {
+  return useSyncExternalStore(subscribeAppliedTheme, readAppliedTheme);
+}

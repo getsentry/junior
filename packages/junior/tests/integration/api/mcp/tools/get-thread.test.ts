@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -6,7 +6,7 @@ import type { McpMessage } from "@/api/mcp/thread";
 import type { JuniorApiEnv } from "@/api/route";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { juniorThreads } from "@/db/schema";
+import { juniorTurns } from "@/db/schema";
 import { storeThreadMetadataFixture } from "../../../../fixtures/thread-metadata";
 import {
   connectMcpTools,
@@ -171,11 +171,12 @@ describe("getThread MCP tool", () => {
         unknown
       >;
     const idle = await readRest();
-    await testApp()
-      .sql.db()
-      .update(juniorThreads)
-      .set({ executionStatus: "running" })
-      .where(eq(juniorThreads.threadId, THREAD_ID));
+    await testApp().sql.db().insert(juniorTurns).values({
+      id: randomUUID(),
+      threadId: THREAD_ID,
+      state: "queued",
+      priority: 0,
+    });
     const running = await readRest();
     const overMcp = await call("getThread", { threadId: THREAD_ID });
     await appendMcpMessages(testApp(), THREAD_ID, [

@@ -67,6 +67,7 @@ describe("Slack status of a core step", () => {
     const turnId = await runningTurn();
     const status = await showStepStatus(testApp(), harness.engineCtx, {
       turnId,
+      threadId: harness.threadId,
       inputs,
       loadingMessages: ["Thinking"],
     });
@@ -81,6 +82,7 @@ describe("Slack status of a core step", () => {
     const turnId = await runningTurn();
     const status = await showStepStatus(testApp(), harness.engineCtx, {
       turnId,
+      threadId: harness.threadId,
       inputs,
       loadingMessages: ["Thinking"],
     });

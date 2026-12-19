@@ -55,6 +55,7 @@ export async function readThreadAgentTree(
         durationMs: 0,
         firstHumanMessageText: firstHumanMessageTextByThread.get(id),
         status: rootRecord.status,
+        turnActive: rootRecord.turnActive,
       });
       return {
         threadId: id,

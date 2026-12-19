@@ -4,7 +4,7 @@ import type { AdvanceTurnOptions } from "@/core/turn/advance";
 
 type WithStepContext = NonNullable<AdvanceTurnOptions["withStepContext"]>;
 
-export function compat__touchDetailAfterStep(
+export function touchDetailAfterStep(
   { executor }: Pick<EngineContext, "executor">,
   withStepContext: WithStepContext,
 ): WithStepContext {

@@ -68,6 +68,7 @@ import {
   type ArtifactComments,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
+import { mockHtmlPage } from "./html-page";
 import { errorResponse } from "./errors";
 import { mountMockPeopleRoutes } from "./people-routes";
 import { registerMockCodeChangeSearchRoutes } from "./code-change-search";
@@ -729,6 +730,17 @@ export function createMockReportingApi(): Hono<{
           "content-disposition": 'attachment; filename="README.md"',
           "content-type": "text/markdown",
           "content-length": String(Buffer.byteLength(body)),
+        },
+      });
+    }
+    if (attachmentId === "qa-options-html") {
+      return new Response(mockHtmlPage, {
+        headers: {
+          "cache-control": "private, no-store",
+          "content-disposition":
+            'attachment; filename="empty-state-options.html"',
+          "content-type": "text/html",
+          "content-length": String(mockHtmlPage.byteLength),
         },
       });
     }

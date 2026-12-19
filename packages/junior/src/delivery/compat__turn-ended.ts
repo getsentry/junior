@@ -4,14 +4,15 @@ import { and, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { selectMessageCardRefs } from "@/threads/pending-cards";
 import { threadTakesDestination } from "@/threads/destination-rule";
 import { claimProviderThread } from "@/threads/sql/bindings";
-import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createSqlStore } from "@/threads/sql/store";
 import { startLocationSlackThread } from "@/threads/sql/location";
 import {
+  setThreadStatus,
   turnEndStatus,
   type ThreadStatusWrite,
 } from "@/threads/sql/stored-status";
@@ -37,7 +38,7 @@ import {
   watchDestinationSchema,
 } from "@/delivery/destination";
 import { compat__personMessageId } from "@/turn-steps/compat__message-id";
-import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
+import { turnFailureLabels } from "@/turn-steps/turn-failure";
 import {
   answerDestinations,
   runAnswerReplyText,
@@ -439,47 +440,43 @@ export async function compat__writeTurnEnded(
     turn.state === "failed" &&
     (await compat__hasFailureNotice({ executor }, turn));
   await executor.transaction(async () => {
-    await createSqlThreadEventStore(executor, state).append(
-      turn.threadId,
-      [
-        ...(await compatReplyEvents(
-          { executor, state },
-          turn.threadId,
-          turn.turnId,
-          undelivered,
-          botName,
-          turn.state === "completed" && !replyFailure,
-        )),
-        ...(notice
-          ? [handledEvent(failureNoticeMessageId(turn.turnId), Date.now())]
-          : []),
-        end,
-      ],
-      compatEndStatus(end, {
+    await createSqlThreadEventStore(executor, state).append(turn.threadId, [
+      ...(await compatReplyEvents(
+        { executor, state },
+        turn.threadId,
+        turn.turnId,
+        undelivered,
+        botName,
+        turn.state === "completed" && !replyFailure,
+      )),
+      ...(notice
+        ? [handledEvent(failureNoticeMessageId(turn.turnId), Date.now())]
+        : []),
+      end,
+    ]);
+    await setThreadStatus(
+      executor.db(),
+      [turn.threadId],
+      endStatus(end, {
         awaitingAnswer:
           !blocked && history !== undefined && asksPerson(history),
         liveWatch,
       }),
     );
-    await compat__recordCoreProgress(
-      executor.db(),
-      turn.threadId,
-      endedAt.getTime(),
-    );
   });
 }
 
-function compatEndStatus(
+function endStatus(
   end: NewThreadEvent,
   facts: { awaitingAnswer: boolean; liveWatch: boolean },
-): { status?: ThreadStatusWrite } {
-  if (end.data.type !== "turn_completed") return {};
+): ThreadStatusWrite {
+  if (end.data.type !== "turn_completed") return { status: "failed" };
   const status = turnEndStatus({
     outcome: end.data.outcome,
     ...(facts.awaitingAnswer ? { awaitingAnswer: true } : undefined),
     ...(facts.liveWatch ? { liveWatch: true } : undefined),
   });
-  return status ? { status: { status, endedTurnId: end.data.turnId } } : {};
+  return status ? { status } : { status: "idle", replaces: "working" };
 }
 
 async function findAnswerEvents(
@@ -625,7 +622,7 @@ function compatEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        ...compat__turnFailureLabels(turn),
+        ...turnFailureLabels(turn),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

@@ -66,6 +66,13 @@ attributes. Nested logs and spans inherit them.
   person connected an account, and Junior now holds their token. The plugin
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
   `dashboard.credential.unlinked` (audit) is a disconnect.
+- A personal sign-in link finishes only in the browser that opened it. Each
+  refusal is a warning: `oauth.gateway.owner_mismatch` (the signed-in User is
+  not the person Junior sent the link to), `oauth.gateway.opened_elsewhere`
+  (another browser opened the link first), and
+  `oauth.callback.browser_mismatch` (the provider callback came to a browser
+  that did not open the link; has `app.credential.provider`). After one of the
+  last two, the next sign-in request sends a new link.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
   `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
   `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.
@@ -161,6 +168,7 @@ attributes. Nested logs and spans inherit them.
   step is one model request, with `agent.step.prepare` before `gen_ai.chat`,
   or one tool batch. Every span and log in a step has `app.turn.id`. Find a core
   Turn's model spans by `app.turn.id`, not by the trace of its `chat.turn`.
+  `piAiIntegration` records each `gen_ai.chat` (`auto.ai.pi_ai`).
 - A core step builds its tools in `agent.step.tools`, which has
   `mcp.restore`. Its sandbox stays open for the Turn's later steps in the wake.
   Core's `agent.step.prepare` builds the prompt of each model request.

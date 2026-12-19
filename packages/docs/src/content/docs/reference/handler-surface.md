@@ -17,6 +17,7 @@ Handled `GET` routes:
 - `/`
 - `/health`
 - `/api/internal/heartbeat`
+- `/_junior/connect/:link` (opens a personal sign-in link; the provider callback must finish in the same browser)
 - `/api/oauth/callback/:provider`
 - `/api/oauth/callback/mcp/:provider`
 
@@ -31,8 +32,10 @@ Handled `POST` routes:
 
 `GET`, `POST`, and `DELETE /api/acp` always expose ACP v1 Streamable HTTP.
 When the app configures the dashboard, it also mounts the authenticated
-`/_junior/acp/auth/:transactionId` browser route. Clients authenticate through
-ACP URL elicitation. The user enters the verification code shown by the client,
+`/_junior/acp/auth/:transactionId` browser route. Direct HTTP clients must
+support ACP URL elicitation. Clients that launch a local command can use the
+[stdio bridge](/reference/config-and-env/#clients-that-only-use-stdio).
+The user enters the verification code from the client or bridge,
 then completes the dashboard Google sign-in flow. Personal tokens do not grant
 access. ACP stores transport records in the configured `StateAdapter`.
 Production Redis state supports requests from different app instances. Live

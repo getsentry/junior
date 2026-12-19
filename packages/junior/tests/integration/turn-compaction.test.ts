@@ -36,7 +36,7 @@ import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
+import { turnFailureLabels } from "@/turn-steps/turn-failure";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
@@ -293,7 +293,7 @@ describe("core Turn compaction", () => {
       failureCode: "model_failed",
       failureReason: "unknown",
     });
-    expect(compat__turnFailureLabels(turn)).toEqual({
+    expect(turnFailureLabels(turn)).toEqual({
       failureCode: "model_execution_failed",
       failureReason: "unknown",
     });

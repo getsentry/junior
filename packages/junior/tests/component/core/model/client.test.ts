@@ -2,16 +2,14 @@ import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { modelClient } from "@/core/model/client";
-import { gatewayModelSpans } from "@/turn-steps/model-spans";
-import { engineTracer } from "@/turn-steps/tracer";
+import { gatewayModelTelemetry } from "@/turn-steps/model-telemetry";
 
 describe("model client", () => {
   it("returns an aborted reply with no failure instead of throwing when its signal aborts", async () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans("Junior"),
-      tracer: engineTracer,
+      telemetry: gatewayModelTelemetry("Junior"),
       send: streamSimple,
     });
     const controller = new AbortController();
@@ -40,8 +38,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans("Junior"),
-      tracer: engineTracer,
+      telemetry: gatewayModelTelemetry("Junior"),
       send: (model, context, options) => {
         caps.push(options?.maxTokens);
         return streamSimple(model, context, options);

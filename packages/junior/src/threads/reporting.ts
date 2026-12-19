@@ -14,8 +14,6 @@ export type ReportingThreadRow = {
   destinationId: string | null;
   durationMs: number;
   email: string | null;
-  executionStatus: (typeof juniorThreads.$inferSelect)["executionStatus"];
-  executionUpdatedAt: Date | null;
   fullName: string | null;
   handle: string | null;
   kind: (typeof juniorThreads.$inferSelect)["kind"];
@@ -24,7 +22,9 @@ export type ReportingThreadRow = {
   providerSubjectId: string | null;
   source: (typeof juniorThreads.$inferSelect)["source"];
   status: ThreadReportStatus;
+  stoppedAt: Date | null;
   title: string | null;
+  turnActive: boolean;
   updatedAt: Date;
   usage: (typeof juniorThreads.$inferSelect)["usage"];
 };
@@ -89,12 +89,7 @@ export function summaryFromRow(
     kind: threadKindOf(row.kind, row.parentThreadId),
     lastActivityAtMs: row.lastActivityAt.getTime(),
     updatedAtMs: row.updatedAt.getTime(),
-    execution: {
-      status: row.executionStatus,
-      ...(row.executionUpdatedAt
-        ? { updatedAtMs: row.executionUpdatedAt.getTime() }
-        : undefined),
-    },
+    ...(row.stoppedAt ? { stoppedAtMs: row.stoppedAt.getTime() } : undefined),
     ...(actor ? { actor } : undefined),
     ...(row.channelName ? { channelName: row.channelName } : undefined),
     ...(row.parentThreadId
@@ -113,6 +108,7 @@ export function summaryFromRow(
     durationMs: options.metrics?.durationMs ?? row.durationMs,
     firstHumanMessageText: options.firstHumanMessageText,
     status: row.status,
+    turnActive: row.turnActive,
     ...(options.access?.visibility === "public" && row.destinationId
       ? { locationId: row.destinationId }
       : undefined),

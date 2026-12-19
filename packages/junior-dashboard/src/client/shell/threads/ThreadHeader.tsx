@@ -36,7 +36,7 @@ import {
   useTranscriptFindShortcut,
   type TranscriptSearchMatch,
 } from "../../threads/transcriptSearch";
-import { MOBILE_LAYOUT_QUERY } from "../../layoutMedia";
+import { isMobileLayout } from "../../layoutMedia";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
 import { useZenMode } from "../../components/layout/PaneNav";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../textFade";
@@ -90,7 +90,7 @@ export function ThreadHeader(props: {
       if (!isPlatformShortcut(event, "b", { alt: true }) || event.repeat) {
         return;
       }
-      if (window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+      if (isMobileLayout()) return;
       event.preventDefault();
       if (zen.active) zen.toggle();
       else onDetailsClick();
@@ -118,7 +118,7 @@ export function ThreadHeader(props: {
       document.activeElement === document.body &&
       !lastFocusRef.current?.isConnected
     ) {
-      const trigger = window.matchMedia(MOBILE_LAYOUT_QUERY).matches
+      const trigger = isMobileLayout()
         ? menuButtonRef.current
         : detailsButtonRef.current;
       trigger?.focus({ preventScroll: true });

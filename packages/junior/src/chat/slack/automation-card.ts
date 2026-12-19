@@ -1,6 +1,7 @@
 import { getDashboardObjectIconLink } from "@/chat/dashboard-link";
 import type { AutomationCard } from "@/automations/card";
 import type { SlackCard } from "./cards";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
 import type { AppContext } from "@/app/context-types";
 

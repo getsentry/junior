@@ -138,6 +138,7 @@ export interface PluginManifestConfig {
     wrappedTools?: string[] | null;
     guardian?: PluginMcpConfig["guardian"] | null;
     viewerTools?: string[] | null;
+    trustReadOnlyHints?: boolean | null;
   } | null;
   oauth?: PluginOAuthConfigPatch | null;
   accounts?: {

@@ -24,6 +24,7 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../../fixtures/oauth-callback-after-harness";
+import { openSignInLink } from "../../fixtures/oauth-gateway";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 function authenticatedApi(appContext: AppContext, email: string) {
@@ -107,7 +108,11 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    const authorization = new URL(authorizationUrl);
+    expect(authorizationUrl).toContain(
+      "https://junior.example.com/_junior/connect/",
+    );
+    const opened = await openSignInLink(appContext, authorizationUrl);
+    const authorization = new URL(opened.providerUrl);
     expect(authorization.origin + authorization.pathname).toBe(
       "https://example.com/junior-eval-oauth/oauth/authorize",
     );
@@ -122,11 +127,13 @@ describe("connections API", () => {
       appContext,
       new Request(
         `https://junior.example.com/api/oauth/callback/eval-oauth?state=${state}&code=eval-oauth-code`,
+        { headers: { cookie: opened.cookie } },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: appContext.config.bot.name,
+        callback: "gateway",
         catalog: appContext.catalog,
         engineCtx: createEngineContext(appContext),
       },
@@ -194,7 +201,8 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    expect(new URL(authorizationUrl).searchParams.get("redirect_uri")).toBe(
+    const { providerUrl } = await openSignInLink(appContext, authorizationUrl);
+    expect(new URL(providerUrl).searchParams.get("redirect_uri")).toBe(
       "https://dashboard.example.com/api/oauth/callback/eval-oauth",
     );
   });
