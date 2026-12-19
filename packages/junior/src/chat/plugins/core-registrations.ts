@@ -4,6 +4,9 @@ import {
   BASH_WAITS_REGISTRATION_NAME,
   bashWaitsRegistration,
 } from "@/chat/bash-waits/registration";
+import { distillationRegistration } from "@/chat/distillation/registration";
+import { DISTILLATION_REGISTRATION_NAME } from "@/chat/distillation/events";
+import { isDistillationAvailable } from "@/chat/distillation/preference";
 import {
   EVENT_SEARCH_REGISTRATION_NAME,
   eventSearchRegistration,
@@ -38,6 +41,7 @@ import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   BASH_WAITS_REGISTRATION_NAME,
+  DISTILLATION_REGISTRATION_NAME,
   EVENT_SEARCH_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
   MENTIONED_PEOPLE_REGISTRATION_NAME,
@@ -76,5 +80,6 @@ export function coreRegistrations(
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(isDistillationAvailable(app) ? [distillationRegistration(app)] : []),
   ];
 }

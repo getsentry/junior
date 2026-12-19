@@ -424,11 +424,13 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
+    threadId: sessionParams.threadId,
     turnEvents: createPluginTurnEventReader(options.app, {
       threadId: sessionParams.threadId,
       plugin,
       turnId: sessionParams.sessionId,
     }),
+    turnId: sessionParams.sessionId,
   };
 }
 
@@ -463,16 +465,23 @@ export async function scheduleSessionCompletedPluginTasks(
   >,
   params: PluginTaskParams,
   send: SendPluginTask,
+  { everyTurnOnly = false }: { everyTurnOnly?: boolean } = {},
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
   const tasks = [
     ...getRegistrations(app).flatMap((plugin) =>
       Object.entries(plugin.tasks ?? {})
-        .filter(([, task]) => !task.payload)
+        .filter(
+          ([, task]) =>
+            !task.payload && (!everyTurnOnly || task.everyTurn === true),
+        )
         .map(([name]) => ({ name, plugin: plugin.manifest.name })),
     ),
-    THREAD_METADATA_TASK,
+    ...(everyTurnOnly ? [] : [THREAD_METADATA_TASK]),
   ];
+  if (tasks.length === 0) {
+    return;
+  }
   const record = await readCompletedTurn(app, coreParams.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not ready");

@@ -89,6 +89,26 @@ export type CompactionContextHookContext = Pick<
   threadId: string;
 };
 
+export type TurnStartSummaryHookContext = Pick<
+  PluginContext,
+  "db" | "log" | "plugin"
+> & {
+  threadId: string;
+  turnId: string;
+  modelId: string;
+};
+
+export interface TurnStartSummaryTokens {
+  historyTokens: number;
+  replacementTokens: number;
+}
+
+export interface TurnStartSummary {
+  throughSeq: number;
+  summary: string;
+  shouldReplace(tokens: TurnStartSummaryTokens): boolean;
+}
+
 export type PurgeThreadsHookContext = Pick<
   PluginContext,
   "db" | "log" | "plugin"
@@ -153,6 +173,9 @@ export interface PluginHooks {
   compactionContext?(
     ctx: CompactionContextHookContext,
   ): Promise<PromptMessage[] | undefined> | PromptMessage[] | undefined;
+  turnStartSummary?(
+    ctx: TurnStartSummaryHookContext,
+  ): Promise<TurnStartSummary | undefined> | TurnStartSummary | undefined;
   purgeThreads?(ctx: PurgeThreadsHookContext): Promise<void>;
   parentAgentField?(): ParentAgentField;
   heartbeat?(

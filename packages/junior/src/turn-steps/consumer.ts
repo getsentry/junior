@@ -1,3 +1,4 @@
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
@@ -98,6 +99,7 @@ export async function turnWakeConsumer(
     tools,
     attachmentStorage,
     delivery,
+    registrations,
   }: {
     app: AppContext;
     client: ModelClientFactory;
@@ -105,6 +107,7 @@ export async function turnWakeConsumer(
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
+    registrations: readonly PluginRegistration[];
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -235,6 +238,7 @@ export async function turnWakeConsumer(
           app,
           client: defaultClient,
           bot,
+          registrations,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
           onCompactionStart: (turn) =>
             statuses.get(turn)?.show("Compacting context"),

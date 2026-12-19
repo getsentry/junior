@@ -1,3 +1,4 @@
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -140,6 +141,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
+      registrations: getRegistrations(configured),
       client: () => ({
         complete: (request, signal) => {
           requests.push(JSON.stringify(request.context.messages));
@@ -434,6 +436,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
+      registrations: getRegistrations(configured),
       client: () => ({
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
@@ -538,6 +541,7 @@ describe("conversation stop API on the core Turn engine", () => {
     });
     const wake = await turnWakeConsumer(createEngineContext(configured), {
       app: configured,
+      registrations: getRegistrations(configured),
       client: () =>
         fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
       bot: configured.config.bot,

@@ -208,6 +208,7 @@ function dashboardHostRoutePaths(
     "/api/user-pages/*",
     "/api/user-customization",
     "/api/user-customization/*",
+    "/api/context-distillation",
     "/api/automations",
     "/api/automations/*",
     "/api/skills",

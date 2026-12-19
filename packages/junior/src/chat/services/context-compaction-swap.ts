@@ -31,6 +31,7 @@ import {
 import {
   type CommittedHistory,
   type CompactContextResult,
+  type CompactionDetails,
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/services/context-compaction-plan";
@@ -298,17 +299,20 @@ export async function swapPreparedCompactionOnIdle(args: {
   });
 }
 
-interface SwapBudget {
+export interface SwapBudget {
   estimatedTokens: number;
   historyVersion: number;
   projection: CommittedHistory;
+  reason?: CompactionDetails["reason"];
   shouldReplace?: (replacementTokens: number) => boolean;
   triggerTokens: number;
 }
 
-async function applyPreparedSummary(
+type SwapSummary = Pick<PreparedCompaction, "markSeq" | "summary">;
+
+export async function applyPreparedSummary(
   args: ActiveContextCompactionArgs,
-  prepared: PreparedCompaction,
+  prepared: SwapSummary,
   budget: SwapBudget,
   write: CompactionWrite,
 ): Promise<CompactContextResult> {
@@ -328,7 +332,7 @@ async function applyPreparedSummary(
 
 async function planPreparedSwap(
   args: ActiveContextCompactionArgs,
-  prepared: PreparedCompaction,
+  prepared: SwapSummary,
   budget: SwapBudget,
 ): Promise<CompactionPlan | CompactContextResult> {
   const pendingMessages = args.pendingMessages ?? [];
@@ -432,7 +436,7 @@ async function planPreparedSwap(
         type: "compaction",
         modelId: args.modelId,
         details: {
-          reason: "capacity",
+          reason: budget.reason ?? "capacity",
           estimatedInputTokens: budget.estimatedTokens,
           replacementInputTokens: replacementTokens,
           triggerTokens: budget.triggerTokens,

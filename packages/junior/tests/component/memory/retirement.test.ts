@@ -202,6 +202,7 @@ function taskContext(args: {
         return { acquired: true, value: await callback() };
       },
     },
+    threadId: run.threadId,
     turnEvents: {
       async list({ eventName }) {
         if (eventName !== "memories_recalled" || !args.recalledIds) return [];
@@ -216,6 +217,7 @@ function taskContext(args: {
         ];
       },
     },
+    turnId: run.runId,
   };
 }
 
