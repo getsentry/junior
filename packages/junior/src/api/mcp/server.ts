@@ -41,15 +41,16 @@ function writeInstructions(agentName: string, events: boolean): string {
 function createMcpServer(
   context: McpToolContext,
   scopes: readonly McpScope[],
+  legacy: boolean,
 ): McpServer {
-  const events = createMcpEvents(context, scopes);
+  const events = legacy ? undefined : createMcpEvents(context, scopes);
   const server = new McpServer(
     { name: "junior", version: JUNIOR_VERSION },
     {
       instructions: scopes.includes("conversations:write")
         ? writeInstructions(
             context.app.config.bot.name,
-            scopes.includes("conversations:read"),
+            !legacy && scopes.includes("conversations:read"),
           )
         : readInstructions(context.app.config.bot.name),
       ...(events ? { extensions: [events] } : undefined),
@@ -87,8 +88,9 @@ export async function handleMcpServerRequest(
   args: McpToolContext & { scopes: readonly McpScope[] },
 ): Promise<Response> {
   const { scopes, ...context } = args;
-  const createServer = () => createMcpServer(context, scopes);
   return (await isLegacyRequest(request))
-    ? handleLegacyRequest(request, createServer())
-    : createMcpHandler(createServer, { legacy: "reject" }).fetch(request);
+    ? handleLegacyRequest(request, createMcpServer(context, scopes, true))
+    : createMcpHandler(() => createMcpServer(context, scopes, false), {
+        legacy: "reject",
+      }).fetch(request);
 }

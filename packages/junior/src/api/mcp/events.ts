@@ -5,9 +5,11 @@ import {
 } from "@modelcontextprotocol/server/ext/events";
 import * as z from "zod";
 import type { McpScope } from "@/api/oauth/scopes";
-import { registerInboxItemAddedEvent } from "@/inbox/operations/inbox-item-added-event";
+import { logException } from "@/chat/logging";
+import { registerInboxItemAddedEvent } from "@/inbox/mcp-events";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import {
+  cutThreadEventPage,
   readThreadEventPageAfter,
   readThreadLastEventSeq,
 } from "@/threads/event-page";
@@ -20,7 +22,7 @@ import {
   mcpToolMessageSchema,
   withMcpReactions,
 } from "./thread";
-import { reportedEventCheck } from "./event-check";
+import { eventLimit, POLL_ONLY, reportedEventCheck } from "./event-check";
 import { isThreadParticipant, type McpToolContext } from "./tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
@@ -104,17 +106,20 @@ async function readThreadUpdates(
     ...turnEndedUpdates(threadId, page.events),
     ...(await messageUpdates(context, threadId, page.events)),
   ].sort((left, right) => left.seq - right.seq);
-  const sent = updates.slice(0, maxEvents);
-  const cut = updates.length > sent.length;
-  const seq = cut ? sent.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq);
+  const { items, seq, hasMore } = cutThreadEventPage(
+    page,
+    afterSeq,
+    updates,
+    maxEvents,
+  );
   return {
-    events: sent.map((update) => ({
+    events: items.map((update) => ({
       eventId: `${threadId}:${update.seq}`,
       timestamp: update.createdAt,
       data: update.data,
     })),
     cursor: encodeThreadCursor(context.app, { threadId, seq }),
-    ...(cut || page.nextSeq !== undefined ? { hasMore: true } : undefined),
+    ...(hasMore ? { hasMore: true } : undefined),
   };
 }
 
@@ -148,15 +153,10 @@ function registerThreadUpdatedEvent(
       "A new message in one of your threads, or the end of a Turn in it. The cursor is the same `cursor` that getThread, sendMessage, and createThread return.",
     inputSchema: z.object({ threadId: mcpThreadIdSchema }),
     payloadSchema: threadUpdatedSchema,
+    delivery: POLL_ONLY,
     check: (ctx, { threadId }, cursor) =>
       reportedEventCheck(
-        () =>
-          checkThreadUpdates(
-            context,
-            threadId,
-            cursor,
-            ctx.maxEvents ?? EVENT_SCAN_LIMIT,
-          ),
+        () => checkThreadUpdates(context, threadId, cursor, eventLimit(ctx)),
         { "gen_ai.conversation.id": threadId },
       ),
   });
@@ -175,7 +175,10 @@ export function createMcpEvents(
       : []),
   ];
   if (registrations.length === 0) return undefined;
-  const events = new EventsExtension({ defaultNextPollMs: 5_000 });
+  const events = new EventsExtension({
+    defaultNextPollMs: 5_000,
+    onerror: (error) => logException(error, "mcp.events.failed"),
+  });
   for (const register of registrations) register(events, context);
   return events;
 }
