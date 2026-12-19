@@ -1,6 +1,7 @@
-import { asc, desc, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
-import { juniorThreadEvents } from "@/db/schema";
+import { randomUUID } from "node:crypto";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { juniorThreadEvents, juniorThreadParticipants } from "@/db/schema";
 import { persistThreadMessageWindow } from "@/threads/messages";
 import {
   calls,
@@ -46,6 +47,36 @@ async function threadContextTexts(threadId: string) {
     });
 }
 
+async function loseFirstRejoin(rootThreadId: string) {
+  const name = `lose_rejoin_${randomUUID().replaceAll("-", "")}`;
+  const db = testApp().sql.db();
+  await db.execute(sql.raw(`create sequence ${name}`));
+  await db.execute(
+    sql.raw(`create function ${name}() returns trigger language plpgsql as $$
+      begin
+        if new.root_thread_id = '${rootThreadId}'
+          and new.unsubscribed_at is null
+          and nextval('${name}') = 1 then
+          raise exception 'the worker died before it recorded participants';
+        end if;
+        return new;
+      end
+    $$`),
+  );
+  await db.execute(
+    sql.raw(
+      `create trigger ${name} before insert or update on junior_thread_participants for each row execute function ${name}()`,
+    ),
+  );
+  onTestFinished(async () => {
+    await db.execute(
+      sql.raw(`drop trigger ${name} on junior_thread_participants`),
+    );
+    await db.execute(sql.raw(`drop function ${name}()`));
+    await db.execute(sql.raw(`drop sequence ${name}`));
+  });
+}
+
 describe("Turn rows", { timeout: 30_000 }, () => {
   describe("turn-lifecycle:turn-started-row", () => {
     it("writes one turn_started row after its input, listing the input's message id", async () => {
@@ -65,6 +96,40 @@ describe("Turn rows", { timeout: 30_000 }, () => {
         events[input]!.payload["messageId"],
       ]);
       expect(events.indexOf(started[0]!)).toBeGreaterThan(input);
+    });
+
+    it("records the participants of a crashed take when the step retries", async () => {
+      const fixture = await createEngineFixture();
+      await fixture.linkSlackUser();
+      fixture.model.replyIn("check again", "Still green.");
+      fixture.model.reply("All green.");
+      const rootThreadId = fixture.threadId(THREAD_TS);
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      await testApp()
+        .sql.db()
+        .update(juniorThreadParticipants)
+        .set({ leftAt: new Date() })
+        .where(eq(juniorThreadParticipants.rootThreadId, rootThreadId));
+      await loseFirstRejoin(rootThreadId);
+      await fixture.mention({
+        text: "check again",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(rootThreadId);
+      expect(ofType(events, "turn_started")).toHaveLength(2);
+      expect(ofType(events, "turn_completed")).toHaveLength(2);
+      await expect(
+        testApp()
+          .sql.db()
+          .select({ leftAt: juniorThreadParticipants.leftAt })
+          .from(juniorThreadParticipants)
+          .where(eq(juniorThreadParticipants.rootThreadId, rootThreadId)),
+      ).resolves.toEqual([{ leftAt: null }]);
     });
 
     it("points a Slack Turn's thread context through its own input", async () => {

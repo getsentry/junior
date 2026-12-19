@@ -54,7 +54,7 @@ import {
 } from "@/thread-events/store";
 import { touchThreadDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
-import { recordThreadParticipant, rootThreadIsArchived } from "./participants";
+import { recordThreadParticipant, rootThreadArchivedAt } from "./participants";
 
 type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
 type PersistedThreadEvent = {
@@ -173,6 +173,7 @@ export async function recordInputParticipants(
   executor: JuniorSqlDatabase,
   threadId: string,
   inputMessageIds: readonly string[],
+  takenAt?: Date,
 ): Promise<void> {
   const rows = await executor
     .db()
@@ -187,7 +188,8 @@ export async function recordInputParticipants(
         ]),
       ),
     );
-  const rootArchived = await rootThreadIsArchived(executor, threadId);
+  const archivedAt = await rootThreadArchivedAt(executor, threadId);
+  const rootArchived = Boolean(archivedAt);
   let restores = false;
   /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
   for (const row of rows) {
@@ -201,11 +203,12 @@ export async function recordInputParticipants(
       atMs: row.createdAt.getTime(),
       message: true,
       rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
+      ...(takenAt ? { rejoinLeftBefore: takenAt } : undefined),
     });
     restores ||= isParticipant && unarchives;
   }
   /* oxlint-enable no-await-in-loop */
-  if (restores) {
+  if (restores && !(takenAt && archivedAt && archivedAt >= takenAt)) {
     await restoreArchivedPath(executor.db(), threadId);
   }
 }

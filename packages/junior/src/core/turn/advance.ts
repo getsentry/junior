@@ -93,6 +93,10 @@ export type AdvanceTurnOptions = {
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
+  afterInputsTaken?: (
+    turn: ClaimedTurn,
+    inputs: UnreadInput[],
+  ) => Promise<void>;
   withStepContext?: <T>(turn: ClaimedTurn, run: () => Promise<T>) => Promise<T>;
   traceSection?: <T>(section: StepSection, run: () => Promise<T>) => Promise<T>;
   captureFailure?: CaptureFailure;
@@ -255,6 +259,9 @@ export async function runNextStep(
         });
         if (!unread) {
           return "lease_lost";
+        }
+        if (unread.length > 0) {
+          await options.afterInputsTaken?.(claim, unread);
         }
         if (claim.attempts > options.maxAttempts) {
           return (await endFailedTurn(

@@ -258,6 +258,8 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
+        },
+        afterInputsTaken: async (turn, inputs) => {
           await recordTurnStarters(engineCtx, turn, inputs);
         },
         ...telemetry,

@@ -22,10 +22,10 @@ export async function resolveRootThreadId(
   return row?.rootThreadId ?? threadId;
 }
 
-export async function rootThreadIsArchived(
+export async function rootThreadArchivedAt(
   executor: JuniorSqlDatabase,
   threadId: string,
-): Promise<boolean> {
+): Promise<Date | null> {
   const rootThreadId = await resolveRootThreadId(executor, threadId);
   const [row] = await executor
     .db()
@@ -33,7 +33,14 @@ export async function rootThreadIsArchived(
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, rootThreadId))
     .limit(1);
-  return Boolean(row?.archivedAt);
+  return row?.archivedAt ?? null;
+}
+
+export async function rootThreadIsArchived(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<boolean> {
+  return Boolean(await rootThreadArchivedAt(executor, threadId));
 }
 
 export async function recordThreadParticipant(
@@ -44,6 +51,7 @@ export async function recordThreadParticipant(
     atMs: number;
     message?: boolean;
     rejoin?: boolean;
+    rejoinLeftBefore?: Date;
   },
 ): Promise<boolean> {
   const [identity] = await executor
@@ -64,7 +72,13 @@ export async function recordThreadParticipant(
   const at = new Date(args.atMs);
   const set = {
     lastMessageAt: sql`greatest(${juniorThreadParticipants.lastMessageAt}, ${at})`,
-    ...(args.rejoin ? { leftAt: null } : undefined),
+    ...(args.rejoin
+      ? {
+          leftAt: args.rejoinLeftBefore
+            ? sql`case when ${juniorThreadParticipants.leftAt} >= ${args.rejoinLeftBefore} then ${juniorThreadParticipants.leftAt} end`
+            : null,
+        }
+      : undefined),
   };
   if (args.message && identity.provider !== "slack") {
     // oxlint-disable-next-line junior/touch-conversation-detail -- callers bump in the same transaction.

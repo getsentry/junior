@@ -1,10 +1,13 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
-import { juniorThreads } from "@/db/schema";
+import {
+  nextDetailVersion,
+  touchThreadDetail,
+} from "@/threads/sql/detail-version";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { recordInputParticipants } from "@/threads/sql/history";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
-import type { TurnStartFacts } from "@/core/turn/started";
+import { turnStartedKey, type TurnStartFacts } from "@/core/turn/started";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { inputSource } from "./input-source";
 import { compat__personMessageId } from "./compat__message-id";
@@ -34,15 +37,33 @@ export async function recordTurnStarters(
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: UnreadInput[],
 ): Promise<void> {
-  if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) {
-    return;
-  }
-  await recordInputParticipants(
-    executor,
-    turn.threadId,
-    inputs.map(compat__personMessageId),
-  );
-  await setChildActor({ executor }, turn.threadId, inputs[0]);
+  await executor.transaction(async () => {
+    if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) {
+      return;
+    }
+    const [started] = await executor
+      .db()
+      .select({ createdAt: juniorThreadEvents.createdAt })
+      .from(juniorThreadEvents)
+      .where(
+        and(
+          eq(juniorThreadEvents.threadId, turn.threadId),
+          eq(juniorThreadEvents.idempotencyKey, turnStartedKey(turn.turnId)),
+        ),
+      )
+      .limit(1);
+    if (!started) {
+      return;
+    }
+    await recordInputParticipants(
+      executor,
+      turn.threadId,
+      inputs.map(compat__personMessageId),
+      started.createdAt,
+    );
+    await setChildActor({ executor }, turn.threadId, inputs[0]);
+    await touchThreadDetail(executor.db(), [turn.threadId]);
+  });
 }
 
 async function setChildActor(
