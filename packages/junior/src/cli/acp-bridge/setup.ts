@@ -3,7 +3,6 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
-import { ACP_DEVICE_CODE_META } from "../../api/acp/loopback";
 import { initializeParamsSchema } from "../../api/acp/schema";
 import { JUNIOR_VERSION } from "../../version";
 import type { AcpSignIn } from "./sign-in";
@@ -70,13 +69,11 @@ export async function promptEndpoint(): Promise<string> {
 }
 
 export async function signInAndSave({
-  deviceCode,
   stream,
   configDir,
   url,
   signIn,
 }: {
-  deviceCode?: boolean;
   stream: acp.Stream;
   configDir: string;
   url: string;
@@ -98,9 +95,9 @@ export async function signInAndSave({
       if (!result.authMethods?.some((method) => method.id === "junior")) {
         throw new Error("This endpoint does not offer browser sign-in.");
       }
-      const params: acp.AuthenticateRequest = { methodId: "junior" };
-      if (deviceCode) params._meta = { [ACP_DEVICE_CODE_META]: true };
-      await context.request(acp.methods.agent.authenticate, params);
+      await context.request(acp.methods.agent.authenticate, {
+        methodId: "junior",
+      });
     });
   const file = path.join(configDir, "acp-url");
   const temp = `${file}.${process.pid}.tmp`;

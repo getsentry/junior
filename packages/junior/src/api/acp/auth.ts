@@ -69,8 +69,8 @@ export function acpAuthMethod(agentName: string): acp.AuthMethod {
   };
 }
 
-function authorizationKey(transactionId: string): string {
-  return `junior:acp:v1:authorization:${transactionId}`;
+function authorizationKey(transactionId: string, desktop = false): string {
+  return `junior:acp:v1:${desktop ? "desktop" : "authorization"}:${transactionId}`;
 }
 
 function authorizationLockKey(transactionId: string): string {
@@ -149,20 +149,17 @@ export async function renewAcpConnection(args: {
   request: Request;
   state: AcpState;
 }): Promise<string | undefined> {
-  const { absoluteExpiresAtMs, user } = args.connection;
+  const { user } = args.connection;
   const credential = cookieValue(args.request);
-  if (!credential || !user || !absoluteExpiresAtMs) return;
+  if (!credential || !user) return;
   const result = await bindAcpConnectionUser({
     connectionId: args.connectionId,
     credentialHash: credentialHash(credential),
     state: args.state,
     user,
   });
-  if (result !== "completed") return;
-  const ttl = Math.min(
-    ACP_CONNECTION_IDLE_MS,
-    absoluteExpiresAtMs - Date.now(),
-  );
+  if (typeof result === "string") return;
+  const ttl = result.expiresAtMs - Date.now();
   return ttl > 0 ? connectionCookie(args.request, credential, ttl) : undefined;
 }
 
@@ -192,7 +189,9 @@ async function readAuthorization(
   state: AcpState,
   transactionId: string,
 ): Promise<AcpAuthorization | undefined> {
-  const value = await state.get(authorizationKey(transactionId));
+  const value =
+    (await state.get(authorizationKey(transactionId))) ??
+    (await state.get(authorizationKey(transactionId, true)));
   return value === null || value === undefined
     ? undefined
     : acpAuthorizationSchema.parse(value);
@@ -243,7 +242,7 @@ async function deleteAuthorization(
     authorization.connectionId,
     transactionId,
   );
-  await state.delete(authorizationKey(transactionId));
+  await state.delete(authorizationKey(transactionId, !!authorization.loopback));
   if (authorization.loopback) await state.delete(grantKey(transactionId));
 }
 
@@ -340,7 +339,7 @@ export async function beginAcpAuthorization(args: {
       });
       await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
       await args.state.set(
-        authorizationKey(transactionId),
+        authorizationKey(transactionId, !!authorization.loopback),
         authorization,
         ACP_STATE_TTL_MS,
       );
@@ -521,7 +520,7 @@ export async function completeAcpAuthorization(
         state: args.state,
         user: userSchema.parse(user),
       });
-      if (binding !== "completed") {
+      if (typeof binding === "string") {
         const completion = await finishAuthorization({
           authorization,
           response: cancelledMessage(

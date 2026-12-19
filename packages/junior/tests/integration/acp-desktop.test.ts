@@ -6,6 +6,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { handleAcpAuthorizationPage } from "@/api/acp/authorization-page";
 import { ACP_LOOPBACK_METHOD, acpExchangeSchema } from "@/api/acp/loopback";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
 import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
 import {
@@ -30,7 +31,6 @@ it("connects the browser account only through the initiating desktop bridge", as
   const other = await app.fetch(initializeRequest());
   const statuses: number[] = [];
   const bridge = createAcpBridge({
-    desktop: true,
     log: (line) => logs.push(line),
     store,
     url: ACP_TEST_URL,
@@ -76,6 +76,9 @@ it("connects the browser account only through the initiating desktop bridge", as
     readable: toBridge.readable,
     writable: toClient.writable,
   });
+  const writer = toBridge.writable.getWriter();
+  await writer.write(desktopNotification);
+  writer.releaseLock();
   onTestFinished(async () => {
     bridge.close();
     await fs.rm(dir, { recursive: true, force: true });
@@ -120,6 +123,10 @@ it("connects the browser account only through the initiating desktop bridge", as
           user,
           request: new Request(url, init),
         });
+      const transactionId = new URL(url).pathname.split("/").at(-1);
+      expect(
+        await context.state.get(`junior:acp:v1:authorization:${transactionId}`),
+      ).toBeNull();
       const confirmation = await (await page()).text();
       expect(confirmation).toContain(actor.email);
       expect(confirmation).not.toContain('name="code"');

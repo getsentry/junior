@@ -7,12 +7,8 @@ import {
   type StoredAcpConnection,
 } from "./connection-store";
 import { ACP_CONNECTION_COOKIE } from "../../api/acp/connection";
-import {
-  ACP_LOOPBACK_META,
-  ACP_DEVICE_CODE_META,
-  ACP_LOOPBACK_METHOD,
-} from "../../api/acp/loopback";
-import { listenForAcpSignIn } from "./loopback";
+import { ACP_LOOPBACK_META, ACP_LOOPBACK_METHOD } from "../../api/acp/loopback";
+import { desktopNotification, listenForAcpSignIn } from "./loopback";
 import { sleep } from "../../api/acp/sleep";
 import { signInLogLine, type AcpSignIn } from "./sign-in";
 
@@ -24,7 +20,6 @@ const REMOTE_EXPIRED = "AcpRemoteExpired";
 const STREAM_IDLE_MS = 45_000;
 
 export type AcpBridgeOptions = {
-  desktop?: boolean;
   fetch?: typeof globalThis.fetch;
   log: (line: string) => void;
   signIn: AcpSignIn;
@@ -51,6 +46,7 @@ export type AcpBridge = {
 };
 
 type Client = {
+  desktop: boolean;
   handlesUrlElicitation: boolean;
   send: (message: acp.AnyMessage) => void;
 };
@@ -78,9 +74,6 @@ const urlElicitationCapabilitySchema = z.object({
   clientCapabilities: z.object({
     elicitation: z.object({ url: z.object({}) }),
   }),
-});
-const deviceCodeRequestSchema = z.object({
-  _meta: z.object({ [ACP_DEVICE_CODE_META]: z.literal(true) }),
 });
 const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
@@ -695,23 +688,22 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   async function signIn(
     target: Remote,
-    deviceCode: boolean,
+    desktop: boolean,
   ): Promise<acp.AnyResponse> {
-    const listener =
-      options.desktop && !deviceCode
-        ? await listenForAcpSignIn(async (proof) => {
-            await post(target, {
-              jsonrpc: "2.0",
-              method: ACP_LOOPBACK_METHOD,
-              params: proof,
-            });
-          }).catch(() => {
-            options.log(
-              "Local sign-in port unavailable. Use the verification code.",
-            );
-            return undefined;
-          })
-        : undefined;
+    const listener = desktop
+      ? await listenForAcpSignIn(async (proof) => {
+          await post(target, {
+            jsonrpc: "2.0",
+            method: ACP_LOOPBACK_METHOD,
+            params: proof,
+          });
+        }).catch(() => {
+          options.log(
+            "Local sign-in port unavailable. Use the verification code.",
+          );
+          return undefined;
+        })
+      : undefined;
     try {
       const params: acp.AuthenticateRequest = {
         methodId: authMethodId(target.initializeResult),
@@ -727,13 +719,10 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
   }
 
-  async function authenticate(
-    origin: Origin,
-    deviceCode = false,
-  ): Promise<acp.AnyResponse> {
+  async function authenticate(origin: Origin): Promise<acp.AnyResponse> {
     signInWaiters.add(origin);
     authenticating ??= connect()
-      .then((target) => signIn(target, deviceCode))
+      .then((target) => signIn(target, origin.client.desktop))
       .finally(() => {
         authenticating = undefined;
       });
@@ -751,10 +740,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const origin = { client, id: message.id };
     const send = async () =>
       message.method === acp.methods.agent.authenticate
-        ? await authenticate(
-            origin,
-            deviceCodeRequestSchema.safeParse(message.params).success,
-          )
+        ? await authenticate(origin)
         : await call(message, origin);
     const response = await send().catch(async (error: unknown) => {
       if (!isRemoteExpired(error)) throw error;
@@ -828,6 +814,14 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   }
 
   function handleClientMessage(client: Client, message: acp.AnyMessage): void {
+    if (
+      "method" in message &&
+      message.method === desktopNotification.method &&
+      !("id" in message)
+    ) {
+      client.desktop = true;
+      return;
+    }
     if (isRequest(message)) {
       if (message.method === acp.methods.agent.initialize) {
         void initialize(client, message);
@@ -870,6 +864,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const writer = stream.writable.getWriter();
     let writes = Promise.resolve();
     const client: Client = {
+      desktop: false,
       handlesUrlElicitation: false,
       send: (message) => {
         if (!clients.has(client)) return;

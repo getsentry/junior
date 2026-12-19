@@ -95,7 +95,9 @@ describe("ACP transport", () => {
     const deletion = deleteAcpConnection(delayedState, CONNECTION_ID);
     releaseWrite.resolve();
 
-    await expect(binding).resolves.toBe("completed");
+    await expect(binding).resolves.toMatchObject({
+      expiresAtMs: expect.any(Number),
+    });
     await expect(deletion).resolves.toBeUndefined();
     await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
     await state.disconnect();
@@ -122,8 +124,13 @@ describe("ACP transport", () => {
     try {
       for (const days of [0, 6, 12, 18, 24, 29]) {
         vi.setSystemTime(days * day);
-        await expect(bind()).resolves.toBe("completed");
+        await expect(bind()).resolves.toEqual({
+          expiresAtMs: Math.min(days + 7, 30) * day,
+        });
       }
+      expect(
+        Object.keys((await state.get<object>(CONNECTION_KEY)) ?? {}).sort(),
+      ).toEqual(["credentialHash", "nonce", "user"]);
       vi.setSystemTime(30 * day);
       await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
       await expect(bind()).resolves.toBe("expired");

@@ -9,6 +9,11 @@ import {
   type AcpLoopback,
 } from "../../api/acp/loopback";
 
+export const desktopNotification = {
+  jsonrpc: "2.0",
+  method: "_junior/acp/desktop",
+} as const;
+
 export function desktopAvailable(
   env: NodeJS.ProcessEnv,
   platform = process.platform,

@@ -22,7 +22,7 @@ import {
   runAcpDaemon,
   spawnAcpDaemon,
 } from "./acp-bridge/daemon";
-import { desktopAvailable } from "./acp-bridge/loopback";
+import { desktopAvailable, desktopNotification } from "./acp-bridge/loopback";
 import { createDesktopSignIn } from "./acp-bridge/sign-in";
 
 const DAEMON_IDLE_MS = 12 * 60 * 60 * 1000;
@@ -110,7 +110,6 @@ export async function runAcp(
   if (daemon) {
     await runAcpDaemon({
       bridge: createAcpBridge({
-        desktop: desktopAvailable(env),
         log,
         signIn: createDesktopSignIn(log),
         store: createFileAcpConnectionStore(paths.connection),
@@ -129,6 +128,9 @@ export async function runAcp(
     startDaemon: () => spawnAcpDaemon({ ...env, JUNIOR_ACP_URL: url }),
     version,
   });
+  if (desktopAvailable(env) && !command.endsWith("--device-code")) {
+    socket.write(JSON.stringify(desktopNotification) + "\n");
+  }
   if (setup) {
     try {
       const stream = acp.ndJsonStream(
@@ -136,7 +138,6 @@ export async function runAcp(
         nodeReadableStream(socket),
       );
       await signInAndSave({
-        deviceCode: command.endsWith("--device-code") || !desktopAvailable(env),
         stream,
         configDir,
         url,

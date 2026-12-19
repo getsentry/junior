@@ -27,6 +27,7 @@ import {
   setupAgent,
   signInAndSave,
 } from "@/cli/acp-bridge/setup";
+import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
@@ -111,7 +112,6 @@ function cuttableFetch(app: Hono): CuttableFetch {
 }
 
 function startBridge(args: {
-  desktop?: boolean;
   appContext: AppContext;
   email: string;
   fetch: typeof globalThis.fetch;
@@ -125,7 +125,6 @@ function startBridge(args: {
   const logs: string[] = [];
   const signIns: { message?: string | undefined; url: string }[] = [];
   const bridge = createAcpBridge({
-    desktop: args.desktop ?? false,
     fetch: args.fetch,
     log: (line) => logs.push(line),
     signIn: async (request) => {
@@ -326,17 +325,21 @@ describe("ACP stdio bridge", () => {
       });
     const { app, appContext, fixture } = await createBridgeTarget();
     const { bridge } = startBridge({
-      desktop: true,
       appContext,
       email: fixture.actor.email,
       fetch: cuttableFetch(app).fetch,
       state: appContext.state,
       store: await tempConnectionStore(),
     });
+    const desktop = attachClient(bridge);
+    const writer = desktop.input.getWriter();
+    await writer.write(
+      new TextEncoder().encode(JSON.stringify(desktopNotification) + "\n"),
+    );
+    writer.releaseLock();
     const attached = attachClient(bridge);
     try {
       await signInAndSave({
-        deviceCode: true,
         stream: acp.ndJsonStream(attached.input, attached.output),
         configDir,
         url,
@@ -357,7 +360,8 @@ describe("ACP stdio bridge", () => {
       });
     } finally {
       attached.end();
-      await attached.attached;
+      desktop.end();
+      await Promise.all([attached.attached, desktop.attached]);
     }
     expect(await savedEndpoint(configDir)).toBe(url);
     expect((await fs.stat(path.join(configDir, "acp-url"))).mode & 0o777).toBe(

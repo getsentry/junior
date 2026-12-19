@@ -31,7 +31,6 @@ const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 
 const acpConnectionSchema = z
   .object({
-    absoluteExpiresAtMs: z.number().int().positive().optional(),
     credentialHash: z.string().length(64),
     nonce: z.string().min(1),
     user: userSchema.optional(),
@@ -105,6 +104,10 @@ function stableHex(value: string): string {
 
 function connectionKey(connectionId: string): string {
   return `junior:acp:v1:connection:${connectionId}`;
+}
+
+function expiryKey(connectionId: string): string {
+  return `${connectionKey(connectionId)}:absolute-expiry`;
 }
 
 function receiptKey(connectionId: string, requestKey: string): string {
@@ -225,6 +228,7 @@ export async function deleteAcpConnection(
       await state.delete(connectionKey(connectionId));
       await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
       await state.delete(streamCursorKey({ connectionId }));
+      await state.delete(expiryKey(connectionId));
     },
     MUTATION_LOCK_OPTIONS,
   );
@@ -238,7 +242,7 @@ export async function bindAcpConnectionUser(args: {
   credentialHash: string;
   state: AcpState;
   user: User;
-}): Promise<"completed" | "conflict" | "expired"> {
+}): Promise<{ expiresAtMs: number } | "conflict" | "expired"> {
   const result = await withLock(
     args.state,
     connectionLockKey(args.connectionId),
@@ -250,22 +254,33 @@ export async function bindAcpConnectionUser(args: {
       if (connection.user && connection.user.id !== args.user.id) {
         return "conflict" as const;
       }
+      const key = expiryKey(args.connectionId);
+      const absoluteExpiry = connection.user
+        ? z
+            .number()
+            .int()
+            .positive()
+            .nullish()
+            .parse(await args.state.get(key))
+        : Date.now() + ACP_CONNECTION_MAX_AGE_MS;
+      if (!absoluteExpiry) return "expired" as const;
       await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+      if (!connection.user) {
+        await args.state.set(key, absoluteExpiry, ACP_CONNECTION_MAX_AGE_MS);
+        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+      }
       const now = Date.now();
-      const absoluteExpiresAtMs =
-        connection.absoluteExpiresAtMs ?? now + ACP_CONNECTION_MAX_AGE_MS;
-      const ttl = Math.min(ACP_CONNECTION_IDLE_MS, absoluteExpiresAtMs - now);
-      if (ttl <= 0) return "expired" as const;
+      const expiresAtMs = Math.min(
+        now + ACP_CONNECTION_IDLE_MS,
+        absoluteExpiry,
+      );
+      if (expiresAtMs <= now) return "expired" as const;
       await args.state.set(
         connectionKey(args.connectionId),
-        acpConnectionSchema.parse({
-          ...connection,
-          absoluteExpiresAtMs,
-          user: args.user,
-        }),
-        ttl,
+        acpConnectionSchema.parse({ ...connection, user: args.user }),
+        expiresAtMs - now,
       );
-      return "completed" as const;
+      return { expiresAtMs };
     },
     MUTATION_LOCK_OPTIONS,
   );

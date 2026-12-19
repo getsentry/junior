@@ -3,7 +3,6 @@ import * as z from "zod";
 
 export const ACP_LOOPBACK_METHOD = "_junior/acp/complete";
 export const ACP_LOOPBACK_META = "junior.dev/loopback";
-export const ACP_DEVICE_CODE_META = "junior.dev/device-code";
 export const ACP_CALLBACK_PATH = "/acp/callback";
 export const ACP_AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 
