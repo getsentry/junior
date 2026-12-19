@@ -287,6 +287,11 @@ export async function beginAcpAuthorization(args: {
   state: AcpState;
 }): Promise<AcpRequestReceipt> {
   const url = authorizationBaseURL(args.request, args.baseURL);
+  await cancelPendingAcpAuthorization({
+    connectionId: args.connectionId,
+    state: args.state,
+    reason: "replaced",
+  });
   const result = await withLock(
     args.state,
     authorizationPointerLockKey(args.connectionId),
@@ -517,12 +522,17 @@ export async function handleAcpAuthorizationResponse(args: {
   return result.value ? "cancelled" : "ignored";
 }
 
-export async function expireAcpAuthorization(args: {
+export async function cancelPendingAcpAuthorization(args: {
+  reason: "expired" | "replaced";
   connectionId: string;
   state: AcpState;
 }): Promise<boolean> {
   const pointer = await readAuthorizationPointer(args.state, args.connectionId);
-  if (!pointer || pointer.expiresAtMs > Date.now()) return false;
+  if (
+    !pointer ||
+    (args.reason === "expired" && pointer.expiresAtMs > Date.now())
+  )
+    return false;
 
   const result = await withLock(
     args.state,
@@ -540,12 +550,15 @@ export async function expireAcpAuthorization(args: {
         );
         return false;
       }
-      if (authorization.expiresAtMs > Date.now()) return false;
+      if (args.reason === "expired" && authorization.expiresAtMs > Date.now())
+        return false;
       const completion = await finishAuthorization({
         authorization,
         response: cancelledMessage(
           authorization.requestId,
-          "Sign-in request expired",
+          args.reason === "expired"
+            ? "Sign-in request expired"
+            : "A new sign-in request replaced this one",
         ),
         state: args.state,
       });

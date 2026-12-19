@@ -575,6 +575,61 @@ describe("ACP stdio bridge", () => {
     },
   );
 
+  it("replaces an unfinished browser sign-in after the daemon restarts", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const start = () =>
+      startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch: cuttableFetch(app).fetch,
+        state: appContext.state,
+        store,
+      });
+    const first = start();
+    let captured!: (params: acp.CreateElicitationRequest) => void;
+    const challenge = new Promise<acp.CreateElicitationRequest>((resolve) => {
+      captured = resolve;
+    });
+    const original = await withBridgeClient(
+      first.bridge,
+      async (context) => {
+        await context.request(acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        });
+        void context
+          .request(acp.methods.agent.authenticate, { methodId: "junior" })
+          .catch(() => undefined);
+        const params = await challenge;
+        first.bridge.close();
+        return params;
+      },
+      {
+        onElicitation: async (params) => {
+          captured(params);
+          return { action: "accept" };
+        },
+      },
+    );
+    const next = start();
+    await withBridgeClient(next.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await context.request(acp.methods.agent.authenticate, {
+        methodId: "junior",
+      });
+      await newSession(context);
+    });
+    expect(next.signIns).toHaveLength(1);
+    await expect(
+      authorizeFromElicitation(appContext, {
+        email: fixture.actor.email,
+        params: original,
+        state: appContext.state,
+      }),
+    ).rejects.toThrow("ACP test authorization expired");
+  });
+
   it("keeps client MCP commands and credentials off the HTTP connection", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const transport = cuttableFetch(app);

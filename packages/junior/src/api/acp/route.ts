@@ -9,7 +9,7 @@ import {
   ACP_AUTH_METHOD_ID,
   beginAcpAuthorization,
   createAcpConnectionCredential,
-  expireAcpAuthorization,
+  cancelPendingAcpAuthorization,
   handleAcpAuthorizationResponse,
   hasAcpConnectionCredential,
   renewAcpConnection,
@@ -759,7 +759,8 @@ export function createAcpHttpHandler(
         };
         if (!sessionId) {
           stream.maintain = async () => {
-            await expireAcpAuthorization({
+            await cancelPendingAcpAuthorization({
+              reason: "expired",
               connectionId: route.connectionId,
               state,
             });
