@@ -125,6 +125,41 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(other.events[0]?.data).toMatchObject({ redacted: true });
     });
 
+    it("saves no Conversation for a session that gets no prompt", async () => {
+      const { fixture, client } = await acpFixture();
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          await context.request(acp.methods.agent.initialize, {
+            protocolVersion: acp.PROTOCOL_VERSION,
+            clientCapabilities: { elicitation: { url: {} } },
+          });
+          await context.request(acp.methods.agent.authenticate, {
+            methodId: "junior",
+          });
+          const { sessionId } = sessionSchema.parse(
+            await context.request(acp.methods.agent.session.new, newSession),
+          );
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await context.notify(acp.methods.agent.session.cancel, {
+            sessionId,
+          });
+          return sessionId;
+        },
+      });
+      await fixture.drain();
+
+      await expect(
+        fixture.dashboardRequest(
+          VIEWER,
+          `/api/threads/${encodeURIComponent(sessionId)}`,
+        ),
+      ).rejects.toThrow("returned 404");
+    });
+
     it("runs no second Turn for an exact retry of a finished prompt", async () => {
       const { fixture, client } = await acpFixture();
       const step = heldReply("ACP-DONE");

@@ -19,6 +19,7 @@ import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
 import type { ThreadStore } from "@/threads/store";
 import type { EngineContext } from "@/core/engine-context";
+import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
 
 const EVENT_PAGE_SIZE = 50;
@@ -54,7 +55,7 @@ export type AcpThreads = {
     threadId: string;
     user: User;
   }): Promise<"cancelled" | "not_found">;
-  create(args: { threadId: string; user: User }): Promise<void>;
+  reserve(args: { threadId: string; user: User }): Promise<void>;
   hasAccess(args: { threadId: string; user: User }): Promise<boolean>;
   prompt(args: {
     threadId: string;
@@ -95,6 +96,18 @@ async function hasThreadAccess(
   return Boolean((await readAccess(db, threadId, user))?.isParticipant);
 }
 
+function unpromptedSessionKey(threadId: string): string {
+  return `junior:acp:v1:session:${threadId}:owner`;
+}
+
+async function ownsUnpromptedSession(
+  state: StateAdapter,
+  threadId: string,
+  user: User,
+): Promise<boolean> {
+  return (await state.get(unpromptedSessionKey(threadId))) === user.id;
+}
+
 async function latestEventCursor(
   eventStore: ThreadEventStore,
   threadId: string,
@@ -124,7 +137,9 @@ export function createAcpThreads(
   return {
     async cancel({ threadId, user }) {
       if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
-        return "not_found";
+        return (await ownsUnpromptedSession(options.state, threadId, user))
+          ? "cancelled"
+          : "not_found";
       }
       const stopped = await stopThread(app, {
         threadId,
@@ -141,22 +156,36 @@ export function createAcpThreads(
       return "cancelled";
     },
 
-    async create({ threadId, user }) {
-      await recordWebThreadActivity(app, {
-        actor: webActorFromUser(user),
-        threadId,
-        threadStore: options.threadStore,
-        nowMs: Date.now(),
-        rootVisibility: "private",
-      });
+    async reserve({ threadId, user }) {
+      await options.state.set(
+        unpromptedSessionKey(threadId),
+        user.id,
+        ACP_REFRESH_IDLE_MS,
+      );
     },
 
     async hasAccess({ threadId, user }) {
-      return await hasThreadAccess(options.sql.db(), threadId, user);
+      return (
+        (await hasThreadAccess(options.sql.db(), threadId, user)) ||
+        (await ownsUnpromptedSession(options.state, threadId, user))
+      );
     },
 
     async prompt({ threadId, idempotencyKey, text, user }) {
-      const access = await readAccess(options.sql.db(), threadId, user);
+      let access = await readAccess(options.sql.db(), threadId, user);
+      if (
+        !access &&
+        (await ownsUnpromptedSession(options.state, threadId, user))
+      ) {
+        await recordWebThreadActivity(app, {
+          actor: webActorFromUser(user),
+          threadId,
+          threadStore: options.threadStore,
+          nowMs: Date.now(),
+          rootVisibility: "private",
+        });
+        access = await readAccess(options.sql.db(), threadId, user);
+      }
       if (!canAddThreadMessages(access)) {
         return { status: "not_found" };
       }
