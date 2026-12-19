@@ -81,7 +81,10 @@ test.describe("new UI", () => {
         request.method() === "POST" && request.url().endsWith(ARCHIVE_PATH),
     );
     await page.getByRole("button", { name: "Thread menu" }).click();
-    await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Restore", exact: true }),
+    ).toHaveAttribute("aria-keyshortcuts", "A");
+    await page.keyboard.press("a");
     expect((await restoreRequest).postDataJSON()).toMatchObject({
       archived: false,
     });

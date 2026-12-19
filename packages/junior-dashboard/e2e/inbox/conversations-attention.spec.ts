@@ -183,16 +183,23 @@ test.describe("new UI", () => {
         menu.getByRole("menuitem", { name: "Copy as Markdown" }),
       ).not.toHaveAttribute("aria-disabled", "true");
       expect(await rows.allTextContents()).toEqual(opened);
-      expect(opened).toEqual([
-        "Share",
-        "Pin",
-        "Rename",
-        "Copy as Markdown",
-        "Join",
-        "Open event log",
-        "Open in Sentry",
-        "Archive",
-      ]);
+      await expect(menu).toMatchAriaSnapshot(`
+        - menuitem "Share"
+        - menuitem "Pin"
+        - menuitem "Rename"
+        - menuitem "Copy as Markdown"
+        - separator
+        - menuitem "Join"
+        - separator
+        - menuitem "Open event log"
+        - menuitem "Open in Sentry"
+        - separator
+        - menuitem "Archive"
+      `);
+      await expect(menu.getByRole("menuitem", { name: "Pin" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "P",
+      );
       await screenshot(page, "conversation-row-context-menu", {
         lightTheme: true,
         view: "desktop",

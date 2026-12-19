@@ -26,6 +26,7 @@ import { useShareThreadLink } from "./useShareThreadLink";
 import { isSpaceRoot } from "../spaces/spaceRoot";
 
 export type ThreadMenuItem = ActionSheetItem & {
+  shortcut?: string;
   toggle?: boolean;
 };
 
@@ -115,6 +116,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       key: "pin",
       label: pinned ? "Unpin" : "Pin",
       onClick: () => actions.pin(!pinned),
+      shortcut: "p",
       toggle: true,
     });
   }
@@ -139,6 +141,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   actItems.push({
     disabled: !participant,
     icon: Pencil,
+    shortcut: "r",
     ...(actions.editSpace
       ? { key: "edit-space", label: "Edit Space", onClick: actions.editSpace }
       : { key: "rename", label: "Rename", onClick: actions.rename }),
@@ -157,6 +160,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       key: "move-to-space",
       label: "Move to Space",
       onClick: actions.moveToSpace,
+      shortcut: "m",
     });
   }
   actItems.push({
@@ -241,6 +245,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
         ? "Restore"
         : "Archive",
     onClick: actions.archive,
+    shortcut: "a",
   };
   return [actItems, notifyItems, viewItems, [archiveItem]].filter(
     (items) => items.length > 0,

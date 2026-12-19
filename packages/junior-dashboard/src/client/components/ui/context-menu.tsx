@@ -4,6 +4,8 @@ import { cn } from "@dashboard/lib/utils";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 import { useMobileLayout } from "@dashboard/layoutMedia";
 
+import { runMenuShortcut, useMenuShortcut } from "./menuShortcut";
+
 import {
   PHONE_MENU_GROUP_CLASS,
   PHONE_MENU_ITEM_CLASS,
@@ -68,6 +70,7 @@ function ContextMenuContent({
   alignOffset = 4,
   side = "right",
   sideOffset = 0,
+  onKeyDown,
   ...props
 }: ContextMenuPrimitive.Popup.Props &
   Pick<
@@ -94,6 +97,10 @@ function ContextMenuContent({
             className,
             PHONE_SHEET_POPUP_CLASS,
           )}
+          onKeyDown={(event) => {
+            runMenuShortcut(event);
+            onKeyDown?.(event);
+          }}
           {...props}
         >
           {mobile ? (
@@ -150,22 +157,30 @@ const CONTEXT_MENU_ITEM_CLASS =
   "group/context-menu-item relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7.5 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:[&_svg]:text-destructive";
 
 function ContextMenuItem({
+  children,
   className,
   inset,
+  shortcut,
   variant = "default",
   ...props
 }: ContextMenuPrimitive.Item.Props & {
   inset?: boolean;
+  shortcut?: string | undefined;
   variant?: "default" | "destructive";
 }) {
+  const menuShortcut = useMenuShortcut(shortcut);
   return (
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
       data-inset={inset}
       data-variant={variant}
       className={cn(CONTEXT_MENU_ITEM_CLASS, PHONE_MENU_ITEM_CLASS, className)}
+      {...menuShortcut.props}
       {...props}
-    />
+    >
+      {children}
+      {menuShortcut.hint}
+    </ContextMenuPrimitive.Item>
   );
 }
 
@@ -307,22 +322,6 @@ function ContextMenuSeparator({
   );
 }
 
-function ContextMenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="context-menu-shortcut"
-      className={cn(
-        "ml-auto text-xs tracking-widest text-muted-foreground group-focus/context-menu-item:text-accent-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
   browserMenuOnLinks,
   ContextMenu,
@@ -334,7 +333,6 @@ export {
   ContextMenuRadioItem,
   ContextMenuLabel,
   ContextMenuSeparator,
-  ContextMenuShortcut,
   ContextMenuGroup,
   ContextMenuPortal,
   ContextMenuSub,
