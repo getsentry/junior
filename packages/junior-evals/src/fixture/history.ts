@@ -529,10 +529,6 @@ export async function loadHistory(
       messages: agentHistory,
       provenance: agentProvenance,
     });
-    message.threadMessage.meta = {
-      ...message.threadMessage.meta,
-      replied: true,
-    };
 
     for (const [replyIndex, historyReply] of turn.replies.entries()) {
       const repliedAtMs = tick();
@@ -571,7 +567,6 @@ export async function loadHistory(
         createdAtMs: repliedAtMs,
         id: replyId,
         meta: {
-          replied: true,
           source: conversation.surface,
           ...(slackTs ? { slackTs } : undefined),
         },

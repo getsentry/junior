@@ -40,7 +40,7 @@ import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import { addOutboxRows } from "@/core/turn/outbox";
-import { compat__writeSignInNotice } from "@/delivery/compat__turn-ended";
+import { writeSignInNotice } from "@/delivery/turn-notices";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -300,7 +300,7 @@ async function recordAuthPauseNotice(
     args.request || undefined,
   );
   await executor.transaction(async () => {
-    const eventSeq = await compat__writeSignInNotice(
+    const eventSeq = await writeSignInNotice(
       { executor, state: app.state },
       {
         botName: app.config.bot.name,

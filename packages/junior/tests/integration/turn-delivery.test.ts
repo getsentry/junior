@@ -9,14 +9,12 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
-import { createSqlThreadEventStore } from "@/threads/sql/history";
 import {
   juniorThreadBindings,
   juniorThreads,
   juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
-import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import {
   modelCalls,
   modelRejected,
@@ -80,8 +78,6 @@ async function compatReplyEvents(harness: TurnHarness) {
     .filter(
       (data) =>
         (data.type === "message" && data.role === "assistant") ||
-        (data.type === "message_handled" &&
-          data.messageId.includes(":assistant:")) ||
         data.type === "turn_completed" ||
         data.type === "turn_failed",
     );
@@ -137,26 +133,7 @@ describe("Turn delivery", () => {
     const { engineCtx, threadId, destination, queue } = harness;
     harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
 
-    const { turnId, inputId } = await sendForReply("Three.");
-    const inputMessageId = compat__personMessageId({
-      inputId,
-      payload: {},
-    });
-    await createSqlThreadEventStore(engineCtx.executor, testApp().state).append(
-      threadId,
-      [
-        {
-          idempotencyKey: `message:${inputMessageId}`,
-          createdAtMs: Date.now(),
-          data: {
-            type: "message",
-            messageId: inputMessageId,
-            role: "user",
-            text: "How many Turns?",
-          },
-        },
-      ],
-    );
+    const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
     await expect(compatReplyEvents(harness)).resolves.toEqual([]);
     await runAfterBackoff();
@@ -175,20 +152,11 @@ describe("Turn delivery", () => {
           slackTs: "message-2",
         }),
       },
-      { type: "message_handled", messageId: assistantMessageId },
       { type: "turn_completed", turnId, outcome: "success" },
     ];
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
     await runAfterBackoff();
     expect(handledDeliveries(queue, turnId)).toBe(1);
-    const order = (await harness.events()).flatMap(({ data }) =>
-      data.type === "message_handled" && data.messageId === inputMessageId
-        ? ["input handled"]
-        : data.type === "turn_completed"
-          ? ["ended"]
-          : [],
-    );
-    expect(order).toEqual(["input handled", "ended"]);
     await publishTurnEnded(engineCtx, { threadId, turnId });
     await harness.runUntilIdle();
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
@@ -289,7 +257,6 @@ describe("Turn delivery", () => {
     expect(harness.sends()).toEqual([]);
     await expect(compatReplyEvents(harness)).resolves.toEqual([
       expect.objectContaining({ role: "assistant", text: "Three." }),
-      expect.objectContaining({ type: "message_handled" }),
       { type: "turn_completed", turnId, outcome: "success" },
     ]);
   });
@@ -307,7 +274,6 @@ describe("Turn delivery", () => {
         type: "message",
         messageId: `${turnId}:assistant:failure`,
       }),
-      { type: "message_handled", messageId: `${turnId}:assistant:failure` },
       {
         type: "turn_failed",
         turnId,
@@ -601,11 +567,12 @@ describe("Turn delivery", () => {
       },
     ]);
     const ends = (await compatReplyEvents(harness)).flatMap((data) =>
-      data.type === "message_handled" || data.type === "turn_failed"
+      data.type === "message" || data.type === "turn_failed"
         ? [data.type === "turn_failed" ? "ended" : data.messageId]
         : [],
     );
-    expect(ends.slice(-2)).toEqual([`${turnId}:assistant:failure`, "ended"]);
+    expect(ends.at(-1)).toBe("ended");
+    expect(ends).toContain(`${turnId}:assistant:failure`);
     expect(queue.pending(TURN_SETTLED_TOPIC)).toEqual([]);
     await harness.runUntilIdle();
     expect(harness.sends()).toHaveLength(3);

@@ -4,9 +4,9 @@ valid:
   - 'const key = "turn_started_at";'
   - "await compat__writeInputsRead(engineCtx, turn, inputs);"
   - 'const data = { type: "turn_started", turnId };'
-invalid:
   - "const data = { type: 'turn_completed', turnId, outcome };"
   - 'if (event.data.type === "turn_failed") return;'
+invalid:
   - 'const data = { type: "message_handled", messageId };'
   - "await appendThreadMessages(store, { conversation, conversationId });"
   - "await commitAcceptedReply({ conversation, conversationId });"
