@@ -131,7 +131,7 @@ async function checkThreadUpdates(
 ): Promise<EventResult<ThreadUpdate>> {
   const { app, user } = context;
   if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
-    throw new EventsError("notFound", "Thread not found.");
+    throw new EventsError("forbidden", "You cannot read this thread.");
   }
   if (cursor === null) {
     const seq = await readThreadLastEventSeq(app.sql, threadId);

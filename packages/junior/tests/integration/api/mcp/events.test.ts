@@ -138,7 +138,7 @@ describe("MCP Events", () => {
           delivery: "poll",
         }),
       ),
-    ).rejects.toThrow("Thread not found.");
+    ).rejects.toThrow("You cannot read this thread.");
   });
 
   it("sends inbox_item.added for items that the viewer can see, including late commits", async () => {
