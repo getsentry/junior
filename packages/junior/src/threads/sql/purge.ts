@@ -294,7 +294,7 @@ export async function selectExpiredRoots(
 export async function purgeThreadTree(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     rootThreadId: string;
