@@ -23,7 +23,7 @@ import { cn } from "../styles";
 import { TranscriptMessageShell } from "./TranscriptMessageShell";
 import type { ThreadTranscript, TranscriptViewMessage } from "../types";
 import { shouldCopyRawTranscript } from "./transcriptCopy";
-import { messageRawText } from "./transcriptRenderModel";
+import { messageRawText, textWithoutCardUrls } from "./transcriptRenderModel";
 import { TranscriptMessageHeading } from "./TranscriptHeadingRow";
 import { RedactedMarker } from "./TranscriptRedacted";
 import { SourceMark } from "./SourceMark";
@@ -61,7 +61,7 @@ export const TranscriptMessageView = memo(
               key={index}
               mentions={props.message.mentions}
               skills={roleKind === "user"}
-              text={part.text ?? ""}
+              text={textWithoutCardUrls(props.message, part.text ?? "")}
             />
           ) : null,
         )}

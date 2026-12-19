@@ -8,6 +8,7 @@ import type {
   ThreadTurnFailureReason,
 } from "@sentry/junior/api/schema";
 
+import { withoutStandaloneUrl } from "../display-text/DisplayText";
 import type {
   TranscriptViewAttachmentsDeliveredPart,
   TranscriptViewContextEventPart,
@@ -258,6 +259,19 @@ export function groupTranscriptMessages(
   }
 
   return entries;
+}
+
+export function textWithoutCardUrls(
+  message: TranscriptViewMessage,
+  text: string,
+): string {
+  return (message.cards ?? []).reduce(
+    (rest, card) =>
+      card.kind === "object" && card.url
+        ? withoutStandaloneUrl(rest, card.url)
+        : rest,
+    text,
+  );
 }
 
 export function messageRawText(message: TranscriptViewMessage): string {
