@@ -26,10 +26,10 @@ import { advanceThread, type AdvanceTurnOptions } from "@/core/turn/advance";
 import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
 import type { ClaimedTurn } from "@/core/turn/state";
 import {
-  compat__cacheWarmingWake,
+  cacheWarmingWake,
   type ModelClientFactory,
   type WrapModelSend,
-} from "./compat__cache-warming";
+} from "./cache-warming";
 import { turnCompaction } from "./compaction";
 import { touchDetailAfterStep } from "./detail-touch";
 import { deliverAfterStep } from "./step-delivery";
@@ -144,7 +144,7 @@ export async function turnWakeConsumer(
     );
     const statuses = new WeakMap<ClaimedTurn, StepStatus>();
     let claimedTurnId: string | undefined;
-    const cacheWarming = compat__cacheWarmingWake(
+    const cacheWarming = cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
     );
