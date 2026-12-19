@@ -18,7 +18,7 @@ import {
   type ThreadMessageProvenance,
 } from "@/threads/provenance";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { turnStartedKey } from "@/core/turn/started";
 import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
