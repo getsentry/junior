@@ -5,10 +5,7 @@ import {
   ACP_REFRESH_COOKIE,
   ACP_REFRESH_METHOD,
 } from "../../api/acp/connection";
-import type {
-  AcpConnectionStore,
-  StoredAcpConnection,
-} from "./connection-store";
+import type { StoredAcpConnection } from "./connection-store";
 
 export function accessCookie(response: Response) {
   const cookies = response.headers.getSetCookie();
@@ -46,6 +43,13 @@ export async function refreshConnection(
   if (response.status === 401 || response.status === 404) return;
   if (!response.ok)
     throw new Error(`ACP refresh returned HTTP ${response.status}`);
+  return rotatedConnection(stored, response);
+}
+
+export function rotatedConnection(
+  stored: StoredAcpConnection,
+  response: Response,
+): StoredAcpConnection {
   const refreshToken = credentialSchema.safeParse(
     response.headers
       .getSetCookie()
@@ -59,20 +63,18 @@ export async function refreshConnection(
   return { ...stored, ...access, refreshToken: refreshToken.data };
 }
 
-export async function logoutAcp(
+export async function revokeConnection(
   url: string,
-  store: AcpConnectionStore,
-  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
+  stored: StoredAcpConnection,
+  fetchImpl: typeof globalThis.fetch,
 ) {
-  const stored = await store.load();
-  if (!stored) return;
   const response = await fetchImpl(url, {
     method: "DELETE",
     redirect: "error",
     headers: {
       "Acp-Connection-Id": stored.connectionId,
       Cookie: stored.refreshToken
-        ? `${ACP_REFRESH_COOKIE}=${stored.refreshToken}`
+        ? `${stored.cookie}; ${ACP_REFRESH_COOKIE}=${stored.refreshToken}`
         : stored.cookie,
     },
   });
@@ -80,5 +82,4 @@ export async function logoutAcp(
   if (!response.ok && response.status !== 401 && response.status !== 404) {
     throw new Error(`ACP logout returned HTTP ${response.status}`);
   }
-  await store.remove(stored.connectionId);
 }

@@ -59,6 +59,28 @@ function loadReceipt(): AcpRequestReceipt {
 }
 
 describe("ACP transport", () => {
+  it("acknowledges only the refresh credential bound by the first approval", async () => {
+    const state = createMemoryState();
+    await state.connect();
+    const credentialHash = hash("test");
+    await state.set(CONNECTION_KEY, {
+      credentialHash,
+      nonce: "transport-test",
+    });
+    const approve = (secret: string) =>
+      bindAcpConnectionUser({
+        state,
+        credentialHash,
+        connectionId: CONNECTION_ID,
+        refreshHash: hash(secret),
+        user: { email: "viewer@example.com", id: "viewer", identities: [] },
+      });
+    await expect(approve("first")).resolves.toBe("completed");
+    await expect(approve("first")).resolves.toBe("completed");
+    await expect(approve("second")).resolves.toBe("expired");
+    await state.disconnect();
+  });
+
   it("does not let browser authorization restore a deleted connection", async () => {
     const state = createMemoryState();
     await state.connect();

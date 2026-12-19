@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { userSchema, type User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
+import { fenceLock, withLock } from "@/chat/state/locks";
 import {
   ACP_ACCESS_MS,
   ACP_CONNECTION_COOKIE,
@@ -12,7 +12,7 @@ import {
   credentialHashSchema,
   newCredential,
 } from "./connection";
-import type { AcpLock, AcpState } from "./state";
+import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 
 const connectionSchema = z.strictObject({
   credentialHash: credentialHashSchema,
@@ -43,11 +43,12 @@ async function locked<T>(
   id: string,
   run: (lock: AcpLock) => Promise<T>,
 ): Promise<T> {
-  const result = await withLock(state, `${connectionKey(id)}:lock`, run, {
-    keepAlive: true,
-    ttlMs: MUTATION_LOCK_TTL_MS,
-    waitMs: 5_000,
-  });
+  const result = await withLock(
+    state,
+    `${connectionKey(id)}:lock`,
+    run,
+    MUTATION_LOCK_OPTIONS,
+  );
   if (!result.acquired)
     throw new Error("Timed out acquiring ACP connection control");
   return result.value;
@@ -144,10 +145,15 @@ export async function bindAcpConnectionUser(args: {
     const connection = await readAcpConnection(state, id);
     if (!connection || connection.credentialHash !== args.credentialHash)
       return "expired" as const;
-    if (connection.user)
-      return connection.user.id === user.id
-        ? ("completed" as const)
-        : ("conflict" as const);
+    if (connection.user) {
+      if (connection.user.id !== user.id) return "conflict" as const;
+      if (
+        refreshHash &&
+        (await readGrant(state, id))?.refreshHash !== refreshHash
+      )
+        return "expired" as const;
+      return "completed" as const;
+    }
     if (refreshHash) {
       const grant = grantSchema.parse({
         email: user.email,
@@ -156,10 +162,10 @@ export async function bindAcpConnectionUser(args: {
         refreshHash,
         expiresAtMs: Date.now() + ACP_REFRESH_IDLE_MS,
       });
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+      await fenceLock(state, lock);
       await state.set(grantKey(id), grant, ACP_REFRESH_IDLE_MS);
     }
-    await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+    await fenceLock(state, lock);
     await state.set(
       connectionKey(id),
       connectionSchema.parse({ ...connection, user }),
@@ -177,7 +183,7 @@ export async function recordAcpPrompt(
   await locked(state, id, async (lock) => {
     const grant = await readGrant(state, id);
     if (!grant || grant.userId !== connection.user?.id) return;
-    await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+    await fenceLock(state, lock);
     await state.set(
       grantKey(id),
       { ...grant, expiresAtMs: Date.now() + ACP_REFRESH_IDLE_MS },
@@ -213,7 +219,7 @@ export async function refreshAcpConnection(
       nonce: grant.nonce,
       credentialHash: credentialHash(access),
     });
-    await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+    await fenceLock(state, lock);
     await state.set(
       grantKey(id),
       {
@@ -223,7 +229,7 @@ export async function refreshAcpConnection(
       },
       ttl,
     );
-    await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+    await fenceLock(state, lock);
     await state.set(connectionKey(id), connection, accessTtl);
     const headers = new Headers({ "Cache-Control": "no-store" });
     headers.append(
@@ -239,9 +245,9 @@ export async function refreshAcpConnection(
 }
 
 async function revoke(state: AcpState, id: string, lock: AcpLock) {
-  await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(state, lock);
   await state.delete(grantKey(id));
-  await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(state, lock);
   await state.delete(connectionKey(id));
   await state.delete(`${connectionKey(id)}:stream:connection:cursor`);
 }

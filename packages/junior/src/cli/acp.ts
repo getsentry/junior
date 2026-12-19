@@ -10,8 +10,7 @@ import {
   parseEndpoint,
   signInAndSave,
 } from "./acp-bridge/setup";
-import { logoutAcp } from "./acp-bridge/refresh";
-import { createAcpBridge } from "./acp-bridge/bridge";
+import { ACP_LOGOUT_METHOD, createAcpBridge } from "./acp-bridge/bridge";
 import {
   acpUrlPaths,
   createFileAcpConnectionStore,
@@ -104,11 +103,6 @@ export async function runAcp(
     return 1;
   }
   const paths = acpUrlPaths(configDir, url);
-  if (logout) {
-    await logoutAcp(url, createFileAcpConnectionStore(paths.connection));
-    process.stderr.write("Signed out of ACP.\n");
-    return 0;
-  }
   const log = createLog(configDir);
   const version = await acpDaemonVersion();
   if (daemon) {
@@ -135,12 +129,21 @@ export async function runAcp(
   if (desktopAvailable(env) && !command.endsWith("--device-code")) {
     socket.write(JSON.stringify(desktopNotification) + "\n");
   }
-  if (setup) {
+  if (setup || logout) {
     try {
       const stream = acp.ndJsonStream(
         Writable.toWeb(socket),
         nodeReadableStream(socket),
       );
+      if (logout) {
+        await acp
+          .client({ name: "junior-logout" })
+          .connectWith(stream, async (client) => {
+            await client.request(ACP_LOGOUT_METHOD, {});
+          });
+        process.stderr.write("Signed out of ACP.\n");
+        return 0;
+      }
       await signInAndSave({
         stream,
         configDir,

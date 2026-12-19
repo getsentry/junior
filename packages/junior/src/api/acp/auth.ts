@@ -3,14 +3,15 @@ import * as acp from "@agentclientprotocol/sdk";
 import { userSchema, type User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { resolvePublicOrigin } from "@/api/public-origin";
-import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
+import { fenceLock, withLock } from "@/chat/state/locks";
 import {
   ACP_REFRESH_META,
   credentialHash,
   credentialHashSchema,
+  newCredential,
 } from "./connection";
-import { bindAcpConnectionUser } from "./connection-state";
-import type { AcpState } from "./state";
+import { bindAcpConnectionUser, connectionKey } from "./connection-state";
+import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 import {
   ACP_STATE_TTL_MS,
   completeAcpRequest,
@@ -25,7 +26,6 @@ import {
   type AcpLoopback,
 } from "./loopback";
 
-const LOCK_WAIT_MS = 5_000;
 const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 
 const acpAuthorizationSchema = z
@@ -84,7 +84,7 @@ function authorizationLockKey(transactionId: string): string {
 }
 
 function authorizationPointerKey(connectionId: string): string {
-  return `junior:acp:v1:connection:${connectionId}:authorization`;
+  return `${connectionKey(connectionId)}:authorization`;
 }
 
 function authorizationPointerLockKey(connectionId: string): string {
@@ -122,8 +122,8 @@ async function readAuthorization(
   transactionId: string,
 ): Promise<AcpAuthorization | undefined> {
   const value =
-    (await state.get(authorizationKey(transactionId))) ??
-    (await state.get(authorizationKey(transactionId, true)));
+    (await state.get(authorizationKey(transactionId, true))) ??
+    (await state.get(authorizationKey(transactionId)));
   return value === null || value === undefined
     ? undefined
     : acpAuthorizationSchema.parse(value);
@@ -150,33 +150,14 @@ async function deleteAuthorizationPointer(
     async (lock) => {
       const pointer = await readAuthorizationPointer(state, connectionId);
       if (pointer?.transactionId !== transactionId) return;
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
+      await fenceLock(state, lock);
       await state.delete(authorizationPointerKey(connectionId));
     },
-    {
-      keepAlive: true,
-      ttlMs: MUTATION_LOCK_TTL_MS,
-      waitMs: LOCK_WAIT_MS,
-    },
+    MUTATION_LOCK_OPTIONS,
   );
   if (!result.acquired) {
     throw new Error("Timed out acquiring ACP authorization pointer control");
   }
-}
-
-async function deleteAuthorization(
-  state: AcpState,
-  authorization: AcpAuthorization,
-  transactionId: string,
-): Promise<void> {
-  await deleteAuthorizationPointer(
-    state,
-    authorization.connectionId,
-    transactionId,
-  );
-  await state.delete(storedAuthorizationKey(authorization));
-  if (authorization.loopback)
-    await state.delete(callbackGrantKey(transactionId));
 }
 
 function completionReceipt(
@@ -196,20 +177,6 @@ function completionReceipt(
       },
       { kind: "message", message: response },
     ],
-  };
-}
-
-function cancelledMessage(
-  requestId: acp.JsonRpcId,
-  message = "Sign-in was cancelled",
-): acp.AnyResponse {
-  return {
-    jsonrpc: "2.0",
-    id: requestId,
-    error: acp.RequestError.requestCancelled(
-      undefined,
-      message,
-    ).toErrorResponse(),
   };
 }
 
@@ -250,7 +217,7 @@ export async function beginAcpAuthorization(args: {
             "Sign-in is already in progress",
           );
         }
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await args.state.delete(authorizationPointerKey(args.connectionId));
       }
 
@@ -268,13 +235,13 @@ export async function beginAcpAuthorization(args: {
           : { loopback: args.loopback }),
       });
       if (args.refreshHash) authorization.refreshHash = args.refreshHash;
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+      await fenceLock(args.state, lock);
       await args.state.set(
         storedAuthorizationKey(authorization),
         authorization,
         ACP_STATE_TTL_MS,
       );
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+      await fenceLock(args.state, lock);
       await args.state.set(
         authorizationPointerKey(args.connectionId),
         { expiresAtMs: authorization.expiresAtMs, transactionId },
@@ -282,11 +249,7 @@ export async function beginAcpAuthorization(args: {
       );
       return { transactionId, userCode };
     },
-    {
-      keepAlive: true,
-      ttlMs: MUTATION_LOCK_TTL_MS,
-      waitMs: LOCK_WAIT_MS,
-    },
+    MUTATION_LOCK_OPTIONS,
   );
   if (!result.acquired) {
     throw new Error("Timed out acquiring ACP authorization pointer control");
@@ -318,18 +281,50 @@ export async function beginAcpAuthorization(args: {
   };
 }
 
-async function finishAuthorization(args: {
-  authorization: AcpAuthorization;
-  response: acp.AnyResponse;
-  state: AcpState;
-}): Promise<"busy" | "completed" | "expired"> {
+const cancellationMessages = {
+  cancelled: "Sign-in was cancelled",
+  replaced: "A new sign-in request replaced this one",
+  expired: "Sign-in request expired",
+  conflict: "Sign-in could not bind this connection",
+};
+
+async function finishAuthorization(
+  state: AcpState,
+  lock: AcpLock,
+  authorization: AcpAuthorization,
+  outcome: "completed" | keyof typeof cancellationMessages,
+): Promise<"busy" | "completed" | "expired"> {
+  const { connectionId, elicitationId, requestId, requestKey } = authorization;
+  const response: acp.AnyResponse =
+    outcome === "completed"
+      ? {
+          jsonrpc: "2.0",
+          id: requestId,
+          result: authorization.refreshHash
+            ? { _meta: { [ACP_REFRESH_META]: true } }
+            : {},
+        }
+      : {
+          jsonrpc: "2.0",
+          id: requestId,
+          error: acp.RequestError.requestCancelled(
+            undefined,
+            cancellationMessages[outcome],
+          ).toErrorResponse(),
+        };
   const result = await completeAcpRequest({
-    connectionId: args.authorization.connectionId,
-    receipt: completionReceipt(args.authorization, args.response),
-    requestKey: args.authorization.requestKey,
-    state: args.state,
+    connectionId,
+    receipt: completionReceipt(authorization, response),
+    requestKey,
+    state,
   });
-  return result === "full" ? "busy" : result;
+  if (result === "full") return "busy";
+  await fenceLock(state, lock);
+  await deleteAuthorizationPointer(state, connectionId, elicitationId);
+  await state.delete(storedAuthorizationKey(authorization));
+  if (authorization.loopback)
+    await state.delete(callbackGrantKey(elicitationId));
+  return result;
 }
 
 function callbackGrantKey(transactionId: string): string {
@@ -359,7 +354,7 @@ export async function approveAcpDesktop(args: {
   if (!authorization?.loopback || authorization.expiresAtMs <= Date.now())
     return undefined;
   const { port, state } = authorization.loopback;
-  const code = randomBytes(32).toString("base64url");
+  const code = newCredential();
   await args.state.set(
     callbackGrantKey(args.transactionId),
     callbackGrantSchema.parse({
@@ -422,77 +417,28 @@ export async function completeAcpAuthorization(
         args.state,
         args.transactionId,
       );
-      if (!authorization) {
-        return "expired" as const;
-      }
-      if (authorization.expiresAtMs <= Date.now()) {
-        const completion = await finishAuthorization({
-          authorization,
-          response: cancelledMessage(
-            authorization.requestId,
-            "Sign-in request expired",
-          ),
+      if (!authorization) return "expired" as const;
+      let outcome: "completed" | "conflict" | "expired" = "expired";
+      if (authorization.expiresAtMs > Date.now()) {
+        const user = await verifiedUser(args.state, authorization, args);
+        if (!user) return "invalid" as const;
+        outcome = await bindAcpConnectionUser({
+          connectionId: authorization.connectionId,
+          credentialHash: authorization.credentialHash,
+          refreshHash: authorization.refreshHash,
           state: args.state,
+          user: userSchema.parse(user),
         });
-        if (completion === "busy") return completion;
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-        await deleteAuthorization(
-          args.state,
-          authorization,
-          args.transactionId,
-        );
-        return "expired" as const;
       }
-      const user = await verifiedUser(args.state, authorization, args);
-      if (!user) {
-        return "invalid" as const;
-      }
-      const binding = await bindAcpConnectionUser({
-        connectionId: authorization.connectionId,
-        credentialHash: authorization.credentialHash,
-        refreshHash: authorization.refreshHash,
-        state: args.state,
-        user: userSchema.parse(user),
-      });
-      if (binding !== "completed") {
-        const completion = await finishAuthorization({
-          authorization,
-          response: cancelledMessage(
-            authorization.requestId,
-            "Sign-in could not bind this connection",
-          ),
-          state: args.state,
-        });
-        if (completion !== "completed") return completion;
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-        await deleteAuthorization(
-          args.state,
-          authorization,
-          args.transactionId,
-        );
-        return binding;
-      }
-      const completion = await finishAuthorization({
+      const completion = await finishAuthorization(
+        args.state,
+        lock,
         authorization,
-        response: {
-          jsonrpc: "2.0",
-          id: authorization.requestId,
-          result: authorization.refreshHash
-            ? { _meta: { [ACP_REFRESH_META]: true } }
-            : {},
-        },
-        state: args.state,
-      });
-      if (completion !== "completed") return completion;
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-      await deleteAuthorization(args.state, authorization, args.transactionId);
-      return "completed" as const;
+        outcome,
+      );
+      return completion === "completed" ? outcome : completion;
     },
-    {
-      keepAlive: true,
-      ttlMs: MUTATION_LOCK_TTL_MS,
-      waitMs: LOCK_WAIT_MS,
-    },
+    MUTATION_LOCK_OPTIONS,
   );
   if (!result.acquired) {
     throw new Error("Timed out acquiring ACP authorization control");
@@ -500,69 +446,45 @@ export async function completeAcpAuthorization(
   return result.value;
 }
 
+const acceptedSchema = z.object({
+  result: z.object({ action: z.literal("accept") }),
+});
+
 export async function handleAcpAuthorizationResponse(args: {
   connectionId: string;
   response: acp.AnyResponse;
   state: AcpState;
-}): Promise<"accepted" | "cancelled" | "ignored"> {
-  if (typeof args.response.id !== "string") return "ignored";
-  const parsedId = z.string().uuid().safeParse(args.response.id);
-  if (!parsedId.success) return "ignored";
-  const authorization = await readAuthorization(args.state, parsedId.data);
-  if (!authorization || authorization.connectionId !== args.connectionId) {
-    return "ignored";
-  }
-  const action =
-    "result" in args.response &&
-    typeof args.response.result === "object" &&
-    args.response.result !== null &&
-    "action" in args.response.result &&
-    typeof args.response.result.action === "string"
-      ? args.response.result.action
-      : undefined;
-  if (action === "accept") return "accepted";
-
+}): Promise<void> {
+  const id = z.string().uuid().safeParse(args.response.id);
+  if (!id.success || acceptedSchema.safeParse(args.response).success) return;
   const result = await withLock(
     args.state,
-    authorizationLockKey(parsedId.data),
+    authorizationLockKey(id.data),
     async (lock) => {
-      const current = await readAuthorization(args.state, parsedId.data);
-      if (!current || current.connectionId !== args.connectionId) return false;
-      const completion = await finishAuthorization({
-        authorization: current,
-        response: cancelledMessage(current.requestId),
-        state: args.state,
-      });
-      if (completion === "busy") return false;
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-      await deleteAuthorization(args.state, current, parsedId.data);
-      return true;
+      const authorization = await readAuthorization(args.state, id.data);
+      if (authorization?.connectionId !== args.connectionId) return;
+      await finishAuthorization(args.state, lock, authorization, "cancelled");
     },
-    {
-      keepAlive: true,
-      ttlMs: MUTATION_LOCK_TTL_MS,
-      waitMs: LOCK_WAIT_MS,
-    },
+    MUTATION_LOCK_OPTIONS,
   );
   if (!result.acquired) {
     throw new Error("Timed out acquiring ACP authorization control");
   }
-  return result.value ? "cancelled" : "ignored";
 }
 
 export async function cancelPendingAcpAuthorization(args: {
   reason: "expired" | "replaced";
   connectionId: string;
   state: AcpState;
-}): Promise<boolean> {
+}): Promise<void> {
   const pointer = await readAuthorizationPointer(args.state, args.connectionId);
   if (
     !pointer ||
     (args.reason === "expired" && pointer.expiresAtMs > Date.now())
   )
-    return false;
+    return;
 
-  const result = await withLock(
+  await withLock(
     args.state,
     authorizationLockKey(pointer.transactionId),
     async (lock) => {
@@ -576,35 +498,12 @@ export async function cancelPendingAcpAuthorization(args: {
           args.connectionId,
           pointer.transactionId,
         );
-        return false;
+        return;
       }
       if (args.reason === "expired" && authorization.expiresAtMs > Date.now())
-        return false;
-      const completion = await finishAuthorization({
-        authorization,
-        response: cancelledMessage(
-          authorization.requestId,
-          args.reason === "expired"
-            ? "Sign-in request expired"
-            : "A new sign-in request replaced this one",
-        ),
-        state: args.state,
-      });
-      if (completion === "busy") return false;
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-      await deleteAuthorization(
-        args.state,
-        authorization,
-        pointer.transactionId,
-      );
-      return true;
+        return;
+      await finishAuthorization(args.state, lock, authorization, args.reason);
     },
-    {
-      keepAlive: true,
-      ttlMs: MUTATION_LOCK_TTL_MS,
-      waitMs: LOCK_WAIT_MS,
-    },
+    MUTATION_LOCK_OPTIONS,
   );
-  if (!result.acquired) return false;
-  return result.value;
 }

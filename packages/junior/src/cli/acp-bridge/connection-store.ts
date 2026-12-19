@@ -63,11 +63,16 @@ export function createFileAcpConnectionStore(
   async function save(connection: StoredAcpConnection): Promise<void> {
     await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
     const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
-    await fs.writeFile(temporaryPath, JSON.stringify(connection), {
-      mode: 0o600,
-      flag: "wx",
-    });
-    await fs.rename(temporaryPath, filePath);
+    try {
+      await fs.writeFile(temporaryPath, JSON.stringify(connection), {
+        mode: 0o600,
+        flag: "wx",
+      });
+      await fs.rename(temporaryPath, filePath);
+    } catch (error) {
+      await fs.rm(temporaryPath, { force: true });
+      throw error;
+    }
   }
 
   let queue = Promise.resolve();

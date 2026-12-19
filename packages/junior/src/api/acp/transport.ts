@@ -6,20 +6,14 @@ import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { sleep } from "./sleep";
-import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import type { AcpLock, AcpState } from "./state";
+import { fenceLock, withLock } from "@/chat/state/locks";
+import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 
 export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
-const LOCK_WAIT_MS = 5_000;
 const MAX_STREAM_ITEMS = 1_024;
-const MUTATION_LOCK_OPTIONS = {
-  keepAlive: true,
-  ttlMs: MUTATION_LOCK_TTL_MS,
-  waitMs: LOCK_WAIT_MS,
-} as const;
 const SSE_KEEP_ALIVE_MS = 15_000;
 const SSE_MAINTENANCE_INTERVAL_MS = 1_000;
 
@@ -212,7 +206,7 @@ async function prepareStreamAppend(args: {
   if (existing.length === 0 || cursorIndex !== existing.length - 1) {
     throw new AcpStreamFullError();
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   await args.state.delete(streamListKey(args.route));
   await args.state.delete(streamCursorKey(args.route));
   return { existingIds: new Set(), retainedIds: new Set() };
@@ -232,7 +226,7 @@ async function appendStreamOutputWithLock(args: {
   for (let delivery = 1; args.existingIds.has(id); delivery += 1) {
     id = `${args.id}:delivery:${delivery}`;
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
@@ -358,13 +352,13 @@ export async function completeAcpRequest(args: {
           return "expired" as const;
         }
         const receipt = parseReceipt(args.receipt);
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await args.state.set(
           receiptKey(args.connectionId, args.requestKey),
           receipt,
           ACP_STATE_TTL_MS,
         );
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,
@@ -413,13 +407,13 @@ export async function acceptAcpRequest(args: {
             route: AcpStreamRoute;
           }) => {
             const created = parseReceipt(await args.createReceipt());
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             await args.state.set(
               receiptKey(args.connectionId, args.requestKey),
               created,
               ACP_STATE_TTL_MS,
             );
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             const queue: Parameters<typeof queueReceipt>[0] = {
               connectionId: args.connectionId,
               receipt: created,
@@ -460,7 +454,7 @@ export async function acceptAcpRequest(args: {
           }
           return stream.value;
         }
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,

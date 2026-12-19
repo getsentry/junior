@@ -8,7 +8,7 @@ import { ACP_LOOPBACK_METHOD, acpExchangeSchema } from "@/api/acp/loopback";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
-import { logoutAcp, refreshConnection } from "@/cli/acp-bridge/refresh";
+import { refreshConnection, rotatedConnection } from "@/cli/acp-bridge/refresh";
 import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
 import {
   ACP_TEST_URL,
@@ -18,6 +18,7 @@ import {
   connectionCookie,
 } from "../fixtures/acp-http";
 import { createThreadFixture } from "../fixtures/thread";
+import { deferred } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -32,14 +33,28 @@ it("connects the browser account only through the initiating desktop bridge", as
   const logs: string[] = [];
   const other = await app.fetch(initializeRequest());
   const statuses: number[] = [];
+  const rotated = deferred<Response>();
+  const release = deferred();
+  const revoking = deferred();
+  const finishLogout = deferred();
   const bridge = createAcpBridge({
     log: (line) => logs.push(line),
     store,
     url: ACP_TEST_URL,
     fetch: async (input, init) => {
       const request = new Request(input, init);
+      if (request.method === "DELETE") {
+        revoking.resolve();
+        await finishLogout.promise;
+      }
       if (request.method !== "POST") return await app.fetch(request);
       const message = await request.clone().json();
+      if (message.method === "_junior/acp/refresh") {
+        const response = await app.fetch(request);
+        rotated.resolve(response);
+        await release.promise;
+        return response;
+      }
       if (message.method !== ACP_LOOPBACK_METHOD)
         return await app.fetch(request);
       const params = acpExchangeSchema.parse(message.params);
@@ -85,10 +100,7 @@ it("connects the browser account only through the initiating desktop bridge", as
     bridge.close();
     await fs.rm(dir, { recursive: true, force: true });
   });
-  let capture!: (url: string) => void;
-  const browserUrl = new Promise<string>((resolve) => {
-    capture = resolve;
-  });
+  const browserUrl = deferred<string>();
   const client = acp
     .client({ name: "desktop" })
     .onRequest(acp.methods.client.elicitation.create, async ({ params }) => {
@@ -99,7 +111,7 @@ it("connects the browser account only through the initiating desktop bridge", as
       ) {
         return { action: "decline" };
       }
-      capture(params.url);
+      browserUrl.resolve(params.url);
       return { action: "accept" };
     });
   await client.connectWith(
@@ -113,7 +125,7 @@ it("connects the browser account only through the initiating desktop bridge", as
         methodId: "junior",
       });
       const url = await Promise.race([
-        browserUrl,
+        browserUrl.promise,
         signedIn.then(() => {
           throw new Error("Unexpected sign-in without confirmation");
         }),
@@ -166,31 +178,55 @@ it("connects the browser account only through the initiating desktop bridge", as
         mcpServers: [],
       });
       expect(session.sessionId).toMatch(/^local:acp:/);
+      await context.state.delete(
+        `junior:acp:v1:connection:${stored.connectionId}`,
+      );
+      const pending = ctx
+        .request(acp.methods.agent.session.new, {
+          cwd: "/test",
+          mcpServers: [],
+        })
+        .catch((error: unknown) => error);
+      const rotation = await rotated.promise;
+      expect(rotation.status).toBe(202);
+      const latest = rotatedConnection(stored, rotation);
+      const logout = ctx.request("_junior/acp/logout", {});
+      await revoking.promise;
+      try {
+        await expect(
+          ctx.request(acp.methods.agent.session.new, {
+            cwd: "/test",
+            mcpServers: [],
+          }),
+        ).rejects.toThrow("signing out");
+      } finally {
+        finishLogout.resolve();
+        await logout;
+        release.resolve();
+      }
+      expect(await pending).toBeInstanceOf(Error);
+      expect(await store.load()).toBeUndefined();
+      const denied = await app.request(ACP_TEST_URL, {
+        method: "GET",
+        headers: {
+          Cookie: latest.cookie,
+          "Acp-Connection-Id": stored.connectionId,
+          Accept: "text/event-stream",
+        },
+      });
+      expect(denied.status).toBe(401);
+      expect(
+        await refreshConnection(
+          ACP_TEST_URL,
+          latest,
+          appFetch(app),
+          new AbortController().signal,
+        ),
+      ).toBeUndefined();
     },
   );
   await toBridge.writable.close();
   await attached;
   expect(statuses).toEqual([403, 403, 202, 403]);
-  const stored = await store.load();
-  if (!stored) throw new Error("No saved connection");
-  await logoutAcp(ACP_TEST_URL, store, appFetch(app));
-  expect(await store.load()).toBeUndefined();
-  expect(
-    await refreshConnection(
-      ACP_TEST_URL,
-      stored,
-      appFetch(app),
-      new AbortController().signal,
-    ),
-  ).toBeUndefined();
-  const denied = await app.request(ACP_TEST_URL, {
-    method: "GET",
-    headers: {
-      Cookie: stored.cookie,
-      "Acp-Connection-Id": stored.connectionId,
-      Accept: "text/event-stream",
-    },
-  });
-  expect(denied.status).toBe(401);
   expect(logs.join(" ")).not.toMatch(/verification code|verifier|[?&]code=/);
 });

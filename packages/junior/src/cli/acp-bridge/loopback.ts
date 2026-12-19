@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { newCredential } from "../../api/acp/connection";
 import {
   ACP_AUTHORIZATION_TTL_MS,
   acpCallbackUrl,
@@ -35,8 +35,8 @@ export function desktopAvailable(
 export async function listenForAcpSignIn(
   exchange: (proof: AcpExchange) => Promise<void>,
 ): Promise<{ params: AcpLoopback; close: () => void }> {
-  const verifier = randomBytes(32).toString("base64url");
-  const state = randomBytes(32).toString("base64url");
+  const verifier = newCredential();
+  const state = newCredential();
   const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
