@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.359.0
+
+### New Features ✨
+
+- (acp) Sign in on desktop without a code and rotate refresh credentials by @markatsentry with @sentry-junior in [#5948](https://github.com/getsentry/junior/pull/5948)
+
+### Internal Changes 🔧
+
+- (ios) Update Ruby gems by @armcknight with @sentry-junior in [#5944](https://github.com/getsentry/junior/pull/5944)
+
 ## 0.358.0
 
 ### New Features ✨
