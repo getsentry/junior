@@ -66,6 +66,13 @@ attributes. Nested logs and spans inherit them.
   person connected an account, and Junior now holds their token. The plugin
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
   `dashboard.credential.unlinked` (audit) is a disconnect.
+- A personal sign-in link finishes only in the browser that opened it. Each
+  refusal is a warning: `oauth.gateway.owner_mismatch` (the signed-in User is
+  not the person Junior sent the link to), `oauth.gateway.opened_elsewhere`
+  (another browser opened the link first), and
+  `oauth.callback.browser_mismatch` (the provider callback came to a browser
+  that did not open the link; has `app.credential.provider`). After one of the
+  last two, the next sign-in request sends a new link.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
   `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
   `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.

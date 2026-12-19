@@ -5,7 +5,10 @@ export interface OAuthAuthorizationRequest {
   expiresInMs: number;
 }
 
+export type OAuthCallbackRoute = "gateway" | "loopback";
+
 export interface OAuthAuthorization {
+  callback: OAuthCallbackRoute;
   createState: () => Promise<string>;
   deliver: (request: OAuthAuthorizationRequest) => void | Promise<void>;
 }
