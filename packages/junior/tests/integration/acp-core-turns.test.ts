@@ -70,7 +70,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const send = vi.spyOn(configured.queue, "send");
     const threadId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt",
@@ -229,7 +229,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt-stopped",
@@ -271,7 +271,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt-queued",

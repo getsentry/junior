@@ -292,7 +292,7 @@ async function createSession(args: {
   const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
-  await args.conversations.create({
+  await args.conversations.reserve({
     threadId: sessionId,
     user: args.user,
   });
