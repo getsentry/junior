@@ -3,13 +3,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as z from "zod";
-
-const CONNECTION_TTL_MS = 24 * 60 * 60 * 1000;
+import { ACP_CONNECTION_IDLE_MS } from "../../api/acp/connection";
 
 const storedConnectionSchema = z.object({
   connectionId: z.string().min(1),
   cookie: z.string().min(1),
   expiresAtMs: z.number().int(),
+  initialTtlMs: z.number().int().nonnegative().optional(),
   initializeResult: z.record(z.string(), z.unknown()),
 });
 
@@ -18,7 +18,7 @@ export type StoredAcpConnection = z.output<typeof storedConnectionSchema>;
 export type AcpConnectionStore = {
   load(): Promise<StoredAcpConnection | undefined>;
   save(connection: StoredAcpConnection): Promise<void>;
-  renew(connectionId: string): Promise<void>;
+  renew(connectionId: string, expiresAtMs: number): Promise<void>;
   remove(connectionId: string): Promise<void>;
 };
 
@@ -39,8 +39,8 @@ export function acpUrlPaths(
   };
 }
 
-export function connectionExpiry(): number {
-  return Date.now() + CONNECTION_TTL_MS;
+export function connectionExpiry(ttlMs: number): number {
+  return Date.now() + Math.min(ttlMs, ACP_CONNECTION_IDLE_MS);
 }
 
 export function createFileAcpConnectionStore(
@@ -83,11 +83,11 @@ export function createFileAcpConnectionStore(
     load: async () => await serial(load),
     save: async (connection) =>
       await serial(async () => await save(connection)),
-    renew: async (connectionId) =>
+    renew: async (connectionId, expiresAtMs) =>
       await serial(async () => {
         const stored = await load();
         if (stored?.connectionId !== connectionId) return;
-        await save({ ...stored, expiresAtMs: connectionExpiry() });
+        await save({ ...stored, expiresAtMs });
       }),
     remove: async (connectionId) =>
       await serial(async () => {

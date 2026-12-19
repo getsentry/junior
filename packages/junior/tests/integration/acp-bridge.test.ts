@@ -647,6 +647,13 @@ describe("ACP stdio bridge", () => {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { elicitation: { url: {} } },
         });
+        await expect(newSession(context)).rejects.toMatchObject({
+          code: acp.RequestError.authRequired().code,
+        });
+        expect(elicitations).toHaveLength(0);
+        await context.request(acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
         const own = await newSession(context);
         const other = await withBridgeClient(first.bridge, async (second) => {
           await initializeWithoutElicitation(second);
@@ -689,6 +696,56 @@ describe("ACP stdio bridge", () => {
       second.logs.filter((line) => line.includes("stream unavailable")),
     ).toHaveLength(1);
     expect(second.signIns).toHaveLength(0);
+  });
+
+  it("renews sign-in across a restart only after an accepted prompt", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const start = () =>
+      startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch: cuttableFetch(app).fetch,
+        state: appContext.state,
+        store,
+      });
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const first = start();
+    await withBridgeClient(first.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      const id = await newSession(context);
+      vi.setSystemTime(now + 6 * day);
+      await newSession(context);
+      await expect(
+        context.request(acp.methods.agent.session.prompt, {
+          sessionId: id,
+          prompt: [],
+        }),
+      ).rejects.toMatchObject({ code: -32602 });
+      expect((await store.load())?.expiresAtMs).toBe(now + 7 * day);
+      await queuePrompt(context, id, "Keep this connection active.");
+      await vi.waitFor(async () => {
+        expect((await store.load())?.expiresAtMs).toBeGreaterThanOrEqual(
+          now + 13 * day,
+        );
+      });
+    });
+    first.bridge.close();
+    vi.setSystemTime(now + 8 * day);
+    const next = start();
+    await withBridgeClient(next.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await newSession(context);
+      expect(next.signIns).toHaveLength(0);
+      vi.setSystemTime(now + 14 * day);
+      await newSession(context);
+      expect(next.signIns).toHaveLength(1);
+    });
   });
 
   it("takes over the streams of a process that stopped without closing them", async () => {

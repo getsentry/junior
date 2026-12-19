@@ -101,6 +101,38 @@ describe("ACP transport", () => {
     await state.disconnect();
   });
 
+  it("limits active sign-in to 30 days from browser verification", async () => {
+    const state = createMemoryState();
+    await state.connect();
+    const credentialHash = "0".repeat(64);
+    await state.set(CONNECTION_KEY, { credentialHash, nonce: "active" });
+    const bind = () =>
+      bindAcpConnectionUser({
+        connectionId: CONNECTION_ID,
+        credentialHash,
+        state,
+        user: {
+          email: "viewer@example.com",
+          id: "test:viewer@example.com",
+          identities: [],
+        },
+      });
+    const day = 24 * 60 * 60 * 1000;
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    try {
+      for (const days of [0, 6, 12, 18, 24, 29]) {
+        vi.setSystemTime(days * day);
+        await expect(bind()).resolves.toBe("completed");
+      }
+      vi.setSystemTime(30 * day);
+      await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
+      await expect(bind()).resolves.toBe("expired");
+    } finally {
+      vi.useRealTimers();
+      await state.disconnect();
+    }
+  });
+
   it("does not create output after its connection expires", async () => {
     const state = createMemoryState();
     await state.connect();

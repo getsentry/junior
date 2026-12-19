@@ -12,6 +12,7 @@ import {
   expireAcpAuthorization,
   handleAcpAuthorizationResponse,
   hasAcpConnectionCredential,
+  renewAcpConnection,
 } from "./auth";
 import {
   acceptAcpRequest,
@@ -507,6 +508,7 @@ async function handleConnectedPost(args: {
 
   const identifiedCall = { ...args.call, id: requestId };
   const identifiedRequestKey = requestKey(identifiedCall);
+  let acceptedPrompt = false;
   const acceptance: Parameters<typeof acceptAcpRequest>[0] = {
     connectionId: args.connectionId,
     requestKey: identifiedRequestKey,
@@ -554,7 +556,7 @@ async function handleConnectedPost(args: {
         if (!args.authenticated) {
           throw acp.RequestError.authRequired();
         }
-        return await createRequestReceipt({
+        const receipt = await createRequestReceipt({
           agentName: args.options.browserAuth?.agentName,
           call: identifiedCall,
           connection: args.connection,
@@ -562,6 +564,9 @@ async function handleConnectedPost(args: {
           requestKey: identifiedRequestKey,
           user: args.authenticated,
         });
+        acceptedPrompt =
+          identifiedCall.method === acp.methods.agent.session.prompt;
+        return receipt;
       } catch (error) {
         if (!(error instanceof acp.RequestError)) throw error;
         const receipt: AcpRequestReceipt = {
@@ -590,7 +595,19 @@ async function handleConnectedPost(args: {
   if (status === "full") {
     return textResponse("ACP stream has too much undelivered output", 503);
   }
-  return emptyResponse(202);
+  const response = emptyResponse(202);
+  if (acceptedPrompt && args.authenticated) {
+    try {
+      const cookie = await renewAcpConnection(args);
+      if (cookie) response.headers.set("Set-Cookie", cookie);
+    } catch (error) {
+      args.options.onError?.(error, "acp.transport.exception", {
+        connectionId: args.connectionId,
+        userId: args.authenticated.id,
+      });
+    }
+  }
+  return response;
 }
 
 async function handleConnectedResponse(args: {

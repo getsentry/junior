@@ -5,6 +5,10 @@ import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
+import {
+  ACP_CONNECTION_IDLE_MS,
+  ACP_CONNECTION_MAX_AGE_MS,
+} from "./connection";
 import { sleep } from "./sleep";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import type { AcpLock, AcpState } from "./state";
@@ -27,6 +31,7 @@ const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 
 const acpConnectionSchema = z
   .object({
+    absoluteExpiresAtMs: z.number().int().positive().optional(),
     credentialHash: z.string().length(64),
     nonce: z.string().min(1),
     user: userSchema.optional(),
@@ -246,10 +251,19 @@ export async function bindAcpConnectionUser(args: {
         return "conflict" as const;
       }
       await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+      const now = Date.now();
+      const absoluteExpiresAtMs =
+        connection.absoluteExpiresAtMs ?? now + ACP_CONNECTION_MAX_AGE_MS;
+      const ttl = Math.min(ACP_CONNECTION_IDLE_MS, absoluteExpiresAtMs - now);
+      if (ttl <= 0) return "expired" as const;
       await args.state.set(
         connectionKey(args.connectionId),
-        acpConnectionSchema.parse({ ...connection, user: args.user }),
-        ACP_STATE_TTL_MS,
+        acpConnectionSchema.parse({
+          ...connection,
+          absoluteExpiresAtMs,
+          user: args.user,
+        }),
+        ttl,
       );
       return "completed" as const;
     },

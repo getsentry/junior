@@ -9,16 +9,17 @@ import { userSchema, type User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { resolvePublicOrigin } from "@/api/public-origin";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
+import { ACP_CONNECTION_COOKIE, ACP_CONNECTION_IDLE_MS } from "./connection";
 import type { AcpState } from "./state";
 import {
   ACP_STATE_TTL_MS,
   bindAcpConnectionUser,
   completeAcpRequest,
+  type AcpConnection,
   type AcpRequestReceipt,
 } from "./transport";
 
 const ACP_AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
-const ACP_CONNECTION_COOKIE = "junior_acp_connection";
 const LOCK_WAIT_MS = 5_000;
 const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 
@@ -108,12 +109,18 @@ function cookieValue(request: Request): string | undefined {
   return undefined;
 }
 
-function cookieAttributes(request: Request): string {
+function connectionCookie(
+  request: Request,
+  credential: string,
+  ttl = ACP_CONNECTION_IDLE_MS,
+): string {
   return [
+    `${ACP_CONNECTION_COOKIE}=${credential}`,
     "Path=/api/acp",
     "HttpOnly",
     "SameSite=Strict",
     ...(new URL(request.url).protocol === "https:" ? ["Secure"] : []),
+    `Max-Age=${Math.floor(ttl / 1000)}`,
   ].join("; ");
 }
 
@@ -123,9 +130,32 @@ export function createAcpConnectionCredential(request: Request): {
 } {
   const credential = randomBytes(32).toString("base64url");
   return {
-    cookie: `${ACP_CONNECTION_COOKIE}=${credential}; ${cookieAttributes(request)}; Max-Age=86400`,
+    cookie: connectionCookie(request, credential),
     credentialHash: credentialHash(credential),
   };
+}
+
+export async function renewAcpConnection(args: {
+  connection: AcpConnection;
+  connectionId: string;
+  request: Request;
+  state: AcpState;
+}): Promise<string | undefined> {
+  const { absoluteExpiresAtMs, user } = args.connection;
+  const credential = cookieValue(args.request);
+  if (!credential || !user || !absoluteExpiresAtMs) return;
+  const result = await bindAcpConnectionUser({
+    connectionId: args.connectionId,
+    credentialHash: credentialHash(credential),
+    state: args.state,
+    user,
+  });
+  if (result !== "completed") return;
+  const ttl = Math.min(
+    ACP_CONNECTION_IDLE_MS,
+    absoluteExpiresAtMs - Date.now(),
+  );
+  return ttl > 0 ? connectionCookie(args.request, credential, ttl) : undefined;
 }
 
 export function hasAcpConnectionCredential(

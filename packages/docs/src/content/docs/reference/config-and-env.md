@@ -387,7 +387,10 @@ code in `~/.config/junior/acp-bridge.log`. Keep this file private.
 The bridge shares one background process per endpoint across local clients.
 It stores the connection in a user-only file in `~/.config/junior`. If you set
 `XDG_CONFIG_HOME`, the bridge uses `$XDG_CONFIG_HOME/junior` for all its files.
-The connection is valid for 24 hours. The process stops after 12 idle hours.
+Sign in again after seven days without an accepted prompt, or 30 days after
+sign-in, whichever comes first. Background checks do not extend either limit.
+If your client supports URL elicitation, use its sign-in command to reconnect.
+The process stops after 12 idle hours.
 After an upgrade, the next launch replaces the old process. Reconnect any
 clients that used it.
 
