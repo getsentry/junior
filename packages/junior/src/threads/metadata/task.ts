@@ -56,7 +56,14 @@ function logSkip(threadId: string, reason: string): void {
 async function turnSkipReason(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   record: CompletedTurn,
@@ -87,7 +94,14 @@ async function turnSkipReason(
 async function readNewerTurnNeedingMetadata(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   db: JuniorDatabase,
   threadId: string,
@@ -151,7 +165,13 @@ type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
 async function storeMetadataThroughTurn(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     threadId: string;
@@ -215,7 +235,14 @@ async function storeMetadataThroughTurn(
 export async function updateThreadMetadata(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     threadId: string;

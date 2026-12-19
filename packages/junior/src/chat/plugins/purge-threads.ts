@@ -5,7 +5,13 @@ import { createPluginLogger } from "@/chat/plugins/logging";
 export async function purgePluginThreadContent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   db: unknown,
   threadIds: string[],

@@ -9,7 +9,6 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createPluginLogger } from "@/chat/plugins/logging";
-// ast-grep-ignore: no-feature-list-imports -- the composition root
 import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";

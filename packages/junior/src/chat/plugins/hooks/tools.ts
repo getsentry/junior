@@ -13,7 +13,7 @@ import {
 } from "@/chat/guardian/call-facts";
 import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 import { resolveWorkOwner } from "@/threads/work-owner";
-import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
@@ -97,7 +97,13 @@ function pluginToolDefinitions(
 export function getStaticPluginToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};

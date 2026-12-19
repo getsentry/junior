@@ -1,3 +1,4 @@
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import type { AppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
 import { createQueueProvider } from "@/chat/queue/provider";
@@ -27,10 +28,11 @@ export function patchConfig(
 }
 
 function withConfig(app: AppContext, config: ChatConfig): AppContext {
-  return {
+  const next = {
     ...app,
     config,
     queue: createQueueProvider(config),
     close: async () => {},
   };
+  return { ...next, coreRegistrations: coreRegistrations(next) };
 }

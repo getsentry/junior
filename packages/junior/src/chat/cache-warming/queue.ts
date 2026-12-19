@@ -95,6 +95,7 @@ function logCacheWarmupRejected(
 function cacheWarmupCallback(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
@@ -125,6 +126,7 @@ function cacheWarmupCallback(
 export function createVercelCacheWarmupCallback(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"

@@ -35,7 +35,14 @@ interface StartedTaskOptions {
 function startedTaskContext(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   plugin: PluginRegistration,
   name: string,
@@ -82,7 +89,14 @@ function startedTaskContext(
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,

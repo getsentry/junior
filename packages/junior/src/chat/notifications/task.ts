@@ -193,7 +193,7 @@ async function notifyReply(
   });
 }
 
-export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
+const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 export function notificationsTaskRegistration(
   app: Pick<

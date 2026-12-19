@@ -19,12 +19,10 @@ import {
   postSlackMessage,
   updateSlackMessage,
 } from "@/chat/slack/outbound";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveSlackReplyTarget } from "@/chat/slack/reply";
 import {
   buildHiddenSlackInboxItemCard,
   buildSlackInboxItemCard,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/inbox-item-card";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";

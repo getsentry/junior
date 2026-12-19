@@ -8,6 +8,7 @@ export async function GET(
   request: Request,
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "attachmentStorage"
     | "config"
     | "plugins"

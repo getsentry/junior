@@ -14,6 +14,7 @@ files:
 ignores:
   - packages/junior/src/chat/todos/**
   - packages/junior/src/chat/plugins/core-registrations.ts
+  - packages/junior/src/chat/plugins/core-registration-names.ts
   - packages/junior/src/db/schema.ts
   - packages/junior/src/db/schema/**
   - packages/junior/src/inbox/**

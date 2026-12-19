@@ -258,7 +258,7 @@ export async function loadUserCustomization(
 }
 
 export async function loadAskerTimezone(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "slackUsers" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
@@ -357,6 +357,7 @@ export function promptPlatform(
 export async function assemblePrompt(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "builtSystemPrompts"
     | "config"
     | "paths"

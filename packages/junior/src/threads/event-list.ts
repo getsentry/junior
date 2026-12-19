@@ -32,7 +32,13 @@ type ThreadEventsBoundary =
 export async function readThreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   boundary: ThreadEventsBoundary,
@@ -159,7 +165,10 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "slackUsers" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: {
     threadId: string;
