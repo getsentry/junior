@@ -697,6 +697,7 @@ export async function createEngineFixture({
         await Promise.allSettled(started);
       }
     },
+    beforeWakes: holds.beforeWakes,
     wakesWait: holds.wakes,
     postsWait: holds.posts,
     sandbox: {
