@@ -508,6 +508,22 @@ describe("child agents", { timeout: 120_000 }, () => {
           title: expect.any(String),
         },
       ]);
+      const page = (await (
+        await fixture.dashboardRequest(
+          "testuser@example.com",
+          `/api/threads/${encodeURIComponent(other)}/messages`,
+        )
+      ).json()) as { messages: unknown[] };
+      expect(page.messages).toContainEqual(
+        expect.objectContaining({
+          text: "CROSS-NOTE",
+          from: {
+            threadId: sender,
+            title: expect.any(String),
+            author: "Test User",
+          },
+        }),
+      );
     });
   });
 
