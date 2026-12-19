@@ -8,9 +8,11 @@ import { ACP_LOOPBACK_METHOD, acpExchangeSchema } from "@/api/acp/loopback";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
+import { logoutAcp, refreshConnection } from "@/cli/acp-bridge/refresh";
 import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
 import {
   ACP_TEST_URL,
+  appFetch,
   createAcpTestApp,
   initializeRequest,
   connectionCookie,
@@ -129,6 +131,7 @@ it("connects the browser account only through the initiating desktop bridge", as
       ).toBeNull();
       const confirmation = await (await page()).text();
       expect(confirmation).toContain(actor.email);
+      expect(confirmation).toContain("30 days");
       expect(confirmation).not.toContain('name="code"');
       const post = {
         method: "POST",
@@ -149,7 +152,15 @@ it("connects the browser account only through the initiating desktop bridge", as
       expect((await fetch(invalid)).status).toBe(400);
       expect((await fetch(callback)).status).toBe(200);
       expect((await page()).status).toBe(410);
-      await signedIn;
+      const clientResult = await signedIn;
+      const stored = await store.load();
+      if (!stored?.refreshToken) throw new Error("No local refresh credential");
+      expect(JSON.stringify([clientResult, logs])).not.toContain(
+        stored.refreshToken,
+      );
+      expect(
+        (await fs.stat(path.join(dir, "connection.json"))).mode & 0o777,
+      ).toBe(0o600);
       const session = await ctx.request(acp.methods.agent.session.new, {
         cwd: "/test",
         mcpServers: [],
@@ -160,5 +171,26 @@ it("connects the browser account only through the initiating desktop bridge", as
   await toBridge.writable.close();
   await attached;
   expect(statuses).toEqual([403, 403, 202, 403]);
+  const stored = await store.load();
+  if (!stored) throw new Error("No saved connection");
+  await logoutAcp(ACP_TEST_URL, store, appFetch(app));
+  expect(await store.load()).toBeUndefined();
+  expect(
+    await refreshConnection(
+      ACP_TEST_URL,
+      stored,
+      appFetch(app),
+      new AbortController().signal,
+    ),
+  ).toBeUndefined();
+  const denied = await app.request(ACP_TEST_URL, {
+    method: "GET",
+    headers: {
+      Cookie: stored.cookie,
+      "Acp-Connection-Id": stored.connectionId,
+      Accept: "text/event-stream",
+    },
+  });
+  expect(denied.status).toBe(401);
   expect(logs.join(" ")).not.toMatch(/verification code|verifier|[?&]code=/);
 });

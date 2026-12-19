@@ -3,11 +3,17 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it, vi } from "vitest";
 import {
   acceptAcpRequest,
-  bindAcpConnectionUser,
   completeAcpRequest,
-  deleteAcpConnection,
   type AcpRequestReceipt,
 } from "@/api/acp/transport";
+import {
+  bindAcpConnectionUser,
+  deleteAcpConnection,
+} from "@/api/acp/connection-state";
+import {
+  credentialHash as hash,
+  ACP_CONNECTION_COOKIE,
+} from "@/api/acp/connection";
 import type { StateAdapter } from "chat";
 import { deferred } from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
@@ -56,7 +62,7 @@ describe("ACP transport", () => {
   it("does not let browser authorization restore a deleted connection", async () => {
     const state = createMemoryState();
     await state.connect();
-    const credentialHash = "0".repeat(64);
+    const credentialHash = hash("test");
     await state.set(CONNECTION_KEY, {
       credentialHash,
       nonce: "transport-test",
@@ -92,52 +98,19 @@ describe("ACP transport", () => {
       },
     });
     await writeStarted.promise;
-    const deletion = deleteAcpConnection(delayedState, CONNECTION_ID);
+    const deletion = deleteAcpConnection(
+      delayedState,
+      CONNECTION_ID,
+      new Request("https://junior.test/api/acp", {
+        headers: { Cookie: ACP_CONNECTION_COOKIE + "=test" },
+      }),
+    );
     releaseWrite.resolve();
 
-    await expect(binding).resolves.toMatchObject({
-      expiresAtMs: expect.any(Number),
-    });
-    await expect(deletion).resolves.toBeUndefined();
+    await expect(binding).resolves.toBe("completed");
+    await expect(deletion).resolves.toBe(true);
     await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
     await state.disconnect();
-  });
-
-  it("limits active sign-in to 30 days from browser verification", async () => {
-    const state = createMemoryState();
-    await state.connect();
-    const credentialHash = "0".repeat(64);
-    await state.set(CONNECTION_KEY, { credentialHash, nonce: "active" });
-    const bind = () =>
-      bindAcpConnectionUser({
-        connectionId: CONNECTION_ID,
-        credentialHash,
-        state,
-        user: {
-          email: "viewer@example.com",
-          id: "test:viewer@example.com",
-          identities: [],
-        },
-      });
-    const day = 24 * 60 * 60 * 1000;
-    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
-    try {
-      for (const days of [0, 6, 12, 18, 24, 29]) {
-        vi.setSystemTime(days * day);
-        await expect(bind()).resolves.toEqual({
-          expiresAtMs: Math.min(days + 7, 30) * day,
-        });
-      }
-      expect(
-        Object.keys((await state.get<object>(CONNECTION_KEY)) ?? {}).sort(),
-      ).toEqual(["credentialHash", "nonce", "user"]);
-      vi.setSystemTime(30 * day);
-      await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
-      await expect(bind()).resolves.toBe("expired");
-    } finally {
-      vi.useRealTimers();
-      await state.disconnect();
-    }
   });
 
   it("does not create output after its connection expires", async () => {

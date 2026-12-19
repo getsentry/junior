@@ -51,6 +51,15 @@ describe("junior acp arguments", () => {
     expect(() => setupEndpoint(value)).toThrow("HTTPS");
   });
 
+  it("rejects insecure overrides except for local development", () => {
+    expect(
+      parseAcpUrl(["--url", "http://junior.example.com/api/acp"], {}),
+    ).toBeUndefined();
+    expect(
+      parseAcpUrl([], { JUNIOR_ACP_URL: "http://localhost:3099/api/acp" }),
+    ).toBe("http://localhost:3099/api/acp");
+  });
+
   it("rejects unknown arguments and non-web URLs", () => {
     expect(parseAcpUrl(["--verbose"], { JUNIOR_ACP_URL: URL_ARG })).toBe(
       undefined,

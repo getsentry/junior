@@ -5,6 +5,7 @@ import {
   approveAcpDesktop,
   completeAcpAuthorization,
 } from "./auth";
+import { ACP_REFRESH_IDLE_DAYS } from "./connection";
 import type { AcpState } from "./state";
 
 export const ACP_AUTHORIZATION_PATH = "/_junior/acp/auth/:transactionId";
@@ -60,19 +61,6 @@ function renderResult(
   });
 }
 
-function renderDesktopConfirmation(agentName: string, user: User): Response {
-  return renderHtmlPage({
-    title: `Connect ${agentName} on this computer?`,
-    bodyHtml: `    <p>Continue as <strong>${escapeHtml(user.email)}</strong>.</p>
-    <p class="warning">Only connect if you started sign-in on this computer.</p>
-    <form method="post">
-      <button name="action" value="connect" type="submit" class="primary">Connect</button>
-    </form>`,
-    headers: ACP_PAGE_HEADERS,
-    status: 200,
-  });
-}
-
 function redirectToBridge(url: URL): Response {
   const href = escapeHtml(url.href);
   return renderHtmlPage({
@@ -88,17 +76,33 @@ function redirectToBridge(url: URL): Response {
   });
 }
 
-function renderConfirmation(agentName: string): Response {
+function renderConfirmation(
+  agentName: string,
+  user: User,
+  mode: { desktop: boolean; persistent: boolean },
+): Response {
+  const notice = mode.persistent
+    ? `<p>This client stays signed in until you sign out or go ${ACP_REFRESH_IDLE_DAYS} days without sending a prompt.</p>`
+    : "";
+  const code = mode.desktop
+    ? ""
+    : '<label>Verification code<input name="code" required autocomplete="one-time-code" inputmode="text"></label>';
+  const warning = mode.desktop
+    ? "Only connect if you started sign-in on this computer."
+    : "Enter the code only if you started sign-in in your ACP client.";
   return renderHtmlPage({
-    bodyHtml: `    <p>Enter the verification code shown by your ACP client.</p>
-    <p class="warning" role="note">Only continue if you started sign-in from your ACP client.</p>
+    title: mode.desktop
+      ? `Connect ${agentName} on this computer?`
+      : `Connect ${agentName}`,
+    bodyHtml: `    <p>Continue as <strong>${escapeHtml(user.email)}</strong>.</p>
+    ${notice}
+    <p class="warning" role="note">${warning}</p>
     <form method="post">
-      <label>Verification code<input name="code" required autocomplete="one-time-code" inputmode="text"></label>
-      <button type="submit" class="primary">Connect</button>
+      ${code}
+      <button ${mode.desktop ? 'name="action" value="connect" ' : ""}type="submit" class="primary">Connect</button>
     </form>`,
     headers: ACP_PAGE_HEADERS,
     status: 200,
-    title: `Connect ${agentName}`,
   });
 }
 
@@ -119,10 +123,9 @@ export async function handleAcpAuthorizationPage(args: {
   if (!transactionId) return renderResult(args.agentName, "expired");
   if (args.request.method === "GET") {
     const mode = await acpSignInMode(args.state, transactionId);
-    if (mode === "expired") return renderResult(args.agentName, "expired");
-    return mode === "desktop"
-      ? renderDesktopConfirmation(args.agentName, args.user)
-      : renderConfirmation(args.agentName);
+    return mode
+      ? renderConfirmation(args.agentName, args.user, mode)
+      : renderResult(args.agentName, "expired");
   }
   if (args.request.method !== "POST" || !requestHasSameOrigin(args.request)) {
     return renderResult(args.agentName, "blocked");

@@ -1,21 +1,19 @@
-import {
-  createHash,
-  randomBytes,
-  randomUUID,
-  timingSafeEqual,
-} from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
 import { userSchema, type User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { resolvePublicOrigin } from "@/api/public-origin";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import { ACP_CONNECTION_COOKIE, ACP_CONNECTION_IDLE_MS } from "./connection";
+import {
+  ACP_REFRESH_META,
+  credentialHash,
+  credentialHashSchema,
+} from "./connection";
+import { bindAcpConnectionUser } from "./connection-state";
 import type { AcpState } from "./state";
 import {
   ACP_STATE_TTL_MS,
-  bindAcpConnectionUser,
   completeAcpRequest,
-  type AcpConnection,
   type AcpRequestReceipt,
 } from "./transport";
 import {
@@ -33,13 +31,14 @@ const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
 const acpAuthorizationSchema = z
   .object({
     connectionId: z.string().uuid(),
-    credentialHash: z.string().length(64),
+    credentialHash: credentialHashSchema,
     elicitationId: z.string().uuid(),
     expiresAtMs: z.number().int().positive(),
     requestId: jsonRpcIdSchema,
     requestKey: z.string().min(1),
-    userCodeHash: z.string().length(64).optional(),
+    userCodeHash: credentialHashSchema.optional(),
     loopback: acpLoopbackSchema.optional(),
+    refreshHash: credentialHashSchema.optional(),
   })
   .strict();
 
@@ -69,8 +68,15 @@ export function acpAuthMethod(agentName: string): acp.AuthMethod {
   };
 }
 
-function authorizationKey(transactionId: string, desktop = false): string {
-  return `junior:acp:v1:${desktop ? "desktop" : "authorization"}:${transactionId}`;
+function authorizationKey(transactionId: string, extended = false): string {
+  return `junior:acp:v1:${extended ? "authorization-v2" : "authorization"}:${transactionId}`;
+}
+
+function storedAuthorizationKey(authorization: AcpAuthorization) {
+  return authorizationKey(
+    authorization.elicitationId,
+    Boolean(authorization.loopback || authorization.refreshHash),
+  );
 }
 
 function authorizationLockKey(transactionId: string): string {
@@ -85,10 +91,6 @@ function authorizationPointerLockKey(connectionId: string): string {
   return `${authorizationPointerKey(connectionId)}:lock`;
 }
 
-function credentialHash(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
 function createUserCode(): string {
   const value = randomBytes(6).toString("hex").toUpperCase();
   return `${value.slice(0, 4)}-${value.slice(4, 8)}-${value.slice(8, 12)}`;
@@ -100,76 +102,6 @@ function userCodeHash(value: string): string {
 
 function userCodeMatches(value: string, expectedHash: string): boolean {
   const actual = Buffer.from(userCodeHash(value), "hex");
-  const expected = Buffer.from(expectedHash, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-
-function cookieValue(request: Request): string | undefined {
-  const header = request.headers.get("cookie");
-  if (!header) return undefined;
-  for (const part of header.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator <= 0) continue;
-    if (part.slice(0, separator).trim() !== ACP_CONNECTION_COOKIE) continue;
-    const value = part.slice(separator + 1).trim();
-    if (value) return value;
-  }
-  return undefined;
-}
-
-function connectionCookie(
-  request: Request,
-  credential: string,
-  ttl = ACP_CONNECTION_IDLE_MS,
-): string {
-  return [
-    `${ACP_CONNECTION_COOKIE}=${credential}`,
-    "Path=/api/acp",
-    "HttpOnly",
-    "SameSite=Strict",
-    ...(new URL(request.url).protocol === "https:" ? ["Secure"] : []),
-    `Max-Age=${Math.floor(ttl / 1000)}`,
-  ].join("; ");
-}
-
-export function createAcpConnectionCredential(request: Request): {
-  cookie: string;
-  credentialHash: string;
-} {
-  const credential = randomBytes(32).toString("base64url");
-  return {
-    cookie: connectionCookie(request, credential),
-    credentialHash: credentialHash(credential),
-  };
-}
-
-export async function renewAcpConnection(args: {
-  connection: AcpConnection;
-  connectionId: string;
-  request: Request;
-  state: AcpState;
-}): Promise<string | undefined> {
-  const { user } = args.connection;
-  const credential = cookieValue(args.request);
-  if (!credential || !user) return;
-  const result = await bindAcpConnectionUser({
-    connectionId: args.connectionId,
-    credentialHash: credentialHash(credential),
-    state: args.state,
-    user,
-  });
-  if (typeof result === "string") return;
-  const ttl = result.expiresAtMs - Date.now();
-  return ttl > 0 ? connectionCookie(args.request, credential, ttl) : undefined;
-}
-
-export function hasAcpConnectionCredential(
-  request: Request,
-  expectedHash: string,
-): boolean {
-  const credential = cookieValue(request);
-  if (!credential) return false;
-  const actual = Buffer.from(credentialHash(credential), "hex");
   const expected = Buffer.from(expectedHash, "hex");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
@@ -242,8 +174,9 @@ async function deleteAuthorization(
     authorization.connectionId,
     transactionId,
   );
-  await state.delete(authorizationKey(transactionId, !!authorization.loopback));
-  if (authorization.loopback) await state.delete(grantKey(transactionId));
+  await state.delete(storedAuthorizationKey(authorization));
+  if (authorization.loopback)
+    await state.delete(callbackGrantKey(transactionId));
 }
 
 function completionReceipt(
@@ -266,10 +199,6 @@ function completionReceipt(
   };
 }
 
-function resultMessage(requestId: acp.JsonRpcId): acp.AnyResponse {
-  return { jsonrpc: "2.0", id: requestId, result: {} };
-}
-
 function cancelledMessage(
   requestId: acp.JsonRpcId,
   message = "Sign-in was cancelled",
@@ -286,6 +215,7 @@ function cancelledMessage(
 
 export async function beginAcpAuthorization(args: {
   loopback?: AcpLoopback | undefined;
+  refreshHash?: string | undefined;
   agentName: string;
   baseURL?: string | undefined;
   connectionId: string;
@@ -337,9 +267,10 @@ export async function beginAcpAuthorization(args: {
           ? { userCodeHash: userCodeHash(userCode) }
           : { loopback: args.loopback }),
       });
+      if (args.refreshHash) authorization.refreshHash = args.refreshHash;
       await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
       await args.state.set(
-        authorizationKey(transactionId, !!authorization.loopback),
+        storedAuthorizationKey(authorization),
         authorization,
         ACP_STATE_TTL_MS,
       );
@@ -401,20 +332,22 @@ async function finishAuthorization(args: {
   return result === "full" ? "busy" : result;
 }
 
-function grantKey(transactionId: string): string {
+function callbackGrantKey(transactionId: string): string {
   return `junior:acp:v1:grant:${transactionId}`;
 }
 
-const grantSchema = z.strictObject({
-  codeHash: z.string().length(64),
+const callbackGrantSchema = z.strictObject({
+  codeHash: credentialHashSchema,
   user: userSchema,
 });
 
 export async function acpSignInMode(state: AcpState, transactionId: string) {
   const authorization = await readAuthorization(state, transactionId);
-  if (!authorization || authorization.expiresAtMs <= Date.now())
-    return "expired";
-  return authorization.loopback ? "desktop" : "code";
+  if (!authorization || authorization.expiresAtMs <= Date.now()) return;
+  return {
+    desktop: Boolean(authorization.loopback),
+    persistent: Boolean(authorization.refreshHash),
+  };
 }
 
 export async function approveAcpDesktop(args: {
@@ -428,8 +361,8 @@ export async function approveAcpDesktop(args: {
   const { port, state } = authorization.loopback;
   const code = randomBytes(32).toString("base64url");
   await args.state.set(
-    grantKey(args.transactionId),
-    grantSchema.parse({
+    callbackGrantKey(args.transactionId),
+    callbackGrantSchema.parse({
       codeHash: credentialHash(code),
       user: args.user,
     }),
@@ -464,8 +397,8 @@ async function verifiedUser(
     acpChallenge(proof.exchange.verifier) !== authorization.loopback.challenge
   )
     return undefined;
-  const grant = grantSchema.safeParse(
-    await state.get(grantKey(authorization.elicitationId)),
+  const grant = callbackGrantSchema.safeParse(
+    await state.get(callbackGrantKey(authorization.elicitationId)),
   );
   if (
     !grant.success ||
@@ -517,10 +450,11 @@ export async function completeAcpAuthorization(
       const binding = await bindAcpConnectionUser({
         connectionId: authorization.connectionId,
         credentialHash: authorization.credentialHash,
+        refreshHash: authorization.refreshHash,
         state: args.state,
         user: userSchema.parse(user),
       });
-      if (typeof binding === "string") {
+      if (binding !== "completed") {
         const completion = await finishAuthorization({
           authorization,
           response: cancelledMessage(
@@ -540,7 +474,13 @@ export async function completeAcpAuthorization(
       }
       const completion = await finishAuthorization({
         authorization,
-        response: resultMessage(authorization.requestId),
+        response: {
+          jsonrpc: "2.0",
+          id: authorization.requestId,
+          result: authorization.refreshHash
+            ? { _meta: { [ACP_REFRESH_META]: true } }
+            : {},
+        },
         state: args.state,
       });
       if (completion !== "completed") return completion;

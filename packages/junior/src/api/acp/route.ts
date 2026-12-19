@@ -9,19 +9,12 @@ import {
   ACP_AUTH_METHOD_ID,
   beginAcpAuthorization,
   completeAcpAuthorization,
-  createAcpConnectionCredential,
   cancelPendingAcpAuthorization,
   handleAcpAuthorizationResponse,
-  hasAcpConnectionCredential,
-  renewAcpConnection,
 } from "./auth";
 import {
   acceptAcpRequest,
-  createAcpConnection,
-  deleteAcpConnection,
   openAcpSse,
-  readAcpConnection,
-  type AcpConnection,
   type AcpPromptStreamOutput,
   type AcpRequestReceipt,
   type AcpStreamRoute,
@@ -50,6 +43,20 @@ import {
   acpExchangeSchema,
   acpLoopbackSchema,
 } from "./loopback";
+import {
+  ACP_REFRESH_METHOD,
+  ACP_REFRESH_META,
+  credentialHashSchema,
+} from "./connection";
+import {
+  createAcpConnection,
+  readAcpConnection,
+  deleteAcpConnection,
+  hasAcpConnectionCredential,
+  recordAcpPrompt,
+  refreshAcpConnection,
+  type AcpConnection,
+} from "./connection-state";
 import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
@@ -60,7 +67,11 @@ const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
 
 type AcpHttpHandlerOptions = {
-  browserAuth?: { agentName: string; baseURL?: string | undefined };
+  browserAuth?: {
+    agentName: string;
+    baseURL?: string | undefined;
+    findUser: (email: string) => Promise<User | undefined>;
+  };
   conversations: AcpThreads;
   onError?: ReportAcpError;
   state: AcpState;
@@ -68,10 +79,6 @@ type AcpHttpHandlerOptions = {
 };
 
 const urlElicitationCapabilitySchema = z.object({ url: z.object({}) });
-
-function authenticatedAcpUser(connection: AcpConnection): User | undefined {
-  return connection.user;
-}
 
 function supportsUrlElicitation(params: unknown): boolean {
   const parsed = initializeParamsSchema.safeParse(params);
@@ -454,7 +461,6 @@ async function handleInitialize(args: {
         "Remote authentication requires URL elicitation support",
       );
     }
-    const credential = createAcpConnectionCredential(args.request);
     const result = {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentCapabilities: {
@@ -470,13 +476,11 @@ async function handleInitialize(args: {
         : [],
       agentInfo: { name: "junior", version: args.version },
     } satisfies acp.InitializeResponse;
-    const connection = await createAcpConnection(
-      args.state,
-      credential.credentialHash,
-    );
+    const connection = await createAcpConnection(args.state, args.request);
     return jsonResponse(resultMessage(requestId, result), 200, {
       [ACP_CONNECTION_ID_HEADER]: connection.connectionId,
-      "Set-Cookie": credential.cookie,
+      "Set-Cookie": connection.cookie,
+      "Cache-Control": "no-store",
     });
   } catch (error) {
     if (!(error instanceof acp.RequestError)) throw error;
@@ -567,7 +571,12 @@ async function handleConnectedPost(args: {
             .safeParse(params._meta?.[ACP_LOOPBACK_META]);
           if (!loopback.success)
             throw acp.RequestError.invalidParams({ field: ACP_LOOPBACK_META });
+          const refreshHash = parseParams(
+            credentialHashSchema.optional(),
+            params._meta?.[ACP_REFRESH_META],
+          );
           return await beginAcpAuthorization({
+            refreshHash,
             loopback: loopback.data,
             agentName: args.options.browserAuth.agentName,
             baseURL: args.options.browserAuth.baseURL,
@@ -621,11 +630,9 @@ async function handleConnectedPost(args: {
   if (status === "full") {
     return textResponse("ACP stream has too much undelivered output", 503);
   }
-  const response = emptyResponse(202);
   if (acceptedPrompt && args.authenticated) {
     try {
-      const cookie = await renewAcpConnection(args);
-      if (cookie) response.headers.set("Set-Cookie", cookie);
+      await recordAcpPrompt(args.state, args.connectionId, args.connection);
     } catch (error) {
       args.options.onError?.(error, "acp.transport.exception", {
         connectionId: args.connectionId,
@@ -633,7 +640,7 @@ async function handleConnectedPost(args: {
       });
     }
   }
-  return response;
+  return emptyResponse(202);
 }
 
 async function handleConnectedResponse(args: {
@@ -722,6 +729,16 @@ export function createAcpHttpHandler(
         if (!connectionId) {
           return textResponse("Missing Acp-Connection-Id", 400);
         }
+        if (message.method === ACP_REFRESH_METHOD) {
+          if (message.id !== undefined || sessionId) return emptyResponse(400);
+          if (!options.browserAuth) return emptyResponse(401);
+          return await refreshAcpConnection(
+            state,
+            connectionId,
+            request,
+            options.browserAuth.findUser,
+          );
+        }
         const connection = await requireConnection({
           connectionId,
           request,
@@ -730,7 +747,7 @@ export function createAcpHttpHandler(
         if (!connection) {
           return textResponse("Unauthorized", 401);
         }
-        authenticated = authenticatedAcpUser(connection);
+        authenticated = connection.user;
         if (message.method === undefined) {
           return await handleConnectedResponse({
             connectionId,
@@ -756,6 +773,11 @@ export function createAcpHttpHandler(
       if (!connectionId) {
         return textResponse("Missing Acp-Connection-Id", 400);
       }
+      if (request.method === "DELETE") {
+        return emptyResponse(
+          (await deleteAcpConnection(state, connectionId, request)) ? 202 : 401,
+        );
+      }
       const connection = await requireConnection({
         connectionId,
         request,
@@ -764,7 +786,7 @@ export function createAcpHttpHandler(
       if (!connection) {
         return textResponse("Unauthorized", 401);
       }
-      authenticated = authenticatedAcpUser(connection);
+      authenticated = connection.user;
 
       if (request.method === "GET") {
         if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
@@ -778,6 +800,7 @@ export function createAcpHttpHandler(
         if (sessionId) route.sessionId = sessionId;
         const stream: Parameters<typeof openAcpSse>[0] = {
           conversations: options.conversations,
+          credentialHash: connection.credentialHash,
           onError: options.onError,
           requestSignal: request.signal,
           route,
@@ -794,11 +817,6 @@ export function createAcpHttpHandler(
         }
         if (authenticated) stream.userId = authenticated.id;
         return await openAcpSse(stream);
-      }
-
-      if (request.method === "DELETE") {
-        await deleteAcpConnection(state, connectionId);
-        return emptyResponse(202);
       }
 
       return textResponse("Method Not Allowed", 405);

@@ -1,5 +1,5 @@
 export const CLI_USAGE =
-  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>\n       junior acp [--url <url>]\n       junior acp setup [--device-code]";
+  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>\n       junior acp [--url <url>]\n       junior acp setup [--device-code]\n       junior acp logout [--url <url>]";
 
 interface CliHandlers {
   runAcp: (argv: string[]) => Promise<number>;

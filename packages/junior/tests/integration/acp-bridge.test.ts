@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -27,6 +27,7 @@ import {
   setupAgent,
   signInAndSave,
 } from "@/cli/acp-bridge/setup";
+import { refreshConnection, logoutAcp } from "@/cli/acp-bridge/refresh";
 import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createThreadFixture } from "../fixtures/thread";
 import {
@@ -761,7 +762,7 @@ describe("ACP stdio bridge", () => {
     expect(second.signIns).toHaveLength(0);
   });
 
-  it("renews sign-in across a restart only after an accepted prompt", async () => {
+  it("rotates once across restarts and keeps active sign-ins past 30 days", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const store = await tempConnectionStore();
     const start = () =>
@@ -779,35 +780,84 @@ describe("ACP stdio bridge", () => {
       vi.useRealTimers();
     });
     const first = start();
-    await withBridgeClient(first.bridge, async (context) => {
+    const id = await withBridgeClient(first.bridge, async (context) => {
       await initializeWithoutElicitation(context);
-      const id = await newSession(context);
-      vi.setSystemTime(now + 6 * day);
-      await newSession(context);
-      await expect(
-        context.request(acp.methods.agent.session.prompt, {
-          sessionId: id,
-          prompt: [],
-        }),
-      ).rejects.toMatchObject({ code: -32602 });
-      expect((await store.load())?.expiresAtMs).toBe(now + 7 * day);
-      await queuePrompt(context, id, "Keep this connection active.");
-      await vi.waitFor(async () => {
-        expect((await store.load())?.expiresAtMs).toBeGreaterThanOrEqual(
-          now + 13 * day,
-        );
-      });
+      return await newSession(context);
     });
+    const original = await store.load();
+    expect(original?.refreshToken).toBeTruthy();
+    expect(original?.expiresAtMs).toBe(now + day / 24);
     first.bridge.close();
-    vi.setSystemTime(now + 8 * day);
+    vi.setSystemTime(now + 25 * day);
     const next = start();
     await withBridgeClient(next.bridge, async (context) => {
       await initializeWithoutElicitation(context);
-      await newSession(context);
+      await Promise.all([loadSession(context, id), newSession(context)]);
       expect(next.signIns).toHaveLength(0);
-      vi.setSystemTime(now + 14 * day);
+      const rotated = await store.load();
+      expect(rotated?.refreshToken).toBeTruthy();
+      expect(rotated?.refreshToken).not.toBe(original?.refreshToken);
+      expect(rotated?.cookie).not.toBe(original?.cookie);
+      await queuePrompt(context, id, "Keep this connection active.");
+    });
+    next.bridge.close();
+    vi.setSystemTime(now + 32 * day);
+    const last = start();
+    await withBridgeClient(last.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
       await newSession(context);
-      expect(next.signIns).toHaveLength(1);
+      expect(last.signIns).toHaveLength(0);
+      vi.setSystemTime(now + 56 * day);
+      await newSession(context);
+      expect(last.signIns).toHaveLength(1);
+    });
+  });
+
+  it("rejects token replay and revokes an idle installation after access expires", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const { fetch } = cuttableFetch(app);
+    const { bridge } = startBridge({
+      appContext,
+      email: fixture.actor.email,
+      fetch,
+      state: appContext.state,
+      store,
+    });
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await withBridgeClient(bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await newSession(context);
+      const first = await store.load();
+      if (!first?.refreshToken) throw new Error("Missing refresh credential");
+      const refresh = (stored: typeof first) =>
+        refreshConnection(
+          ACP_TEST_URL,
+          stored,
+          fetch,
+          new AbortController().signal,
+        );
+      expect(
+        await refresh({ ...first, connectionId: randomUUID() }),
+      ).toBeUndefined();
+      vi.setSystemTime(now + 56 * 60 * 1000);
+      await Promise.all([newSession(context), newSession(context)]);
+      const rotated = await store.load();
+      if (!rotated) throw new Error("Missing rotated connection");
+      expect(rotated.refreshToken).not.toBe(first.refreshToken);
+      expect(await refresh(first)).toBeUndefined();
+      expect(await refresh(rotated)).toBeUndefined();
+      await newSession(context);
+      const current = await store.load();
+      if (!current) throw new Error("Missing new sign-in");
+      expect(current.connectionId).not.toBe(first.connectionId);
+      vi.setSystemTime(now + 3 * 60 * 60 * 1000);
+      await logoutAcp(ACP_TEST_URL, store, fetch);
+      expect(await refresh(current)).toBeUndefined();
     });
   });
 

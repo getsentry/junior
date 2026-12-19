@@ -392,14 +392,23 @@ Keep this file private.
 ### Connection reuse
 
 The bridge shares one background process per endpoint across local clients.
-It stores the connection in a user-only file in `~/.config/junior`. If you set
-`XDG_CONFIG_HOME`, the bridge uses `$XDG_CONFIG_HOME/junior` for all its files.
-Sign in again after seven days without an accepted prompt, or 30 days after
-sign-in, whichever comes first. Background checks do not extend either limit.
-If your client supports URL elicitation, use its sign-in command to reconnect.
-The process stops after 12 idle hours.
-After an upgrade, the next launch replaces the old process. Reconnect any
-clients that used it.
+The process stops after 12 idle hours. The next launch uses your saved sign-in.
+After an upgrade, reconnect clients that used the old process.
+
+The bridge saves credentials in a file that only your user can read in
+`~/.config/junior`. If you set `XDG_CONFIG_HOME`, the bridge uses
+`$XDG_CONFIG_HOME/junior` for all its files. Keep these files private.
+
+Junior renews access automatically during use. Each renewal replaces the
+one-hour access credential and the refresh token. Sign in again after 30 days
+without an accepted prompt. Background checks do not extend this period.
+If you signed in before the upgrade, sign in once when the old connection expires.
+
+To revoke access for all local clients that share this endpoint, run
+`junior acp logout`. If you use a different endpoint, run
+`junior acp logout --url https://junior.example.com/api/acp` with its URL.
+The bridge keeps the saved endpoint. To connect again, use your client's
+sign-in command or run `junior acp setup`.
 
 ### Protocol support
 
@@ -414,7 +423,7 @@ credentials, before it sends a request to Junior. Direct HTTP clients should
 send an empty `mcpServers` list. Junior ignores entries in that list and does
 not store them.
 
-ACP stores short-lived connection, authorization, and stream records in the
+ACP stores connection, authorization, refresh, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to
 one process. A live SSE request ends at the deployment request limit. A client

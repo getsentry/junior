@@ -41,6 +41,7 @@ import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-me
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
 import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
+import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
@@ -443,6 +444,13 @@ async function mountApp({
           ? {
               browserAuth: {
                 agentName: config.bot.name,
+                findUser: async (email) =>
+                  isAllowedDomain(parseEmail(email)?.domain, {
+                    allowedDomains,
+                    ifNoDomains: "allow",
+                  })
+                    ? await findUserByEmail(context, email)
+                    : undefined,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
