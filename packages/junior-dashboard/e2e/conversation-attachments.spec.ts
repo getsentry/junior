@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
-import { scrollTranscriptUntil } from "./inbox/scroll-until";
+import { scrollToTop, scrollTranscriptUntil } from "./inbox/scroll-until";
 
 const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 
@@ -216,7 +216,11 @@ test("renders an HTML page that Junior sends inline", async ({
   await expect(
     content.getByRole("link", { name: "Read about automations" }),
   ).toBeInViewport();
-  await screenshot(page, "conversation-html-page");
+  for (const view of [desktop, mobile]) {
+    await page.setViewportSize(view);
+    await scrollToTop(frame);
+    await screenshot(page, "conversation-html-page", { view: view.name });
+  }
 
   await page
     .getByRole("button", { name: "View source of empty-state-options.html" })
