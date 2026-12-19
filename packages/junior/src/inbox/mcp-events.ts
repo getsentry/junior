@@ -11,7 +11,7 @@ import {
 } from "@/api/mcp/event-check";
 import type { McpToolContext } from "@/api/mcp/tool-context";
 import { encodePageCursor } from "@/api/page-cursor";
-import { inboxItemReaderForUser } from "@/inbox/access";
+import { inboxItemReaderForUser, type InboxItemReader } from "@/inbox/access";
 import {
   mcpInboxItem,
   mcpInboxItemSchema,
@@ -63,10 +63,11 @@ function seenEntry(item: InboxItem): Cursor["seen"][number] {
 
 function readOpenItemsSince(
   { app, user }: McpToolContext,
+  reader: InboxItemReader,
   sinceMs: number,
   limit: number,
 ): Promise<InboxItem[]> {
-  return searchInboxItems(app.sql.db(), inboxItemReaderForUser(user), {
+  return searchInboxItems(app.sql.db(), reader, {
     forUserId: user.id,
     statuses: ["open"],
     order: "oldest",
@@ -80,10 +81,12 @@ async function readAddedItems(
   cursor: string | null,
   maxEvents: number,
 ): Promise<EventResult<InboxItemAdded>> {
+  const reader = inboxItemReaderForUser(context.user);
   if (cursor === null) {
     const nowMs = Date.now();
     const recent = await readOpenItemsSince(
       context,
+      reader,
       nowMs - LATE_COMMIT_WINDOW_MS,
       MAX_SEEN_AT_START,
     );
@@ -93,12 +96,12 @@ async function readAddedItems(
   const seenIds = new Set(seen.map((entry) => entry.id));
   const rows = await readOpenItemsSince(
     context,
+    reader,
     afterMs - LATE_COMMIT_WINDOW_MS,
     maxEvents + seen.length + 1,
   );
   const unseen = rows.filter((item) => !seenIds.has(item.id));
   const page = unseen.slice(0, maxEvents);
-  const reader = inboxItemReaderForUser(context.user);
   const payloads = await inboxItemPayloads(
     context.app,
     page,
