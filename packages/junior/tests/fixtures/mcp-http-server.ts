@@ -35,6 +35,7 @@ export function serveMcpServer(url: string, tools: readonly McpFakeTool[]) {
         issuer: origin,
         authorization_endpoint: `${origin}/authorize`,
         token_endpoint: `${origin}/token`,
+        client_id_metadata_document_supported: true,
         response_types_supported: ["code"],
         code_challenge_methods_supported: ["S256"],
       }),

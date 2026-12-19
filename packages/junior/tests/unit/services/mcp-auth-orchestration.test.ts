@@ -122,7 +122,7 @@ describe("createMcpAuthOrchestration", () => {
     ).resolves.toBe(false);
 
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(orchestration.getPendingPause()).toBeUndefined();
+    expect(orchestration.getPendingPause("bot-mcp")).toBeUndefined();
   });
 
   it("updates the surviving attempt when reusing a pending link", async () => {
@@ -173,7 +173,7 @@ describe("createMcpAuthOrchestration", () => {
       await getMcpAuthSession(testApp(), provider.authSessionId),
     ).toBeUndefined();
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(orchestration.getPendingPause()?.disposition).toBe(
+    expect(orchestration.getPendingPause(PROVIDER)?.disposition).toBe(
       "link_already_sent",
     );
   });
