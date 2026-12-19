@@ -138,6 +138,7 @@ targets:
       - target: JuniorSettings
       - target: JuniorStickers
       - target: JuniorShare
+      - target: JuniorWidgets
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
@@ -181,6 +182,22 @@ targets:
       Debug: Config/JuniorShare.xcconfig
       Test: Config/JuniorShare.xcconfig
       Release: Config/JuniorShare.xcconfig
+  # The Live Activity of a Thread's work, on the Lock Screen and in the
+  # Dynamic Island. It shares its attributes with the app.
+  JuniorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorWidgets
+      - path: Modules/JuniorState/ThreadActivityAttributes.swift
+    dependencies:
+      - package: JuniorKit
+      - package: Sentry
+        product: Sentry
+    configFiles:
+      Debug: Config/JuniorWidgets.xcconfig
+      Test: Config/JuniorWidgets.xcconfig
+      Release: Config/JuniorWidgets.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS
