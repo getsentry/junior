@@ -28,10 +28,10 @@ import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import {
-  readWebPushConfig,
+  readPushConfig,
   sendPushNotificationToUser,
   type PushNotificationPayload,
-} from "./web-push";
+} from "./push";
 
 async function readTurnReply(
   app: Pick<AppContext, "stores">,
@@ -106,7 +106,7 @@ function skip(reason: SkipReason): void {
 async function notifyReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
   >,
   context: PluginTaskContext,
 ): Promise<void> {
@@ -153,7 +153,7 @@ async function notifyReply(
     turnId: run.runId,
   });
 
-  const config = readWebPushConfig(app);
+  const config = readPushConfig(app);
   if (!config) return skip("not_configured");
   const url = getDashboardThreadLink(app, run.threadId);
   if (!url) return skip("no_dashboard");
@@ -198,7 +198,7 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 export function notificationsTaskRegistration(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
   >,
 ): PluginRegistration {
   return {

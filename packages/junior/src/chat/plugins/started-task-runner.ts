@@ -82,7 +82,14 @@ function startedTaskContext(
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "apns"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,

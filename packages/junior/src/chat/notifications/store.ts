@@ -13,6 +13,8 @@ export type ApnsEnvironment = "development" | "production";
 
 export type PushTokenKind = (typeof PUSH_TOKEN_KINDS)[number];
 
+export const NOTIFICATION_TOKEN_KINDS = ["web", "apns"] as const;
+
 export type PushTokenInput =
   | { kind: "web"; endpoint: string; keys: { auth: string; p256dh: string } }
   | {
@@ -32,6 +34,8 @@ export type PushTokenInput =
 export type StoredPushToken = PushTokenInput & { id: string };
 
 export type StoredWebPushToken = Extract<StoredPushToken, { kind: "web" }>;
+
+export type StoredApnsToken = StoredPushToken & { kind: "apns" };
 
 const EMPTY_COLUMNS = {
   p256dh: null,

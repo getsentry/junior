@@ -16,6 +16,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { jwtVerify } from "jose";
 import { http, HttpResponse } from "msw";
 import webPush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -387,6 +388,98 @@ describe("inbox item push", () => {
 
     expect((await request("DELETE", { kind: "apns" })).status).toBe(200);
     expect(await kinds()).toEqual(["apns_widget"]);
+  });
+
+  it("pushes a button ask to an Apple device with its choices, and forgets a device that APNs no longer knows", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+    });
+    const apnsApp = patchConfig(appContext, {
+      apns: {
+        keyId: "KEY1234567",
+        privateKey: privateKey.export({
+          format: "pem",
+          type: "pkcs8",
+        }) as string,
+        teamId: "TEAM123456",
+      },
+    });
+    const ana = await anaWithPhone(apnsApp);
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      context.set("viewer", ana);
+      await next();
+    });
+    api.route("/", createJuniorApi({ app: apnsApp }));
+    const token = "ab".repeat(32);
+    const register = (body: Record<string, string>) =>
+      api.request("http://localhost/api/notifications/apns-tokens", {
+        body: JSON.stringify({ environment: "development", token, ...body }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+    const saved = await register({ bundleId: "io.sentry.junior" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ deviceCount: 2 });
+    const widget = await register({
+      bundleId: "io.sentry.junior",
+      kind: "apns_widget",
+      token: "cd".repeat(32),
+    });
+    expect(await widget.json()).toMatchObject({ deviceCount: 2 });
+
+    const apple: { body: any; headers: Headers }[] = [];
+    let status = 200;
+    mswServer.use(
+      http.post(
+        `https://api.sandbox.push.apple.com/3/device/${token}`,
+        async ({ request }) => {
+          apple.push({ body: await request.json(), headers: request.headers });
+          return status === 200
+            ? new HttpResponse(null, { status })
+            : HttpResponse.json({ reason: "Unregistered" }, { status });
+        },
+      ),
+    );
+
+    const tools = await turnTools(apnsApp, ana);
+    const single = await execute(tools.add, {
+      questions: ask("Roll back the deploy?"),
+    });
+    expect(pushes.at(-1)).not.toHaveProperty("question");
+    expect(apple).toHaveLength(1);
+    expect(apple[0]!.body).toEqual({
+      aps: {
+        alert: { body: "", title: "Roll back the deploy?" },
+        "mutable-content": 1,
+        sound: "default",
+      },
+      question: { fieldId: expect.any(String), options: ["Yes", "No"] },
+      tag: single.item.id,
+      url: `https://junior.example.com/inbox?item=${single.item.id}`,
+    });
+    const headers = apple[0]!.headers;
+    expect(headers.get("apns-topic")).toBe("io.sentry.junior");
+    expect(headers.get("apns-push-type")).toBe("alert");
+    expect(headers.get("apns-collapse-id")).toBe(single.item.id);
+    const jwt = headers.get("authorization")!.replace(/^bearer /, "");
+    const verified = await jwtVerify(jwt, publicKey, { issuer: "TEAM123456" });
+    expect(verified.protectedHeader).toMatchObject({
+      alg: "ES256",
+      kid: "KEY1234567",
+    });
+
+    await execute(tools.add, ASK);
+    expect(apple[1]!.body).not.toHaveProperty("question");
+    expect(apple[1]!.headers.get("authorization")).toBe(
+      headers.get("authorization"),
+    );
+
+    status = 410;
+    await execute(tools.add, { questions: ask("Ship it?") });
+    expect(apple).toHaveLength(3);
+    const settings = await api.request("http://localhost/api/notifications");
+    expect(await settings.json()).toMatchObject({ deviceCount: 1 });
   });
 
   it("pushes a plugin item again on the same item when its ask changes", async () => {

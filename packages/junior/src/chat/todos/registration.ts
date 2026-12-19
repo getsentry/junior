@@ -39,7 +39,10 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
 }
 
 export function todosRegistration(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
 ): PluginRegistration {
   return {
     manifest: {

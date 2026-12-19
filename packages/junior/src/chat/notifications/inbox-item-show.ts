@@ -8,7 +8,7 @@ import { syncInboxItemPush } from "./inbox-item-push";
 export function createInboxItemShow(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   getSlackAdapter?: () => SlackAdapter,
 ): ShowInboxItem {

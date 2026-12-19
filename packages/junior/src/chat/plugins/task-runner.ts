@@ -442,7 +442,7 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 function findPluginTask(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   message: SessionPluginTaskMessage,
 ) {
@@ -459,7 +459,7 @@ function findPluginTask(
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   params: PluginTaskParams,
   send: SendPluginTask,

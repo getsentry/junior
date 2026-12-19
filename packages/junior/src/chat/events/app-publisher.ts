@@ -35,6 +35,7 @@ export type EventAppPublisher = {
 export function createEventAppPublisher(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
