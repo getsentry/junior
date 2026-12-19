@@ -1,6 +1,6 @@
 # junior
 
-**Junior is moving quickly. If you're interested in using it, we'd love to hear your feedback.**
+**Junior is moving quickly. If you use it, tell us what you think.**
 
 Junior is a Slack bot runtime powered by Hono.
 
