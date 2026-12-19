@@ -10,6 +10,7 @@ import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
+import { omitShownHtmlPages } from "@/chat/html-pages/model-context";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
@@ -79,7 +80,10 @@ export function createGatewayModelClient(
     send: async (model, context, options) =>
       send(
         model,
-        { ...context, messages: await fitImages(context.messages) },
+        {
+          ...context,
+          messages: await fitImages(omitShownHtmlPages(context.messages)),
+        },
         options,
       ),
   });

@@ -225,6 +225,7 @@ const CORE_TOOLS = {
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
   localSendFiles: { runBuilt: true, name: "sendFiles" },
+  showHtmlPage: RUN_BUILT,
   loadAttachment: RUN_BUILT,
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,

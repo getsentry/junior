@@ -20,6 +20,10 @@ import {
   startOAuthFlow,
 } from "@/chat/oauth-flow";
 import {
+  OAUTH_LINK_REUSE_WINDOW_MS,
+  wasOAuthBrowserRefusedSince,
+} from "@/chat/oauth-gateway";
+import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
 } from "@/chat/services/auth-pause";
@@ -389,8 +393,6 @@ async function sendLink(
   return { reused };
 }
 
-const LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
-
 export async function reusableLink(
   { app, executor }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
@@ -424,7 +426,12 @@ export async function reusableLink(
   if (
     !sent ||
     sent.data.scope !== target.scope ||
-    sent.createdAtMs + LINK_REUSE_WINDOW_MS <= Date.now()
+    sent.createdAtMs + OAUTH_LINK_REUSE_WINDOW_MS <= Date.now() ||
+    (await wasOAuthBrowserRefusedSince(
+      app,
+      { credentialUserId: target.actorId, provider: target.provider },
+      sent.createdAtMs,
+    ))
   ) {
     return undefined;
   }
