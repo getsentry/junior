@@ -3,9 +3,9 @@ import type { BotConfig } from "@/chat/config";
 import type { Message } from "chat";
 import { asc, eq } from "drizzle-orm";
 import {
-  appendThreadMessages,
   hydrateThreadMessages,
   persistThreadMessageWindow,
+  toStoredThreadMessage,
 } from "@/threads/messages";
 import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
@@ -75,7 +75,7 @@ async function firstSlackInput(
     : undefined;
 }
 
-export async function compat__seedSlackThreadMessages(
+export async function seedSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
@@ -126,20 +126,27 @@ export async function compat__seedSlackThreadMessages(
           );
     },
   });
-  thread.messages = seeded.filter(
+  const before = seeded.filter(
     (message) =>
       message.createdAtMs < firstSentAtMs ||
       (message.createdAtMs === firstSentAtMs &&
         firstTs !== undefined &&
         message.id < firstTs),
   );
-  await appendThreadMessages(app.stores.events, {
-    conversation: thread,
+  await app.stores.events.append(
     threadId,
-  });
+    before.map((message) => {
+      const { createdAtMs, ...stored } = toStoredThreadMessage(message);
+      return {
+        idempotencyKey: `message:${stored.messageId}`,
+        createdAtMs,
+        data: { type: "message" as const, ...stored },
+      };
+    }),
+  );
 }
 
-export async function compat__trimSlackThreadMessages(
+export async function trimSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   bot: Pick<
     BotConfig,

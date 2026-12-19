@@ -11,8 +11,11 @@ import {
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
 import { isNoticeMessageId } from "@/delivery/turn-notices";
-import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
-import { compat__isPersonMessageId } from "./compat__message-id";
+import { findFailedUnreadInputs } from "@/core/turn/inbox";
+import {
+  compat__isPersonMessageId,
+  compat__personMessageId,
+} from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
@@ -32,10 +35,22 @@ async function loadThreadContext(
     conversation: thread,
     threadId: turn.threadId,
   });
-  const failed = await compat__markFailedTurnMessages(
-    deps,
-    turn.threadId,
-    thread,
+  const failed = new Set(
+    (await findFailedUnreadInputs(deps, turn.threadId)).map(
+      compat__personMessageId,
+    ),
+  );
+  thread.messages = thread.messages.map((message) =>
+    failed.has(message.id)
+      ? {
+          ...message,
+          meta: {
+            ...message.meta,
+            replied: false,
+            skippedReason: "reply failed",
+          },
+        }
+      : message,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,

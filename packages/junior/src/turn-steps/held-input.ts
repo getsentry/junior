@@ -9,9 +9,7 @@ import type { HostEngineContext } from "./engine-context";
 
 const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 
-const KEPT_AS_NOTE = "compat__keptAsNote";
-
-export async function compat__writeHeldInputs(
+export async function writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
   inputIds: readonly string[],
@@ -40,6 +38,7 @@ export async function compat__writeHeldInputs(
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
       const payload = turnInputPayloadSchema.parse(row.payload);
+      const meta = heldMessageMetaSchema.parse(payload.compat__heldMessageMeta);
       const authorIdentityId = payload.compat__message
         ? payload.compat__message.authorIdentityId
         : row.actorIdentityId;
@@ -52,10 +51,7 @@ export async function compat__writeHeldInputs(
           role: "user" as const,
           text: normalizeThreadText(payload.text),
           ...(authorIdentityId ? { authorIdentityId } : undefined),
-          meta: {
-            ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
-            [KEPT_AS_NOTE]: true,
-          },
+          ...(Object.keys(meta).length > 0 ? { meta } : undefined),
         },
       };
     }),
