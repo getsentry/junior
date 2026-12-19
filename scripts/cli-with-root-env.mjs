@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
@@ -21,22 +20,8 @@ const juniorTsconfigPath = path.join(
 const rawCliArgs = process.argv.slice(2);
 const cliArgs = rawCliArgs[0] === "--" ? rawCliArgs.slice(1) : rawCliArgs;
 
-const coreEngineChat =
-  cliArgs[0] === "chat" && cliArgs[1] === "--engine" && cliArgs[2] === "core";
-
-async function freePort() {
-  const probe = createServer();
-  await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address();
-  await new Promise((resolve) => probe.close(resolve));
-  return port;
-}
-
 loadEnvFiles([workspaceRoot, exampleRoot]);
 applyJuniorDevelopmentDefaults(process.env);
-if (coreEngineChat && !process.env.JUNIOR_QUEUE_API_URL?.trim()) {
-  process.env.JUNIOR_QUEUE_API_URL = `http://127.0.0.1:${await freePort()}`;
-}
 
 function run(command, args, options = {}) {
   return new Promise((resolve) => {
