@@ -28,6 +28,7 @@ import {
   waitUntilCallbacks,
 } from "./oauth-callback-after-harness";
 import { createEvalProviderAccountApp } from "./eval-provider-account";
+import { openSignInLink, type GatewayRedirect } from "./oauth-gateway";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { resetTestEnv } from "./stub-env";
 import { ACTOR, createTurnHarness, type TurnHarness } from "./turn-harness";
@@ -159,9 +160,14 @@ export async function createSignInHarness(
   return harness;
 }
 
-export function signInRequest(state: string): Request {
+export function signInState({ providerUrl }: GatewayRedirect): string {
+  return new URL(providerUrl).searchParams.get("state")!;
+}
+
+function signInRequest(opened: GatewayRedirect): Request {
   return new Request(
-    `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${state}&code=${EVAL_OAUTH_CODE}`,
+    `https://junior.example.com/api/oauth/callback/${PROVIDER}?state=${signInState(opened)}&code=${EVAL_OAUTH_CODE}`,
+    { headers: { cookie: opened.cookie } },
   );
 }
 
@@ -169,6 +175,7 @@ export const callbackOptions = (
   app: Pick<AppContext, "catalog" | "config">,
 ) => ({
   botName: app.config.bot.name,
+  callback: "gateway" as const,
   catalog: app.catalog,
 });
 
@@ -214,7 +221,7 @@ export function createSignInHelpers(
   app: () => AppContext,
   current: () => TurnHarness,
 ) {
-  async function linkState(webActorId?: string): Promise<string> {
+  async function openLink(webActorId?: string): Promise<GatewayRedirect> {
     const url = webActorId
       ? (
           await getWebAuthorization(app(), {
@@ -223,12 +230,12 @@ export function createSignInHelpers(
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
-    return new URL(url!).searchParams.get("state")!;
+    return await openSignInLink(app(), url!);
   }
-  async function completeSignIn(state: string) {
+  async function completeSignIn(opened: GatewayRedirect) {
     const response = await oauthCallback(
       app(),
-      signInRequest(state),
+      signInRequest(opened),
       PROVIDER,
       testWaitUntil,
       { ...callbackOptions(app()), engineCtx: current().engineCtx },
@@ -288,7 +295,7 @@ export function createSignInHelpers(
   }
 
   return {
-    linkState,
+    openLink,
     completeSignIn,
     threadStatus,
     authorizationEvents,

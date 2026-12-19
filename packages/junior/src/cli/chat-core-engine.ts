@@ -23,6 +23,7 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
@@ -174,6 +175,7 @@ export async function startCoreChatSession(
           app,
           sandboxEgressSignals: args.sandboxEgressSignals,
           localSignIn: {
+            callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);

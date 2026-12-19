@@ -16,7 +16,7 @@ import {
 } from "@/turn-steps/run-answer";
 import {
   compat__bindReplySlackThread,
-  compat__failureNoticeText,
+  compat__noticeText,
   compat__writeReplySettled,
   compat__writeTurnEnded,
 } from "@/delivery/compat__turn-ended";
@@ -390,7 +390,7 @@ async function sendNextRow(
       ),
     );
   const noticeText = event
-    ? (compat__failureNoticeText(event) ?? replyFailedNoticeText(app, event))
+    ? (compat__noticeText(event) ?? replyFailedNoticeText(app, event))
     : undefined;
   const text =
     noticeText ??

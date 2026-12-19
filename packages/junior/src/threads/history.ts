@@ -1,5 +1,4 @@
 import * as z from "zod";
-import type { ThreadStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyBaseDataSchema,
@@ -533,7 +532,6 @@ export interface ThreadEventStore {
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
   replaceHistory(

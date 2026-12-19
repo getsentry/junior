@@ -1,5 +1,6 @@
 import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
+import { redactOAuthGatewayPath } from "@/chat/oauth-gateway-path";
 import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
 import { redactPayloadSecrets } from "@/chat/secret-redaction";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
@@ -64,7 +65,7 @@ function scrubUrl(value: string): string {
   if (host && isPushServiceHost(host)) {
     return `https://${host}`;
   }
-  return redactSandboxEgressProxyPath(url);
+  return redactOAuthGatewayPath(redactSandboxEgressProxyPath(url));
 }
 
 function scrubSpanName(name: string): string {

@@ -39,6 +39,10 @@ import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
+import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
+import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
+import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
@@ -70,6 +74,7 @@ import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   createVercelBackgroundCompactionQueue,
@@ -439,6 +444,13 @@ async function mountApp({
           ? {
               browserAuth: {
                 agentName: config.bot.name,
+                findUser: async (email) =>
+                  isAllowedDomain(parseEmail(email)?.domain, {
+                    allowedDomains,
+                    ifNoDomains: "allow",
+                  })
+                    ? await findUserByEmail(context, email)
+                    : undefined,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -615,9 +627,21 @@ async function mountApp({
     );
   }
 
+  app.get(OAUTH_GATEWAY_ROUTE, async (c) => {
+    const session = await signInAuth?.getSession(c.req.raw);
+    const signedInUser = session?.user.emailVerified
+      ? await findUserByEmail(context, session.user.email)
+      : undefined;
+    return await oauthGatewayGET(context, c.req.raw, c.req.param("link"), {
+      botName: context.config.bot.name,
+      signedInUser,
+    });
+  });
+
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(context, c.req.raw, c.req.param("provider"), {
       botName: context.config.bot.name,
+      callback: "gateway",
       engineCtx,
     });
   });
@@ -634,6 +658,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
+        callback: "gateway",
         catalog: context.catalog,
         engineCtx,
       },

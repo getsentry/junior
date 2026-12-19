@@ -1,4 +1,5 @@
 import { type AppContext } from "@/app/context";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import { turnStartedKey } from "@/threads/turn-keys";
 
 export async function recordTurnStart(
@@ -18,6 +19,7 @@ export async function recordTurnStart(
       },
     },
   ]);
+  await setThreadStatus(app.sql.db(), [threadId], { status: "working" });
 }
 
 async function recordTurnEnd(
@@ -35,6 +37,9 @@ async function recordTurnEnd(
       idempotencyKey: `turn:${turnId}:terminal`,
     },
   ]);
+  await setThreadStatus(app.sql.db(), [threadId], {
+    status: data.type === "turn_failed" ? "failed" : "done",
+  });
 }
 
 export async function recordTurnCompletion(

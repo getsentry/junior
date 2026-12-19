@@ -1,3 +1,5 @@
+import type { CodeChangeInput } from "@sentry/junior-plugin-api";
+import { recordCodeChange } from "@/chat/code/store";
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
@@ -36,5 +38,7 @@ export function engineStores(app: AppContext) {
       readUnindexedEventTypes(app.sql.db(), threadId),
     replaceHistory: (threadId: string, replacement: CompactionReplacement) =>
       app.stores.events.replaceHistory(threadId, replacement),
+    recordCodeChange: (provider: string, input: CodeChangeInput) =>
+      recordCodeChange(app.sql.db(), provider, input),
   };
 }

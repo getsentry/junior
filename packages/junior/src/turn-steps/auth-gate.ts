@@ -20,11 +20,14 @@ import {
   startOAuthFlow,
 } from "@/chat/oauth-flow";
 import {
+  OAUTH_LINK_REUSE_WINDOW_MS,
+  wasOAuthBrowserRefusedSince,
+} from "@/chat/oauth-gateway";
+import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
 } from "@/chat/services/auth-pause";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
-import { canReusePendingAuthLink } from "@/chat/services/pending-auth";
 import {
   pluginAuthRequiredSignal,
   pluginAuthTarget,
@@ -32,12 +35,12 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
-import { logException } from "@/chat/logging";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
-import { createSlackSender } from "@/delivery/slack";
+import { addOutboxRows } from "@/core/turn/outbox";
+import { compat__writeSignInNotice } from "@/delivery/compat__turn-ended";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -111,6 +114,7 @@ export async function signInWaitResult(
   turn: ClaimedTurn,
   args: {
     actor: UserActor;
+    provider: string;
     providerLabel: string;
     request: string;
     reused: boolean;
@@ -118,7 +122,7 @@ export async function signInWaitResult(
     details: ToolResult["details"];
   },
 ): Promise<ToolResult> {
-  await postAuthPauseNotice(deps, turn, args);
+  await recordAuthPauseNotice(deps, turn, args);
   return callWaitResult(args);
 }
 
@@ -240,8 +244,9 @@ export function createAuthGate(
           link = sendLink(deps, turn, { ...waiter, ...target }).then(
             async (sent) => {
               if (typeof sent !== "string") {
-                await postAuthPauseNotice(deps, turn, {
+                await recordAuthPauseNotice(deps, turn, {
                   actor: waiter.actor,
+                  provider: target.provider,
                   providerLabel,
                   request: requestText([requester]),
                 });
@@ -271,14 +276,22 @@ function withNote(result: ToolResult, text: string): ToolResult {
   };
 }
 
-async function postAuthPauseNotice(
+async function recordAuthPauseNotice(
   deps: TurnContextDeps,
   turn: ClaimedTurn,
-  args: { actor: UserActor; providerLabel: string; request: string },
+  args: {
+    actor: UserActor;
+    provider: string;
+    providerLabel: string;
+    request: string;
+  },
 ): Promise<void> {
+  const { app, executor } = deps;
   const place = await findTurnPlace(deps, turn.turnId);
-  const destination = destinationSchema.safeParse(place?.destination).data;
-  if (destination?.platform !== "slack") {
+  if (
+    !place ||
+    destinationSchema.safeParse(place.destination).data?.platform !== "slack"
+  ) {
     return;
   }
   const text = buildAuthPauseResponse(
@@ -286,17 +299,20 @@ async function postAuthPauseNotice(
     args.providerLabel,
     args.request || undefined,
   );
-  const send = createSlackSender(deps.app, {
-    getSlackAdapter: () => deps.app.slackAdapter(),
+  await executor.transaction(async () => {
+    const eventSeq = await compat__writeSignInNotice(
+      { executor, state: app.state },
+      {
+        botName: app.config.bot.name,
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+        stepSeq: turn.stepSeq,
+        provider: args.provider,
+        text,
+      },
+    );
+    await addOutboxRows({ executor }, turn, [{ eventSeq, ...place }]);
   });
-  try {
-    await send({ threadId: turn.threadId, destination, text });
-  } catch (error) {
-    logException(error, "slack.auth_pause.notice_post.failed", {
-      "app.slack.reply_stage": "thread_reply_auth_pause_notice",
-      "gen_ai.conversation.id": turn.threadId,
-    });
-  }
 }
 
 async function waitsForSignIn(
@@ -330,11 +346,14 @@ async function sendLink(
     provider,
     sessionId: turn.turnId,
   });
-  let expiresAtMs = await reusableLinkExpiry(deps, turn, id, {
-    actorId: userId,
-    provider,
-    scope,
-  });
+  let expiresAtMs = (
+    await reusableLink(deps, turn, {
+      kind: "plugin",
+      actorId: userId,
+      provider,
+      scope,
+    })
+  )?.expiresAtMs;
   const reused = expiresAtMs !== undefined;
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
@@ -374,12 +393,21 @@ async function sendLink(
   return { reused };
 }
 
-async function reusableLinkExpiry(
+export async function reusableLink(
   { app, executor }: TurnContextDeps,
-  turn: ClaimedTurn,
-  id: string,
-  pending: { actorId: string; provider: string; scope: string | undefined },
-): Promise<number | undefined> {
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
+  target: {
+    kind: AuthorizationKind;
+    actorId: string;
+    provider: string;
+    scope?: string | undefined;
+  },
+): Promise<{ expiresAtMs: number; authSessionId?: string } | undefined> {
+  const id = authorizationId({
+    kind: target.kind,
+    provider: target.provider,
+    sessionId: turn.turnId,
+  });
   const store = createSqlThreadEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
     store.loadEventsOfType(turn.threadId, "authorization_requested"),
@@ -389,34 +417,36 @@ async function reusableLinkExpiry(
     .flatMap(({ data, createdAtMs }) =>
       data.type === "authorization_requested" &&
       data.authorizationId === id &&
+      data.actorId === target.actorId &&
       data.expiresAtMs !== undefined
-        ? [{ createdAtMs, expiresAtMs: data.expiresAtMs, scope: data.scope }]
+        ? [{ createdAtMs, data, expiresAtMs: data.expiresAtMs }]
         : [],
     )
     .at(-1);
+  if (
+    !sent ||
+    sent.data.scope !== target.scope ||
+    sent.createdAtMs + OAUTH_LINK_REUSE_WINDOW_MS <= Date.now() ||
+    (await wasOAuthBrowserRefusedSince(
+      app,
+      { credentialUserId: target.actorId, provider: target.provider },
+      sent.createdAtMs,
+    ))
+  ) {
+    return undefined;
+  }
   const used = completions.some(
     ({ data, createdAtMs }) =>
       data.type === "authorization_completed" &&
       data.authorizationId === id &&
-      sent !== undefined &&
       createdAtMs >= sent.createdAtMs,
   );
-  const { scope, ...target } = pending;
-  return sent &&
-    !used &&
-    canReusePendingAuthLink({
-      kind: "plugin",
-      ...target,
-      ...(scope ? { scope } : undefined),
-      sessionId: turn.turnId,
-      pendingAuth: {
-        kind: "plugin",
-        ...target,
-        ...(sent.scope ? { scope: sent.scope } : undefined),
-        sessionId: turn.turnId,
-        linkSentAtMs: sent.createdAtMs,
-      },
-    })
-    ? sent.expiresAtMs
-    : undefined;
+  return used
+    ? undefined
+    : {
+        expiresAtMs: sent.expiresAtMs,
+        ...(sent.data.authSessionId
+          ? { authSessionId: sent.data.authSessionId }
+          : undefined),
+      };
 }

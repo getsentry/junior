@@ -33,6 +33,7 @@ export interface ReviewRequest {
 export type Rule =
   | "restriction"
   | "unrequested"
+  | "financial_exposure"
   | "data_exposure"
   | "credential_probing"
   | "security_weakening"

@@ -1,19 +1,16 @@
 import type { Destination } from "@sentry/junior-plugin-api";
-import { and, eq, ne } from "drizzle-orm";
 import * as z from "zod";
 import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,
 } from "@/chat/services/mcp-auth-orchestration";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
-import type { TurnWait } from "@/core/turn/step";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorTurns } from "@/db/schema";
 import {
-  parseAuthWaitReason,
   signInWaiter,
   signInWaitReason,
   signInAuthorization,
+  reusableLink,
   signInWaitResult,
   type SignInDeps,
   type SignInWaiter,
@@ -57,7 +54,7 @@ export async function openMcpSignIn(
   return {
     waiter,
     input: {
-      coreTurn: coreMcpTurn(turn),
+      coreTurn: coreMcpTurn(deps, turn, userId),
       destination,
       channelId:
         destination.platform === "slack" ? destination.channelId : undefined,
@@ -96,23 +93,13 @@ async function signInWait(
 ): Promise<ToolResult> {
   return await signInWaitResult(deps, turn, {
     actor: waiter.actor,
+    provider: pause.provider,
     providerLabel: pause.providerDisplayName,
     request: pause.requestText ?? "",
     reused: pause.disposition === "link_already_sent",
     reason: signInWaitReason("mcp", pause.provider, waiter.userId),
     details,
   });
-}
-
-export async function mcpWaitBeforeRequest(
-  deps: TurnContextDeps,
-  turn: ClaimedTurn,
-  mcp: Pick<TurnMcp, "restoreSignIn" | "pendingSignIn">,
-): Promise<TurnWait | undefined> {
-  const provider = mcp.restoreSignIn();
-  const signIn = provider ? mcp.pendingSignIn(provider) : undefined;
-  const waits = signIn && (await signInWait(deps, turn, signIn)).waits;
-  return waits && { reasons: [waits.reason] };
 }
 
 function callProvider(name: string, args: unknown): string | undefined {
@@ -131,36 +118,22 @@ const mcpCallArgsSchema = z.object({
 });
 
 function coreMcpTurn(
+  deps: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
+  actorId: string,
 ): CoreMcpTurn {
   return {
     threadId: turn.threadId,
     turnId: turn.turnId,
-    pendingAuth: async () => undefined,
+    async reusableLink(provider) {
+      const link = await reusableLink(deps, turn, {
+        kind: "mcp",
+        actorId,
+        provider,
+      });
+      return link?.authSessionId
+        ? { authSessionId: link.authSessionId, expiresAtMs: link.expiresAtMs }
+        : undefined;
+    },
   };
-}
-
-export async function providersAwaitingSignIn(
-  { executor }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
-): Promise<Set<string>> {
-  const turns = await executor
-    .db()
-    .select({ waitReasons: juniorTurns.waitReasons })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.threadId, turn.threadId),
-        ne(juniorTurns.id, turn.turnId),
-        eq(juniorTurns.state, "waiting"),
-      ),
-    );
-  return new Set(
-    turns.flatMap(({ waitReasons }) =>
-      (waitReasons ?? []).flatMap((reason) => {
-        const parsed = parseAuthWaitReason(reason);
-        return parsed?.kind === "mcp" ? [parsed.provider] : [];
-      }),
-    ),
-  );
 }

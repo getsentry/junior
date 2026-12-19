@@ -150,6 +150,23 @@ export interface SlackChannelInfo {
   isMpim: boolean;
   isExtShared: boolean;
   isMember?: boolean;
+  codeChannel?: { title?: string };
+}
+
+const codeChannelPropertiesSchema = z.object({
+  properties: z.object({
+    agent_session: z.object({ title: z.string().optional() }).optional(),
+    record_channel: z.object({ record_type: z.literal("agent_channel") }),
+  }),
+});
+
+function readCodeChannel(
+  channel: unknown,
+): SlackChannelInfo["codeChannel"] | undefined {
+  const parsed = codeChannelPropertiesSchema.safeParse(channel);
+  if (!parsed.success) return undefined;
+  const title = parsed.data.properties.agent_session?.title?.trim();
+  return title ? { title } : {};
 }
 
 export function isPublicSlackChannel(info: SlackChannelInfo): boolean {
@@ -176,6 +193,7 @@ export async function getThreadInfo(
       `Slack conversations.info returned no channel for ${channelId}`,
     );
   }
+  const codeChannel = readCodeChannel(channel);
 
   return {
     id: channelId,
@@ -194,6 +212,7 @@ export async function getThreadInfo(
     ...(typeof channel.is_member === "boolean"
       ? { isMember: channel.is_member }
       : undefined),
+    ...(codeChannel ? { codeChannel } : undefined),
   };
 }
 

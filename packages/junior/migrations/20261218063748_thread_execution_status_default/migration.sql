@@ -1,0 +1,1 @@
+ALTER TABLE "junior_threads" ALTER COLUMN "execution_status" SET DEFAULT 'idle';

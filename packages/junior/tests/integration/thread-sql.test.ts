@@ -19,6 +19,7 @@ import {
   insertLegacyThread,
   insertLegacyThreadEvent,
   RETIRED_INBOX_ITEM_COLUMNS,
+  RETIRED_THREAD_COLUMNS,
 } from "../fixtures/thread-sql-migrations";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -484,6 +485,12 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
           (column) => !RETIRED_INBOX_ITEM_COLUMNS.includes(column),
         ),
       );
+      actual.set(
+        "junior_threads",
+        (actual.get("junior_threads") ?? []).filter(
+          (column) => !RETIRED_THREAD_COLUMNS.includes(column),
+        ),
+      );
       expect(actual).toEqual(expected);
       expect(actual.has("junior_conversation_inbound_messages")).toBe(false);
 
@@ -499,7 +506,6 @@ ORDER BY indexname ASC
       const indexNames = indexRows.map((row) => row.indexname);
       expect(indexNames).toEqual(
         expect.arrayContaining([
-          "junior_threads_active_idx",
           "junior_threads_actor_activity_idx",
           "junior_threads_destination_activity_idx",
           "junior_threads_last_activity_idx",
@@ -728,9 +734,8 @@ INSERT INTO junior_threads (
   title,
   created_at,
   last_activity_at,
-  updated_at,
-  execution_status
-) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10)
+  updated_at
+) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9)
 `,
         [
           thread.threadId,
@@ -742,7 +747,6 @@ INSERT INTO junior_threads (
           thread.createdAt.toISOString(),
           thread.lastActivityAt.toISOString(),
           thread.updatedAt.toISOString(),
-          thread.executionStatus,
         ],
       );
 
@@ -750,13 +754,12 @@ INSERT INTO junior_threads (
         channel_name: string;
         thread_id: string;
         destination_json: unknown;
-        execution_status: string;
         actor_json: unknown;
         source: string;
         title: string;
       }>(
         `
-SELECT thread_id, source, destination_json, actor_json, channel_name, title, execution_status
+SELECT thread_id, source, destination_json, actor_json, channel_name, title
 FROM junior_threads
 WHERE thread_id = $1
 `,
@@ -773,7 +776,6 @@ WHERE thread_id = $1
         source: "slack",
         channel_name: "eng-runtime",
         title: "Metadata migration test",
-        execution_status: "idle",
         destination_json: {
           channelId: "C123",
           platform: "slack",

@@ -1,11 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createAcpConnection } from "@/api/acp/connection-state";
 import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
-import {
-  completeAcpRequest,
-  createAcpConnection,
-  openAcpSse,
-} from "@/api/acp/transport";
+import { completeAcpRequest, openAcpSse } from "@/api/acp/transport";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -95,7 +92,10 @@ describe("ACP prompts on the core Turn engine", () => {
       cursor: prompt.afterCursor,
       messages: [],
     });
-    const { connectionId } = await createAcpConnection(state, "0".repeat(64));
+    const { connectionId, credentialHash } = await createAcpConnection(
+      state,
+      new Request("https://junior.test/api/acp"),
+    );
     await completeAcpRequest({
       connectionId,
       receipt: {
@@ -131,6 +131,7 @@ describe("ACP prompts on the core Turn engine", () => {
     };
     const openSessionStream = async (turnEnds = true) => {
       const response = await openAcpSse({
+        credentialHash,
         conversations: {
           ...threads,
           readTurn: async (args) => {

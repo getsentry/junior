@@ -3,6 +3,7 @@ import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { juniorIdentities } from "@/db/schema";
 

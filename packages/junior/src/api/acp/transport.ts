@@ -1,37 +1,23 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
-import { userSchema, type User } from "@sentry/junior-plugin-api";
+import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { sleep } from "./sleep";
-import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import type { AcpLock, AcpState } from "./state";
+import { fenceLock, withLock } from "@/chat/state/locks";
+import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 
 export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
-const LOCK_WAIT_MS = 5_000;
 const MAX_STREAM_ITEMS = 1_024;
-const MUTATION_LOCK_OPTIONS = {
-  keepAlive: true,
-  ttlMs: MUTATION_LOCK_TTL_MS,
-  waitMs: LOCK_WAIT_MS,
-} as const;
 const SSE_KEEP_ALIVE_MS = 15_000;
 const SSE_MAINTENANCE_INTERVAL_MS = 1_000;
 
 const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
-
-const acpConnectionSchema = z
-  .object({
-    credentialHash: z.string().length(64),
-    nonce: z.string().min(1),
-    user: userSchema.optional(),
-  })
-  .strict();
 
 const acpStreamRouteSchema = z
   .object({
@@ -83,7 +69,6 @@ const acpStreamCursorSchema = z
   })
   .strict();
 
-export type AcpConnection = z.output<typeof acpConnectionSchema>;
 export type AcpStreamRoute = z.output<typeof acpStreamRouteSchema>;
 
 export type AcpPromptStreamOutput = z.output<
@@ -98,20 +83,12 @@ function stableHex(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 32);
 }
 
-function connectionKey(connectionId: string): string {
-  return `junior:acp:v1:connection:${connectionId}`;
-}
-
 function receiptKey(connectionId: string, requestKey: string): string {
   return `${connectionKey(connectionId)}:request:${requestKey}`;
 }
 
 function receiptLockKey(connectionId: string, requestKey: string): string {
   return `${receiptKey(connectionId, requestKey)}:lock`;
-}
-
-function connectionLockKey(connectionId: string): string {
-  return `${connectionKey(connectionId)}:lock`;
 }
 
 function streamKey(route: AcpStreamRoute): string {
@@ -181,84 +158,11 @@ async function writeStreamCursor(
 async function connectionIsLive(
   state: AcpState,
   connectionId: string,
+  hash: string,
 ): Promise<boolean> {
-  return Boolean(await readAcpConnection(state, connectionId));
-}
-
-export async function createAcpConnection(
-  state: AcpState,
-  credentialHash: string,
-): Promise<{ connection: AcpConnection; connectionId: string }> {
-  const connectionId = randomUUID();
-  const connection = acpConnectionSchema.parse({
-    credentialHash,
-    nonce: randomUUID(),
-  });
-  await state.set(connectionKey(connectionId), connection, ACP_STATE_TTL_MS);
-  return { connection, connectionId };
-}
-
-export async function readAcpConnection(
-  state: AcpState,
-  connectionId: string,
-): Promise<AcpConnection | undefined> {
-  const value = await state.get(connectionKey(connectionId));
-  return value === null || value === undefined
-    ? undefined
-    : acpConnectionSchema.parse(value);
-}
-
-export async function deleteAcpConnection(
-  state: AcpState,
-  connectionId: string,
-): Promise<void> {
-  const result = await withLock(
-    state,
-    connectionLockKey(connectionId),
-    async (lock) => {
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
-      await state.delete(connectionKey(connectionId));
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
-      await state.delete(streamCursorKey({ connectionId }));
-    },
-    MUTATION_LOCK_OPTIONS,
+  return (
+    (await readAcpConnection(state, connectionId))?.credentialHash === hash
   );
-  if (!result.acquired) {
-    throw new Error("Timed out acquiring ACP connection control");
-  }
-}
-
-export async function bindAcpConnectionUser(args: {
-  connectionId: string;
-  credentialHash: string;
-  state: AcpState;
-  user: User;
-}): Promise<"completed" | "conflict" | "expired"> {
-  const result = await withLock(
-    args.state,
-    connectionLockKey(args.connectionId),
-    async (lock) => {
-      const connection = await readAcpConnection(args.state, args.connectionId);
-      if (!connection || connection.credentialHash !== args.credentialHash) {
-        return "expired" as const;
-      }
-      if (connection.user && connection.user.id !== args.user.id) {
-        return "conflict" as const;
-      }
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-      await args.state.set(
-        connectionKey(args.connectionId),
-        acpConnectionSchema.parse({ ...connection, user: args.user }),
-        ACP_STATE_TTL_MS,
-      );
-      return "completed" as const;
-    },
-    MUTATION_LOCK_OPTIONS,
-  );
-  if (!result.acquired) {
-    throw new Error("Timed out acquiring ACP connection control");
-  }
-  return result.value;
 }
 
 interface PreparedStreamAppend {
@@ -302,7 +206,7 @@ async function prepareStreamAppend(args: {
   if (existing.length === 0 || cursorIndex !== existing.length - 1) {
     throw new AcpStreamFullError();
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   await args.state.delete(streamListKey(args.route));
   await args.state.delete(streamCursorKey(args.route));
   return { existingIds: new Set(), retainedIds: new Set() };
@@ -322,7 +226,7 @@ async function appendStreamOutputWithLock(args: {
   for (let delivery = 1; args.existingIds.has(id); delivery += 1) {
     id = `${args.id}:delivery:${delivery}`;
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
@@ -448,13 +352,13 @@ export async function completeAcpRequest(args: {
           return "expired" as const;
         }
         const receipt = parseReceipt(args.receipt);
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await args.state.set(
           receiptKey(args.connectionId, args.requestKey),
           receipt,
           ACP_STATE_TTL_MS,
         );
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,
@@ -503,13 +407,13 @@ export async function acceptAcpRequest(args: {
             route: AcpStreamRoute;
           }) => {
             const created = parseReceipt(await args.createReceipt());
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             await args.state.set(
               receiptKey(args.connectionId, args.requestKey),
               created,
               ACP_STATE_TTL_MS,
             );
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             const queue: Parameters<typeof queueReceipt>[0] = {
               connectionId: args.connectionId,
               receipt: created,
@@ -550,7 +454,7 @@ export async function acceptAcpRequest(args: {
           }
           return stream.value;
         }
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,
@@ -590,6 +494,7 @@ async function streamPrompt(args: {
   afterSeq: number;
   conversations: AcpThreads;
   connectionId: string;
+  credentialHash: string;
   emit: EmitAcpMessage;
   output: AcpPromptStreamOutput;
   saveProgress: (afterSeq: number) => Promise<void>;
@@ -602,7 +507,14 @@ async function streamPrompt(args: {
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
-    if (!(await connectionIsLive(args.state, args.connectionId))) return false;
+    if (
+      !(await connectionIsLive(
+        args.state,
+        args.connectionId,
+        args.credentialHash,
+      ))
+    )
+      return false;
     const page = await args.conversations.readTurn({
       afterCursor: cursor,
       threadId: args.sessionId,
@@ -680,6 +592,7 @@ async function takeOverStreamLock(
 
 export async function openAcpSse(args: {
   conversations: AcpThreads;
+  credentialHash: string;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
@@ -705,6 +618,7 @@ export async function openAcpSse(args: {
 function createSseBody(args: {
   conversations: AcpThreads;
   lock: AcpLock;
+  credentialHash: string;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
@@ -822,7 +736,11 @@ function createSseBody(args: {
         }
         if (
           abort.signal.aborted ||
-          !(await connectionIsLive(args.state, args.route.connectionId))
+          !(await connectionIsLive(
+            args.state,
+            args.route.connectionId,
+            args.credentialHash,
+          ))
         ) {
           abort.abort();
           return false;
@@ -836,7 +754,13 @@ function createSseBody(args: {
         let cursor = await readStreamCursor(args.state, args.route);
         /* oxlint-disable no-await-in-loop -- Pump stream items in order, one at a time. */
         while (!abort.signal.aborted) {
-          if (!(await connectionIsLive(args.state, args.route.connectionId))) {
+          if (
+            !(await connectionIsLive(
+              args.state,
+              args.route.connectionId,
+              args.credentialHash,
+            ))
+          ) {
             return;
           }
           if (args.maintain && Date.now() >= nextMaintenanceAtMs) {
@@ -893,6 +817,7 @@ function createSseBody(args: {
                       afterSeq: resumeAfterSeq ?? item.output.afterSeq,
                       conversations: args.conversations,
                       connectionId: args.route.connectionId,
+                      credentialHash: args.credentialHash,
                       emit,
                       output: item.output,
                       saveProgress: async (afterSeq) => {

@@ -54,11 +54,6 @@ import {
 } from "@/thread-events/store";
 import { touchThreadDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
-import {
-  eventStatus,
-  setThreadStatus,
-  type ThreadStatusWrite,
-} from "./stored-status";
 import { recordThreadParticipant, rootThreadIsArchived } from "./participants";
 
 type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
@@ -188,7 +183,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     events: NewThreadEvent[],
     options: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     } = {},
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>> {
     const parsed = events.map((event) => newThreadEventSchema.parse(event));
@@ -252,15 +246,6 @@ class SqlThreadEventStore implements ThreadEventStore {
         }
       }
       /* oxlint-enable no-await-in-loop */
-      const status =
-        options.status ??
-        pending
-          .map((event) => eventStatus(event.data))
-          .filter((write) => write !== undefined)
-          .at(-1);
-      if (status) {
-        await setThreadStatus(this.executor.db(), [threadId], status);
-      }
       return rows.map((row) => ({
         seq: row.seq,
         historyVersion: row.historyVersion,

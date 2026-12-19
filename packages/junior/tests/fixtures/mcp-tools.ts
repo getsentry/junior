@@ -113,6 +113,7 @@ export async function seedMcpInboxItem(
   app: AppContext,
   args: {
     assignedToEveryone?: boolean;
+    createdAtMs?: number;
     threadId: string;
     email: string;
     kind?: "action" | "notice";
@@ -127,7 +128,7 @@ export async function seedMcpInboxItem(
     assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
     threadIds: [args.threadId],
-    nowMs: Date.now(),
+    nowMs: args.createdAtMs ?? Date.now(),
     ...(args.kind === "notice"
       ? { kind: "notice", subject: { id: args.threadId, kind: "reply" } }
       : {

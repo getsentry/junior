@@ -38,7 +38,6 @@ const testApp = () => app;
 
 let harness: TurnHarness;
 const {
-  linkState,
   threadStatus,
   authorizationRequests,
   toolResults,
@@ -118,16 +117,10 @@ describe("the sign-in gate of a core Turn", () => {
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(
-      slackApiOutbox.calls("chat.postMessage").map((call) => ({
-        thread: call.params["thread_ts"],
-        text: call.params["text"],
-      })),
-    ).toEqual([
-      {
-        thread: harness.location.threadTs,
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({
         text: `<@${ACTOR.userId}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
-      },
+      }),
     ]);
     await expect(authorizationRequests()).resolves.toEqual([
       {
@@ -233,7 +226,7 @@ describe("the sign-in gate of a core Turn", () => {
       waitReasons: [REASON],
     });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(slackApiOutbox.calls("chat.postMessage")).toHaveLength(1);
+    expect(harness.sends()).toHaveLength(1);
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     const results = await toolResults();
     expect(
@@ -298,7 +291,7 @@ describe("the sign-in gate of a core Turn", () => {
         threadId: harness.threadId,
       }),
     ).resolves.toMatchObject({
-      authorizationUrl: expect.stringContaining("junior-eval-oauth"),
+      authorizationUrl: expect.stringContaining("/_junior/connect/"),
     });
     expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
     await expect(authorizationRequests()).resolves.toEqual([
@@ -377,7 +370,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(webPrompt()).resolves.toMatchObject({
-      authorizationUrl: expect.stringContaining("junior-eval-oauth"),
+      authorizationUrl: expect.stringContaining("/_junior/connect/"),
     });
     await expect(threadStatus()).resolves.toBe("needs_input");
   });
@@ -387,7 +380,7 @@ describe("the sign-in gate of a core Turn", () => {
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const older = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
-    const olderLink = await linkState(WEB_ACTOR.userId);
+    const olderLink = (await webPrompt())!.authorizationUrl;
 
     const newer = await sendFromWeb(
       "List my issues again.",
@@ -402,7 +395,7 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
       state: "waiting",
     });
-    await expect(linkState(WEB_ACTOR.userId)).resolves.not.toBe(olderLink);
+    expect((await webPrompt())!.authorizationUrl).not.toBe(olderLink);
     await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });

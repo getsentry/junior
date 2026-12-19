@@ -135,9 +135,15 @@ export async function placeInputs(
     queueSecret,
     tracer,
     reportTurnEnded,
+    recordTurnsChanged,
   }: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+    | "executor"
+    | "queue"
+    | "queueSecret"
+    | "tracer"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
   >,
   threadId: string,
   rules: PlacementRules,
@@ -159,8 +165,12 @@ export async function placeInputs(
         endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));
+      const applied = await applyPlacement({ executor }, threadId, plan);
+      if (plan.steps.length > 0 || plan.resume) {
+        await recordTurnsChanged({ executor }, threadId);
+      }
       return {
-        ...(await applyPlacement({ executor }, threadId, plan)),
+        ...applied,
         placed: inputs.filter((input) => placedIds.has(input.inputId)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,

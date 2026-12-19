@@ -63,7 +63,6 @@ describe("conversation list API usage rollup", () => {
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
-          executionStatus: "idle",
           usage: { outputTokens: 5 },
         });
       await fixture.sql
@@ -76,7 +75,6 @@ describe("conversation list API usage rollup", () => {
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
-          executionStatus: "idle",
           usage: { outputTokens: 7 },
         });
       await appendEvents(fixture, "slack:C1:root", [
@@ -140,7 +138,6 @@ describe("conversation list API usage rollup", () => {
         createdAt: laterChildAt,
         lastActivityAt: laterChildAt,
         updatedAt: laterChildAt,
-        executionStatus: "idle",
       });
       await appendEvents(fixture, "slack:C1:root", [
         {
@@ -263,7 +260,6 @@ describe("conversation list API usage rollup", () => {
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
-          executionStatus: "idle",
           durationMs: 500,
           usage: { outputTokens: 50 },
         });

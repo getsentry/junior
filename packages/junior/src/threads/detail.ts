@@ -64,6 +64,7 @@ function projectThreadDetail(
     sourceTask?: ThreadDetailReport["sourceTask"];
     status: ThreadDetailReport["status"];
     teamDomainByTeamId?: ReadonlyMap<string, string>;
+    turnActive: boolean;
     unreadAfterSeq?: number;
     unreadPage?: ThreadDetailReport["unreadPage"];
     usage: ThreadDetailReport["cumulativeUsage"];
@@ -94,6 +95,7 @@ function projectThreadDetail(
       ...(args.teamDomainByTeamId
         ? { teamDomainByTeamId: args.teamDomainByTeamId }
         : undefined),
+      turnActive: args.turnActive,
       usage: args.usage,
     }),
     annotations: canExposePayload ? args.annotations : [],
@@ -345,6 +347,7 @@ async function readThreadDetailFromSql(
     participants: people.participants,
     ...(sourceTask ? { sourceTask } : undefined),
     status: record.status,
+    turnActive: record.turnActive,
     teamDomainByTeamId,
     ...(page.previousSeq === undefined
       ? undefined

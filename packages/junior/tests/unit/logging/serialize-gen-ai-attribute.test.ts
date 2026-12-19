@@ -29,7 +29,43 @@ describe("serializeGenAiAttribute", () => {
     expect(serialized).not.toContain("super-secret-material");
   });
 
-  it("omits oversized values instead of emitting invalid JSON", () => {
-    expect(serializeGenAiAttribute({ value: "abcdef" }, 5)).toBeUndefined();
+  it("keeps every message of a long, deep value", () => {
+    const messages = Array.from({ length: 120 }, (_, index) => ({
+      role: "user",
+      content: `${index}:${"x".repeat(1_000)}`,
+    }));
+    let deep: Record<string, unknown> = { leaf: "bottom" };
+    for (let level = 0; level < 12; level += 1) deep = { child: deep };
+
+    const parsed = JSON.parse(serializeGenAiAttribute({ messages, deep })!);
+
+    expect(parsed.messages).toHaveLength(120);
+    expect(parsed.messages[119].content).toMatch(/^119:/);
+    expect(JSON.stringify(parsed.deep)).toContain("bottom");
+  });
+
+  it("marks only real cycles and keeps shared values", () => {
+    const shared = { name: "shared" };
+    const cyclic: Record<string, unknown> = { name: "loop" };
+    cyclic["self"] = cyclic;
+    const list: unknown[] = ["item"];
+    list.push(list);
+
+    expect(
+      JSON.parse(
+        serializeGenAiAttribute({ a: shared, b: shared, cyclic, list })!,
+      ),
+    ).toEqual({
+      a: { name: "shared" },
+      b: { name: "shared" },
+      cyclic: { name: "loop", self: "[circular]" },
+      list: ["item", "[circular]"],
+    });
+  });
+
+  it("replaces blobs with their size", () => {
+    expect(
+      JSON.parse(serializeGenAiAttribute({ data: "a".repeat(300) })!),
+    ).toEqual({ data: "[omitted:300]" });
   });
 });
