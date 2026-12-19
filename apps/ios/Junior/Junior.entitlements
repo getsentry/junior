@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Push tokens for the Live Activities (Modules/JuniorState/LiveActivities.swift). -->
+	<!-- Push tokens for notifications and Live Activities (Modules/JuniorState). -->
 	<key>aps-environment</key>
 	<string>$(JUNIOR_APS_ENVIRONMENT)</string>
 </dict>
