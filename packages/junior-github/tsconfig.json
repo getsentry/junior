@@ -34,6 +34,7 @@
     "tests/pull-request-merge-access.test.ts",
     "tests/pull-request-requester-backfill.test.ts",
     "tests/pull-request-review-again.test.ts",
-    "tests/repository-call-facts.test.ts"
+    "tests/repository-call-facts.test.ts",
+    "tests/workflow-run-events.test.ts"
   ]
 }
