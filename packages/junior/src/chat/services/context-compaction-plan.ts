@@ -22,7 +22,7 @@ export type CommittedHistory = Omit<PiThreadEventProjection, "replacementSeq">;
 
 export const compactionDetailsSchema = z
   .object({
-    reason: z.literal("capacity"),
+    reason: z.enum(["capacity", "distillation"]),
     estimatedInputTokens: z.number().int().nonnegative(),
     replacementInputTokens: z.number().int().nonnegative().optional(),
     triggerTokens: z.number().int().nonnegative(),

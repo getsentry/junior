@@ -1,3 +1,4 @@
+import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { threadMessageProvenanceSchema } from "@/threads/provenance";
 import {
@@ -11,8 +12,12 @@ import {
   type ActiveContextCompactionArgs,
 } from "@/chat/services/context-compaction";
 import { compactionReplacementSchema } from "@/chat/services/compaction-event";
-import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
+import type {
+  CompactionPlan,
+  CompactionWrite,
+} from "@/chat/services/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
+import { compactWithTurnStartSummary } from "@/chat/services/context-compaction-turn-start";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
@@ -30,6 +35,7 @@ type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
   client: ModelClient;
   bot: Pick<BotConfig, "contextWindowTokens">;
+  registrations: readonly PluginRegistration[];
   backgroundCompactionQueue?: BackgroundCompactionQueue;
   onCompactionStart?: (turn: ClaimedTurn) => void | Promise<void>;
 };
@@ -39,10 +45,15 @@ export function turnCompaction(
 ): NonNullable<AdvanceTurnOptions["beforeModelCall"]> {
   return async (turn, request, signal) => {
     let plan: CompactionPlan | undefined;
+    const choose: CompactionWrite = async (_app, _threadId, chosen) => {
+      plan = chosen;
+      return { compacted: true };
+    };
     try {
       if (!isOnlyReplacement(request)) {
+        const args = compactionArgs(deps, turn, request, signal);
         await compactWithPreparedSummary(
-          compactionArgs(deps, turn, request, signal),
+          args,
           (messages, summarySignal) =>
             summarizeContext((appended, maxTokens) =>
               sendSummaryRequest(
@@ -53,11 +64,16 @@ export function turnCompaction(
                 summarySignal ?? signal,
               ),
             ),
-          async (_app, _threadId, chosen) => {
-            plan = chosen;
-            return { compacted: true };
-          },
+          choose,
         );
+        if (!plan && args.mode === "blocking") {
+          await compactWithTurnStartSummary(
+            args,
+            deps.registrations,
+            turn.turnId,
+            choose,
+          );
+        }
       }
     } catch (error) {
       if (error instanceof ContextInputLimitExceededError) {

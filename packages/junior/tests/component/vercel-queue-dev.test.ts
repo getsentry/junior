@@ -1,3 +1,4 @@
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { http, HttpResponse, passthrough } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -269,6 +270,7 @@ describe("Turn wake Vercel queue integration", () => {
     const callback = engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
         app: configured,
+        registrations: getRegistrations(configured),
         client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,
         delivery: createRecordingDelivery().delivery,

@@ -602,7 +602,9 @@ function processSessionContext(
     plugin: { name: "memory" },
     run,
     state: memoryState,
+    threadId: overrides.threadId ?? slackContext().threadId,
     turnEvents: overrides.turnEvents ?? recalledTurnEvents([]),
+    turnId: overrides.turnId ?? "slack-turn-1",
     ...overrides,
   };
 }

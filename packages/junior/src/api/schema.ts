@@ -417,6 +417,7 @@ export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
 } from "./schema/user-customization";
+export { contextDistillationSchema } from "./schema/context-distillation";
 export {
   baselineSnapshotSchema,
   deleteWorkspaceResponseSchema,

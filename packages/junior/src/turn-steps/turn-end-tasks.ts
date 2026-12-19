@@ -136,9 +136,11 @@ async function runTurnEndTasks(args: {
     (async (message: PluginTaskQueueMessage) => {
       await runTask(args.app, message, threadId, turnId);
     });
-  if (args.completed && behavior.sessionTasks) {
+  if (args.completed) {
     try {
-      await scheduleSessionCompletedPluginTasks(args.app, params, send);
+      await scheduleSessionCompletedPluginTasks(args.app, params, send, {
+        everyTurnOnly: !behavior.sessionTasks,
+      });
     } catch (error) {
       logException(
         error,
@@ -149,9 +151,8 @@ async function runTurnEndTasks(args: {
         },
       );
     }
-    return;
   }
-  if (args.completed && behavior.threadMetadata) {
+  if (args.completed && !behavior.sessionTasks && behavior.threadMetadata) {
     await send({ ...THREAD_METADATA_TASK, params });
   }
 }

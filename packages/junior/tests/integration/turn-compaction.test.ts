@@ -144,6 +144,7 @@ function compactingStep(
     beforeModelCall: turnCompaction({
       app: testApp(),
       client,
+      registrations: [],
       bot: { contextWindowTokens },
     }),
   };
@@ -412,6 +413,7 @@ describe("core Turn compaction", () => {
       beforeModelCall: turnCompaction({
         app: testApp(),
         client,
+        registrations: [],
         bot: {
           contextWindowTokens: windowAt(0.92, [
             ...earlier,
@@ -531,6 +533,7 @@ describe("core Turn background summary request", () => {
       beforeModelCall: turnCompaction({
         app: testApp(),
         client,
+        registrations: [],
         bot: { contextWindowTokens },
         ...(saves ? { backgroundCompactionQueue: deps().queue } : undefined),
       }),

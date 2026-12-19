@@ -1,3 +1,4 @@
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { http, passthrough } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -70,6 +71,7 @@ async function wakeCallback(app: AppContext, run: () => void) {
   return engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
+      registrations: getRegistrations(app),
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: app.config.bot,
       delivery: createRecordingDelivery().delivery,

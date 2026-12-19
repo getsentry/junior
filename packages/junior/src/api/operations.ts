@@ -16,6 +16,7 @@ import { searchOperations } from "./search/operations";
 import { spaceOperations } from "../spaces/operations";
 import { systemOperations } from "./system/operations";
 import { userCustomizationOperations } from "./user-customization/operations";
+import { contextDistillationOperations } from "./context-distillation/operations";
 import { userPageOperations } from "./user-pages/operations";
 import { versionOperations } from "./versions/operations";
 import { workspaceOperations } from "../workspaces/operations";
@@ -36,6 +37,7 @@ export const operations: readonly SignedInOperation[] = [
   ...personalTokenOperations,
   ...connectionOperations,
   ...userCustomizationOperations,
+  ...contextDistillationOperations,
   ...codeOperations,
   ...locationOperations,
   ...searchOperations,

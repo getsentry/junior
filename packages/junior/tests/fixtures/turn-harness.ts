@@ -1,3 +1,4 @@
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { engineQueue } from "@/core/engine-context";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
@@ -272,6 +273,7 @@ export async function createTurnHarness(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
       app: app,
+      registrations: getRegistrations(app),
       client: (wrapSend) => emulatedModelClient(app, wrapSend),
       bot: app.config.bot,
       tools: withStepClient(

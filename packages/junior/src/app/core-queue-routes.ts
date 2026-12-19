@@ -2,6 +2,8 @@ import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
+// ast-grep-ignore: no-feature-list-imports -- the composition root
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
@@ -70,6 +72,7 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
+        registrations: [...context.plugins, ...coreRegistrations(context)],
         tools: createTurnTools(
           {
             executor: engineCtx.executor,

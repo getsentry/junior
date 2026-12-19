@@ -34,6 +34,8 @@ import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+// ast-grep-ignore: no-feature-list-imports -- the composition root
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -169,6 +171,7 @@ export async function startCoreChatSession(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery,
+      registrations: [...app.plugins, ...coreRegistrations(app)],
       tools: createTurnTools(
         {
           executor: engineCtx.executor,

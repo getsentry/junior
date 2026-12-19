@@ -1,3 +1,4 @@
+import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
@@ -164,6 +165,7 @@ describe("ACP prompts on the core Turn engine", () => {
         TURN_WAKE_TOPIC,
         await turnWakeConsumer(engineCtx, {
           app: configured,
+          registrations: getRegistrations(configured),
           client: () => model,
           bot: configured.config.bot,
           tools: withStepClient(staticTools([])),
