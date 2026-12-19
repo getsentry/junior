@@ -33,10 +33,8 @@ import {
 import { turnCompaction } from "./compaction";
 import { touchDetailAfterStep } from "./detail-touch";
 import { deliverAfterStep } from "./step-delivery";
-import {
-  compat__writeInputMessages,
-  compat__writeTurnStarted,
-} from "./compat__inputs-read";
+import { compat__writeInputMessages } from "./compat__inputs-read";
+import { recordTurnStarters, turnStartFacts } from "./turn-started";
 import { refreshEventDestinations } from "./event-location";
 import { createTurnPlacementRules } from "./placement-rules";
 import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
@@ -239,7 +237,7 @@ export async function turnWakeConsumer(
           onCompactionStart: (turn) =>
             statuses.get(turn)?.show("Compacting context"),
         }),
-        beforeInputsRead: async (turn, inputs) => {
+        beforeInputsTaken: async (turn, inputs) => {
           await recordSlackActivity(
             { executor: engineCtx.executor, app },
             turn,
@@ -250,6 +248,9 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
+          return await turnStartFacts(engineCtx, turn, inputs);
+        },
+        recordInputMessages: async (turn, inputs) => {
           await compat__writeInputMessages(engineCtx, turn, inputs);
           await compat__trimSlackThreadMessages(
             { executor: engineCtx.executor, app },
@@ -257,7 +258,9 @@ export async function turnWakeConsumer(
             turn,
             inputs,
           );
-          await compat__writeTurnStarted(engineCtx, turn, inputs);
+        },
+        afterInputsTaken: async (turn, inputs) => {
+          await recordTurnStarters(engineCtx, turn, inputs);
         },
         ...telemetry,
         withStepContext: deliverAfterStep(
