@@ -1,9 +1,11 @@
 // Build settings for the JuniorWidgets target, the WidgetKit extension with
-// the Live Activities, which the app embeds.
+// the home screen and Lock Screen widgets and the Live Activities, which the
+// app embeds.
 
 PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).widgets
 PRODUCT_NAME = JuniorWidgets
 INFOPLIST_FILE = JuniorWidgets/Info.plist
+CODE_SIGN_ENTITLEMENTS = JuniorWidgets/JuniorWidgets.entitlements
 TARGETED_DEVICE_FAMILY = 1,2
 APPLICATION_EXTENSION_API_ONLY = YES
 // Signing.xcconfig names its profile with this suffix.

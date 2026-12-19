@@ -182,8 +182,9 @@ targets:
       Debug: Config/JuniorShare.xcconfig
       Test: Config/JuniorShare.xcconfig
       Release: Config/JuniorShare.xcconfig
-  # The Live Activity of a Thread's work, on the Lock Screen and in the
-  # Dynamic Island. It shares its attributes with the app.
+  # The home screen and Lock Screen widgets, which only show data with the
+  # app's sign-in, and the Live Activity of a Thread's work on the Lock Screen
+  # and in the Dynamic Island. It shares the activity attributes with the app.
   JuniorWidgets:
     type: app-extension
     platform: iOS

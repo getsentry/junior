@@ -21,6 +21,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- The mock server runs on this Mac (README.md). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<!-- The TestFlight lane sets it. Without it, the extension starts no
 	     Sentry SDK. -->
 	<key>SentryDSN</key>
