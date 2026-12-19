@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { turnStartedKey } from "@/core/turn/started";
 
 export interface StartThreadTurnInput {
   threadId: string;

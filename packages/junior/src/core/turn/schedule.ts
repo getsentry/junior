@@ -24,6 +24,11 @@ import { appendTurnHistory } from "@/core/history/write";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
+import {
+  startsTurn,
+  writeTurnStarted,
+  type TurnStartFacts,
+} from "@/core/turn/started";
 import type { EngineContext } from "@/core/engine-context";
 import {
   findOpenInputKeys,
@@ -413,10 +418,12 @@ export async function takeUnreadInputs(
   claim: TurnLease & { threadId: string },
   {
     inputIds,
-    recordInputsTaken,
+    startFacts,
+    recordInputMessages,
   }: {
     inputIds: ReadonlySet<string>;
-    recordInputsTaken?: (unread: UnreadInput[]) => Promise<void>;
+    startFacts?: TurnStartFacts | undefined;
+    recordInputMessages?: (unread: UnreadInput[]) => Promise<void>;
   },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
@@ -424,15 +431,21 @@ export async function takeUnreadInputs(
       if (!(await holdsLease({ executor }, claim))) {
         return undefined;
       }
-      const unread = (
-        await findUnreadInputs({ executor }, claim.turnId)
-      ).filter((input) => inputIds.has(input.inputId));
+      const waiting = await findUnreadInputs({ executor }, claim.turnId);
+      const unread = waiting.filter((input) => inputIds.has(input.inputId));
+      const starts =
+        startFacts !== undefined &&
+        unread.length > 0 &&
+        (await startsTurn({ executor }, claim.turnId, waiting));
       await markInputsAttempted(
         { executor },
         unread.map((input) => input.inputId),
       );
       if (unread.length > 0) {
-        await recordInputsTaken?.(unread);
+        await recordInputMessages?.(unread);
+      }
+      if (starts) {
+        await writeTurnStarted({ executor }, claim, unread, startFacts);
       }
       return unread;
     }),

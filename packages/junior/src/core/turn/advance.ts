@@ -50,6 +50,7 @@ import { announceWait, expireWaits } from "@/core/turn/wait";
 import { whileLeased } from "@/core/turn/lease-watch";
 import { publishWake } from "@/core/turn/wake";
 import { readEventCursor } from "@/thread-events/store";
+import type { TurnStartFacts } from "@/core/turn/started";
 
 export const STEP_DEADLINE_BUFFER_MS = 20_000;
 
@@ -87,8 +88,8 @@ export type AdvanceTurnOptions = {
   beforeInputsTaken?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
-  ) => Promise<void>;
-  recordInputsTaken?: (
+  ) => Promise<TurnStartFacts>;
+  recordInputMessages?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
@@ -240,14 +241,16 @@ export async function runNextStep(
     return await inStepContext(claim, async () => {
       try {
         const waiting = await findUnreadInputs({ executor }, claim.turnId);
-        if (waiting.length > 0) {
-          await options.beforeInputsTaken?.(claim, waiting);
-        }
-        const { recordInputsTaken } = options;
+        const startFacts =
+          waiting.length > 0
+            ? await options.beforeInputsTaken?.(claim, waiting)
+            : undefined;
+        const { recordInputMessages } = options;
         const unread = await takeUnreadInputs({ executor }, claim, {
           inputIds: new Set(waiting.map((input) => input.inputId)),
-          ...(recordInputsTaken && {
-            recordInputsTaken: (taken) => recordInputsTaken(claim, taken),
+          startFacts,
+          ...(recordInputMessages && {
+            recordInputMessages: (taken) => recordInputMessages(claim, taken),
           }),
         });
         if (!unread) {
