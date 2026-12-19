@@ -47,6 +47,8 @@ import {
 } from "./compat__slack-thread-backfill";
 import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
+import { runTurnStartedTasks } from "./turn-started-tasks";
+import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelTelemetry } from "./model-telemetry";
 import {
@@ -98,6 +100,7 @@ export async function turnWakeConsumer(
     tools,
     attachmentStorage,
     delivery,
+    sendPluginTask,
   }: {
     app: AppContext;
     client: ModelClientFactory;
@@ -105,6 +108,7 @@ export async function turnWakeConsumer(
     tools: TurnToolsBuilder;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
+    sendPluginTask?: SendPluginTask | undefined;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -258,6 +262,13 @@ export async function turnWakeConsumer(
             inputs,
           );
           await compat__writeTurnStarted(engineCtx, turn, inputs);
+          await runTurnStartedTasks(
+            app,
+            engineCtx,
+            turn,
+            inputs,
+            sendPluginTask,
+          );
         },
         ...telemetry,
         withStepContext: deliverAfterStep(
