@@ -25,6 +25,10 @@ export async function scrollToLastStatus(region: Locator): Promise<void> {
   );
 }
 
+export async function scrollToTop(element: Locator): Promise<void> {
+  await element.evaluate((node) => node.scrollIntoView({ block: "start" }));
+}
+
 export async function scrollTranscriptUntil(
   transcript: Locator,
   row: Locator,
