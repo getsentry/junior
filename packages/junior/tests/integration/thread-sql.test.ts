@@ -19,7 +19,6 @@ import {
   insertLegacyThread,
   insertLegacyThreadEvent,
   RETIRED_INBOX_ITEM_COLUMNS,
-  RETIRED_THREAD_COLUMNS,
 } from "../fixtures/thread-sql-migrations";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -483,12 +482,6 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
         "junior_inbox_items",
         (actual.get("junior_inbox_items") ?? []).filter(
           (column) => !RETIRED_INBOX_ITEM_COLUMNS.includes(column),
-        ),
-      );
-      actual.set(
-        "junior_threads",
-        (actual.get("junior_threads") ?? []).filter(
-          (column) => !RETIRED_THREAD_COLUMNS.includes(column),
         ),
       );
       expect(actual).toEqual(expected);
