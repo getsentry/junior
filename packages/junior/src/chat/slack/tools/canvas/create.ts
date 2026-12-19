@@ -27,12 +27,18 @@ export function createSlackCanvasCreateTool(
       readOnlyHint: false,
     },
     approvalMode: "review",
-    guardian: async () =>
-      context.destinationChannelId
-        ? {
-            target: await slackChannelTarget(app, context.destinationChannelId),
-          }
-        : undefined,
+    // The canvas goes to this Conversation's channel, which counts as named
+    // (`explicit-intent`), so its ref says so.
+    guardian: async () => {
+      if (!context.destinationChannelId) return undefined;
+      const target = await slackChannelTarget(
+        app,
+        context.destinationChannelId,
+      );
+      return {
+        target: { ...target, ref: `this Conversation's ${target.ref}` },
+      };
+    },
     description: "Create a Slack canvas in the active channel.",
     inputSchema: z.object({
       title: z.string().min(1).max(160).describe("Canvas title."),
