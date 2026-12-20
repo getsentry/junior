@@ -6,14 +6,10 @@ import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
-import { createEngineContext } from "@/turn-steps/engine-context";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
 export async function cancelPendingInputs(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "config" | "engine" | "slackAdapter" | "sql" | "state">,
   args: {
     threadId: string;
     inboundMessageIds?: readonly string[];
@@ -24,7 +20,7 @@ export async function cancelPendingInputs(
   cancelledMessages: InboundMessage[];
 }> {
   const dropped = await dropUnclaimedInputsWhere(
-    createEngineContext(app),
+    app.engine,
     args.threadId,
     and(
       sql`${juniorTurnInbox.source} ->> 'kind' in ('web', 'slack')`,

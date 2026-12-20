@@ -130,6 +130,7 @@ export async function actOnInboxItem(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"
@@ -400,7 +401,14 @@ function messageAnswer(
 export async function closeInboxItemsAnsweredByReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     canAnswer?: () => Promise<boolean>;

@@ -53,10 +53,7 @@ import {
   assertRepliesSettled,
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
-import {
-  createEngineContext,
-  type HostEngineContext,
-} from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessages } from "@/turn-steps/ingress";
 
 const SLACK_THREAD_OPTOUT_ACK =
@@ -66,6 +63,7 @@ type PassiveRouteApp = Pick<
   AppContext,
   | "attachmentStorage"
   | "config"
+  | "engine"
   | "plugins"
   | "queue"
   | "slackAdapter"
@@ -111,19 +109,19 @@ function heldKey(threadId: string): string {
 }
 
 export async function interruptsRunningTurn(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "engine">,
   inbound: InboundMessage,
 ): Promise<boolean> {
   if (inbound.delivery !== "interrupt") return false;
-  const turns = await findOpenTurns(createEngineContext(app), inbound.threadId);
+  const turns = await findOpenTurns(app.engine, inbound.threadId);
   return turns.some((turn) => turn.started && turn.state !== "waiting");
 }
 
 export async function holdSubscribedSlackMessage(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "engine" | "state">,
   inbound: InboundMessage,
 ): Promise<void> {
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const { threadId, inboundMessageId } = inbound;
   if (await hasInput(engine, { threadId, idempotencyKey: inboundMessageId })) {
     return;

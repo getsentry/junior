@@ -36,7 +36,6 @@ import {
   readCoreStopRecord,
   saveCoreStopRecord,
 } from "./core-stop-record";
-import { createEngineContext } from "@/turn-steps/engine-context";
 
 export type StopThreadWorkResult =
   | { status: "no_work" }
@@ -45,7 +44,14 @@ export type StopThreadWorkResult =
 export async function enqueueAutomatedInput(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendInboundMessageResult | { status: "held" }> {
@@ -65,6 +71,7 @@ export async function stopThreadTree(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
@@ -90,7 +97,7 @@ export async function stopThreadTree(
     return [];
   }
   const stoppedAt = new Date(options.stoppedAtMs);
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
   const reported = await app.sql.transaction(async () => {

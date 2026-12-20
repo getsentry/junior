@@ -88,7 +88,7 @@ import {
   withMessageAuthor,
   type VisibleMessage,
 } from "./input-message";
-import { createEngineContext } from "./engine-context";
+import type { HostEngineContext } from "./engine-context";
 import { eventRequesterIdentityId } from "./event-requester";
 import { turnGroupKey } from "./group-key";
 import {
@@ -656,13 +656,20 @@ async function coreInput(
 export async function appendCoreInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult> {
   const { config } = app;
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: config.bot.slackUserName,
@@ -677,7 +684,7 @@ export async function appendCoreInboundMessage(
 }
 
 async function writeShowingWork<I extends { threadId: string }, R>(
-  engine: ReturnType<typeof createEngineContext>,
+  engine: HostEngineContext,
   input: I,
   showsWorking: boolean,
   write: (input: I) => Promise<R>,
@@ -705,7 +712,7 @@ async function writeSavedInput(
 }
 
 async function appendAcceptedInput(
-  engine: ReturnType<typeof createEngineContext>,
+  engine: HostEngineContext,
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
 ): Promise<boolean> {
@@ -726,12 +733,19 @@ async function appendAcceptedInput(
 export async function appendExclusiveCoreInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: InboundMessage,
   deps: CoreIngressDeps,
 ): Promise<AppendInboundMessageResult | { status: "active" }> {
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const facts = await inputFacts(app, message, {
     ...deps,
     botUserName: app.config.bot.slackUserName,
@@ -758,14 +772,21 @@ export async function appendExclusiveCoreInboundMessage(
 export async function appendCoreInboundMessages(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   messages: readonly InboundMessage[],
   deps: CoreIngressDeps,
 ): Promise<void> {
   const last = messages.at(-1);
   if (!last) return;
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
   for (const message of messages) {
     // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
@@ -873,12 +894,12 @@ export async function writeCoreAgentInput(
 export async function appendCoreAgentInput(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "engine" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
-  const engine = createEngineContext(app);
+  const { engine } = app;
   const input = await coreInput(
     app,
     message,
@@ -889,10 +910,10 @@ export async function appendCoreAgentInput(
 }
 
 export async function wakeCoreInput(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "engine">,
   message: Pick<InboundMessage, "threadId" | "inboundMessageId">,
 ): Promise<void> {
-  await wakeForInput(createEngineContext(app), {
+  await wakeForInput(app.engine, {
     threadId: message.threadId,
     idempotencyKey: message.inboundMessageId,
   });
@@ -901,7 +922,7 @@ export async function wakeCoreInput(
 export function coreTurnInbox(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    "config" | "engine" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
 ): ChildTurnInbox {
   return {

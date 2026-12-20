@@ -60,6 +60,7 @@ import {
 } from "./recording-delivery";
 import { buildJuniorSqlThread, createJuniorSqlFixture } from "./sql";
 import {
+  createEngineContext,
   engineLogger,
   turnEndRecorder,
   type HostEngineContext,
@@ -385,7 +386,7 @@ export async function createTurnHarness(
   }
 
   function withAppQueue(app: AppContext): AppContext {
-    return { ...app, queue };
+    return { ...app, queue, engine: createEngineContext({ ...app, queue }) };
   }
 
   async function runWake() {

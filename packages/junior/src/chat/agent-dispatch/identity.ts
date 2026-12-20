@@ -18,6 +18,7 @@ export function createIdentityDispatcher(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

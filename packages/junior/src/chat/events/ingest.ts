@@ -22,6 +22,7 @@ export async function ingestEvent(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

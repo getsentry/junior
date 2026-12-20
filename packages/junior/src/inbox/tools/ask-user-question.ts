@@ -141,7 +141,14 @@ export function createAskUserQuestionTool(
 async function publishWaiting(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   item: Pick<InboxItem, "body" | "id">,

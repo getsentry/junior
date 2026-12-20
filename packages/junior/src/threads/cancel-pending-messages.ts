@@ -12,7 +12,7 @@ import { readThreadAccessFromSql } from "./access";
 export async function cancelThreadPendingMessagesForViewer(
   app: Pick<
     AppContext,
-    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    "config" | "engine" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   viewer: User,
   threadId: string,

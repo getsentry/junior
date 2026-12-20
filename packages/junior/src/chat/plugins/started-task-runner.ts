@@ -36,6 +36,7 @@ function startedTaskContext(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
@@ -91,6 +92,7 @@ export async function processStartedPluginTask(
     AppContext,
     | "coreRegistrations"
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
