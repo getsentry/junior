@@ -44,9 +44,17 @@ interface PoolEntry {
   definition: AnyToolDefinition;
 }
 
+const caseSetSchema = z.enum([
+  "first",
+  "follow-up",
+  "search-query",
+  "trigger",
+  "neighbour",
+]);
+
 const poolCaseSchema = z
   .object({
-    set: z.enum(["first", "follow-up", "search-query", "trigger", "neighbour"]),
+    set: caseSetSchema,
     category: z.string().min(1),
     source: z.string().min(1),
     input: z.string().min(1),
@@ -104,6 +112,28 @@ const openRouterResponseSchema = z.object({
 });
 const rerankPicksSchema = z.object({ tool_names: z.array(z.string()) });
 
+const VOYAGE_RERANK_URL = "https://api.voyageai.com/v1/rerank";
+const VOYAGE_RERANK_MODELS = [
+  "rerank-2.5",
+  "rerank-2.5-lite",
+  "rerank-3",
+  "rerank-3-lite",
+] as const;
+type VoyageRerankModel = (typeof VOYAGE_RERANK_MODELS)[number];
+const VOYAGE_RERANK_USD_PER_MILLION_TOKENS: Record<VoyageRerankModel, number> =
+  {
+    "rerank-2.5": 0.05,
+    "rerank-2.5-lite": 0.02,
+    "rerank-3": 0.05,
+    "rerank-3-lite": 0.02,
+  };
+const voyageRerankResponseSchema = z.object({
+  data: z.array(z.object({ index: z.number(), relevance_score: z.number() })),
+  usage: z.object({ total_tokens: z.number() }),
+});
+
+type ScoreDocuments = (query: string, documents: string[]) => Promise<number[]>;
+
 const { values: args } = parseArgs({
   options: {
     app: { type: "string" },
@@ -113,6 +143,7 @@ const { values: args } = parseArgs({
       type: "string",
       default: path.join(evalsRoot, "src/pool-recall-cases.json"),
     },
+    sets: { type: "string" },
   },
 });
 
@@ -354,26 +385,71 @@ function fusedRanker(lexical: Ranker, vector: Ranker): Ranker {
   };
 }
 
-function crossEncoderRanker(
+function gatewayVoyageScorer(
   app: AppContext,
+  modelId: string,
+  stats: CallStats,
+): ScoreDocuments {
+  const reranker = createPluginReranker(
+    { ...app.config, bot: { ...app.config.bot, rerankingModelId: modelId } },
+    "memory",
+    {
+      onCost: async ({ costUsd }) => {
+        stats.costUsd.push(costUsd);
+      },
+    },
+  );
+  return async (query, documents) =>
+    (await reranker.rerank({ query, documents })).scores;
+}
+
+function voyageApiScorer(
+  apiKey: string,
+  model: VoyageRerankModel,
+  stats: CallStats,
+): ScoreDocuments {
+  return async (query, documents) => {
+    const response = await fetch(VOYAGE_RERANK_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ query, documents, model }),
+    });
+    if (!response.ok) {
+      throw new Error(
+        `Voyage returned ${response.status}: ${await response.text()}`,
+      );
+    }
+    const body = voyageRerankResponseSchema.parse(await response.json());
+    stats.costUsd.push(
+      (body.usage.total_tokens * VOYAGE_RERANK_USD_PER_MILLION_TOKENS[model]) /
+        1_000_000,
+    );
+    const scores = documents.map(() => Number.NEGATIVE_INFINITY);
+    for (const { index, relevance_score } of body.data) {
+      scores[index] = relevance_score;
+    }
+    return scores;
+  };
+}
+
+function crossEncoderRanker(
   entries: PoolEntry[],
   base: Ranker,
+  score: ScoreDocuments,
   stats: CallStats,
 ): Ranker {
   const hintById = new Map(entries.map(({ id, hint }) => [id, hint]));
-  const reranker = createPluginReranker(app.config, "memory", {
-    onCost: async ({ costUsd }) => {
-      stats.costUsd.push(costUsd);
-    },
-  });
   return async (query) => {
     const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
     if (candidates.length === 0) return [];
     const startedAt = performance.now();
-    const { scores } = await reranker.rerank({
+    const scores = await score(
       query,
-      documents: candidates.map((id) => hintById.get(id)!),
-    });
+      candidates.map((id) => hintById.get(id)!),
+    );
     stats.ms.push(performance.now() - startedAt);
     return candidates
       .map((id, index) => ({ id, score: scores[index]! }))
@@ -525,49 +601,75 @@ async function buildRankers(
   callStats: Record<string, CallStats>;
 }> {
   const bm25 = bm25Ranker(entries);
-  const openRouterKey = process.env["OPENROUTER_API_KEY"]?.trim();
-  if (!hasGatewayCredential() && openRouterKey) {
-    const label = `searchTools rerank (${OPENROUTER_LUNA_MODEL_ID} via OpenRouter)`;
-    const stats = emptyCallStats();
-    return {
-      rankers: {
-        bm25,
-        [`bm25 + ${label}`]: openRouterRerankRanker(
-          openRouterKey,
+  const rankers: Record<string, Ranker> = { bm25 };
+  const callStats: Record<string, CallStats> = {};
+  const addRerank = (
+    baseName: string,
+    label: string,
+    rerank: (stats: CallStats) => Ranker,
+  ) => {
+    const stats = (callStats[label] ??= emptyCallStats());
+    rankers[`${baseName} + ${label}`] = rerank(stats);
+  };
+  if (hasGatewayCredential()) {
+    const embeddings = await embeddingRanker(app, entries);
+    const bases: Record<string, Ranker> = {
+      bm25,
+      embeddings,
+      "bm25+embeddings (RRF)": fusedRanker(bm25, embeddings),
+    };
+    const memoryModelId = app.config.bot.rerankingModelId;
+    for (const [name, base] of Object.entries(bases)) {
+      rankers[name] = base;
+      addRerank(
+        name,
+        `searchTools rerank (${app.config.bot.fastModelId})`,
+        (stats) => toolSearchRerankRanker(app, entries, base, stats),
+      );
+      addRerank(name, `memory rerank (${memoryModelId})`, (stats) =>
+        crossEncoderRanker(
           entries,
-          bm25,
+          base,
+          gatewayVoyageScorer(app, memoryModelId, stats),
           stats,
         ),
-      },
-      callStats: { [label]: stats },
-    };
+      );
+    }
+    for (const model of VOYAGE_RERANK_MODELS) {
+      const modelId = `voyage/${model}`;
+      if (modelId === memoryModelId) continue;
+      addRerank("bm25", `rerank (${modelId})`, (stats) =>
+        crossEncoderRanker(
+          entries,
+          bm25,
+          gatewayVoyageScorer(app, modelId, stats),
+          stats,
+        ),
+      );
+    }
+    return { rankers, callStats };
   }
-  if (!hasGatewayCredential()) return { rankers: { bm25 }, callStats: {} };
-  const embeddings = await embeddingRanker(app, entries);
-  const bases: Record<string, Ranker> = {
-    bm25,
-    embeddings,
-    "bm25+embeddings (RRF)": fusedRanker(bm25, embeddings),
-  };
-  const llmLabel = `searchTools rerank (${app.config.bot.fastModelId})`;
-  const crossEncoderLabel = `memory rerank (${app.config.bot.rerankingModelId})`;
-  const callStats = {
-    [llmLabel]: emptyCallStats(),
-    [crossEncoderLabel]: emptyCallStats(),
-  };
-  const rankers = Object.fromEntries(
-    Object.entries(bases).flatMap(([name, base]) => [
-      [name, base],
-      [
-        `${name} + ${llmLabel}`,
-        toolSearchRerankRanker(app, entries, base, callStats[llmLabel]!),
-      ],
-      [
-        `${name} + ${crossEncoderLabel}`,
-        crossEncoderRanker(app, entries, base, callStats[crossEncoderLabel]!),
-      ],
-    ]),
-  );
+  const openRouterKey = process.env["OPENROUTER_API_KEY"]?.trim();
+  if (openRouterKey) {
+    addRerank(
+      "bm25",
+      `searchTools rerank (${OPENROUTER_LUNA_MODEL_ID} via OpenRouter)`,
+      (stats) => openRouterRerankRanker(openRouterKey, entries, bm25, stats),
+    );
+  }
+  const voyageKey = process.env["VOYAGE_API_KEY"]?.trim();
+  if (voyageKey) {
+    for (const model of VOYAGE_RERANK_MODELS) {
+      addRerank("bm25", `rerank (voyage/${model} via Voyage API)`, (stats) =>
+        crossEncoderRanker(
+          entries,
+          bm25,
+          voyageApiScorer(voyageKey, model, stats),
+          stats,
+        ),
+      );
+    }
+  }
   return { rankers, callStats };
 }
 
@@ -678,7 +780,12 @@ const evalCases = z
   .array(poolCaseSchema)
   .parse(JSON.parse(await readFile(casesPath, "utf8")))
   .filter((poolCase) => poolCase.expected.some((id) => poolIds.has(id)));
-const cases = [...evalCases, ...derivedCases(entries)];
+const selectedSets = args.sets
+  ? new Set(z.array(caseSetSchema).parse(args.sets.split(",")))
+  : undefined;
+const inSelectedSets = (poolCase: PoolCase) =>
+  !selectedSets || selectedSets.has(poolCase.set);
+const cases = [...evalCases, ...derivedCases(entries)].filter(inSelectedSets);
 
 console.log(
   `Pool: ${entries.length} entries (${(["skill", "tool", "mcp"] as const)
@@ -698,7 +805,7 @@ for (const [section, text] of Object.entries(alwaysOn)) {
 }
 
 const arms = Object.entries(rankers);
-const followUps = evalCases.filter(({ previous }) => previous);
+const followUps = cases.filter(({ previous }) => previous);
 const queries = [
   ...new Set([
     ...cases.map(({ input }) => input),
@@ -786,7 +893,7 @@ const bm25Results = results["bm25"]!;
 console.log(`\nHint tokens per Turn, top ${HINT_K}, bm25 ranking:`);
 for (const length of [20, 50]) {
   for (const [label, order] of Object.entries(
-    threadOrders(evalCases, length),
+    threadOrders(evalCases.filter(inSelectedSets), length),
   )) {
     const turns = order.map((poolCase) =>
       bm25Results.get(poolCase)!.slice(0, HINT_K),
