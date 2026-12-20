@@ -442,10 +442,9 @@ export async function takeUnreadInputs(
         { executor },
         unread.map((input) => input.inputId),
       );
-      const messages = takenInputMessages(
-        unread,
-        startFacts?.legacyInputMessages ?? new Map(),
-      );
+      const messages = startFacts
+        ? takenInputMessages(unread, startFacts.legacyInputMessages)
+        : [];
       await writeInputMessages({ executor }, claim.threadId, messages, first);
       if (startFacts !== undefined && first) {
         await writeTurnStarted({ executor }, claim, messages, startFacts);

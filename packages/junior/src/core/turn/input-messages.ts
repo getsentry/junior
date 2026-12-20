@@ -66,18 +66,18 @@ export function takenInputMessages(
   taken: readonly UnreadInput[],
   fallback: ReadonlyMap<string, InputMessage>,
 ): TakenInputMessage[] {
-  return taken.flatMap((input) => {
+  return taken.map((input) => {
     const message =
       readInputMessage(input.payload) ?? fallback.get(input.inputId);
-    if (!message) return [];
-    return [
-      {
-        inputId: input.inputId,
-        messageId: message.messageId ?? defaultInputMessageId(input.inputId),
-        message,
-        sentAt: input.sentAt,
-      },
-    ];
+    if (!message) {
+      throw new Error(`Input ${input.inputId} has no Message to write`);
+    }
+    return {
+      inputId: input.inputId,
+      messageId: message.messageId ?? defaultInputMessageId(input.inputId),
+      message,
+      sentAt: input.sentAt,
+    };
   });
 }
 
