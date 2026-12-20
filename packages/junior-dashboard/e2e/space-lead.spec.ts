@@ -35,7 +35,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   ).toBeVisible();
 
   const child = (title: string) =>
-    transcript.getByRole("link", { name: new RegExp(`^${title} \\d+[smh]`) });
+    transcript.getByRole("link", { name: `Open Thread ${title}` });
   const working = child("Investigate checkout latency");
   await expect(child("Triage Sentaur GoCD deployment failures")).toBeVisible();
   await expect(child("Deployment investigation failed")).toBeVisible();

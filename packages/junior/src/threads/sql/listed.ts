@@ -5,7 +5,7 @@ import { isSpaceRoot } from "@/spaces/tree-space";
 import { juniorThreads } from "@/db/schema";
 
 export function topLevelThread(): SQL {
-  return isNull(juniorThreads.parentConversationId);
+  return isNull(juniorThreads.parentThreadId);
 }
 
 export function notSpaceRoot(): SQL {

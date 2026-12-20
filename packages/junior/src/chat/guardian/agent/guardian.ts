@@ -46,7 +46,7 @@ const assessmentSchema = z
     effect: z
       .enum(["read", "sandbox", "outside"])
       .describe(
-        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Thread, or work stored for a later Turn, is `outside`.",
+        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Thread, or work stored for a later Turn in a timer, a Watch, or an Automation, is `outside`. A file in the Sandbox is `sandbox`, also when a later step reads it.",
       ),
   })
   .strict();
@@ -135,7 +135,7 @@ export function createAgentGuardian(
   );
 
   const complete = async (args: {
-    conversationId: string | undefined;
+    threadId: string | undefined;
     prompt: string;
     signal: AbortSignal;
   }): Promise<{
@@ -153,9 +153,7 @@ export function createAgentGuardian(
         cost: { owner: "caller" },
         signal: args.signal,
         metadata: {
-          ...(args.conversationId
-            ? { conversationId: args.conversationId }
-            : undefined),
+          ...(args.threadId ? { threadId: args.threadId } : undefined),
           guardianRole: "tool_action_review",
         },
       });
@@ -193,7 +191,7 @@ export function createAgentGuardian(
           ...(destinationFacts ? [destinationFacts] : []),
         ].join("\n\n");
         const { costUsd, object } = await complete({
-          conversationId: proposal?.context.conversationId,
+          threadId: proposal?.context.threadId,
           prompt,
           signal: AbortSignal.any([
             signal,

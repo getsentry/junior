@@ -103,15 +103,13 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
   const links = ids.length
     ? await db
         .select({
-          conversationId: threads.conversationId,
-          rootId: sql<string>`coalesce(${threads.rootConversationId}, ${threads.conversationId})`,
+          threadId: threads.threadId,
+          rootId: sql<string>`coalesce(${threads.rootThreadId}, ${threads.threadId})`,
         })
         .from(threads)
-        .where(inArray(threads.conversationId, ids))
+        .where(inArray(threads.threadId, ids))
     : [];
-  const rootOf = new Map(
-    links.map((link) => [link.conversationId, link.rootId]),
-  );
+  const rootOf = new Map(links.map((link) => [link.threadId, link.rootId]));
   const rootIds = [...new Set(rootOf.values())];
   const trees = rootIds.length
     ? await db
@@ -120,11 +118,11 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
             sql<number>`coalesce(sum(${threadUsageCostExpr(threads.usage)}), 0)`.mapWith(
               Number,
             ),
-          rootId: threads.rootConversationId,
+          rootId: threads.rootThreadId,
         })
         .from(threads)
-        .where(inArray(threads.rootConversationId, rootIds))
-        .groupBy(threads.rootConversationId)
+        .where(inArray(threads.rootThreadId, rootIds))
+        .groupBy(threads.rootThreadId)
     : [];
   const costOf = new Map(trees.map((tree) => [tree.rootId, tree.costUsd]));
   return (linked: readonly string[]) => {
@@ -139,13 +137,13 @@ function ownedByUserSql(userId: string | SQL): SQL {
   return sql`${juniorCodeChanges.id} IN (
     SELECT linked.id
     FROM junior_identities AS identities
-    INNER JOIN junior_conversations AS conversations
-      ON conversations.actor_identity_id = identities.id
+    INNER JOIN junior_threads AS threads
+      ON threads.actor_identity_id = identities.id
     INNER JOIN (
       SELECT id, unnest(conversation_ids) AS conversation_id
       FROM junior_code_changes
     ) AS linked
-      ON linked.conversation_id = conversations.conversation_id
+      ON linked.conversation_id = threads.thread_id
     WHERE identities.user_id = ${userId}
     UNION ALL
     SELECT requested.id
@@ -190,7 +188,7 @@ export async function readCodeWindows(
   const rows = await db
     .select({
       closedAt: changes.closedAt,
-      conversationIds: changes.conversationIds,
+      threadIds: changes.threadIds,
       lastActivityAt: changes.lastActivityAt,
       mergedAt: changes.mergedAt,
       openedAt: changes.openedAt,
@@ -214,9 +212,9 @@ export async function readCodeWindows(
   const closed = rows.filter(
     (row) => row.state === "closed" && inWindow(row.closedAt),
   );
-  const createdThreadIds = created.flatMap((row) => row.conversationIds);
+  const createdThreadIds = created.flatMap((row) => row.threadIds);
   const treeCost = await readTreeCosts(db, createdThreadIds);
-  const changeCosts = created.map((row) => treeCost(row.conversationIds));
+  const changeCosts = created.map((row) => treeCost(row.threadIds));
   const activityHours = bucketActivity(rows, {
     end: activityHourEnd,
     keyLength: 13,
@@ -363,7 +361,7 @@ export async function readCodeOverview(
   const repositoryChanges = repositoryRows.length
     ? await db
         .select({
-          conversationIds: changes.conversationIds,
+          threadIds: changes.threadIds,
           repositoryId: changes.repositoryId,
         })
         .from(changes)
@@ -379,11 +377,11 @@ export async function readCodeOverview(
     : [];
   const treeCost = await readTreeCosts(
     db,
-    repositoryChanges.flatMap((change) => change.conversationIds),
+    repositoryChanges.flatMap((change) => change.threadIds),
   );
   const repositoryCosts = new Map<string, number[]>();
   for (const change of repositoryChanges) {
-    const cost = treeCost(change.conversationIds);
+    const cost = treeCost(change.threadIds);
     if (cost <= 0) continue;
     const costs = repositoryCosts.get(change.repositoryId) ?? [];
     costs.push(cost);
@@ -461,7 +459,7 @@ export async function readPersonCodeOverview(
     db
       .select({
         change: codeChangeReportColumns,
-        conversationIds: juniorCodeChanges.conversationIds,
+        threadIds: juniorCodeChanges.threadIds,
         updatedAt: juniorCodeChanges.updatedAt,
       })
       .from(juniorCodeChanges)
@@ -488,7 +486,7 @@ export async function readPersonCodeOverview(
   const stacks = await readCodeChangeStacks(
     db,
     changes.map((row) => ({
-      conversationIds: row.conversationIds,
+      threadIds: row.threadIds,
       id: row.change.id,
     })),
     args.viewer,

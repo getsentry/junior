@@ -17,11 +17,9 @@ import {
   getBoundLogAttributes,
   logContextToAttributes,
   runWithLogAttributes,
-  updateLogAttributes,
   type LogAttributes,
   type LogContext,
 } from "@/chat/log-context";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import * as Sentry from "@/chat/sentry";
 import {
   captureException as captureSentryException,
@@ -34,6 +32,7 @@ import {
 import type { LogEventName } from "@/chat/log-event-name";
 import { extractGenAiUsageSummary } from "@/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
+import { redactSecrets } from "@/chat/secret-redaction";
 
 type Primitive = string | number | boolean;
 type AttributeValue = Primitive | string[];
@@ -58,13 +57,6 @@ interface SentryUserIdentity {
 
 const MAX_STRING_VALUE = 1200;
 const EVENT_NAME_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
-const SECRETS_RE = [
-  /\b(sk-[A-Za-z0-9_-]{20,})\b/g,
-  /\b(xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
-  /\bBearer\s+([A-Za-z0-9._\-+=]{20,})\b/gi,
-  /\b[A-Z0-9_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)\s*[=:]\s*([^\s"']{8,})/gi,
-];
-
 const LEGACY_KEY_MAP: Record<string, string> = {
   error: "exception.message",
   "error.stack": "exception.stacktrace",
@@ -72,6 +64,7 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   "gen_ai.request.messages": "gen_ai.input.messages",
   "gen_ai.response.text": "gen_ai.output.messages",
   "messaging.conversation.id": "messaging.message.conversation_id",
+  threadId: "app.conversation_id",
   bytes: "file.size",
   media_type: "app.file.mime_type",
   skillDir: "file.path",
@@ -241,94 +234,6 @@ function formatConsoleTimestamp(timestamp: Date): string {
     return timestamp.toTimeString().slice(0, 8);
   }
   return timestamp.toISOString();
-}
-
-function findNextBlankLineBoundary(
-  input: string,
-  start: number,
-): { start: number; end: number } | null {
-  const lfBoundary = input.indexOf("\n\n", start);
-  const crlfBoundary = input.indexOf("\r\n\r\n", start);
-
-  if (lfBoundary === -1 && crlfBoundary === -1) {
-    return null;
-  }
-  if (lfBoundary === -1) {
-    return { start: crlfBoundary, end: crlfBoundary + 4 };
-  }
-  if (crlfBoundary === -1 || lfBoundary < crlfBoundary) {
-    return { start: lfBoundary, end: lfBoundary + 2 };
-  }
-  return { start: crlfBoundary, end: crlfBoundary + 4 };
-}
-
-function redactPrivateKeyBlocks(input: string): string {
-  const beginPrefix = "-----BEGIN ";
-  const footerMarker = "-----";
-  let cursor = 0;
-  let output = "";
-
-  while (cursor < input.length) {
-    const begin = input.indexOf(beginPrefix, cursor);
-    if (begin === -1) {
-      output += input.slice(cursor);
-      break;
-    }
-
-    const labelStart = begin + beginPrefix.length;
-    const labelEnd = input.indexOf(footerMarker, labelStart);
-    if (labelEnd === -1) {
-      output += input.slice(cursor);
-      break;
-    }
-
-    const label = input.slice(labelStart, labelEnd);
-    if (!label.endsWith("PRIVATE KEY")) {
-      output += input.slice(cursor, labelEnd + footerMarker.length);
-      cursor = labelEnd + footerMarker.length;
-      continue;
-    }
-
-    const header = input.slice(begin, labelEnd + footerMarker.length);
-    const footer = `-----END ${label}-----`;
-    const footerStart = input.indexOf(footer, labelEnd + footerMarker.length);
-    if (footerStart === -1) {
-      const resumeBoundary = findNextBlankLineBoundary(
-        input,
-        labelEnd + footerMarker.length,
-      );
-      output += input.slice(cursor, begin);
-      output += `${header}\n...redacted...`;
-      if (!resumeBoundary) {
-        break;
-      }
-      output += input.slice(resumeBoundary.start, resumeBoundary.end);
-      cursor = resumeBoundary.end;
-      continue;
-    }
-
-    output += input.slice(cursor, begin);
-    output += `${header}\n...redacted...\n${footer}`;
-    cursor = footerStart + footer.length;
-  }
-
-  return output;
-}
-
-function redactSecrets(input: string): string {
-  let out = redactPrivateKeyBlocks(input);
-  for (const pattern of SECRETS_RE) {
-    out = out.replace(pattern, (full, token: string) => {
-      if (typeof token !== "string") {
-        return "***";
-      }
-      if (token.length < 12) {
-        return full.replace(token, "***");
-      }
-      return full.replace(token, `${token.slice(0, 4)}...${token.slice(-4)}`);
-    });
-  }
-  return out;
 }
 
 function toSnakeCase(value: string): string {
@@ -1198,32 +1103,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-function setSentryTagsFromContext(context: LogContext): void {
-  const attrs = contextToAttributes(context);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (!SENTRY_TAG_ATTRIBUTE_KEYS.has(key)) {
-      continue;
-    }
-    if (typeof value === "string" && value.length > 0) {
-      Sentry.setTag(key, value);
-    }
-  }
-}
-
-function sentryUserIdentityFromContext(
-  context: LogContext,
-): SentryUserIdentity | undefined {
-  if (context.userId) {
-    const email = normalizeIdentityEmail(context.userEmail);
-    return {
-      id: context.userId,
-      ...(context.userName ? { username: context.userName } : undefined),
-      ...(email ? { email } : undefined),
-    };
-  }
-  return undefined;
-}
-
 function sentryUserFromIdentity(identity: SentryUserIdentity): Sentry.User {
   return {
     id: identity.id,
@@ -1370,12 +1249,6 @@ export async function runBestEffort<const N extends string>(
   }
 }
 
-export function setTags(context: LogContext = {}): void {
-  updateLogAttributes(contextToAttributes(context));
-  setSentryTagsFromContext(context);
-  setSentryUser(sentryUserIdentityFromContext(context));
-}
-
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
@@ -1468,30 +1341,9 @@ export function setSpanStatus(status: "ok" | "error"): void {
   );
 }
 
-export function getActiveTraceId(): string | undefined {
-  try {
-    const span = getActiveSpan();
-    if (!span) {
-      return undefined;
-    }
-    return toOptionalString(spanToJSON(span).trace_id);
-  } catch {
-    return undefined;
-  }
-}
-
-const GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS = 100_000;
-const GEN_AI_MAX_ARRAY_ITEMS = 50;
-const GEN_AI_MAX_OBJECT_KEYS = 50;
-
-function truncateGenAiString(value: string, maxChars: number): string {
-  return value.length > maxChars ? "" : value;
-}
-
 function sanitizeGenAiValue(
   value: unknown,
-  seen: WeakSet<object>,
-  depth: number,
+  ancestors: WeakSet<object>,
   keyName?: string,
 ): unknown {
   if (value === null || value === undefined) {
@@ -1518,56 +1370,42 @@ function sanitizeGenAiValue(
     return value;
   }
 
-  if (depth >= 8) {
-    return "[depth_limit]";
-  }
-
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, GEN_AI_MAX_ARRAY_ITEMS)
-      .map((entry) => sanitizeGenAiValue(entry, seen, depth + 1))
-      .filter((entry) => entry !== undefined);
-  }
-
   if (typeof value !== "object") {
     return redactSecrets(String(value));
   }
 
-  if (seen.has(value)) {
+  if (ancestors.has(value)) {
     return "[circular]";
   }
-  seen.add(value);
-
-  const record = value as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [key, entryValue] of Object.entries(record).slice(
-    0,
-    GEN_AI_MAX_OBJECT_KEYS,
-  )) {
-    const sanitized = sanitizeGenAiValue(entryValue, seen, depth + 1, key);
-    if (sanitized !== undefined) {
-      out[key] = sanitized;
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value
+        .map((entry) => sanitizeGenAiValue(entry, ancestors))
+        .filter((entry) => entry !== undefined);
     }
+    const out: Record<string, unknown> = {};
+    for (const [key, entryValue] of Object.entries(value)) {
+      const sanitized = sanitizeGenAiValue(entryValue, ancestors, key);
+      if (sanitized !== undefined) {
+        out[key] = sanitized;
+      }
+    }
+    return out;
+  } finally {
+    ancestors.delete(value);
   }
-  return out;
 }
 
-export function serializeGenAiAttribute(
-  value: unknown,
-  maxChars = GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS,
-): string | undefined {
-  const sanitized = sanitizeGenAiValue(value, new WeakSet<object>(), 0);
+export function serializeGenAiAttribute(value: unknown): string | undefined {
+  const sanitized = sanitizeGenAiValue(value, new WeakSet<object>());
   if (sanitized === undefined) {
     return undefined;
   }
 
   const serialized =
     typeof sanitized === "string" ? sanitized : JSON.stringify(sanitized);
-  if (!serialized) {
-    return undefined;
-  }
-
-  return truncateGenAiString(redactSecrets(serialized), maxChars) || undefined;
+  return serialized ? redactSecrets(serialized) : undefined;
 }
 
 function sumTokenCounts(

@@ -25,7 +25,7 @@ export const juniorTurnInbox = pgTable(
   "junior_turn_inbox",
   {
     id: uuid("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),
@@ -47,8 +47,8 @@ export const juniorTurnInbox = pgTable(
   (table) => [
     foreignKey({
       name: "junior_turn_inbox_conversation_id_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
       "junior_turn_inbox_payload_check",
@@ -63,17 +63,12 @@ export const juniorTurnInbox = pgTable(
       sql`${table.destination} is null or ${table.destinationKey} is not null`,
     ),
     uniqueIndex("junior_turn_inbox_idempotency_idx").on(
-      table.conversationId,
+      table.threadId,
       table.idempotencyKey,
     ),
     index("junior_turn_inbox_turn_idx").on(table.turnId, table.createdAt),
     index("junior_turn_inbox_waiting_idx")
-      .on(
-        table.conversationId,
-        table.sentAt,
-        table.createdAt,
-        table.idempotencyKey,
-      )
+      .on(table.threadId, table.sentAt, table.createdAt, table.idempotencyKey)
       .where(sql`${table.turnId} is null and ${table.droppedAt} is null`),
     index("junior_turn_inbox_unplaced_idx")
       .on(table.createdAt)

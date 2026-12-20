@@ -9,7 +9,7 @@ export const listThreadAgentsOperation = defineOperation({
   input: threadIdOnly,
   output: threadChildAgentsReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { threadId: conversationId }, services) =>
-    requireThreadChildAgents(services.app, conversationId, { viewer }),
+  run: (viewer, { threadId }, services) =>
+    requireThreadChildAgents(services.app, threadId, { viewer }),
   api: { method: "GET", path: "/api/threads/:threadId/agents" },
 });

@@ -1,4 +1,0 @@
-[
-  "delivery:slack-reply-ordered-per-conversation",
-  "turn-lifecycle:held-input-of-running-attempt"
-]

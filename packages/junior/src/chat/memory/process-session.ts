@@ -290,7 +290,7 @@ export async function processMemorySession(
   }
 
   const runtimeContext = memoryRuntimeContextSchema.parse({
-    conversationId: run.threadId,
+    threadId: run.threadId,
     ...(run.locationId ? { locationId: run.locationId } : undefined),
     ...(run.actor ? { actor: run.actor } : undefined),
     source: run.source,
@@ -330,7 +330,7 @@ export async function processMemorySession(
     const input = passiveInput(run.runId, memory, sourceKey, target);
     if (target === "conversation") {
       // oxlint-disable-next-line no-await-in-loop -- Write in order, so a later memory dedupes against an earlier one.
-      const result = await store.createConversationMemory(input);
+      const result = await store.createThreadMemory(input);
       results.set(index, result);
       recordCapturedMemory(captured, archived, result);
       continue;
@@ -344,7 +344,7 @@ export async function processMemorySession(
     ...(await retireContradictedMemories({
       auditKey: `session:${sourceKey}:${run.runId}`,
       contradicted: extraction.contradicted,
-      conversationId: runtimeContext.conversationId,
+      threadId: runtimeContext.threadId,
       db,
       results,
       run,
@@ -371,7 +371,7 @@ async function loadRecalledMemories(context: PluginTaskContext, db: MemoryDb) {
 async function retireContradictedMemories(args: {
   auditKey: string;
   contradicted: ContradictedMemory[];
-  conversationId: string | undefined;
+  threadId: string | undefined;
   db: MemoryDb;
   results: Map<number, CreateMemoryResult>;
   run: PluginRunContext;
@@ -406,7 +406,7 @@ async function retireContradictedMemories(args: {
     // oxlint-disable-next-line no-await-in-loop -- At most five bounded writes, each with its own replacement.
     const [archivedRow] = await retireMemoryRows(db, {
       auditKey: args.auditKey,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       ids: [row.id],
       nowMs,
       reason: "contradicted",

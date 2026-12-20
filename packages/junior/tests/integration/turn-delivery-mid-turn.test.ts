@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorTurnOutbox } from "@/db/schema";
@@ -32,7 +31,7 @@ function readOutbox(
     .db()
     .select()
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, threadId))
+    .where(eq(juniorTurnOutbox.threadId, threadId))
     .orderBy(juniorTurnOutbox.eventSeq);
 }
 
@@ -55,12 +54,7 @@ describe("Turn delivery with a test step", () => {
     recording = createRecordingDelivery();
     engine.queue.mount(
       TURN_ENDED_TOPIC,
-      turnEndedConsumer(
-        engine.engineCtx,
-        recording.delivery,
-        testApp(),
-        createVercelThreadWorkQueue(testApp()),
-      ),
+      turnEndedConsumer(engine.engineCtx, recording.delivery, testApp()),
     );
   });
 
@@ -97,7 +91,6 @@ describe("Turn delivery with a test step", () => {
       THREAD_ID,
       recording.delivery,
       testApp().config.bot.name,
-      createVercelThreadWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([
       { text: "Three.", destination: DESTINATION },
@@ -128,7 +121,7 @@ describe("Turn delivery with a test step", () => {
       .insert(juniorTurnOutbox)
       .values({
         id: watchRowId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         eventSeq: replyRow!.eventSeq,
         destination: watchDestination("watch-1"),
@@ -146,7 +139,6 @@ describe("Turn delivery with a test step", () => {
       THREAD_ID,
       recording.delivery,
       testApp().config.bot.name,
-      createVercelThreadWorkQueue(testApp()),
     );
     expect(recording.sends()).toEqual([
       { text: "Three.", destination: DESTINATION },

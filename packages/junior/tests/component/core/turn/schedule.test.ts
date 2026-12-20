@@ -52,16 +52,16 @@ const THREAD_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const WEB_SOURCE = {
   kind: "web",
   visibility: "private",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const CONTINUE = { outcome: "continue" as const, messages: [] };
 const PLACE_ALL: PlacementRules = {
-  decide: async (_conversationId, inputs) => ({
+  decide: async (_threadId, inputs) => ({
     decisions: new Map(
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
@@ -81,7 +81,7 @@ function keyed(input: Omit<AppendedInput, "groupKey">): AppendedInput {
 }
 const LEASE_MS = 60_000;
 
-const wakeMessageSchema = z.looseObject({ conversationId: z.string() });
+const wakeMessageSchema = z.looseObject({ threadId: z.string() });
 const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
 type Publish = { open: string | undefined; waiting: string[] };
@@ -104,6 +104,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       owner: "worker-a",
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
+      recordTurnsChanged: async () => {},
     };
     observer = await createJuniorSqlFixture();
     await fixture.sql
@@ -123,17 +124,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     publishes = [];
     ended = [];
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload) => {
         if (topic === TURN_WAKE_TOPIC) {
-          const { conversationId } = wakeMessageSchema.parse(payload);
-          const open = await findOpenTurn(
-            { executor: observer.sql },
-            conversationId,
-          );
+          const { threadId } = wakeMessageSchema.parse(payload);
+          const open = await findOpenTurn({ executor: observer.sql }, threadId);
           publishes.push({
             open: open?.turnId,
             waiting: await committedWaiting(),
@@ -166,7 +164,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   function input(idempotencyKey: string): Omit<AppendedInput, "groupKey"> {
     return {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       actorIdentityId: "identity:actor",
       payload: { text: `Message ${idempotencyKey}` },
       idempotencyKey,
@@ -195,7 +193,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await append(idempotencyKey, overrides);
     await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
     const turn = await findInputTurn(engineCtx, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       idempotencyKey,
     });
     return { turnId: turn?.turnId };
@@ -640,7 +638,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
         .db()
         .select({ seq: juniorThreadEvents.seq })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, THREAD_ID));
+        .where(eq(juniorThreadEvents.threadId, THREAD_ID));
     const before = await readEvents();
     const inputs = await readInputs();
 
@@ -859,9 +857,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     await expect(
       findUnplacedThreads(engineCtx, { staleMs: 0, limit: 10_000 }),
-    ).resolves.toContainEqual(
-      expect.objectContaining({ conversationId: THREAD_ID }),
-    );
+    ).resolves.toContainEqual(expect.objectContaining({ threadId: THREAD_ID }));
   });
 
   it("still wakes the Conversation when a stop's Turn-ended send fails, and the wake's start sends it", async () => {

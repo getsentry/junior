@@ -12,7 +12,7 @@ function latestMessageAtQuery(db: JuniorDatabase, filter: SQL) {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, juniorThreads.conversationId),
+        eq(juniorThreadEvents.threadId, juniorThreads.threadId),
         eq(juniorThreadEvents.type, "message"),
         filter,
       ),
@@ -54,5 +54,17 @@ export async function refreshLastMessageAt(
   await db
     .update(juniorThreads)
     .set({ lastMessageAt: lastMessageAtSql(db) })
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
+}
+
+export async function readLastMessageAtMs(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<number | undefined> {
+  const [row] = await executor
+    .db()
+    .select({ lastMessageAt: juniorThreads.lastMessageAt })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.threadId, threadId));
+  return row?.lastMessageAt?.getTime();
 }

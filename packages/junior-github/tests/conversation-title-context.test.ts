@@ -2,7 +2,7 @@ import type { PluginEgress } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import {
   type GitHubReference,
-  loadGitHubConversationTitleContext,
+  loadGitHubThreadTitleContext,
 } from "../src/conversation-title-context";
 import { githubPlugin } from "../src/index";
 
@@ -13,7 +13,7 @@ async function readReferences(
   config: Record<string, string> = {},
 ): Promise<GitHubReference[]> {
   const loadObject = vi.fn(async () => ({ title: "Title" }));
-  await loadGitHubConversationTitleContext({ config, loadObject, log, text });
+  await loadGitHubThreadTitleContext({ config, loadObject, log, text });
   return loadObject.mock.calls.map(([reference]) => reference);
 }
 
@@ -91,7 +91,7 @@ describe("GitHub conversation title context", () => {
     });
 
     await expect(
-      loadGitHubConversationTitleContext({
+      loadGitHubThreadTitleContext({
         config: {},
         loadObject,
         log,

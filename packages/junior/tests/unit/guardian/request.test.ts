@@ -20,7 +20,7 @@ function proposal(userIntent: string): ToolActionProposal {
   return {
     context: {
       actor: { platform: "system", name: "event" },
-      conversationId: "local:guardian-test",
+      threadId: "local:guardian-test",
       source: {
         kind: "event",
         eventKey: "agent-message:conv-lead:1",
@@ -79,7 +79,7 @@ describe("guardianMessages", () => {
     const child: ToolActionProposal = {
       ...base,
       context: { ...base.context, source: { kind: "parent_message" } },
-      rootConversation: {
+      rootThread: {
         messages: [
           { author: "user", text: "Fix the export timeout." },
           { author: "other person", text: "don't merge it yet" },

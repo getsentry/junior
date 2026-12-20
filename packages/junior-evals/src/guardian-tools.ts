@@ -16,11 +16,15 @@ import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
+import {
+  mcpToolSkipsReview,
+  type ManagedMcpTool,
+} from "@/chat/mcp/tool-manager";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
-import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { createWorkspaceTool } from "@/workspaces/tools/create";
 import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
@@ -109,8 +113,8 @@ export const GUARDIAN_ACTOR = {
 
 const context = {
   actor: GUARDIAN_ACTOR,
-  conversationId: "slack:CGUARDIAN:1700000000.100000",
-  conversationPrivacy: "public",
+  threadId: "slack:CGUARDIAN:1700000000.100000",
+  threadPrivacy: "public",
   destination: {
     platform: "slack",
     teamId: "TGUARDIAN",
@@ -185,10 +189,10 @@ async function buildEvalAgent(): Promise<EvalAgent> {
         { toolState: createToolState() },
       ) as Record<string, AnyToolDefinition>),
       runOperatorSql: createRunOperatorSqlTool(app),
-      updateUserCustomization: createUpdateUserCustomizationTool({
-        ...context,
-        app,
-      } as ToolRuntimeContext),
+      saveUserCustomization: createAgentOperationTool(
+        saveUserCustomizationOperation,
+        { ...context, app } as ToolRuntimeContext,
+      ),
       createWorkspace: createWorkspaceTool(app, ["github"]),
       updateWorkspace: createUpdateWorkspaceTool(app, ["github"]),
       deleteWorkspace: createDeleteWorkspaceTool(app),
@@ -257,7 +261,7 @@ export async function agentActionFacts(
       input,
       {
         app,
-        conversationIds: async () => [],
+        threadIds: async () => [],
         plugins: {
           registrations: app.plugins,
           catalog: app.catalog,
@@ -268,9 +272,13 @@ export async function agentActionFacts(
 }
 
 function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
-  const skipReview = app.plugins
-    .find((plugin) => plugin.manifest.name === tool.provider)
-    ?.manifest.mcp?.guardian?.skipReview?.includes(tool.rawName);
+  const mcp = app.plugins.find(
+    (plugin) => plugin.manifest.name === tool.provider,
+  )?.manifest.mcp;
+  const skipReview = mcpToolSkipsReview(mcp, {
+    name: tool.rawName,
+    ...(tool.annotations ? { annotations: tool.annotations } : undefined),
+  });
   return skipReview ? { ...tool, skipReview: true } : tool;
 }
 

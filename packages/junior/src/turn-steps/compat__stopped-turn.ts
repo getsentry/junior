@@ -1,7 +1,10 @@
 import { and, asc, inArray, isNotNull } from "drizzle-orm";
 import { stopEndsWaitingInputAsTurn } from "@/threads/kind-behavior";
-import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { turnStartedKey } from "@/threads/turn-keys";
+import {
+  createSqlThreadEventStore,
+  recordInputParticipants,
+} from "@/threads/sql/history";
+import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
@@ -58,31 +61,38 @@ export async function compat__writeStoppedTurn(
       },
     };
   });
-  await createSqlThreadEventStore(executor, state).append(threadId, [
-    ...messages,
-    {
-      idempotencyKey: turnStartedKey(turnId),
-      createdAtMs: nowMs,
-      data: {
-        type: "turn_started" as const,
-        turnId,
-        inputMessageIds: rows.map(compat__personMessageId),
-        surface:
-          inputSource(first.source).kind === "slack"
-            ? ("slack" as const)
-            : ("api" as const),
+  await executor.transaction(async () => {
+    await createSqlThreadEventStore(executor, state).append(threadId, [
+      ...messages,
+      {
+        idempotencyKey: turnStartedKey(turnId),
+        createdAtMs: nowMs,
+        data: {
+          type: "turn_started" as const,
+          turnId,
+          inputMessageIds: rows.map(compat__personMessageId),
+          surface:
+            inputSource(first.source).kind === "slack"
+              ? ("slack" as const)
+              : ("api" as const),
+        },
       },
-    },
-    {
-      idempotencyKey: turnTerminalKey(turnId),
-      createdAtMs: nowMs,
-      data: {
-        type: "turn_completed" as const,
-        turnId,
-        outcome: "cancelled" as const,
+      {
+        idempotencyKey: turnTerminalKey(turnId),
+        createdAtMs: nowMs,
+        data: {
+          type: "turn_completed" as const,
+          turnId,
+          outcome: "cancelled" as const,
+        },
       },
-    },
-  ]);
+    ]);
+    await recordInputParticipants(
+      executor,
+      threadId,
+      rows.map(compat__personMessageId),
+    );
+  });
 }
 
 async function anyStarted(

@@ -3,6 +3,7 @@ import { truncateStatusText } from "@/chat/slack/status-format";
 import {
   applyPluginFormatMarkdown,
   type PluginMarkdownFormat,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/plugins/hooks/prompt";
 
 export function escapeSlackMrkdwnText(text: string): string {
@@ -373,6 +374,16 @@ export function slackMention(userId: string): string {
 }
 
 export const SLACK_USER_MENTION_RE = /<@([UW][A-Z0-9]+)(?:\|[^<>]*)?>/g;
+
+export function labelSlackMentions(
+  text: string,
+  names: ReadonlyMap<string, string>,
+): string {
+  return text.replace(SLACK_USER_MENTION_RE, (mention: string, id: string) => {
+    const name = names.get(id);
+    return name ? `<@${id}|${name.replace(/[<>|]/g, "")}>` : mention;
+  });
+}
 
 export function slackMentionedUserIds(text: string): string[] {
   return [

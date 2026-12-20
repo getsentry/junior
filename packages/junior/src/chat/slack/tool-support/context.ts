@@ -18,7 +18,7 @@ export interface SlackPostTarget {
   messageChannelId?: SlackChannelId | undefined;
   messageTs?: SlackMessageTs | undefined;
   threadTs?: SlackMessageTs | undefined;
-  answersInConversation?: true | undefined;
+  answersInThread?: true | undefined;
 }
 
 export interface SlackToolContext {
@@ -80,7 +80,7 @@ export function getSlackToolContext(
             threadTs: parseSlackMessageTs(location.threadTs),
             ...(context.turnTools.postsToLocation
               ? undefined
-              : { answersInConversation: true as const }),
+              : { answersInThread: true as const }),
           },
         }
       : undefined),

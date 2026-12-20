@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
+import { scrollTranscriptUntil } from "./inbox/scroll-until";
 
 const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 
@@ -48,6 +49,11 @@ test("downloads a large Slack file on request", async ({ page, dashboard }) => {
   const recording = page.getByRole("button", {
     name: "Download standup-recording.mp4",
   });
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    recording,
+    "up",
+  );
   await recording.scrollIntoViewIfNeeded();
   await expect(page.getByText("Too large to preview")).toHaveCount(2);
   await expect(
@@ -94,6 +100,11 @@ test("previews conversation images and pages through them", async ({
     }),
   ).toBeVisible();
   const inputImage = page.getByRole("img", { name: "input-chart.png" });
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    inputImage,
+    "up",
+  );
   await inputImage.scrollIntoViewIfNeeded();
   await expect(inputImage).toBeVisible();
   await inputImage.click();
@@ -174,4 +185,46 @@ test("previews conversation images and pages through them", async ({
   await screenshot(page, "conversation-attachment-zoom");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
+});
+
+test("renders an HTML page that Junior sends inline", async ({
+  page,
+  dashboard,
+}) => {
+  await page.goto(
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
+  );
+  const frame = page.getByTitle("Empty state options");
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    frame,
+    "up",
+  );
+  await frame.scrollIntoViewIfNeeded();
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  const content = frame.contentFrame();
+  await expect(
+    content.getByRole("heading", { name: "No automations yet" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await content.getByRole("tab", { name: "B · Guided" }).click();
+  await expect(
+    content.getByRole("heading", { name: "Set up your first automation" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await screenshot(page, "conversation-html-page");
+
+  await page
+    .getByRole("button", { name: "View source of empty-state-options.html" })
+    .click();
+  const source = page.getByRole("dialog", {
+    name: "empty-state-options.html",
+  });
+  await expect(source.getByText("Read about automations")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
 });

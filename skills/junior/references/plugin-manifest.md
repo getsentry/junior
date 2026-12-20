@@ -76,7 +76,7 @@ credential leases from hooks. Do not put `plugin-managed` in `plugin.yaml`;
 manifest credential declarations are for generic OAuth bearer credentials.
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 
 export const plugins = defineJuniorPlugins([githubPlugin()]);

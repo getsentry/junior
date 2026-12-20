@@ -6,6 +6,7 @@ node_modules
 .env.local
 .playwright
 *.tsbuildinfo
+.tsbuild/
 .vercel
 .env*.local
 dist/

@@ -134,6 +134,7 @@ import type { TranscriptViewMode } from "../../threads/transcriptRenderModel";
 import {
   ArtifactPreviewPanel,
   OpenArtifactPreviewContext,
+  PublishedArtifactPanel,
 } from "../../threads/ArtifactPreviewPanel";
 import { ArtifactCommentsContext } from "../../threads/artifactComments";
 import { useArtifactPreview } from "../../threads/useArtifactPreview";
@@ -167,18 +168,22 @@ export function ThreadPage(props: {
   const { closeDetails, closedByReader, detailsOpen, openDetails, reviewOpen } =
     useThreadDetailsOpen(eventOpen);
   const [turnContext, setTurnContext] = useState<TurnContextSelection>();
-  const [preview, setPreview, artifactComments, editing, setEditing] =
-    useArtifactPreview(props.threadId, props.detail.data);
+  const [
+    preview,
+    setPreview,
+    artifactComments,
+    editing,
+    setEditing,
+    published,
+  ] = useArtifactPreview(props.threadId, props.detail.data);
   const [memoryJumpSeq, setMemoryJumpSeq] = useState<number>();
   const [revealSeq, setRevealSeq] = useState<number>();
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string | undefined }
   >();
-  const [revealConversationId, setRevealConversationId] = useState(
-    props.threadId,
-  );
-  if (revealConversationId !== props.threadId) {
-    setRevealConversationId(props.threadId);
+  const [revealThreadId, setRevealThreadId] = useState(props.threadId);
+  if (revealThreadId !== props.threadId) {
+    setRevealThreadId(props.threadId);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
@@ -195,7 +200,8 @@ export function ThreadPage(props: {
     !eventOpen &&
     !turnContext &&
     !quickQuestion.thread &&
-    !preview;
+    !preview &&
+    !published;
   const zen = useZenMode();
   const detailsShown = showDetails && !zen.active;
   useLayoutEffect(() => {
@@ -261,7 +267,7 @@ export function ThreadPage(props: {
     if (archived) {
       void navigate(props.listPath ?? "/", {
         state: {
-          archivedConversation: conversation!,
+          archivedThread: conversation!,
         } satisfies ArchivedFromThreadState,
       });
     }
@@ -335,14 +341,14 @@ export function ThreadPage(props: {
     hasPreviousPage: history.hasPreviousPage,
     unread: holdShown ? undefined : readAtOpen.unread,
   });
-  const feedConversation = conversations.find((item) => item.id === threadId);
+  const feedThread = conversations.find((item) => item.id === threadId);
   const conversation = applyPendingArchiveUpdate(
-    threadFromDetail(detail.data) ?? feedConversation,
+    threadFromDetail(detail.data) ?? feedThread,
     props.pendingArchiveUpdate,
   );
-  const conversationDetail = detail.data;
+  const threadDetail = detail.data;
   const menuState = spaceRootMenuState(
-    { conversation, detail: conversationDetail },
+    { conversation, detail: threadDetail },
     spaceRoot ? rootSpace : undefined,
   );
   const archived = Boolean(menuState.conversation?.archivedAt);
@@ -354,7 +360,7 @@ export function ThreadPage(props: {
   const indicatorState = conversation
     ? statusIndicatorState(conversation)
     : undefined;
-  const links = threadLinks(conversationDetail);
+  const links = threadLinks(threadDetail);
   const title =
     (spaceRoot ? rootSpace?.name : undefined) ??
     threadDetailTitle(detail.data) ??
@@ -533,7 +539,7 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
-        conversationId={threadId}
+        threadId={threadId}
         editing={editing}
         onClose={() => setPreview(undefined)}
         lastEventSeq={props.detail.data?.events.at(-1)?.seq}
@@ -541,6 +547,11 @@ export function ThreadPage(props: {
         working={conversation?.status === "working"}
       />
     </ArtifactCommentsContext>
+  ) : published ? (
+    <PublishedArtifactPanel
+      card={published}
+      onClose={() => setPreview(undefined)}
+    />
   ) : (
     <>
       {detailsShown ? (
@@ -548,7 +559,7 @@ export function ThreadPage(props: {
           <ThreadDetailsPanel
             conversation={conversation}
             threadId={threadId}
-            detail={conversationDetail}
+            detail={threadDetail}
             highlightReview={reviewOpen}
             links={links}
             memoryList={memoryList}
@@ -603,9 +614,10 @@ export function ThreadPage(props: {
       className="grid h-full min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]"
     >
       <ThreadSidePanelLayout
-        sideWidth={preview ? "preview" : "details"}
+        sideWidth={preview || published ? "preview" : "details"}
         side={
           preview ||
+          published ||
           detailsShown ||
           showEvent ||
           turnContext ||
@@ -617,7 +629,7 @@ export function ThreadPage(props: {
         <ChatLayout
           header={
             <ThreadHeader
-              agentTree={conversationDetail?.agentTree}
+              agentTree={threadDetail?.agentTree}
               archived={archived}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
@@ -684,7 +696,7 @@ export function ThreadPage(props: {
                 threadId,
                 detail: menuState.detail,
                 eventLogOpen: view === "raw",
-                getMarkdown: conversationDetail
+                getMarkdown: threadDetail
                   ? async () =>
                       buildThreadMarkdown(
                         await detail.loadCompleteTranscript(),
@@ -728,7 +740,7 @@ export function ThreadPage(props: {
           overlay={
             view === "rich" && !transcriptPending && outlineEvents ? (
               <ThreadOutline
-                conversation={conversationDetail}
+                conversation={threadDetail}
                 threadId={threadId}
                 events={outlineEvents}
                 onSelect={selectOutlineItem}
@@ -828,6 +840,7 @@ export function ThreadPage(props: {
                 live={live}
                 onEngage={engageComposer}
                 onFocusRequestDone={setReplyFocusDoneKey}
+                onOpenTask={subagent.open}
                 onPinRequest={requestPin}
                 ref={replyRef}
                 view={view}

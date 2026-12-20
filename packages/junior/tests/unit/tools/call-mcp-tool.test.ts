@@ -44,7 +44,7 @@ describe("callMcpTool", () => {
     });
     expect(execute).toHaveBeenCalledWith(
       { query: "hello" },
-      { conversationPrivacy: "private" },
+      { threadPrivacy: "private" },
     );
   });
 
@@ -159,12 +159,12 @@ describe("callMcpTool", () => {
         tool_name: "mcp__demo__ping",
         arguments: { query: "hello" },
       },
-      { conversationPrivacy: "public" },
+      { threadPrivacy: "public" },
     );
 
     expect(execute).toHaveBeenCalledWith(
       { query: "hello" },
-      { conversationPrivacy: "public" },
+      { threadPrivacy: "public" },
     );
   });
 
@@ -235,6 +235,7 @@ describe("callMcpTool schema disclosure", () => {
     const manager = {
       activateProvider: vi.fn(async () => true),
       getAvailableProviderCatalog: () => [],
+      isAuthorizationPending: () => false,
       getActiveToolCatalog: () => tools,
       getResolvedActiveTools: () => tools,
     };

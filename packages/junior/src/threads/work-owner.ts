@@ -20,23 +20,26 @@ async function readRootActorIdentity(
     : undefined;
 }
 
+export type WorkOwnerInput = {
+  actor?: Actor | undefined;
+  threadId: string | undefined;
+  resolveActor: () => Promise<{ identity: Identity; user?: User } | undefined>;
+};
+
 export async function resolveWorkOwner(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  input: {
-    actor?: Actor | undefined;
-    conversationId: string;
-    resolveActor: () => Promise<
-      { identity: Identity; user?: User } | undefined
-    >;
-  },
+  input: WorkOwnerInput,
 ): Promise<PluginWorkOwner | undefined> {
-  const { actor, conversationId } = input;
+  const { actor, threadId } = input;
   if (actor && actor.platform !== "system") {
     return { kind: "person", actor, ...(await input.resolveActor()) };
   }
-  const root = await readRootActorIdentity(app, conversationId);
+  const eventAuthor = await input.resolveActor();
+  if (eventAuthor?.user) return { kind: "person", ...eventAuthor };
+  if (!threadId) return undefined;
+  const root = await readRootActorIdentity(app, threadId);
   if (root) return { kind: "person", ...root };
-  const run = await readRootAutomationRun(app, conversationId);
+  const run = await readRootAutomationRun(app, threadId);
   if (!run) return undefined;
   const url = getDashboardTaskLink(app, run.automationId);
   return {

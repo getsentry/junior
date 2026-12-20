@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
 import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
 import { locationSchema, type Location } from "@/threads/location";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -11,7 +11,7 @@ import { juniorThreads } from "@/db/schema";
 
 export async function readTurnThread(
   { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   requester: { source: Source | undefined },
 ) {
   const [conversation] = await executor
@@ -19,20 +19,22 @@ export async function readTurnThread(
     .select({
       kind: juniorThreads.kind,
       location: juniorThreads.location,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, turn.conversationId));
+    .where(eq(juniorThreads.threadId, turn.threadId));
   return {
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,
-    parentConversationId: conversation?.parentConversationId ?? undefined,
+    parentThreadId: conversation?.parentThreadId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
-      kind: conversation ? threadKindFromRow(conversation) : "thread",
-      hasParent: Boolean(conversation?.parentConversationId),
+      kind: conversation
+        ? threadKindOf(conversation.kind, conversation.parentThreadId)
+        : "thread",
+      hasParent: Boolean(conversation?.parentThreadId),
       personInput: requester.source ? isPersonSource(requester.source) : false,
     }),
   };

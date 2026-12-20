@@ -10,28 +10,21 @@ extension JSONDecoder {
       if let date = Date.junior(text) { return date }
       throw DecodingError.dataCorruptedError(in: container, debugDescription: "Bad date \(text)")
     }
-    // MCP names a Conversation a Thread. Read its keys as the models name them.
-    decoder.keyDecodingStrategy = .custom { path in
-      let key = path[path.count - 1]
-      guard let renamed = threadKeys[key.stringValue] else { return key }
-      return WireKey(stringValue: renamed)
-    }
     return decoder
   }
 }
 
-/// The model key of each MCP key that says Thread.
-private let threadKeys = [
-  "thread": "conversation", "threads": "conversations", "threadId": "conversationId",
-  "threadIds": "conversationIds", "rootThreadId": "rootConversationId", "lastThreadId": "lastConversationId",
-  "parentThreadId": "parentConversationId",
-]
+extension CodingUserInfoKey {
+  /// The base URL of the server that sent a REST payload. A model builds the
+  /// dashboard links that REST leaves out from it.
+  static let juniorBaseURL = CodingUserInfoKey(rawValue: "juniorBaseURL")!
+}
 
-private struct WireKey: CodingKey {
-  var stringValue: String
-  var intValue: Int? { nil }
-  init(stringValue: String) { self.stringValue = stringValue }
-  init?(intValue: Int) { nil }
+/// The dashboard link at `path` on the server that sent the payload, or nil
+/// when the decoder has no server.
+func dashboardLink(_ decoder: Decoder, _ path: String) -> String? {
+  guard let base = decoder.userInfo[.juniorBaseURL] as? URL else { return nil }
+  return URL(string: path, relativeTo: base)?.absoluteString
 }
 
 extension Date {

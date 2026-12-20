@@ -8,19 +8,20 @@ import {
   type ThreadReportEvent,
   type ThreadSummaryReport,
 } from "@/threads/schema/thread";
-import {
-  MAX_INPUT_ATTACHMENTS,
-  type MessageAttachment,
-} from "@/chat/attachments/input";
+import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { readThreadAuthors } from "@/threads/participants";
+import { readMessageReactions } from "@/threads/reactions";
+import { encodeThreadCursor } from "@/threads/cursor";
+import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
+import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
 export const mcpThreadSchema = z
   .object({
@@ -192,10 +193,7 @@ function mcpAuthor(
   return {
     ...(author ? { author } : undefined),
     ...(photo?.startsWith(AVATAR_PATH_PREFIX)
-      ? {
-          authorAvatarUrl:
-            MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-        }
+      ? { authorAvatarUrl: photo }
       : undefined),
   };
 }
@@ -224,6 +222,12 @@ export const mcpMessageSchema = z
     authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    reactions: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
+      ),
     cards: z
       .array(z.object({ plugin: z.string(), key: z.string() }).strict())
       .optional()
@@ -242,6 +246,70 @@ export const mcpMessageSchema = z
   .strict();
 
 export type McpMessage = z.output<typeof mcpMessageSchema>;
+
+export async function withMcpReactions(
+  db: JuniorDatabase,
+  threadId: string,
+  messages: McpMessage[],
+): Promise<McpMessage[]> {
+  const reactions = await readMessageReactions(
+    db,
+    threadId,
+    messages.map((message) => message.messageId),
+  );
+  return messages.map((message) => {
+    const emojis = reactions.get(message.messageId);
+    return emojis ? { ...message, reactions: emojis } : message;
+  });
+}
+
+export const mcpToolMessageSchema = z
+  .object({
+    seq: z
+      .number()
+      .int()
+      .describe("Position in the transcript. markThreadRead takes this value."),
+    messageId: z
+      .string()
+      .describe(
+        "For a message that you sent, the `messageId` that sendMessage or createThread returned.",
+      ),
+    createdAt: z.string(),
+    role: z.enum(["assistant", "user"]),
+    author: z.string().optional(),
+    text: z.string(),
+    attachments: mcpAttachmentsSchema,
+    reactions: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
+      ),
+  })
+  .strict();
+
+type McpToolMessage = z.output<typeof mcpToolMessageSchema>;
+
+function mcpToolMessage(message: McpMessage): McpToolMessage {
+  return {
+    seq: message.seq,
+    messageId: message.messageId,
+    createdAt: message.createdAt,
+    role: message.role,
+    ...(message.author ? { author: message.author } : undefined),
+    text: message.text,
+    ...(message.attachments ? { attachments: message.attachments } : undefined),
+    ...(message.reactions ? { reactions: message.reactions } : undefined),
+  };
+}
+
+export function mcpToolMessages(
+  messages: readonly McpMessage[],
+): McpToolMessage[] {
+  return messages
+    .filter((message) => message.text || message.attachments)
+    .map(mcpToolMessage);
+}
 
 export function mcpMessages(
   events: readonly ThreadReportEvent[],
@@ -276,28 +344,9 @@ export function mcpMessages(
 export const mcpMessageTextSchema = z
   .string()
   .trim()
+  .min(1)
   .max(32_000)
-  .describe("Message text. It can be empty when the message attaches files.");
-
-export const mcpUploadIdsSchema = z
-  .array(z.string().min(1).max(64))
-  .max(MAX_INPUT_ATTACHMENTS)
-  .describe(
-    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
-  );
-
-export function mcpSendInputError(input: {
-  idempotencyKey?: string;
-  message: string;
-  uploadIds?: readonly string[];
-}): string | undefined {
-  if (!input.uploadIds?.length) {
-    return input.message ? undefined : "Add a message or a file.";
-  }
-  return input.idempotencyKey
-    ? undefined
-    : "Pass the `idempotencyKey` that reserved the uploads.";
-}
+  .describe("Message text.");
 
 export const mcpIdempotencyKeySchema = z
   .string()
@@ -323,25 +372,64 @@ const mcpPendingMessageSchema = z
   })
   .strict();
 
+const pendingMessagesDescription =
+  "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.";
+
 export const mcpPendingMessagesSchema = z
   .array(mcpPendingMessageSchema)
-  .describe(
-    "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.",
-  );
+  .describe(pendingMessagesDescription);
 
-export const mcpAuthorizationSchema = z
+type McpPendingMessage = z.output<typeof mcpPendingMessageSchema>;
+
+const mcpToolPendingMessageSchema = z
   .object({
-    label: z.string(),
-    url: z.string(),
+    messageId: z.string(),
+    createdAt: z.string(),
+    author: z.string().optional(),
+    text: z.string(),
+    attachments: mcpAttachmentsSchema,
+    delivery: threadPendingMessageDeliverySchema.describe(
+      "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step.",
+    ),
   })
-  .strict()
+  .strict();
+
+export const mcpToolPendingMessagesSchema = z
+  .array(mcpToolPendingMessageSchema)
+  .describe(pendingMessagesDescription);
+
+type McpToolPendingMessage = z.output<typeof mcpToolPendingMessageSchema>;
+
+export function mcpToolPendingMessage(
+  message: McpPendingMessage,
+): McpToolPendingMessage {
+  return {
+    messageId: message.messageId,
+    createdAt: message.createdAt,
+    ...(message.author ? { author: message.author } : undefined),
+    text: message.text,
+    ...(message.attachments ? { attachments: message.attachments } : undefined),
+    delivery: message.delivery,
+  };
+}
+
+export const mcpAuthorizationsSchema = z
+  .array(
+    z
+      .object({
+        label: z.string(),
+        url: z.string(),
+      })
+      .strict(),
+  )
+  .min(1)
   .describe(
-    "Set when a turn waits for you to connect an account. Open `url` in a browser to continue.",
+    "Set when a turn waits for you to connect accounts, one entry for each account. Open each `url` in a browser to continue.",
   );
 
 type McpPendingWork = {
   pendingMessages: z.output<typeof mcpPendingMessagesSchema>;
-  authorization?: z.output<typeof mcpAuthorizationSchema>;
+  authorizations?: z.output<typeof mcpAuthorizationsSchema>;
 };
 
 export async function readMcpPendingWork(
@@ -370,21 +458,16 @@ export async function readMcpPendingWork(
       },
     ];
   });
-  const authorization = report?.authorization;
+  const authorizations = report?.authorizations?.map(
+    ({ label, authorizationUrl }) => ({ label, url: authorizationUrl }),
+  );
   return {
     pendingMessages,
-    ...(authorization
-      ? {
-          authorization: {
-            label: authorization.label,
-            url: authorization.authorizationUrl,
-          },
-        }
-      : undefined),
+    ...(authorizations ? { authorizations } : undefined),
   };
 }
 
-export async function readMcpPendingWorkAfterSend(
+async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   threadId: string,
@@ -399,11 +482,35 @@ export async function readMcpPendingWorkAfterSend(
   }
 }
 
+export async function readSentMessageFollowUp(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  user: User,
+  accepted: AcceptedThreadMessage,
+  lastSeq: number,
+) {
+  const { messageId, threadId } = accepted;
+  const messageSeq =
+    accepted.status === "duplicate"
+      ? await readThreadMessageEventSeq(app.sql, threadId, messageId)
+      : undefined;
+  return {
+    ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
+    cursor: encodeThreadCursor(app, {
+      threadId,
+      seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
+    }),
+    url: getDashboardThreadLink(app, threadId),
+  };
+}
+
 export const mcpCursorSchema = z
   .string()
   .describe(
     "Pass as `after` to getThread to read the messages that come after this point.",
   );
+
+const acceptedPendingMessagesDescription =
+  "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.";
 
 export const mcpAcceptedMessageSchema = {
   threadId: z.string(),
@@ -417,10 +524,31 @@ export const mcpAcceptedMessageSchema = {
     .describe("`duplicate` when the idempotency key was already used."),
   pendingMessages: mcpPendingMessagesSchema
     .optional()
-    .describe(
-      "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.",
-    ),
-  authorization: mcpAuthorizationSchema.optional(),
+    .describe(acceptedPendingMessagesDescription),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
   url: z.string().optional().describe("Dashboard link."),
 };
+
+export const mcpToolAcceptedMessageSchema = z.object({
+  ...mcpAcceptedMessageSchema,
+  pendingMessages: mcpToolPendingMessagesSchema
+    .optional()
+    .describe(acceptedPendingMessagesDescription),
+});
+
+export function mcpToolAcceptedMessage<
+  T extends { pendingMessages?: McpPendingMessage[] },
+>({
+  pendingMessages,
+  ...accepted
+}: T): Omit<T, "pendingMessages"> & {
+  pendingMessages?: McpToolPendingMessage[];
+} {
+  return {
+    ...accepted,
+    ...(pendingMessages
+      ? { pendingMessages: pendingMessages.map(mcpToolPendingMessage) }
+      : undefined),
+  };
+}

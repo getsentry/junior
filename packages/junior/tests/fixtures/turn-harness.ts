@@ -1,4 +1,5 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
@@ -62,7 +63,6 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -77,7 +77,6 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
     {
       executor: appContext.sql,
       app,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     },
     app.config.bot,
   );
@@ -144,7 +143,7 @@ type HarnessInput = {
 };
 
 export type TurnHarness = {
-  conversationId: string;
+  threadId: string;
   location: SlackLocation;
   engineCtx: HostEngineContext;
   queue: InProcessQueue;
@@ -174,19 +173,19 @@ export async function createTurnHarness(
   {
     tools = [],
     leaseMs = LEASE_MS,
-    conversationId: givenConversationId,
+    threadId: givenThreadId,
     attachmentStorage,
   }: {
     tools?: ToolDefinition[] | TestToolsBuilder;
     leaseMs?: number;
-    conversationId?: string;
+    threadId?: string;
     attachmentStorage?: AttachmentStorage;
   } = {},
 ): Promise<TurnHarness> {
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
-  const threadId = givenConversationId ?? `slack:C123:${threadTs}`;
+  const threadId = givenThreadId ?? `slack:C123:${threadTs}`;
   const location: SlackLocation = {
     id: "location:slack:T123:C123",
     provider: "slack",
@@ -211,7 +210,7 @@ export async function createTurnHarness(
     const parentThreadId = `parent:${randomUUID()}`;
     await db.insert(juniorThreads).values(
       buildJuniorSqlThread({
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         kind: "thread",
         destination: null,
         actor: null,
@@ -220,10 +219,10 @@ export async function createTurnHarness(
     await db
       .update(juniorThreads)
       .set({
-        parentConversationId: parentThreadId,
-        rootConversationId: parentThreadId,
+        parentThreadId,
+        rootThreadId: parentThreadId,
       })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     return parentThreadId;
   }
   const actorIdentityId = await addActor();
@@ -243,7 +242,7 @@ export async function createTurnHarness(
     .onConflictDoNothing();
   await db.insert(juniorThreads).values(
     buildJuniorSqlThread({
-      conversationId: threadId,
+      threadId,
       location,
       kind: "thread",
       destination: null,
@@ -263,6 +262,7 @@ export async function createTurnHarness(
     owner: "worker-a",
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql, app },
       app.config.bot,
@@ -279,17 +279,11 @@ export async function createTurnHarness(
       ),
       attachmentStorage,
       delivery: recording.delivery,
-      compat__mainWorkQueue: createVercelThreadWorkQueue(app),
     }),
   );
   queue.mount(
     TURN_ENDED_TOPIC,
-    turnEndedConsumer(
-      engineCtx,
-      recording.delivery,
-      app,
-      createVercelThreadWorkQueue(app),
-    ),
+    turnEndedConsumer(engineCtx, recording.delivery, app),
   );
   queue.mount(
     TURN_SETTLED_TOPIC,
@@ -308,7 +302,6 @@ export async function createTurnHarness(
       engineCtx,
       recording.delivery,
       app.config.bot.name,
-      createVercelThreadWorkQueue(app),
     ),
   );
 
@@ -351,7 +344,7 @@ export async function createTurnHarness(
     const destination =
       input.destination === undefined ? slackDestination : input.destination;
     await appendInput(engineCtx, {
-      conversationId: threadId,
+      threadId,
       actorIdentityId: actor,
       groupKey: turnGroupKey(actor, source),
       payload,
@@ -371,7 +364,7 @@ export async function createTurnHarness(
 
   async function inputTurn(input: AppendedInput) {
     const turn = await findInputTurn(engineCtx, {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: input.idempotencyKey,
     });
     return turn?.turnId;
@@ -408,7 +401,7 @@ export async function createTurnHarness(
       })
       .where(
         and(
-          eq(juniorTurns.conversationId, threadId),
+          eq(juniorTurns.threadId, threadId),
           or(
             isNotNull(juniorTurns.notBefore),
             isNotNull(juniorTurns.waitUntil),
@@ -420,7 +413,7 @@ export async function createTurnHarness(
       .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` })
       .where(
         and(
-          eq(juniorTurnOutbox.conversationId, threadId),
+          eq(juniorTurnOutbox.threadId, threadId),
           isNotNull(juniorTurnOutbox.nextAttemptAt),
         ),
       );
@@ -456,7 +449,7 @@ export async function createTurnHarness(
     );
 
   return {
-    conversationId: threadId,
+    threadId,
     location,
     engineCtx,
     queue,

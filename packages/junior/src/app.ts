@@ -2,7 +2,6 @@ import { Hono, type Context } from "hono";
 import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
-import { executeAgentRun } from "@/chat/agent";
 import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
@@ -40,38 +39,21 @@ import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
+import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
+import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
+import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
-import {
-  DELETE as sandboxEgressSignalsDELETE,
-  GET as sandboxEgressSignalsGET,
-} from "@/handlers/sandbox-egress-signals";
+import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
 import {
   JUNIOR_AUTO_ARCHIVE_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE,
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
 } from "@/deployment";
-import {
-  consumeThreadQueueMessage,
-  createVercelThreadWorkCallback,
-} from "@/chat/task-execution/vercel-callback";
-import type {
-  ThreadQueueMessage,
-  ThreadWorkQueue,
-} from "@/chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { bindMessageAgent } from "@/chat/child-agents/message";
-import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import {
-  compat__coreChildInbox,
-  compat__messageOnTargetEngine,
-  compat__spawnOnTargetEngine,
-} from "@/turn-steps/compat__agent-intake";
-import { appendCoreAgentInput } from "@/turn-steps/ingress";
 import {
   createVercelPluginTaskCallback,
   createVercelPluginTaskSender,
@@ -92,19 +74,15 @@ import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   createVercelBackgroundCompactionQueue,
   type BackgroundCompactionMessage,
   type BackgroundCompactionQueue,
 } from "@/chat/services/background-compaction-queue";
-import {
-  createProductionThreadWorkOptions,
-  createProductionSlackWebhookServices,
-} from "@/chat/app/production";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import type { ThreadWorkCallbackOptions } from "@/chat/app/thread-work";
-import { createAgentRunner } from "@/chat/runtime/agent-runner";
 import {
   createArtifactOpenRoute,
   handleArtifactSignIn,
@@ -122,9 +100,12 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
-import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import {
+  mountOAuthRoutes,
+  OAUTH_ROUTE_PATHS,
+  oauthConsentRoutes,
+} from "@/api/oauth/route";
 import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
@@ -173,13 +154,6 @@ export interface JuniorAppOptions extends BotModelConfig {
     autoJoinNewChannels?: boolean;
   };
   configDefaults?: Record<string, unknown>;
-  conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
-  conversationWorkQueue?: (
-    consume: (
-      message: ThreadQueueMessage,
-      delivery: { messageId: string },
-    ) => Promise<void>,
-  ) => ThreadWorkQueue;
   pluginTaskQueue?: (
     consume: (
       message: PluginTaskQueueMessage,
@@ -204,7 +178,7 @@ export interface JuniorAppOptions extends BotModelConfig {
     vcpus?: number | undefined;
     egressTracePropagationDomains?: string[] | undefined;
   };
-  turnEngine?: "main" | "core" | undefined;
+  turnEngine?: "core" | undefined;
   waitUntil?: WaitUntilFn;
 }
 
@@ -272,7 +246,6 @@ function appConfigInput(
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
     },
-    turnEngine: options?.turnEngine,
   };
 }
 
@@ -389,12 +362,7 @@ async function mountApp({
   shouldValidatePluginCatalog,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
-  const events = createEventAppPublisher(context, {
-    conversationWork: () => ({
-      ...getThreadWorkOptions(),
-      queue: threadWorkQueue,
-    }),
-  });
+  const events = createEventAppPublisher(context);
   const sandboxEgressTracePropagationDomains =
     normalizeSandboxEgressTracePropagationDomains(
       options?.sandbox?.egressTracePropagationDomains,
@@ -408,9 +376,7 @@ async function mountApp({
         "allowedDomains is empty, so any Slack workspace member can use the bot",
     });
   }
-  const dispatchForIdentity = createIdentityDispatcher(context, {
-    conversationWorkQueue: () => threadWorkQueue,
-  });
+  const dispatchForIdentity = createIdentityDispatcher(context);
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
       ? resolveSignInAuthConfig(
@@ -446,16 +412,6 @@ async function mountApp({
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
-  const providedThreadWork = options?.conversationWork?.(context);
-  const threadWorkQueue: ThreadWorkQueue =
-    providedThreadWork?.queue ??
-    options?.conversationWorkQueue?.((message, delivery) =>
-      consumeThreadQueueMessage(context, message, {
-        ...getThreadWorkOptions(),
-        messageId: delivery.messageId,
-      }),
-    ) ??
-    createVercelThreadWorkQueue(context);
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
       app: context,
@@ -473,58 +429,6 @@ async function mountApp({
       processBackgroundCompaction(context, message),
     ) ?? createVercelBackgroundCompactionQueue(context);
   const { attachmentStorage } = context;
-  const agentRunner = createAgentRunner(executeAgentRun, {
-    app: context,
-    attachmentStorage,
-    backgroundCompactionQueue,
-    bindMessageAgent: (request) =>
-      compat__messageOnTargetEngine(context, request.conversationId, {
-        core: bindMessageAgent(context, request, {
-          agentInbox: async (message, childActor) =>
-            await appendCoreAgentInput(context, message, {
-              childActor,
-              senderTurnId: request.turnId,
-            }),
-          queue: threadWorkQueue,
-          turnInbox: compat__coreChildInbox(context),
-        }),
-        main: bindMessageAgent(context, request, {
-          queue: threadWorkQueue,
-        }),
-      }),
-    bindSpawnAgent: (request) =>
-      compat__spawnOnTargetEngine(context, request.conversationId, {
-        core: bindSpawnAgent(context, request, {
-          maxAgentDepth: config.bot.maxAgentDepth,
-          turnInbox: compat__coreChildInbox(context),
-        }),
-        main: bindSpawnAgent(context, request, {
-          maxAgentDepth: config.bot.maxAgentDepth,
-          queue: threadWorkQueue,
-        }),
-      }),
-    conversationWorkQueue: threadWorkQueue,
-    tracePropagation,
-  });
-  const runtimeServiceOverrides = {
-    agentRunner,
-    sandbox: { tracePropagation },
-    visionContext: { attachmentStorage },
-  };
-  let threadWorkOptions: ThreadWorkCallbackOptions | undefined;
-  const getThreadWorkOptions = (): ThreadWorkCallbackOptions => {
-    threadWorkOptions ??=
-      providedThreadWork ??
-      createProductionThreadWorkOptions({
-        agentRunner,
-        app: context,
-        queue: threadWorkQueue,
-        sendPluginTask,
-        services: runtimeServiceOverrides,
-        waitUntil,
-      });
-    return threadWorkOptions;
-  };
   let acpRuntime:
     | {
         handleRequest(request: Request): Promise<Response>;
@@ -533,7 +437,6 @@ async function mountApp({
     | undefined;
   const getAcpRuntime = () => {
     if (acpRuntime) return acpRuntime;
-    const work = getThreadWorkOptions();
     const state = context.state;
     acpRuntime = {
       handleRequest: createAcpHttpHandler({
@@ -541,16 +444,21 @@ async function mountApp({
           ? {
               browserAuth: {
                 agentName: config.bot.name,
+                findUser: async (email) =>
+                  isAllowedDomain(parseEmail(email)?.domain, {
+                    allowedDomains,
+                    ifNoDomains: "allow",
+                  })
+                    ? await findUserByEmail(context, email)
+                    : undefined,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
           : undefined),
         conversations: createAcpThreads(context, {
-          conversationStore: work.conversationStore,
           coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
-          queue: threadWorkQueue,
           state,
         }),
         onError: (error, event, attributes) =>
@@ -563,18 +471,11 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const mcpConsentRoute: AuthenticatedRoute = {
-    handler: (request, user) =>
-      handleMcpConsentPage({
-        agentName: config.bot.name,
-        baseURL: context.config.deployment.baseUrl,
-        request,
-        state: context.state,
-        user,
-      }),
-    method: ["GET", "POST"],
-    path: MCP_CONSENT_PATH,
-  };
+  const consentRoutes = oauthConsentRoutes({
+    agentName: config.bot.name,
+    baseURL: context.config.deployment.baseUrl,
+    state: context.state,
+  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -603,7 +504,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? consentRoutes : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -617,7 +518,9 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
@@ -625,11 +528,10 @@ async function mountApp({
     ? createSignInAuth(context, signInConfig)
     : undefined;
   const slackWebhookServices = {
-    ...createProductionSlackWebhookServices({
-      app: context,
-      queue: threadWorkQueue,
-      services: runtimeServiceOverrides,
-    }),
+    app: context,
+    getSlackAdapter: () => context.slackAdapter(),
+    getUserTokenStore: () => createUserTokenStore(context),
+    threadStore: context.stores.threads,
     autoJoinNewChannels: options?.slack?.autoJoinNewChannels === true,
   };
 
@@ -687,10 +589,13 @@ async function mountApp({
         app: context,
         baseURL: context.config.deployment.baseUrl,
         attachmentStorage,
-        queue: threadWorkQueue,
         state: context.state,
       });
       return handleMcpRequest(c.req.raw);
+    });
+    mountOAuthRoutes(app, {
+      baseURL: context.config.deployment.baseUrl,
+      state: context.state,
     });
   }
   mountRoutes(app, pluginRoutes);
@@ -701,7 +606,6 @@ async function mountApp({
       app: context,
       auth: signInAuth,
       authenticatedRoutes,
-      conversationWorkQueue: threadWorkQueue,
       dashboard:
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
@@ -723,18 +627,23 @@ async function mountApp({
     );
   }
 
+  app.get(OAUTH_GATEWAY_ROUTE, async (c) => {
+    const session = await signInAuth?.getSession(c.req.raw);
+    const signedInUser = session?.user.emailVerified
+      ? await findUserByEmail(context, session.user.email)
+      : undefined;
+    return await oauthGatewayGET(context, c.req.raw, c.req.param("link"), {
+      botName: context.config.bot.name,
+      signedInUser,
+    });
+  });
+
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
-    return mcpOauthCallbackGET(
-      context,
-      c.req.raw,
-      c.req.param("provider"),
-      waitUntil,
-      {
-        botName: context.config.bot.name,
-        conversationWorkQueue: threadWorkQueue,
-        engineCtx,
-      },
-    );
+    return mcpOauthCallbackGET(context, c.req.raw, c.req.param("provider"), {
+      botName: context.config.bot.name,
+      callback: "gateway",
+      engineCtx,
+    });
   });
 
   app.get("/api/oauth/client-metadata/mcp/:provider", (c) =>
@@ -749,8 +658,8 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
+        callback: "gateway",
         catalog: context.catalog,
-        conversationWorkQueue: threadWorkQueue,
         engineCtx,
       },
     );
@@ -760,29 +669,15 @@ async function mountApp({
     return sandboxEgressSignalsGET(context, c.req.raw);
   });
 
-  app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(context, c.req.raw);
-  });
-
   app.post("/api/internal/local-oauth-credentials", (c) => {
     return receiveLocalOAuthCredential(context, c.req.raw);
   });
 
-  let agentContinuePOST:
-    | ReturnType<typeof createVercelThreadWorkCallback>
-    | undefined;
   let pluginTaskPOST:
     | ReturnType<typeof createVercelPluginTaskCallback>
     | undefined;
   const engineCtx = createEngineContext(context, {
     backgroundCompaction: { app: context, queue: backgroundCompactionQueue },
-  });
-  app.post(JUNIOR_THREAD_WORK_CALLBACK_ROUTE, (c) => {
-    agentContinuePOST ??= createVercelThreadWorkCallback(
-      context,
-      getThreadWorkOptions(),
-    );
-    return agentContinuePOST(c.req.raw);
   });
   app.post(JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE, (c) => {
     pluginTaskPOST ??= createVercelPluginTaskCallback({
@@ -802,10 +697,7 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) =>
-        processWorkspaceSnapshotJob(context, message, {
-          queue: threadWorkQueue,
-        }),
+      (message) => processWorkspaceSnapshotJob(context, message),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });
@@ -828,7 +720,6 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
-    conversationWorkQueue: threadWorkQueue,
     sendPluginTask,
     sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
@@ -839,13 +730,12 @@ async function mountApp({
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
       app: context,
-      conversationWorkQueue: threadWorkQueue,
       dispatchForIdentity,
       events,
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        if (context.config.conversationWorkEnabled) {
+        if (context.config.threadWorkEnabled) {
           await sweepTurns(engineCtx);
         } else {
           logWarn("conversation.work.recovery.disabled");

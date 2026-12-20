@@ -8,23 +8,19 @@ import {
   acpAuthMethod,
   ACP_AUTH_METHOD_ID,
   beginAcpAuthorization,
-  createAcpConnectionCredential,
-  expireAcpAuthorization,
+  completeAcpAuthorization,
+  cancelPendingAcpAuthorization,
   handleAcpAuthorizationResponse,
-  hasAcpConnectionCredential,
 } from "./auth";
 import {
   acceptAcpRequest,
-  createAcpConnection,
-  deleteAcpConnection,
   openAcpSse,
-  readAcpConnection,
-  type AcpConnection,
   type AcpPromptStreamOutput,
   type AcpRequestReceipt,
   type AcpStreamRoute,
 } from "./transport";
 import {
+  ACP_MODEL_ID,
   SESSION_HEADER_METHODS,
   acpConnectionIdSchema,
   acpInboundMessageSchema,
@@ -35,13 +31,32 @@ import {
   loadSessionParamsSchema,
   newSessionParamsSchema,
   promptParamsSchema,
+  setConfigOptionParamsSchema,
   type AcpCall,
   type AcpResponse,
   type CancelParams,
-  type LoadSessionParams,
   type PromptParams,
-  type SessionParams,
 } from "./schema";
+import {
+  ACP_LOOPBACK_METHOD,
+  ACP_LOOPBACK_META,
+  acpExchangeSchema,
+  acpLoopbackSchema,
+} from "./loopback";
+import {
+  ACP_REFRESH_METHOD,
+  ACP_REFRESH_META,
+  credentialHashSchema,
+} from "./connection";
+import {
+  createAcpConnection,
+  readAcpConnection,
+  deleteAcpConnection,
+  hasAcpConnectionCredential,
+  recordAcpPrompt,
+  refreshAcpConnection,
+  type AcpConnection,
+} from "./connection-state";
 import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
@@ -52,7 +67,11 @@ const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
 
 type AcpHttpHandlerOptions = {
-  browserAuth?: { agentName: string; baseURL?: string | undefined };
+  browserAuth?: {
+    agentName: string;
+    baseURL?: string | undefined;
+    findUser: (email: string) => Promise<User | undefined>;
+  };
   conversations: AcpThreads;
   onError?: ReportAcpError;
   state: AcpState;
@@ -60,10 +79,6 @@ type AcpHttpHandlerOptions = {
 };
 
 const urlElicitationCapabilitySchema = z.object({ url: z.object({}) });
-
-function authenticatedAcpUser(connection: AcpConnection): User | undefined {
-  return connection.user;
-}
 
 function supportsUrlElicitation(params: unknown): boolean {
   const parsed = initializeParamsSchema.safeParse(params);
@@ -84,13 +99,20 @@ function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   });
 }
 
-function rejectUnsupportedMcpServers(mcpServers: readonly unknown[]): void {
-  if (mcpServers.length > 0) {
-    throw acp.RequestError.invalidParams(
-      { field: "mcpServers" },
-      "Client MCP servers are not supported",
-    );
-  }
+function sessionConfigOptions(agentName: string | undefined) {
+  if (!agentName) return {};
+  return {
+    configOptions: [
+      {
+        category: "model",
+        currentValue: ACP_MODEL_ID,
+        id: "model",
+        name: "Model",
+        options: [{ name: agentName, value: ACP_MODEL_ID }],
+        type: "select",
+      },
+    ] satisfies acp.SessionConfigOption[],
+  };
 }
 
 function resourceLinkText(
@@ -156,29 +178,36 @@ function canonicalJson(value: unknown): unknown {
   );
 }
 
+function paramsWithoutMcpServers(params: unknown): unknown {
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("mcpServers" in params)
+  ) {
+    return params ?? null;
+  }
+  return { ...params, mcpServers: [] };
+}
+
 function requestKey(call: AcpCall & { id: acp.JsonRpcId }): string {
   const id =
     call.id === null
       ? "null"
       : `${typeof call.id}:${stableHex(String(call.id))}`;
   const payload = JSON.stringify(
-    canonicalJson({ method: call.method, params: call.params ?? null }),
+    canonicalJson({
+      method: call.method,
+      params: paramsWithoutMcpServers(call.params),
+    }),
   );
   return `${id}:${stableHex(payload)}`;
 }
 
+const sessionRouteSchema = z.object({ sessionId: acpSessionIdSchema });
+
 function sessionIdFromCall(call: AcpCall | undefined): string | undefined {
-  if (!call) return undefined;
-  const schema =
-    call.method === acp.methods.agent.session.load
-      ? loadSessionParamsSchema
-      : call.method === acp.methods.agent.session.prompt
-        ? promptParamsSchema
-        : call.method === acp.methods.agent.session.cancel
-          ? cancelParamsSchema
-          : undefined;
-  if (!schema) return undefined;
-  const parsed = schema.safeParse(call.params);
+  if (!call || !SESSION_HEADER_METHODS.has(call.method)) return undefined;
+  const parsed = sessionRouteSchema.safeParse(call.params);
   return parsed.success ? parsed.data.sessionId : undefined;
 }
 
@@ -259,16 +288,12 @@ async function createSession(args: {
   requestKey: string;
   user: User;
 }): Promise<string> {
-  const params = parseParams<SessionParams>(
-    newSessionParamsSchema,
-    args.call.params,
-  );
-  rejectUnsupportedMcpServers(params.mcpServers);
+  parseParams(newSessionParamsSchema, args.call.params);
   const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
-  await args.conversations.create({
-    conversationId: sessionId,
+  await args.conversations.reserve({
+    threadId: sessionId,
     user: args.user,
   });
   return sessionId;
@@ -287,7 +312,7 @@ async function acceptPrompt(args: {
     args.call.params,
   );
   const result = await args.conversations.prompt({
-    conversationId: params.sessionId,
+    threadId: params.sessionId,
     idempotencyKey: `${args.connection.nonce}:${args.requestKey}`,
     text: promptText(params.prompt),
     user: args.user,
@@ -314,6 +339,7 @@ async function acceptPrompt(args: {
 }
 
 async function createRequestReceipt(args: {
+  agentName: string | undefined;
   call: AcpCall & { id: acp.JsonRpcId };
   connection: AcpConnection;
   conversations: AcpThreads;
@@ -326,21 +352,23 @@ async function createRequestReceipt(args: {
       outputs: [
         {
           kind: "message",
-          message: resultMessage(args.call.id, { sessionId }),
+          message: resultMessage(args.call.id, {
+            sessionId,
+            ...sessionConfigOptions(args.agentName),
+          }),
         },
       ],
     };
   }
 
-  if (args.call.method === acp.methods.agent.session.load) {
-    const params = parseParams<LoadSessionParams>(
-      loadSessionParamsSchema,
-      args.call.params,
-    );
-    rejectUnsupportedMcpServers(params.mcpServers);
+  const load = args.call.method === acp.methods.agent.session.load;
+  if (load || args.call.method === acp.methods.agent.session.setConfigOption) {
+    const params = load
+      ? parseParams(loadSessionParamsSchema, args.call.params)
+      : parseParams(setConfigOptionParamsSchema, args.call.params);
     if (
       !(await args.conversations.hasAccess({
-        conversationId: params.sessionId,
+        threadId: params.sessionId,
         user: args.user,
       }))
     ) {
@@ -349,8 +377,14 @@ async function createRequestReceipt(args: {
     return {
       sessionId: params.sessionId,
       outputs: [
-        { kind: "replay" },
-        { kind: "message", message: resultMessage(args.call.id, {}) },
+        ...(load ? [{ kind: "replay" as const }] : []),
+        {
+          kind: "message",
+          message: resultMessage(
+            args.call.id,
+            sessionConfigOptions(args.agentName),
+          ),
+        },
       ],
     };
   }
@@ -379,7 +413,7 @@ async function handleCancelNotification(args: {
     args.call.params,
   );
   const result = await args.conversations.cancel({
-    conversationId: params.sessionId,
+    threadId: params.sessionId,
     user: args.user,
   });
   if (result === "not_found") {
@@ -427,7 +461,6 @@ async function handleInitialize(args: {
         "Remote authentication requires URL elicitation support",
       );
     }
-    const credential = createAcpConnectionCredential(args.request);
     const result = {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentCapabilities: {
@@ -443,13 +476,11 @@ async function handleInitialize(args: {
         : [],
       agentInfo: { name: "junior", version: args.version },
     } satisfies acp.InitializeResponse;
-    const connection = await createAcpConnection(
-      args.state,
-      credential.credentialHash,
-    );
+    const connection = await createAcpConnection(args.state, args.request);
     return jsonResponse(resultMessage(requestId, result), 200, {
       [ACP_CONNECTION_ID_HEADER]: connection.connectionId,
-      "Set-Cookie": credential.cookie,
+      "Set-Cookie": connection.cookie,
+      "Cache-Control": "no-store",
     });
   } catch (error) {
     if (!(error instanceof acp.RequestError)) throw error;
@@ -469,6 +500,19 @@ async function handleConnectedPost(args: {
 }): Promise<Response> {
   const requestId = args.call.id;
   if (requestId === undefined) {
+    if (args.call.method === ACP_LOOPBACK_METHOD) {
+      const parsed = acpExchangeSchema.safeParse(args.call.params);
+      if (!parsed.success || args.route.sessionId) return emptyResponse(400);
+      const result = await completeAcpAuthorization({
+        connectionId: args.connectionId,
+        state: args.state,
+        transactionId: parsed.data.transactionId,
+        exchange: parsed.data,
+      });
+      return emptyResponse(
+        result === "completed" ? 202 : result === "busy" ? 503 : 403,
+      );
+    }
     if (
       args.authenticated &&
       args.call.method === acp.methods.agent.session.cancel
@@ -488,6 +532,7 @@ async function handleConnectedPost(args: {
 
   const identifiedCall = { ...args.call, id: requestId };
   const identifiedRequestKey = requestKey(identifiedCall);
+  let acceptedPrompt = false;
   const acceptance: Parameters<typeof acceptAcpRequest>[0] = {
     connectionId: args.connectionId,
     requestKey: identifiedRequestKey,
@@ -521,7 +566,18 @@ async function handleConnectedPost(args: {
               "ACP authentication requires an enabled dashboard",
             );
           }
+          const loopback = acpLoopbackSchema
+            .optional()
+            .safeParse(params._meta?.[ACP_LOOPBACK_META]);
+          if (!loopback.success)
+            throw acp.RequestError.invalidParams({ field: ACP_LOOPBACK_META });
+          const refreshHash = parseParams(
+            credentialHashSchema.optional(),
+            params._meta?.[ACP_REFRESH_META],
+          );
           return await beginAcpAuthorization({
+            refreshHash,
+            loopback: loopback.data,
             agentName: args.options.browserAuth.agentName,
             baseURL: args.options.browserAuth.baseURL,
             connectionId: args.connectionId,
@@ -535,13 +591,17 @@ async function handleConnectedPost(args: {
         if (!args.authenticated) {
           throw acp.RequestError.authRequired();
         }
-        return await createRequestReceipt({
+        const receipt = await createRequestReceipt({
+          agentName: args.options.browserAuth?.agentName,
           call: identifiedCall,
           connection: args.connection,
           conversations: args.options.conversations,
           requestKey: identifiedRequestKey,
           user: args.authenticated,
         });
+        acceptedPrompt =
+          identifiedCall.method === acp.methods.agent.session.prompt;
+        return receipt;
       } catch (error) {
         if (!(error instanceof acp.RequestError)) throw error;
         const receipt: AcpRequestReceipt = {
@@ -569,6 +629,16 @@ async function handleConnectedPost(args: {
   }
   if (status === "full") {
     return textResponse("ACP stream has too much undelivered output", 503);
+  }
+  if (acceptedPrompt && args.authenticated) {
+    try {
+      await recordAcpPrompt(args.state, args.connectionId, args.connection);
+    } catch (error) {
+      args.options.onError?.(error, "acp.transport.exception", {
+        connectionId: args.connectionId,
+        userId: args.authenticated.id,
+      });
+    }
   }
   return emptyResponse(202);
 }
@@ -640,10 +710,7 @@ export function createAcpHttpHandler(
         }
         const message = parsedMessage.data;
 
-        if (
-          "method" in message &&
-          message.method === acp.methods.agent.initialize
-        ) {
+        if (message.method === acp.methods.agent.initialize) {
           call = message;
           if (connectionId) {
             return textResponse(
@@ -662,6 +729,16 @@ export function createAcpHttpHandler(
         if (!connectionId) {
           return textResponse("Missing Acp-Connection-Id", 400);
         }
+        if (message.method === ACP_REFRESH_METHOD) {
+          if (message.id !== undefined || sessionId) return emptyResponse(400);
+          if (!options.browserAuth) return emptyResponse(401);
+          return await refreshAcpConnection(
+            state,
+            connectionId,
+            request,
+            options.browserAuth.findUser,
+          );
+        }
         const connection = await requireConnection({
           connectionId,
           request,
@@ -670,8 +747,8 @@ export function createAcpHttpHandler(
         if (!connection) {
           return textResponse("Unauthorized", 401);
         }
-        authenticated = authenticatedAcpUser(connection);
-        if (!("method" in message)) {
+        authenticated = connection.user;
+        if (message.method === undefined) {
           return await handleConnectedResponse({
             connectionId,
             response: message,
@@ -696,6 +773,11 @@ export function createAcpHttpHandler(
       if (!connectionId) {
         return textResponse("Missing Acp-Connection-Id", 400);
       }
+      if (request.method === "DELETE") {
+        return emptyResponse(
+          (await deleteAcpConnection(state, connectionId, request)) ? 202 : 401,
+        );
+      }
       const connection = await requireConnection({
         connectionId,
         request,
@@ -704,7 +786,7 @@ export function createAcpHttpHandler(
       if (!connection) {
         return textResponse("Unauthorized", 401);
       }
-      authenticated = authenticatedAcpUser(connection);
+      authenticated = connection.user;
 
       if (request.method === "GET") {
         if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
@@ -718,6 +800,7 @@ export function createAcpHttpHandler(
         if (sessionId) route.sessionId = sessionId;
         const stream: Parameters<typeof openAcpSse>[0] = {
           conversations: options.conversations,
+          credentialHash: connection.credentialHash,
           onError: options.onError,
           requestSignal: request.signal,
           route,
@@ -725,7 +808,8 @@ export function createAcpHttpHandler(
         };
         if (!sessionId) {
           stream.maintain = async () => {
-            await expireAcpAuthorization({
+            await cancelPendingAcpAuthorization({
+              reason: "expired",
               connectionId: route.connectionId,
               state,
             });
@@ -735,18 +819,13 @@ export function createAcpHttpHandler(
         return await openAcpSse(stream);
       }
 
-      if (request.method === "DELETE") {
-        await deleteAcpConnection(state, connectionId);
-        return emptyResponse(202);
-      }
-
       return textResponse("Method Not Allowed", 405);
     } catch (error) {
       const threadId = sessionIdFromCall(call) ?? sessionId;
       const context: AcpErrorContext = {};
       if (authenticated) context.userId = authenticated.id;
       if (connectionId) context.connectionId = connectionId;
-      if (threadId) context.conversationId = threadId;
+      if (threadId) context.threadId = threadId;
       options.onError?.(error, "acp.transport.exception", context);
       return textResponse("ACP transport failed", 500);
     }

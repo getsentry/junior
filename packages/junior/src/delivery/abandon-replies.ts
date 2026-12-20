@@ -1,10 +1,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import { replyText } from "@/core/turn/replies";
-import {
-  compat__failureNoticeText,
-  compat__writeReplySettled,
-} from "@/delivery/compat__turn-ended";
+import { compat__writeReplySettled } from "@/delivery/compat__turn-ended";
+import { noticeText } from "@/delivery/turn-notices";
 import { recordReplyFailed } from "@/delivery/reply-failed";
 import { deliveryStreamLockKey } from "@/delivery/retry";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
@@ -15,7 +13,7 @@ const ABANDONED_ERROR = "The Turn's end work gave up";
 
 export async function abandonPendingReplies(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   botName: string,
 ): Promise<void> {
   const streams = await executor
@@ -27,7 +25,7 @@ export async function abandonPendingReplies(
     .where(pendingRows(turn))
     .orderBy(asc(juniorTurnOutbox.destinationKey));
   for (const { destinationKey } of streams) {
-    const stream = { conversationId: turn.conversationId, destinationKey };
+    const stream = { threadId: turn.threadId, destinationKey };
     // oxlint-disable-next-line no-await-in-loop -- One stream lock at a time.
     await executor.withLock(deliveryStreamLockKey(stream), () =>
       abandonStream({ executor, state }, turn, destinationKey, botName),
@@ -47,7 +45,7 @@ function pendingRows(turn: { turnId: string }, destinationKey?: string) {
 
 async function abandonStream(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   destinationKey: string,
   botName: string,
 ): Promise<void> {
@@ -84,7 +82,7 @@ async function abandonStream(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         inArray(
           juniorThreadEvents.seq,
           rows.map((row) => row.eventSeq),
@@ -94,7 +92,7 @@ async function abandonStream(
   for (const row of rows) {
     const event = events.find((each) => each.seq === row.eventSeq);
     const text =
-      event && !compat__failureNoticeText(event)
+      event && !noticeText(event)
         ? (replyText(event) ?? runAnswerReplyText(event))
         : undefined;
     if (text === undefined) continue;

@@ -65,7 +65,7 @@ describe("conversationOpenScript", () => {
           user: { email: "person@sentry.io", emailVerified: true },
         }),
         basePath,
-        mockConversations: true,
+        mockThreads: true,
       });
 
       const html = await (

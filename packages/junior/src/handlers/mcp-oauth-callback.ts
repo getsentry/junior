@@ -1,6 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { acquireActiveLock } from "@/chat/state/locks";
-import { coerceThreadState } from "@/chat/state/thread";
 
 import {
   deleteMcpAuthSession,
@@ -13,26 +11,16 @@ import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
 import { logAudit, logException } from "@/chat/logging";
 
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-
-import { getThreadPendingAuth } from "@/chat/services/pending-auth";
-import { getTurnRecord } from "@/chat/task-execution/checkpoint";
+import { recordAuthenticationLinked } from "@/threads/projection";
 import {
-  recordAuthenticationLinked,
-  recordAuthorizationCompleted,
-} from "@/threads/projection";
-import { authorizationId } from "@/chat/oauth-authorization";
+  authorizationId,
+  type OAuthCallbackRoute,
+} from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import {
-  wakeAuthorizedTurn,
-  wakePausedTurn,
-} from "@/chat/task-execution/turn-wake";
-
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import type { WaitUntilFn } from "@/handlers/types";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
@@ -84,8 +72,8 @@ function callbackPages(botName: string) {
 
 interface McpOAuthCallbackOptions {
   botName: string;
-  conversationWorkQueue?: ThreadWorkQueue;
-  engineCtx?: HostEngineContext;
+  callback: OAuthCallbackRoute;
+  engineCtx: HostEngineContext;
 }
 
 class McpOAuthAttemptExpiredError extends Error {
@@ -119,143 +107,37 @@ function htmlResponse(
   });
 }
 
-async function wakeAuthorizedMcpTurn(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  args: {
-    authSession: McpAuthSessionState;
-    provider: string;
-    queue?: ThreadWorkQueue | undefined;
-  },
-): Promise<void> {
-  const { authSession, provider } = args;
-  if (!authSession.destination) return;
-
-  await wakeAuthorizedTurn(
-    app,
-    {
-      conversationId: authSession.conversationId,
-      destination: authSession.destination,
-      turnId: authSession.sessionId,
-      kind: "mcp",
-      provider,
-      actorId: authSession.userId,
-      authSessionId: authSession.authSessionId,
-      configuration: authSession.configuration,
-      toolChannelId: authSession.toolChannelId,
-      authorizationId: authorizationId({
-        kind: "mcp",
-        provider,
-        sessionId: authSession.sessionId,
-      }),
-    },
-    args.queue,
-  );
-}
-
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 
 async function readMcpAuthorizationAttempt(
-  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
-  engineCtx: HostEngineContext | undefined,
+  engineCtx: HostEngineContext,
 ): Promise<McpAuthorizationAttempt> {
-  if (authSession.coreTurn) {
-    return await readSignInAttempt(
-      coreEngineContext(engineCtx),
-      authSession.coreTurn,
-      {
-        kind: "mcp",
-        provider,
-        userId: authSession.userId,
-        authSessionId: authSession.authSessionId,
-      },
-    );
-  }
-  const threadId = mcpThreadId(authSession);
-  if (!threadId) {
+  if (!authSession.coreTurn) {
     return "expired";
   }
-
-  const currentState = await getPersistedThreadState(app, threadId);
-  const thread = coerceThreadState(currentState);
-  const pendingAuth = getThreadPendingAuth({
-    conversation: thread,
+  return await readSignInAttempt(engineCtx, authSession.coreTurn, {
     kind: "mcp",
     provider,
-    actorId: authSession.userId,
+    userId: authSession.userId,
+    authSessionId: authSession.authSessionId,
   });
-  if (!pendingAuth) {
-    return "ended";
-  }
-  return pendingAuth.authSessionId === authSession.authSessionId &&
-    pendingAuth.sessionId === authSession.sessionId
-    ? "waiting"
-    : "expired";
-}
-
-function coreEngineContext(
-  engineCtx: HostEngineContext | undefined,
-): HostEngineContext {
-  if (!engineCtx) {
-    throw new Error(
-      "The MCP OAuth callback of a core Turn's sign-in needs an engine context.",
-    );
-  }
-  return engineCtx;
-}
-
-function mcpThreadId(authSession: McpAuthSessionState): string | undefined {
-  if (authSession.coreTurn) {
-    return authSession.coreTurn.conversationId;
-  }
-  if (
-    authSession.destination?.platform === "local" ||
-    authSession.source?.kind === "web"
-  ) {
-    return authSession.conversationId;
-  }
-  if (authSession.channelId && authSession.threadTs) {
-    return `slack:${authSession.channelId}:${authSession.threadTs}`;
-  }
-  return undefined;
 }
 
 async function runCurrentMcpCredentialMutation<T>(
-  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
   mutation: () => Promise<T>,
-  engineCtx: HostEngineContext | undefined,
+  engineCtx: HostEngineContext,
 ): Promise<T> {
-  const threadId = mcpThreadId(authSession);
-  if (!threadId) {
+  if (
+    (await readMcpAuthorizationAttempt(authSession, provider, engineCtx)) ===
+    "expired"
+  ) {
     throw new McpOAuthAttemptExpiredError();
   }
-
-  const stateAdapter = app.state;
-  await stateAdapter.connect();
-  const lock = await acquireActiveLock(stateAdapter, threadId);
-  if (!lock) {
-    throw new Error(
-      `Could not acquire MCP OAuth callback lock for ${threadId}`,
-    );
-  }
-  try {
-    if (
-      (await readMcpAuthorizationAttempt(
-        app,
-        authSession,
-        provider,
-        engineCtx,
-      )) === "expired"
-    ) {
-      throw new McpOAuthAttemptExpiredError();
-    }
-    return await mutation();
-  } finally {
-    await stateAdapter.releaseLock(lock);
-  }
+  return await mutation();
 }
 
 export async function GET(
@@ -265,7 +147,6 @@ export async function GET(
   >,
   request: Request,
   provider: string,
-  waitUntil: WaitUntilFn,
   options: McpOAuthCallbackOptions,
 ): Promise<Response> {
   const localRelay = await relayLocalOAuthCallback(app, request);
@@ -280,13 +161,23 @@ export async function GET(
   if (!state) {
     return htmlResponse(options.botName, "missing_state");
   }
+  const rejectOtherBrowser = async (userId: string) =>
+    await rejectCallbackFromOtherBrowser(app, request, {
+      botName: options.botName,
+      callback: options.callback,
+      owner: { credentialUserId: userId, provider },
+      state,
+    });
   if (error) {
     try {
       const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
+        const rejected = await rejectOtherBrowser(pendingSession.userId);
+        if (rejected) {
+          return rejected;
+        }
         try {
           await runCurrentMcpCredentialMutation(
-            app,
             pendingSession,
             provider,
             async () => {
@@ -341,10 +232,15 @@ export async function GET(
 
   try {
     const pendingSession = await getMcpAuthSession(app, state);
+    const rejected = pendingSession
+      ? await rejectOtherBrowser(pendingSession.userId)
+      : undefined;
+    if (rejected) {
+      return rejected;
+    }
     const attempt =
       pendingSession?.provider === provider
         ? await readMcpAuthorizationAttempt(
-            app,
             pendingSession,
             provider,
             options.engineCtx,
@@ -364,7 +260,6 @@ export async function GET(
       code,
       async (mutation) =>
         await runCurrentMcpCredentialMutation(
-          app,
           pendingSession,
           provider,
           mutation,
@@ -376,7 +271,7 @@ export async function GET(
       "app.actor.type": "user",
       "app.actor.id": authSession.userId,
       "app.credential.provider": provider,
-      "gen_ai.conversation.id": authSession.conversationId,
+      "gen_ai.conversation.id": authSession.threadId,
     });
     let providerLabel: string | undefined;
     try {
@@ -386,7 +281,7 @@ export async function GET(
     }
     try {
       await recordAuthenticationLinked(app, {
-        conversationId: authSession.conversationId,
+        threadId: authSession.threadId,
         provider,
         actorId: authSession.userId,
         authorizationId: authorizationId({
@@ -412,63 +307,17 @@ export async function GET(
 
     const { coreTurn } = authSession;
     if (coreTurn) {
-      await resumeSignInTurn(
-        app,
-        coreEngineContext(options.engineCtx),
-        coreTurn,
-        {
-          kind: "mcp",
-          provider,
-          userId: authSession.userId,
-          authSessionId: authSession.authSessionId,
-        },
-      );
+      await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+        kind: "mcp",
+        provider,
+        userId: authSession.userId,
+        authSessionId: authSession.authSessionId,
+      });
       await deleteWebAuthorization(app, {
         actorId: authSession.userId,
-        conversationId: coreTurn.conversationId,
-      });
-    } else if (authSession.source?.kind === "web" && authSession.destination) {
-      waitUntil(async () => {
-        const turn = await getTurnRecord(
-          app,
-          authSession.conversationId,
-          authSession.sessionId,
-        );
-        await deleteWebAuthorization(app, {
-          actorId: authSession.userId,
-          conversationId: authSession.conversationId,
-        });
-        if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
-          return;
-        }
-        await recordAuthorizationCompleted(app, {
-          conversationId: authSession.conversationId,
-          kind: "mcp",
-          provider,
-          actorId: authSession.userId,
-          authorizationId: authorizationId({
-            kind: "mcp",
-            provider,
-            sessionId: authSession.sessionId,
-          }),
-        });
-        await wakePausedTurn(
-          app,
-          {
-            conversationId: authSession.conversationId,
-            destination: authSession.destination!,
-            turnId: authSession.sessionId,
-            expectedVersion: turn.version,
-          },
-          options.conversationWorkQueue
-            ? { queue: options.conversationWorkQueue }
-            : undefined,
-        );
-      });
-    } else if (authSession.destination?.platform !== "local") {
-      await wakeAuthorizedMcpTurn(app, {
-        authSession,
-        queue: options.conversationWorkQueue,
+        threadId: coreTurn.threadId,
+        turnId: coreTurn.turnId,
+        kind: "mcp",
         provider,
       });
     }
@@ -477,7 +326,7 @@ export async function GET(
       authSession.source?.kind === "web"
         ? getDashboardThreadLink(
             app,
-            coreTurn?.conversationId ?? authSession.conversationId,
+            coreTurn?.threadId ?? authSession.threadId,
           )
         : undefined;
     if (attempt === "ended") {

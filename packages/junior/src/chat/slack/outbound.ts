@@ -9,7 +9,7 @@ import {
   normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
-import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
+import { normalizeEmojiName } from "@/chat/emoji";
 import { parseSlackUserId, type SlackChannelId } from "@/chat/slack/ids";
 import {
   parseSlackMessageTs,
@@ -444,7 +444,7 @@ export async function addReactionToMessage(
     input.timestamp,
     "Slack reaction",
   );
-  const emoji = normalizeSlackEmojiName(input.emoji);
+  const emoji = normalizeEmojiName(input.emoji);
   if (!emoji) {
     throw new Error("Slack reaction requires a valid emoji alias name");
   }
@@ -500,7 +500,7 @@ export async function removeReactionFromMessage(
     input.timestamp,
     "Slack reaction removal",
   );
-  const emoji = normalizeSlackEmojiName(input.emoji);
+  const emoji = normalizeEmojiName(input.emoji);
   if (!emoji) {
     throw new Error("Slack reaction removal requires a valid emoji alias name");
   }

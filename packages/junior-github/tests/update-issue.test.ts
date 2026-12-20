@@ -1,6 +1,6 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
-import { githubConversationIds } from "../src/conversation-footer";
+import { githubThreadIds } from "../src/conversation-footer";
 import { gitHubUpdateIssueTool } from "../src/tools/update-issue";
 
 const linkedUser = {
@@ -153,7 +153,7 @@ describe("updateIssue", () => {
     const body = (await call?.request.clone().json()) as { body: string };
     expect(body.body).toContain("via @lcian, **David Cramer**.");
     expect(body.body).toContain("[View Session](https://example.com/session)");
-    expect(githubConversationIds(body.body)).toEqual([
+    expect(githubThreadIds(body.body)).toEqual([
       "slack:C123:123.456",
       "slack:C123:111.222",
     ]);

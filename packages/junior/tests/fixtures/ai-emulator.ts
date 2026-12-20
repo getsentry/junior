@@ -1,12 +1,11 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { startAiEmulator } from "./ai-emulator-server";
-import { gatewayModelSpans } from "@/turn-steps/model-spans";
-import { engineTracer } from "@/turn-steps/tracer";
+import { gatewayModelTelemetry } from "@/turn-steps/model-telemetry";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
@@ -67,8 +66,7 @@ export function emulatedModelClient(
   wrapSend: WrapModelSend = (send) => send,
 ): ModelClient {
   return modelClient({
-    spans: gatewayModelSpans(app.config.bot.name),
-    tracer: engineTracer,
+    telemetry: gatewayModelTelemetry(app.config.bot.name),
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);
@@ -79,7 +77,7 @@ export function emulatedModelClient(
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: wrapSend(modelStreamFor(app)),
+    send: wrapSend(tracedModelStreamFor(app)),
   });
 }
 

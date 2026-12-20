@@ -135,17 +135,14 @@ export function buildJuniorSqlThread(
   overrides: Partial<JuniorSqlThreadInsert> = {},
 ): JuniorSqlThreadInsert {
   const now = new Date("2026-06-11T12:00:00.000Z");
-  const threadId = overrides.conversationId ?? "slack:C123:1718123456.000000";
-  if (
-    overrides.parentConversationId &&
-    overrides.rootConversationId === undefined
-  ) {
-    throw new Error("Child conversation fixtures require rootConversationId");
+  const threadId = overrides.threadId ?? "slack:C123:1718123456.000000";
+  if (overrides.parentThreadId && overrides.rootThreadId === undefined) {
+    throw new Error("Child conversation fixtures require rootThreadId");
   }
 
   return {
-    conversationId: threadId,
-    rootConversationId: threadId,
+    threadId,
+    rootThreadId: threadId,
     source: "slack",
     destination: {
       channelId: "C123",
@@ -162,7 +159,6 @@ export function buildJuniorSqlThread(
     createdAt: now,
     lastActivityAt: now,
     updatedAt: now,
-    executionStatus: "idle",
     ...overrides,
   };
 }

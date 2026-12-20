@@ -1,5 +1,5 @@
 import { vercelWaitUntil } from "@/handlers/wait-until";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { McpOverrides, SignedInOperation } from "../../operation";
 import {
@@ -17,7 +17,7 @@ export function registerMcpOperationTool(
     z.ZodObject,
     z.ZodObject
   >,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     operation.name,
@@ -37,7 +37,6 @@ export function registerMcpOperationTool(
         const services = {
           app,
           attachmentStorage,
-          queue,
           waitUntil: vercelWaitUntil,
         };
         const result = await operation.run(

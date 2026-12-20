@@ -9,9 +9,9 @@ import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { planToolExposure } from "@/chat/tool-exposure";
+import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {
   type CheckedOutput,
   expectedResultJudge,
@@ -80,19 +80,20 @@ const trackerPlugin = defineJuniorPlugin({
   },
 });
 
-type AgentTools = ReturnType<typeof createPiAgentTools>;
+type SearchTools = ReturnType<typeof createSearchToolsTool>;
 
-let agentTools: Promise<{ modelId: string; tools: AgentTools }> | undefined;
+let searchToolsTool:
+  | Promise<{ modelId: string; tool: SearchTools }>
+  | undefined;
 
-async function buildAgentTools(): Promise<{
+async function buildSearchTools(): Promise<{
   modelId: string;
-  tools: AgentTools;
+  tool: SearchTools;
 }> {
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
-  const tools = createPiAgentTools(
-    app,
+  const plan = planToolExposure(
     createTools(
       [],
       {},
@@ -103,8 +104,8 @@ async function buildAgentTools(): Promise<{
           hasParent: false,
           personInput: true,
         }).tools,
-        conversationId: THREAD_ID,
-        destination: { platform: "local", conversationId: THREAD_ID },
+        threadId: THREAD_ID,
+        destination: { platform: "local", threadId: THREAD_ID },
         egress: {
           async fetch() {
             return new Response("ok");
@@ -115,30 +116,21 @@ async function buildAgentTools(): Promise<{
       },
       { toolState: createToolState() },
     ),
-    new SkillSandbox([], []),
-    {
-      spanContext: {},
-      searchToolsRerank: {
-        cost: { owner: "none" },
-        modelId: app.config.bot.fastModelId,
-      },
-    },
   );
-  return { modelId: app.config.bot.fastModelId, tools };
+  const tool = createSearchToolsTool(app, plan.catalogTools, {
+    cost: { owner: "none" },
+    modelId: app.config.bot.fastModelId,
+  });
+  return { modelId: app.config.bot.fastModelId, tool };
 }
 
 async function search(query: string, source: string | null) {
-  agentTools ??= buildAgentTools();
-  const { modelId, tools: agentToolList } = await agentTools;
-  const searchTools = agentToolList.find(({ name }) => name === "searchTools");
-  if (!searchTools) {
-    throw new Error("searchTools was not registered");
-  }
-  const result = await searchTools.execute("tool-search-eval", {
-    query,
-    source,
-  });
-  const { tools } = result.details as { tools: Array<{ tool_name: string }> };
+  searchToolsTool ??= buildSearchTools();
+  const { modelId, tool } = await searchToolsTool;
+  const { tools } = (await tool.execute!(
+    { query, source },
+    { toolCallId: "tool-search-eval" },
+  )) as { tools: Array<{ tool_name: string }> };
   return { found: tools.map(({ tool_name }) => tool_name), modelId };
 }
 

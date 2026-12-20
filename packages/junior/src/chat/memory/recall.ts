@@ -28,7 +28,7 @@ const RECALL_CONTEXT_KIND = "recall";
 const RECALL_CONTEXT_VERSION = 1;
 
 export interface MemoryRecallContext {
-  conversationId?: string;
+  threadId?: string;
   db: MemoryDb;
   embedder?: MemoryEmbeddingProvider;
   events?: PluginThreadEvents | undefined;
@@ -96,7 +96,7 @@ function inHistoryCheck(
     injected.get(memory.id) ===
       trimContent(memory.content, MAX_MEMORY_LINE_CHARS) ||
     (threadId !== undefined &&
-      memory.conversationId === threadId &&
+      memory.threadId === threadId &&
       memory.createdAtMs > (history.startedAtMs ?? -Infinity));
 }
 
@@ -159,9 +159,7 @@ export async function createMemoryPromptContributions(
   }
   const actorUser = (await context.users.resolveActor())?.user;
   const runtimeContext = memoryRuntimeContextSchema.parse({
-    ...(context.conversationId
-      ? { conversationId: context.conversationId }
-      : undefined),
+    ...(context.threadId ? { threadId: context.threadId } : undefined),
     ...(context.actor ? { actor: context.actor } : undefined),
     ...(context.locationId ? { locationId: context.locationId } : undefined),
     source: context.source,
@@ -177,7 +175,7 @@ export async function createMemoryPromptContributions(
     context.loadHistory?.(),
   ]);
   const inHistory = history
-    ? inHistoryCheck(history, context.conversationId)
+    ? inHistoryCheck(history, context.threadId)
     : () => false;
   const candidates = retrieved.filter((memory) => !inHistory(memory));
   context.setSpanAttributes({

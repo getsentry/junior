@@ -38,7 +38,7 @@ export async function mockFeedPage(
   const query = threadFeedQuerySchema.parse(
     Object.fromEntries(url.searchParams),
   );
-  const page = (await mockReports()).conversationFeedPage(query, url.origin);
+  const page = (await mockReports()).threadFeedPage(query, url.origin);
   if (!page) throw new Error(`No mock feed page for ${url.search}`);
   return threadFeedSchema.parse(page);
 }
@@ -53,7 +53,7 @@ export async function findMockThreadDetail(
   const query = threadDetailQuerySchema.parse(
     Object.fromEntries(url.searchParams),
   );
-  const report = (await mockReports()).conversationDetail(
+  const report = (await mockReports()).threadDetail(
     threadId ?? pathSegment(url),
     query,
   );
@@ -117,7 +117,7 @@ export async function mockNotificationSettings() {
 }
 
 export async function mockThreadOutline(threadId: string) {
-  const outline = (await mockReports()).conversationOutline(threadId);
+  const outline = (await mockReports()).threadOutline(threadId);
   if (!outline) throw new Error(`No mock Conversation ${threadId}`);
   return threadOutlineSchema.parse(outline);
 }

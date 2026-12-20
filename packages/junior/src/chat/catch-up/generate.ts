@@ -83,7 +83,7 @@ export async function generateCatchUp(
   >,
   args: {
     completeText: typeof completeText;
-    conversationId: string;
+    threadId: string;
     cost: ThreadModelCost;
     entries: TranscriptEntry[];
     modelId: string;
@@ -101,7 +101,7 @@ export async function generateCatchUp(
         timestamp: Date.now(),
       },
     ],
-    metadata: { conversationId: args.conversationId, modelId: args.modelId },
+    metadata: { threadId: args.threadId, modelId: args.modelId },
     modelId: args.modelId,
     operation: "conversation_catch_up",
     cost: args.cost,

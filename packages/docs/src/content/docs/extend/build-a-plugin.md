@@ -155,6 +155,14 @@ Calls of a listed tool skip review. Junior reviews every other tool, also one
 that the server adds or renames. When the plugin sets `mcp.allowed-tools`,
 each listed tool must be in it or in `mcp.wrapped-tools`.
 
+When you trust the provider to mark its tools correctly, set
+`mcp.trust-read-only-hints: true` (`trustReadOnlyHints` in TypeScript). Then
+each tool that the server marks `readOnlyHint: true`, and not
+`destructiveHint: true`, skips review, and a service account may call it. You
+do not list read tools, so a read tool that the provider adds or renames keeps
+working. Set it only for a provider that you trust: when the server marks a
+write as read-only, Junior does not review that write.
+
 ### Service accounts
 
 Per-user OAuth is the default. A plugin can also let Junior use one shared
@@ -182,8 +190,10 @@ accounts:
 - `accounts.service-account.tools` lists the MCP tools that the shared
   account may call. Each tool must be in `mcp.allowed-tools` or
   `mcp.wrapped-tools`. Junior calls MCP servers from the host, so it checks
-  each tool call against this list. Leave out `service-account` when the
-  plugin has no service account.
+  each tool call against this list. With `mcp.trust-read-only-hints`, the
+  shared account may also call each tool that the server marks read-only, so
+  list only its writes. Leave out `service-account` when the plugin has no
+  service account.
 - `accounts.user-oauth` is `true` by default. Set it to `false` when people
   must not use their own accounts. Then Junior uses only the service account,
   never asks a person to connect, and ignores connections that people already
@@ -328,7 +338,7 @@ Install the plugin next to `@sentry/junior`, then add the package name to a
 runtime-safe plugin set:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@acme/junior-my-provider"]);
 ```
@@ -390,7 +400,7 @@ skills into the deployment bundle.
 Enable the plugin from the app plugin module:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { myProviderPlugin } from "@acme/junior-my-provider";
 
 export const plugins = defineJuniorPlugins([myProviderPlugin()]);

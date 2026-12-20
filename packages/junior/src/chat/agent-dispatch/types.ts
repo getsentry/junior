@@ -15,7 +15,7 @@ import type {
   CredentialSystemActor,
 } from "@/chat/credentials/context";
 import type { AgentDispatch } from "@/chat/agent/types";
-import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
+import type { AgentTurnSurface } from "@/chat/agent/types";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 
 export type DispatchStatus =
@@ -77,19 +77,7 @@ export interface DispatchCreateResult {
   status: "created" | "already_exists";
 }
 
-export type DispatchTurnResult =
-  | { outcome: "awaiting_resume" }
-  | {
-      errorMessage?: string;
-      outcome: "blocked" | "completed" | "failed";
-      resultMessageTs?: string;
-    }
-  | { errorMessage?: string; outcome: "retryable" }
-  | { outcome: "still_running" }
-  | { outcome: "not_started" };
-
 export interface DispatchTurnContext {
-  disabledFeatures: readonly ["interactive-auth"];
   locationConfiguration: LocationConfigurationService;
   credentialContext: CredentialContext;
   dispatch: AgentDispatch;

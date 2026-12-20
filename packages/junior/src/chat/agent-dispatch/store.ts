@@ -200,10 +200,6 @@ export function getDispatchIdForThread(threadId: string): string | undefined {
   return threadId.slice(DISPATCH_ID_PREFIX.length) || undefined;
 }
 
-export function getDispatchTurnId(dispatchId: string): string {
-  return `dispatch:${dispatchId}`;
-}
-
 function toDispatchProjection(record: DispatchRecord): DispatchProjection {
   return {
     id: record.id,
@@ -383,31 +379,6 @@ async function transitionDispatch(
   });
 }
 
-export async function markDispatchRunning(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : { ...record, status: "running", errorMessage: undefined },
-  );
-}
-
-export async function markDispatchAwaitingResume(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          status: "awaiting_resume",
-        },
-  );
-}
-
 async function recordEventAutomationExecution(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
@@ -419,7 +390,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchThreadId(next),
+    threadId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,

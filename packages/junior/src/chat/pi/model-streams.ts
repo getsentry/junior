@@ -9,7 +9,6 @@ import {
   type Model,
   streamSimple,
 } from "@earendil-works/pi-ai/compat";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { withChatSpanAttributes } from "@/chat/pi/chat-span";
 import { GATEWAY_PROVIDER } from "@/chat/pi/gateway-models";
@@ -21,17 +20,6 @@ function isMessagesModel(
   model: Model<Api>,
 ): model is Model<"anthropic-messages"> {
   return model.api === "anthropic-messages";
-}
-
-export function modelStreamFor(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
-): ModelStream {
-  const messages = withEnabledGatewayProviders(app, streamSimpleAnthropic);
-  return withKeptSystemPrompt(app, (model, context, options) =>
-    isMessagesModel(model)
-      ? messages(model, normalizeContext(context), options)
-      : streamSimple(model, context, options),
-  );
 }
 
 export function tracedModelStreamFor(

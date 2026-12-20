@@ -142,7 +142,6 @@ describe("Linear webhook events", () => {
     ).toEqual([
       {
         data: {
-          issueId: "2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9",
           issueIdentifier: "SRE-123",
           teamKey: "SRE",
           url: "https://linear.app/getsentry/issue/SRE-123/disk-xyz",

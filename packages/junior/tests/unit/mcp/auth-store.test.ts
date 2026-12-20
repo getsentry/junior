@@ -13,7 +13,7 @@ function buildSession(
   overrides: Partial<{
     provider: string;
     userId: string;
-    conversationId: string;
+    threadId: string;
     destination: typeof SLACK_DESTINATION;
     sessionId: string;
     userMessage: string;
@@ -24,7 +24,7 @@ function buildSession(
     authSessionId,
     provider: overrides.provider ?? "notion",
     userId: overrides.userId ?? "U123",
-    conversationId: overrides.conversationId ?? "conversation-1",
+    threadId: overrides.threadId ?? "conversation-1",
     destination: overrides.destination ?? SLACK_DESTINATION,
     sessionId: overrides.sessionId ?? `turn-${authSessionId}`,
     userMessage: overrides.userMessage ?? "test notion skill",

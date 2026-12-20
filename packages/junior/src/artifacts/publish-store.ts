@@ -21,7 +21,7 @@ export interface ArtifactPublish {
 }
 
 export interface ArtifactPublishRequest {
-  conversationId: string;
+  threadId: string;
   id: string;
   requestedByUserId: string;
   slug: string;
@@ -97,7 +97,7 @@ export async function readArtifactPublish(
 
 export async function requestArtifactPublish(
   db: JuniorSqlDatabase,
-  args: { conversationId: string; requestedByUserId: string; slug: string },
+  args: { threadId: string; requestedByUserId: string; slug: string },
   nowMs = Date.now(),
 ): Promise<ArtifactPublishRequest | undefined> {
   const request = { ...args, id: randomUUID() };
@@ -148,7 +148,7 @@ export async function claimArtifactPublish(
       ),
     )
     .returning({
-      conversationId: juniorArtifactPublishes.conversationId,
+      threadId: juniorArtifactPublishes.threadId,
       id: juniorArtifactPublishes.id,
       requestedByUserId: juniorArtifactPublishes.requestedByUserId,
       slug: juniorArtifactPublishes.slug,

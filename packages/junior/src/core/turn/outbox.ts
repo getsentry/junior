@@ -13,7 +13,7 @@ type OutboxRow = {
 
 export async function addOutboxRows(
   { executor }: Pick<EngineContext, "executor">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   rows: OutboxRow[],
 ): Promise<void> {
   if (rows.length === 0) {
@@ -25,7 +25,7 @@ export async function addOutboxRows(
     .values(
       rows.map((row) => ({
         id: randomUUID(),
-        conversationId: turn.conversationId,
+        threadId: turn.threadId,
         turnId: turn.turnId,
         ...row,
         state: "pending" as const,
@@ -33,7 +33,7 @@ export async function addOutboxRows(
     )
     .onConflictDoNothing({
       target: [
-        juniorTurnOutbox.conversationId,
+        juniorTurnOutbox.threadId,
         juniorTurnOutbox.eventSeq,
         juniorTurnOutbox.destinationKey,
       ],
@@ -42,7 +42,7 @@ export async function addOutboxRows(
 
 export async function recordReplies(
   { executor }: Pick<EngineContext, "executor">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<void> {
   const place = await findTurnPlace({ executor }, turn.turnId);
   if (!place) {
@@ -50,7 +50,7 @@ export async function recordReplies(
   }
   const replies = await findTurnReplies(
     { executor },
-    turn.conversationId,
+    turn.threadId,
     turn.turnId,
   );
   await addOutboxRows(

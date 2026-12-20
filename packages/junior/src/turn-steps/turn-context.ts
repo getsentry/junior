@@ -79,7 +79,7 @@ function turnDestination(
 
 export async function readTurnDestination(
   { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<{ destination: Destination; location: Location | undefined }> {
   const [destination, [conversation]] = await Promise.all([
     findTurnDestination({ executor }, turn.turnId),
@@ -87,13 +87,13 @@ export async function readTurnDestination(
       .db()
       .select({ location: juniorThreads.location })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, turn.conversationId)),
+      .where(eq(juniorThreads.threadId, turn.threadId)),
   ]);
   const location = conversation?.location
     ? locationSchema.parse(conversation.location)
     : undefined;
   return {
-    destination: turnDestination(turn.conversationId, destination, location),
+    destination: turnDestination(turn.threadId, destination, location),
     location,
   };
 }
@@ -104,7 +104,7 @@ export async function resolveTurnConfiguration(
   destination: Destination,
 ): Promise<Record<string, unknown>> {
   return await resolveThreadConfiguration(app, {
-    conversationId: threadId,
+    threadId,
     locationConfiguration:
       destination.platform === "slack"
         ? getLocationConfigurationService(app, destination)
@@ -145,7 +145,7 @@ async function promptHookContext(
   );
   const context: PromptHookContext = {
     app,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     ...(location ? { locationId: location.id } : undefined),
     source: requester.source,
     destination: toolInvocationDestination({
@@ -190,7 +190,7 @@ async function loadNotes(
 ): Promise<string[] | undefined> {
   if (turnInputs.length > inputs.length) return undefined;
   return await loadTurnThreadNotes(app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId: turn.turnId,
   });
 }
@@ -208,7 +208,7 @@ async function loadTurnContext(
   const includeSessionContext = !hasRuntimeTurnContext(ctx.history);
   const [
     pluginPromptContributions,
-    conversationNotes,
+    threadNotes,
     userCustomization,
     askerTimezone,
     configuration,
@@ -227,21 +227,21 @@ async function loadTurnContext(
     includeSessionContext
       ? resolveTurnConfiguration(
           deps.app,
-          ctx.turn.conversationId,
+          ctx.turn.threadId,
           context.destination,
         )
       : undefined,
     includeSessionContext
-      ? loadDispatch(deps.app, ctx.turn.conversationId, requester)
+      ? loadDispatch(deps.app, ctx.turn.threadId, requester)
       : undefined,
     includeSessionContext
-      ? readThreadSpace(deps.app, ctx.turn.conversationId)
+      ? readThreadSpace(deps.app, ctx.turn.threadId)
       : undefined,
   ]);
   const text = buildTurnContextPrompt({
     askerTimezone,
     configuration,
-    conversationNotes,
+    threadNotes,
     includeSessionContext,
     pluginPromptContributions,
     userCustomization,

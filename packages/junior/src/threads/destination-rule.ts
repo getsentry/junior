@@ -15,7 +15,7 @@ export function threadTakesDestination(
   );
 }
 
-export function keepsStoredDestination(existing: Thread | undefined): boolean {
+function keepsStoredDestination(existing: Thread | undefined): boolean {
   return (
     existing !== undefined &&
     (!isTopLevel(existing) || existing.destination?.platform === "local")
@@ -27,8 +27,6 @@ export function assertThreadTakesDestination(
   destination: Destination,
 ): void {
   if (existing && !threadTakesDestination(existing, destination)) {
-    throw new Error(
-      `Thread destination changed for ${existing.conversationId}`,
-    );
+    throw new Error(`Thread destination changed for ${existing.threadId}`);
   }
 }

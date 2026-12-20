@@ -3,7 +3,7 @@ import path from "node:path";
 
 const BASELINE = "scripts/annotation-fields-baseline.json";
 const SCHEMA = "packages/junior/src/db/schema/thread-annotations.ts";
-const TABLE = "junior_conversation_annotations";
+const TABLE = "junior_thread_annotations";
 const SAVED_SCHEMAS = [
   {
     entry: "object",

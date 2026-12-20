@@ -41,9 +41,9 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
 export async function syncTodoInboxItems(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
-  args: { conversationId: string; nowMs: number },
+  args: { threadId: string; nowMs: number },
 ): Promise<string[]> {
-  const { conversationId, nowMs } = args;
+  const { threadId, nowMs } = args;
   const todos = await db
     .select({
       assigneeUserId: juniorTodos.assigneeUserId,
@@ -53,7 +53,7 @@ export async function syncTodoInboxItems(
       status: juniorTodos.status,
     })
     .from(juniorTodos)
-    .where(eq(juniorTodos.conversationId, conversationId));
+    .where(eq(juniorTodos.threadId, threadId));
   const openItems = await db
     .select({
       body: juniorInboxItems.body,
@@ -63,7 +63,7 @@ export async function syncTodoInboxItems(
     .from(juniorInboxItems)
     .where(
       and(
-        inboxItemOwnedByThread(conversationId),
+        inboxItemOwnedByThread(threadId),
         eq(juniorInboxItems.status, "open"),
         eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
       ),
@@ -88,7 +88,7 @@ export async function syncTodoInboxItems(
   );
   const itemByKey = new Map(openItems.map((item) => [item.subjectId, item]));
   const todoByKey = new Map(
-    todos.map((todo) => [todoSubjectId(conversationId, todo.id), todo]),
+    todos.map((todo) => [todoSubjectId(threadId, todo.id), todo]),
   );
 
   const people = [
@@ -102,20 +102,20 @@ export async function syncTodoInboxItems(
   ];
   const canSee = new Map<string, boolean>();
   const accessRows =
-    people.length > 0 ? await readThreadAccessRows(db, [conversationId]) : [];
+    people.length > 0 ? await readThreadAccessRows(db, [threadId]) : [];
   const shown: string[] = [];
   /* oxlint-disable no-await-in-loop -- Reads share one transaction; a list has few people. */
   for (const userId of people) {
     const participantRoots = await threadIdsWithParticipantUser(
       db,
       accessRows.flatMap((row) => [
-        row.conversationId,
-        ...(row.rootConversationId ? [row.rootConversationId] : []),
+        row.threadId,
+        ...(row.rootThreadId ? [row.rootThreadId] : []),
       ]),
       userId,
     );
     const access = threadAccessFromRows(accessRows, participantRoots).get(
-      conversationId,
+      threadId,
     );
     canSee.set(userId, access?.canViewPrivateContent ?? false);
   }
@@ -144,7 +144,7 @@ export async function syncTodoInboxItems(
       assignedToEveryone: false,
       assigneeUserIds: [userId],
       body: todo.notes ?? "",
-      conversationIds: [],
+      threadIds: [],
       kind: "action",
       subject: { id: key, kind: INBOX_SUBJECT_KINDS.todo },
     };
@@ -152,7 +152,7 @@ export async function syncTodoInboxItems(
       const inserted = await insertInboxItem(app, db, {
         ...content,
         nowMs,
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
       });
       if (inserted) shown.push(inserted.id);
     } else if (

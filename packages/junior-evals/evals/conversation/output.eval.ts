@@ -6,6 +6,7 @@ import {
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
+import { completedToolCalls, toolCallsOf } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 import { mockWebSearchResults } from "@junior-evals/fixture/web";
 
@@ -93,6 +94,31 @@ describe("Output Contract", () => {
         fail: [
           "Do not put the table inside a fenced code block.",
           "Do not write a table with more than four columns or with cells longer than one short sentence.",
+        ],
+      }),
+    );
+    expect(toolCallsOf("showHtmlPage", conversation)).toEqual([]);
+  });
+
+  test("when asked for visual options to flip between, show one HTML page", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      slackMention(
+        "Mock up three empty-state designs for our Automations page so I can flip between them and pick one. Mostly layout and copy, nothing fancy.",
+      ),
+    );
+
+    expect(completedToolCalls("showHtmlPage", conversation)).toHaveLength(1);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The reply is short and points to the shown page or gives a recommendation, without describing each design in full.",
+        ],
+        fail: [
+          "Do not paste HTML or a code block of the page into the reply.",
+          "Do not describe each of the three designs in full in the reply.",
         ],
       }),
     );

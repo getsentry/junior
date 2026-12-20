@@ -53,7 +53,7 @@ async function threadReply(
 ) {
   const { channelId, threadTs } = harness.location;
   await saveSkippedSlackMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     message: createTestMessage({
       id: ts,
       text,
@@ -141,7 +141,7 @@ describe("the thread context of a core Turn", () => {
         return {
           definitions: [],
           onSilentEnd: () => Promise.resolve([]),
-          waitBeforeRequest: () => Promise.resolve(undefined),
+          beforeRequest: () => Promise.resolve(),
           afterReply: () => Promise.resolve([]),
           close: () => {},
         };

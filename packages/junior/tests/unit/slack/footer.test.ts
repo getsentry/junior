@@ -12,7 +12,7 @@ describe("buildSlackReplyFooter", () => {
   it("returns a compact footer item for the conversation ID", () => {
     expect(
       buildSlackReplyFooter(testApp(), {
-        conversationId: "  slack:C123:1700000000.000100  ",
+        threadId: "  slack:C123:1700000000.000100  ",
       }),
     ).toEqual({
       items: [
@@ -27,7 +27,7 @@ describe("buildSlackReplyFooter", () => {
   it("keeps ID as plain text when no conversation URL is available", () => {
     expect(
       buildSlackReplyFooter(testApp(), {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
       items: [
@@ -53,7 +53,7 @@ describe("buildSlackReplyFooter", () => {
 
     expect(
       buildSlackReplyFooter(configured, {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
       items: [
@@ -68,7 +68,7 @@ describe("buildSlackReplyFooter", () => {
       buildSlackReplyBlocks(
         "",
         buildSlackReplyFooter(configured, {
-          conversationId: "slack:C123:1700000000.000100",
+          threadId: "slack:C123:1700000000.000100",
         }),
       ),
     ).toEqual([
@@ -96,7 +96,7 @@ describe("buildSlackReplyFooter", () => {
 
     expect(
       buildSlackReplyFooter(configured, {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
       items: [
@@ -119,7 +119,7 @@ describe("buildSlackReplyFooter", () => {
 
     expect(
       buildSlackReplyFooter(configured, {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
       }),
     ).toEqual({
       items: [
@@ -135,7 +135,7 @@ describe("buildSlackReplyFooter", () => {
 describe("buildSlackReplyBlocks", () => {
   it("renders the reply body as a markdown block plus a context footer", () => {
     const footer = buildSlackReplyFooter(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     expect(buildSlackReplyBlocks("Hello world", footer)).toEqual([
@@ -166,7 +166,7 @@ describe("buildSlackReplyBlocks", () => {
 
   it("keeps the footer for replies with only attachments", () => {
     const footer = buildSlackReplyFooter(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     expect(buildSlackReplyBlocks("   ", footer)).toEqual([

@@ -16,28 +16,26 @@ import { juniorThreads, juniorIdentities, juniorUsers } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import type { JuniorSqlDatabase } from "@/db/db";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
 async function recordTurnCost(
-  store: ReturnType<typeof createSqlStore>,
+  executor: JuniorSqlDatabase,
   args: {
     actorIdentityId: string | undefined;
     atMs: number;
-    conversationId: string;
+    threadId: string;
     costUsd: number;
     turnId?: string;
   },
 ) {
-  await store.recordExecution({
+  await recordThreadRun(executor, testApp().state, {
     actorIdentityId: args.actorIdentityId,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: {
-      runId: args.turnId ?? `${args.conversationId}:turn`,
-      status: "idle",
-      updatedAtMs: args.atMs,
-    },
+    runId: args.turnId ?? `${args.threadId}:turn`,
     lastActivityAtMs: args.atMs,
     metrics: { durationMs: 100, usage: { cost: { total: args.costUsd } } },
     updatedAtMs: args.atMs,
@@ -81,7 +79,7 @@ describe("personal spend API", () => {
       );
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -90,15 +88,11 @@ describe("personal spend API", () => {
         nowMs: Date.parse("2026-05-25T12:00:00.000Z"),
         source: "slack",
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
-        execution: {
-          runId: "older-turn",
-          status: "idle",
-          updatedAtMs: Date.parse("2026-05-25T12:01:00.000Z"),
-        },
+        runId: "older-turn",
         lastActivityAtMs: Date.parse("2026-05-25T12:01:00.000Z"),
         metrics: { durationMs: 100, usage: { cost: { total: 0.4 } } },
         source: "slack",
@@ -106,7 +100,7 @@ describe("personal spend API", () => {
       });
       await store.recordActivity({
         actor: alice,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -115,15 +109,11 @@ describe("personal spend API", () => {
         nowMs: Date.parse("2026-06-16T12:00:00.000Z"),
         source: "slack",
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId,
-        conversationId: "slack:C1:future",
+        threadId: "slack:C1:future",
         createdAtMs: Date.parse("2026-06-16T12:00:00.000Z"),
-        execution: {
-          runId: "future-turn",
-          status: "idle",
-          updatedAtMs: Date.parse("2026-06-16T12:01:00.000Z"),
-        },
+        runId: "future-turn",
         lastActivityAtMs: Date.parse("2026-06-16T12:01:00.000Z"),
         metrics: { durationMs: 100, usage: { cost: { total: 10 } } },
         source: "slack",
@@ -149,15 +139,11 @@ describe("personal spend API", () => {
       expect(unchanged.status).toBe(304);
       expect(await unchanged.text()).toBe("");
 
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId,
-        conversationId: "slack:C1:123",
+        threadId: "slack:C1:123",
         createdAtMs: Date.parse("2026-06-14T12:00:00.000Z"),
-        execution: {
-          runId: "new-turn",
-          status: "idle",
-          updatedAtMs: Date.parse("2026-06-14T12:01:00.000Z"),
-        },
+        runId: "new-turn",
         lastActivityAtMs: Date.parse("2026-06-14T12:01:00.000Z"),
         metrics: { durationMs: 100, usage: { cost: { total: 0.68 } } },
         source: "slack",
@@ -174,15 +160,11 @@ describe("personal spend API", () => {
       });
 
       vi.advanceTimersByTime(1_000);
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId,
-        conversationId: "slack:C1:older",
+        threadId: "slack:C1:older",
         createdAtMs: Date.parse("2026-05-25T12:00:00.000Z"),
-        execution: {
-          runId: "later-turn",
-          status: "idle",
-          updatedAtMs: Date.now(),
-        },
+        runId: "later-turn",
         lastActivityAtMs: Date.parse("2026-05-25T12:01:00.000Z"),
         metrics: { durationMs: 100, usage: { cost: { total: 0.5 } } },
         source: "slack",
@@ -221,17 +203,17 @@ describe("personal spend API", () => {
       } satisfies WebActor;
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
-        conversationId: webThreadId,
-        conversationStore: store,
+        threadId: webThreadId,
+        threadStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
-      await recordTurnCost(store, {
+      await recordTurnCost(fixture.sql, {
         actorIdentityId: await resolveActorIdentityId(
           testApp(),
           fixture.sql,
           webAlice,
         ),
-        conversationId: webThreadId,
+        threadId: webThreadId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
@@ -256,18 +238,17 @@ describe("personal spend API", () => {
       });
       await fixture.sql.db().insert(juniorThreads).values({
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         createdAt: now,
-        executionStatus: "idle",
         lastActivityAt: now,
-        rootConversationId: "local:system-spend",
+        rootThreadId: "local:system-spend",
         schemaVersion: 1,
         source: "local",
         updatedAt: now,
       });
-      await recordTurnCost(store, {
+      await recordTurnCost(fixture.sql, {
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         costUsd: 5,
         atMs: now.getTime(),
       });

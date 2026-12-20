@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { coreTurnInbox } from "@/turn-steps/ingress";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import { renderTodoDelta } from "@/chat/todos/prompt";
@@ -8,22 +9,24 @@ import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools"
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
-import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
   spawnInput,
   parentThreadId,
   prepareParentThread,
   createPublishChildTurn,
 } from "../fixtures/child-agents";
-import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function createHarness() {
-  const { conversationStore, fixture } = await prepareParentThread(testApp());
-  const work = await createThreadWorkHarness(testApp(), neverRunAgentRunner());
+  const { threadStore, fixture } = await prepareParentThread(testApp());
+  const state = testApp().state;
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
@@ -36,22 +39,19 @@ async function createHarness() {
           parentToolCallId: `todos-${agentName}`,
           parentTurnId: "parent-turn",
         },
-        { conversationStore, queue: work.queue, state: work.state },
+        { threadStore, state, turnInbox: coreTurnInbox(testApp()) },
       )
-    ).childConversationId;
+    ).childThreadId;
   const childThreadId = await spawn("Echo");
-  const { findMentionedUserId } = createSlackInboxItemToolServices(
-    testApp(),
-    () => work.queue,
-  );
+  const { findMentionedUserId } = createSlackInboxItemToolServices(testApp());
   const tool = createUpdateTodosTool(
     testApp(),
-    { conversationId: parentThreadId },
+    { threadId: parentThreadId },
     findMentionedUserId,
   );
   const childContext = {
-    conversationId: childThreadId,
-    parentConversationId: parentThreadId,
+    threadId: childThreadId,
+    parentThreadId,
   };
   const childListAgents = createListAgentsTool(testApp(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
@@ -59,18 +59,14 @@ async function createHarness() {
     childContext,
     findMentionedUserId,
   );
-  const publishChildTurn = createPublishChildTurn(testApp(), {
-    queue: work.queue,
-    state: work.state,
-  });
+  const publishChildTurn = createPublishChildTurn(testApp(), { state });
   return {
-    childConversationId: childThreadId,
+    childThreadId,
     spawn,
-    work,
     send: async (threadId: string, update: AgentUpdate) =>
       await publishChildTurn({
         actor: spawnInput.actor,
-        conversationId: threadId,
+        threadId,
         turnId: "turn_child",
         update,
       }),
@@ -137,7 +133,7 @@ describe("updateTodos", () => {
             { id: brief!.id, status: "done" },
             {
               id: review!.id,
-              assignee: harness.childConversationId,
+              assignee: harness.childThreadId,
               notes: null,
               status: "in_progress",
             },
@@ -189,7 +185,7 @@ describe("updateTodos", () => {
       });
 
       await setTodoStatusByUser(testApp(), testApp().sql, {
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
         status: "done",
@@ -343,7 +339,7 @@ describe("updateTodos", () => {
     const harness = await createHarness();
     try {
       const children = {
-        completed: harness.childConversationId,
+        completed: harness.childThreadId,
         stopped: await harness.spawn("Foxtrot"),
         failed: await harness.spawn("Golf"),
         blocked: await harness.spawn("Hotel"),

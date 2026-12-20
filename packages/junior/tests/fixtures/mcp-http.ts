@@ -1,4 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import {
+  Client as ModernClient,
+  StreamableHTTPClientTransport as ModernClientTransport,
+} from "@modelcontextprotocol/client";
+import { EventsClientExtension } from "@modelcontextprotocol/client/ext/events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Hono } from "hono";
@@ -44,6 +49,7 @@ export async function createMcpTestApp(
   return await createTestApp({
     ...options,
     build: await createTestBuild({
+      botName: "Junior",
       createDashboardApp: createCookieSignInDashboardApp,
       dashboard: { baseURL: MCP_TEST_ORIGIN },
     }),
@@ -72,6 +78,32 @@ export async function withMcpClient<T>(
   }
 }
 
+export async function withModernMcpClient<T>(
+  app: Hono,
+  accessToken: string,
+  run: (client: ModernClient, events: EventsClientExtension) => Promise<T>,
+): Promise<T> {
+  const events = new EventsClientExtension({ pollIntervalFloorMs: 1 });
+  const client = new ModernClient(
+    { name: "junior-mcp-test", version: "1.0.0" },
+    {
+      versionNegotiation: { mode: { pin: "2026-07-28" } },
+      extensions: [events],
+    },
+  );
+  await client.connect(
+    new ModernClientTransport(new URL(MCP_TEST_URL), {
+      fetch: async (input, init) => await app.fetch(new Request(input, init)),
+      requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
+    }),
+  );
+  try {
+    return await run(client, events);
+  } finally {
+    await client.close();
+  }
+}
+
 export type McpTokenBody = {
   access_token: string;
   expires_in: number;
@@ -88,8 +120,11 @@ export function createPkce(): { challenge: string; verifier: string } {
   };
 }
 
-export function mcpAuthorizeUrl(params: Record<string, string>): string {
-  const url = new URL(`${MCP_TEST_ORIGIN}/api/mcp/oauth/authorize`);
+export function mcpAuthorizeUrl(
+  params: Record<string, string>,
+  path = "/api/mcp/oauth/authorize",
+): string {
+  const url = new URL(`${MCP_TEST_ORIGIN}${path}`);
   for (const [name, value] of Object.entries({
     response_type: "code",
     code_challenge_method: "S256",
@@ -164,8 +199,9 @@ export async function readMcpCallback(response: Response): Promise<URL> {
 export async function requestMcpTokens(
   app: Hono,
   params: Record<string, string>,
+  path = "/api/mcp/oauth/token",
 ): Promise<Response> {
-  return await app.request(`${MCP_TEST_ORIGIN}/api/mcp/oauth/token`, {
+  return await app.request(`${MCP_TEST_ORIGIN}${path}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params),

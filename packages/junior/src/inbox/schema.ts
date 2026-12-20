@@ -52,6 +52,7 @@ export const inboxItemSchema = z
     threadIds: z.array(z.string().min(1)),
     createdAt: z.string().datetime(),
     snoozedByViewer: inboxViewerSnoozeSchema.optional(),
+    needsViewer: z.boolean(),
     id: z.string().min(1),
     kind: z.enum(["notice", "action"]),
     mentions: z.array(actorIdentitySchema).optional(),

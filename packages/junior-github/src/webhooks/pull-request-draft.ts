@@ -5,13 +5,13 @@ import {
   readGitHubDraftChoice,
   setGitHubDraftChoice,
 } from "../pull-request-requesters/draft-choices.js";
-import { readGitHubRequiredChecksPass } from "../pull-request-review-again.js";
+import { pullRequestRequiredChecksPass } from "../pull-request-review-again.js";
+import { askRequesterToReview } from "./ask-requester.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import {
   type GitHubInstallationEnv,
   loadReviewAgainReader,
   markPullRequestReady,
-  requestPullRequestReviewers,
   splitRepository,
 } from "./installation-requests.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
@@ -27,38 +27,31 @@ export async function finishJuniorDraft(
   target: GitHubPullRequestTarget,
   state: GitHubPullRequestMergeState,
   requester: { login: string | undefined; questionOpen: boolean },
-): Promise<boolean> {
-  if (state.state !== "open" || !state.draft) return false;
+): Promise<GitHubPullRequestMergeState | "changed" | undefined> {
+  if (state.state !== "open" || !state.draft) return undefined;
   const approved = state.requesterApproved;
   const asked =
     requester.questionOpen ||
     state.requestedReviewers.some((login) => sameLogin(login, requester.login));
   if (!approved && (asked || state.reviewDecision === "CHANGES_REQUESTED")) {
-    return false;
+    return undefined;
   }
   try {
     const choice = await readGitHubDraftChoice(args.state, target);
-    if (choice === "leave") return false;
+    if (choice === "leave") return undefined;
     const { owner, name } = splitRepository(target.repositoryFullName, "draft");
     const read = await loadReviewAgainReader(
       args.env,
       target.repositoryFullName,
     );
-    if (
-      !approved &&
-      !(await readGitHubRequiredChecksPass(read, {
-        name,
-        number: target.number,
-        owner,
-      }))
-    ) {
-      return false;
-    }
     const readiness = await readDraftReadiness(
       read,
       { name, owner },
       { base: state.baseRefName, number: target.number },
     );
+    if (!approved && !pullRequestRequiredChecksPass(readiness.checks)) {
+      return undefined;
+    }
     const ready = choice
       ? choice === "mark_ready"
       : !/\bdrafts?\b/i.test(readiness.agentsMd ?? "") &&
@@ -69,20 +62,16 @@ export async function finishJuniorDraft(
         repositoryFullName: target.repositoryFullName,
       });
       await setGitHubDraftChoice(args.state, target, undefined);
-      return true;
+      return "changed";
     }
-    if (approved || !requester.login) return false;
-    await requestPullRequestReviewers(args.env, {
-      ...target,
-      reviewers: [requester.login],
-    });
-    return true;
+    if (approved || !requester.login) return undefined;
+    return await askRequesterToReview(args, target, state, requester.login);
   } catch (error) {
     logFailOpenFailure(args.log, "GitHub draft step failed", error, {
       number: target.number,
       repository: target.repositoryFullName,
     });
-    return false;
+    return undefined;
   }
 }
 

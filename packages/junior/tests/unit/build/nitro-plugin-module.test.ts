@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
-  DEFAULT_THREAD_WORK_QUEUE_TOPIC,
   PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -18,7 +17,6 @@ import {
   JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_CRON_SCHEDULE,
   JUNIOR_HEARTBEAT_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
@@ -97,6 +95,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -128,15 +127,6 @@ describe("juniorNitro plugin modules", () => {
     });
     expect(vercel.functions).toEqual({
       maxDuration: 300,
-    });
-    expect(vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]).toEqual({
-      maxDuration: 300,
-      experimentalTriggers: [
-        {
-          type: "queue/v2beta",
-          topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
-        },
-      ],
     });
     expect(vercel.functionRules?.[JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE]).toEqual({
       maxDuration: 300,
@@ -220,6 +210,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -239,12 +230,12 @@ describe("juniorNitro plugin modules", () => {
             memory: 1024,
           },
           functionRules: {
-            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_TURN_WAKE_CALLBACK_ROUTE]: {
               memory: 2048,
               experimentalTriggers: [
                 {
                   type: "queue/v2beta",
-                  topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
+                  topic: TURN_WAKE_TOPIC,
                 },
               ],
             },
@@ -284,13 +275,13 @@ describe("juniorNitro plugin modules", () => {
       maxDuration: 300,
       memory: 1024,
     });
-    expect(vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]).toEqual({
+    expect(vercel.functionRules?.[JUNIOR_TURN_WAKE_CALLBACK_ROUTE]).toEqual({
       maxDuration: 300,
       memory: 2048,
       experimentalTriggers: [
         {
           type: "queue/v2beta",
-          topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
+          topic: TURN_WAKE_TOPIC,
         },
       ],
     });
@@ -306,13 +297,14 @@ describe("juniorNitro plugin modules", () => {
     });
   });
 
-  it("uses the conversation work queue topic from the environment", () => {
+  it("names the Turn wake topic after the conversation work topic from the environment", () => {
     const virtual: Record<string, (() => Promise<string>) | string> = {};
     const nitro = {
       hooks: {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -330,12 +322,12 @@ describe("juniorNitro plugin modules", () => {
     const vercel = getVercelOptions(nitro);
 
     expect(
-      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]
+      vercel.functionRules?.[JUNIOR_TURN_WAKE_CALLBACK_ROUTE]
         ?.experimentalTriggers,
     ).toEqual([
       {
         type: "queue/v2beta",
-        topic: "custom_work",
+        topic: "custom_work_turn_wake",
       },
     ]);
   });
@@ -347,13 +339,14 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
         rootDir: "/tmp/junior-app",
         vercel: {
           functionRules: {
-            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_TURN_WAKE_CALLBACK_ROUTE]: {
               experimentalTriggers: [
                 {
                   type: "queue/v2beta",
@@ -379,12 +372,12 @@ describe("juniorNitro plugin modules", () => {
     const vercel = getVercelOptions(nitro);
 
     expect(
-      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]
+      vercel.functionRules?.[JUNIOR_TURN_WAKE_CALLBACK_ROUTE]
         ?.experimentalTriggers,
     ).toEqual([
       {
         type: "queue/v2beta",
-        topic: DEFAULT_THREAD_WORK_QUEUE_TOPIC,
+        topic: TURN_WAKE_TOPIC,
       },
     ]);
     expect(
@@ -403,12 +396,13 @@ describe("juniorNitro plugin modules", () => {
     const nitro = {
       hooks: { hook() {} },
       options: {
+        plugins: [] as string[],
         output: { serverDir: "/tmp/junior-output" },
         rootDir: "/tmp/junior-app",
         vercel: {
           functions: { maxDuration: 120 },
           functionRules: {
-            [JUNIOR_THREAD_WORK_CALLBACK_ROUTE]: {
+            [JUNIOR_TURN_WAKE_CALLBACK_ROUTE]: {
               maxDuration: 180,
             },
           },
@@ -423,7 +417,7 @@ describe("juniorNitro plugin modules", () => {
 
     expect(vercel.functions?.["maxDuration"]).toBe(800);
     expect(
-      vercel.functionRules?.[JUNIOR_THREAD_WORK_CALLBACK_ROUTE]?.maxDuration,
+      vercel.functionRules?.[JUNIOR_TURN_WAKE_CALLBACK_ROUTE]?.maxDuration,
     ).toBe(800);
     expect(
       vercel.functionRules?.[JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE]?.maxDuration,
@@ -462,6 +456,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -513,6 +508,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -544,6 +540,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -578,6 +575,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: "/tmp/junior-output",
         },
@@ -634,6 +632,7 @@ describe("juniorNitro plugin modules", () => {
         },
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -655,7 +654,7 @@ describe("juniorNitro plugin modules", () => {
     expect(code).toContain(
       'export const plugins = {"packages":["@acme/junior-demo"]};',
     );
-    expect(rollupBeforeHooks).toHaveLength(1);
+    expect(rollupBeforeHooks).toHaveLength(2);
   });
 
   it("resolves package plugin modules with custom exports", async () => {
@@ -694,6 +693,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -741,6 +741,7 @@ describe("juniorNitro plugin modules", () => {
         hook() {},
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir: path.join(tempRoot, ".output", "server"),
         },
@@ -837,6 +838,7 @@ describe("juniorNitro plugin modules", () => {
         },
       },
       options: {
+        plugins: [] as string[],
         output: {
           serverDir,
         },

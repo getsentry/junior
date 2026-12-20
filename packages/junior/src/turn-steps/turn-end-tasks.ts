@@ -1,5 +1,12 @@
 import type { AppContext } from "@/app/context-types";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
+import {
+  processPluginTask,
+  scheduleSessionCompletedPluginTasks,
+  type SendPluginTask,
+} from "@/chat/plugins/task-runner";
+import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import type { QueueConsumer } from "@/queue/contract";
 import { hydrateThreadMessages } from "@/threads/messages";
 import {
@@ -7,11 +14,10 @@ import {
   settleThreadTitleWork,
 } from "@/chat/services/thread-title";
 import { coerceThreadState } from "@/chat/state/thread";
-import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { withLogContext } from "@/chat/logging";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { logException, withLogContext } from "@/chat/logging";
+import { hasTurnEnded, hasTurnStarted } from "@/threads/turn-lifecycle";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
@@ -42,23 +48,22 @@ async function runCoreTurnEndTasks(
   send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  if (!turn?.startedAt) {
+  if (!turn || !(await hasTurnStarted(ctx, turn))) {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
+  if (!(await hasTurnEnded(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
-  const [found, rootConversationId] = await Promise.all([
+  const [found, rootThreadId] = await Promise.all([
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
     ),
-    findRootThreadId(ctx.executor, turn.conversationId).catch(() => undefined),
+    findRootThreadId(ctx.executor, turn.threadId).catch(() => undefined),
   ]);
   await withLogContext(
     {
-      conversationId: turn.conversationId,
-      rootConversationId,
-      turnEngine: "core",
+      threadId: turn.threadId,
+      rootThreadId,
       ...requesterLogContext(found),
     },
     () => runEndedTurnTasks(app, ctx, turn, send),
@@ -71,7 +76,7 @@ async function runEndedTurnTasks(
   turn: TurnRecord,
   send: SendPluginTask | undefined,
 ): Promise<void> {
-  await writeThreadTitle(app, turn.conversationId);
+  await writeThreadTitle(app, turn.threadId);
   const source = await findTurnRequesterSource(ctx, turn);
   const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
@@ -79,7 +84,7 @@ async function runEndedTurnTasks(
     behavior,
     completed:
       turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
@@ -92,8 +97,61 @@ export async function writeThreadTitle(
   const thread = coerceThreadState(undefined);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: threadId,
+    threadId,
   });
-  scheduleThreadTitle(app, { conversation: thread, conversationId: threadId });
+  scheduleThreadTitle(app, { conversation: thread, threadId });
   await settleThreadTitleWork(app, threadId);
+}
+
+async function runTask(
+  app: AppContext,
+  message: PluginTaskQueueMessage,
+  threadId: string,
+  turnId: string,
+): Promise<void> {
+  try {
+    await processPluginTask(message, { app });
+  } catch (error) {
+    logException(error, "conversation.plugin.session_completion_task.failed", {
+      threadId,
+      pluginName: message.plugin,
+      taskName: message.name,
+      turnId,
+    });
+  }
+}
+
+async function runTurnEndTasks(args: {
+  app: AppContext;
+  behavior: Pick<TurnBehavior, "threadMetadata" | "sessionTasks">;
+  completed: boolean;
+  threadId: string;
+  send?: SendPluginTask;
+  turnId: string;
+}): Promise<void> {
+  const { behavior, threadId, turnId } = args;
+  const params = { threadId, sessionId: turnId };
+  const send =
+    args.send ??
+    (async (message: PluginTaskQueueMessage) => {
+      await runTask(args.app, message, threadId, turnId);
+    });
+  if (args.completed && behavior.sessionTasks) {
+    try {
+      await scheduleSessionCompletedPluginTasks(args.app, params, send);
+    } catch (error) {
+      logException(
+        error,
+        "conversation.plugin.session_completion_task.failed",
+        {
+          threadId,
+          turnId,
+        },
+      );
+    }
+    return;
+  }
+  if (args.completed && behavior.threadMetadata) {
+    await send({ ...THREAD_METADATA_TASK, params });
+  }
 }

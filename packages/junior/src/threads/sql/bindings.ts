@@ -3,17 +3,14 @@ import { juniorThreadBindings } from "@/db/schema";
 import type { JuniorSqlDatabase } from "@/db/db";
 
 export interface ProviderThreadBinding {
-  conversationId: string;
+  threadId: string;
   provider: string;
   providerDestinationId: string;
   providerTenantId: string;
-  providerConversationId: string;
+  providerThreadId: string;
 }
 
-export type ProviderThreadReference = Omit<
-  ProviderThreadBinding,
-  "conversationId"
->;
+export type ProviderThreadReference = Omit<ProviderThreadBinding, "threadId">;
 
 export async function getThreadIdByProviderThread(
   executor: JuniorSqlDatabase,
@@ -21,7 +18,7 @@ export async function getThreadIdByProviderThread(
 ): Promise<string | undefined> {
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreadBindings.conversationId })
+    .select({ threadId: juniorThreadBindings.threadId })
     .from(juniorThreadBindings)
     .where(
       and(
@@ -31,14 +28,11 @@ export async function getThreadIdByProviderThread(
           juniorThreadBindings.providerDestinationId,
           args.providerDestinationId,
         ),
-        eq(
-          juniorThreadBindings.providerConversationId,
-          args.providerConversationId,
-        ),
+        eq(juniorThreadBindings.providerThreadId, args.providerThreadId),
       ),
     )
     .limit(1);
-  return rows[0]?.conversationId;
+  return rows[0]?.threadId;
 }
 
 export async function claimProviderThreadOwner(
@@ -48,12 +42,18 @@ export async function claimProviderThreadOwner(
   const rows = await executor
     .db()
     .insert(juniorThreadBindings)
-    .values({ ...args, createdAt: new Date() })
+    .values({
+      threadId: args.threadId,
+      provider: args.provider,
+      providerDestinationId: args.providerDestinationId,
+      providerTenantId: args.providerTenantId,
+      providerThreadId: args.providerThreadId,
+      createdAt: new Date(),
+    })
     .onConflictDoNothing()
-    .returning({ conversationId: juniorThreadBindings.conversationId });
+    .returning({ threadId: juniorThreadBindings.threadId });
   const ownerId =
-    rows[0]?.conversationId ??
-    (await getThreadIdByProviderThread(executor, args));
+    rows[0]?.threadId ?? (await getThreadIdByProviderThread(executor, args));
   if (!ownerId) {
     throw new Error("Provider conversation binding disappeared during claim");
   }
@@ -64,9 +64,7 @@ export async function claimProviderThread(
   executor: JuniorSqlDatabase,
   args: ProviderThreadBinding,
 ): Promise<boolean> {
-  return (
-    (await claimProviderThreadOwner(executor, args)) === args.conversationId
-  );
+  return (await claimProviderThreadOwner(executor, args)) === args.threadId;
 }
 
 export async function bindProviderThread(
@@ -78,4 +76,67 @@ export async function bindProviderThread(
       "Provider conversation is already bound to another conversation",
     );
   }
+}
+
+export const WHOLE_CHANNEL_THREAD_ID = "*";
+
+export async function getThreadIdByWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: Omit<ProviderThreadReference, "providerThreadId">,
+): Promise<string | undefined> {
+  return await getThreadIdByProviderThread(executor, {
+    ...args,
+    providerThreadId: WHOLE_CHANNEL_THREAD_ID,
+  });
+}
+
+export async function getWholeChannelOfThread(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; threadId: string },
+): Promise<
+  | Pick<ProviderThreadBinding, "providerDestinationId" | "providerTenantId">
+  | undefined
+> {
+  const rows = await executor
+    .db()
+    .select({
+      providerDestinationId: juniorThreadBindings.providerDestinationId,
+      providerTenantId: juniorThreadBindings.providerTenantId,
+    })
+    .from(juniorThreadBindings)
+    .where(
+      and(
+        eq(juniorThreadBindings.threadId, args.threadId),
+        eq(juniorThreadBindings.provider, args.provider),
+        eq(juniorThreadBindings.providerThreadId, WHOLE_CHANNEL_THREAD_ID),
+      ),
+    )
+    .limit(1);
+  return rows[0];
+}
+
+export async function unbindWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; threadId: string },
+): Promise<void> {
+  await executor
+    .db()
+    .delete(juniorThreadBindings)
+    .where(
+      and(
+        eq(juniorThreadBindings.threadId, args.threadId),
+        eq(juniorThreadBindings.provider, args.provider),
+        eq(juniorThreadBindings.providerThreadId, WHOLE_CHANNEL_THREAD_ID),
+      ),
+    );
+}
+
+export async function ownsWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: Omit<ProviderThreadReference, "providerThreadId"> & {
+    threadId: string;
+  },
+): Promise<boolean> {
+  const { threadId, ...channel } = args;
+  return (await getThreadIdByWholeChannel(executor, channel)) === threadId;
 }

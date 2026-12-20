@@ -36,6 +36,7 @@ export const threadReportSourceEventTypes = [
   "structured_event",
   "attachments_delivered",
   "reply_posted",
+  "reaction_added",
   "turn_completed",
   "turn_failed",
   "compaction",
@@ -504,6 +505,15 @@ function reportEventData(
         text: data.text,
         ...(data.url ? { url: data.url } : undefined),
       };
+    case "reaction_added":
+      if (!args.canExposePayload) {
+        return undefined;
+      }
+      return {
+        type: "reaction_added",
+        messageId: data.messageId,
+        emoji: data.emoji,
+      };
     case "guardian_action_reviewed":
       return {
         type: "guardian_action_reviewed",
@@ -691,8 +701,8 @@ export function projectThreadReportEventPage(args: {
         type: "subagent",
         startedSeq: event.seq,
         startedAt: new Date(event.createdAtMs).toISOString(),
-        childThreadId: event.data.childConversationId,
-        childKind: childKind(args.threadIds, event.data.childConversationId),
+        childThreadId: event.data.childThreadId,
+        childKind: childKind(args.threadIds, event.data.childThreadId),
         subagentKind: event.data.subagentKind,
         ...reportSubagentLabel(event.data, args.canExposePayload),
         status: "running",
@@ -707,11 +717,8 @@ export function projectThreadReportEventPage(args: {
           type: "subagent",
           startedSeq: started.seq,
           startedAt: new Date(started.createdAtMs).toISOString(),
-          childThreadId: started.data.childConversationId,
-          childKind: childKind(
-            args.threadIds,
-            started.data.childConversationId,
-          ),
+          childThreadId: started.data.childThreadId,
+          childKind: childKind(args.threadIds, started.data.childThreadId),
           subagentKind: started.data.subagentKind,
           ...reportSubagentLabel(started.data, args.canExposePayload),
           ...(started.data.parentToolCallId

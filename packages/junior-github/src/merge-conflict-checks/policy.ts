@@ -207,7 +207,7 @@ function gitHubConflictAction(input: {
 async function addUnlandedItem(args: {
   conflict: GitHubMergeConflict;
   db: GitHubDb;
-  opener: GitHubPullRequestOpener & { conversationId: string };
+  opener: GitHubPullRequestOpener & { threadId: string };
   pullRequestId: string;
   ref: GitHubPullRequestRef;
   inboxItems: PluginThreadInboxItems;
@@ -215,13 +215,13 @@ async function addUnlandedItem(args: {
   const { conflict, opener, ref } = args;
   if (!opener.pullRequestId) {
     await recordGitHubPullRequestOpenerId(args.db, {
-      conversationId: opener.conversationId,
+      threadId: opener.threadId,
       number: ref.number,
       pullRequestId: args.pullRequestId,
       repositoryFullName: ref.repositoryFullName,
     });
   }
-  await args.inboxItems.forThread(opener.conversationId).upsert({
+  await args.inboxItems.forThread(opener.threadId).upsert({
     askedIdentityIds: [opener.identityId],
     assigneeIdentityIds: [opener.identityId],
     body: `#${ref.number} conflicts with \`${conflict.baseBranch}\`, and the last fix did not land. Keep fixing tries again. Dismiss stops these asks for this pull request.`,
@@ -260,12 +260,12 @@ export async function applyGitHubConflictPolicy(args: {
       repositoryFullName: args.ref.repositoryFullName,
     })
   ).get(args.ref.number);
-  const conversationId =
-    opener?.conversationId ??
+  const threadId =
+    opener?.threadId ??
     (await findGitHubPullRequestConversation(args.db, change.providerId));
-  const items = conversationId
+  const items = threadId
     ? await args.inboxItems
-        .forThread(conversationId)
+        .forThread(threadId)
         .history(
           pullRequestSubject(
             GITHUB_INBOX_SUBJECTS.mergeConflict,
@@ -298,11 +298,11 @@ export async function applyGitHubConflictPolicy(args: {
       .where(pullRequest);
     return args.events;
   }
-  if (!opener?.conversationId) return [];
+  if (!opener?.threadId) return [];
   try {
     await addUnlandedItem({
       ...args,
-      opener: { ...opener, conversationId: opener.conversationId },
+      opener: { ...opener, threadId: opener.threadId },
       pullRequestId: change.providerId,
     });
   } catch (error) {
@@ -332,8 +332,8 @@ export async function closeGitHubConflictItem(args: {
       repositoryFullName: ref.repositoryFullName,
     })
   ).get(ref.number);
-  if (!opener?.conversationId) return;
-  await args.inboxItems.forThread(opener.conversationId).close({
+  if (!opener?.threadId) return;
+  await args.inboxItems.forThread(opener.threadId).close({
     subject: pullRequestSubject(
       GITHUB_INBOX_SUBJECTS.mergeConflict,
       args.pullRequestId,
@@ -364,9 +364,9 @@ export async function closeGitHubConflictItems(args: {
   const pullRequestIds = new Map(
     changes.map((change) => [change.number, change.providerId]),
   );
-  const entries = [...openers].flatMap(([number, { conversationId }]) => {
+  const entries = [...openers].flatMap(([number, { threadId }]) => {
     const pullRequestId = pullRequestIds.get(number);
-    return conversationId && pullRequestId
+    return threadId && pullRequestId
       ? [
           {
             close: {
@@ -377,7 +377,7 @@ export async function closeGitHubConflictItems(args: {
                 pullRequestId,
               ),
             },
-            threadId: conversationId,
+            threadId,
           },
         ]
       : [];

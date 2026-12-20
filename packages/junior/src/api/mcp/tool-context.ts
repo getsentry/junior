@@ -1,16 +1,14 @@
 import type { JuniorDatabase } from "@/db/db";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { readThreadAccessFromSql } from "@/threads/access";
 
 export interface McpToolContext {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
-  queue: ThreadWorkQueue;
   user: User;
 }
 

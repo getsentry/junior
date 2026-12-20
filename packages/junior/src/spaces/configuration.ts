@@ -52,8 +52,7 @@ export async function setSpaceConfiguration(
     value: ConfigValue;
   },
 ): Promise<string | undefined> {
-  const error =
-    validateConfigKey(args.key) ?? validateConfigValue(args.key, args.value);
+  const error = validateConfigKey(args.key) ?? validateConfigValue(args.value);
   if (error) return error;
   const values = {
     value: JSON.stringify(args.value),
@@ -111,12 +110,12 @@ export async function readThreadSpace(
     .innerJoin(
       rootThread,
       eq(
-        rootThread.conversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        rootThread.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootThread.spaceId))
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return row;
 }
@@ -135,15 +134,15 @@ export async function readThreadSpaceConfiguration(
     .innerJoin(
       rootThread,
       eq(
-        rootThread.conversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        rootThread.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .innerJoin(
       juniorSpaceConfigurations,
       eq(juniorSpaceConfigurations.spaceId, rootThread.spaceId),
     )
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return Object.fromEntries(
     rows.map((row) => [
       row.key,

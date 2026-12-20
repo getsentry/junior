@@ -129,13 +129,12 @@ describe("init cli", () => {
       "utf8",
     );
     expect(nitroConfig).toContain(
-      'import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";',
+      'import { juniorNitro } from "@sentry/junior/nitro";',
     );
     expect(nitroConfig).toContain('preset: "vercel"');
     expect(nitroConfig).toContain("juniorNitro({");
     expect(nitroConfig).toContain('plugins: "./plugins"');
     expect(nitroConfig).toContain('"/**": { handler: "./server.ts" }');
-    expect(nitroConfig).toContain("withSentryConfig(config");
 
     const tsConfig = readJsonFile<Record<string, unknown>>(
       path.join(target, "tsconfig.json"),
@@ -147,7 +146,7 @@ describe("init cli", () => {
       "utf8",
     );
     expect(pluginsFile).toContain(
-      'import { defineJuniorPlugins } from "@sentry/junior";',
+      'import { defineJuniorPlugins } from "@sentry/junior/plugins";',
     );
     expect(pluginsFile).toContain("defineJuniorPlugins(");
     expect(pluginsFile).toContain('"@sentry/junior-maintenance"');
@@ -159,7 +158,7 @@ describe("init cli", () => {
     }>(path.join(target, "package.json"));
     expect(pkg.dependencies["@sentry/junior"]).toBe("latest");
     expect(pkg.dependencies["@sentry/junior-maintenance"]).toBe("latest");
-    expect(pkg.dependencies["@sentry/nitro"]).toBeUndefined();
+    expect(pkg.dependencies["@sentry/node"]).toBeUndefined();
     expect(pkg.devDependencies["nitro"]).toBeDefined();
     expect(pkg.devDependencies["vite"]).toBeUndefined();
     expect(pkg.devDependencies["vercel"]).toBeUndefined();

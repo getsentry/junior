@@ -12,6 +12,7 @@ import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { signedInViewer } from "../../../fixtures/user";
 import { patchConfig } from "../../../fixtures/config";
 import { createTestApp } from "../../../fixtures/test-app";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const DASHBOARD = "https://junior.example.com";
 const HOUR_MS = 60 * 60 * 1000;
@@ -29,23 +30,23 @@ async function anaTurn(
   app: AppContext,
   args: {
     atMs: number;
-    conversationId: string;
+    threadId: string;
     runId: string;
     title: string;
     visibility: "private" | "public";
   },
 ) {
-  const channelId = args.conversationId.split(":")[1]!;
-  await app.stores.conversations.recordActivity({
+  const channelId = args.threadId.split(":")[1]!;
+  await app.stores.threads.recordActivity({
     actor: ana,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: { channelId, platform: "slack", teamId: "T123" },
     nowMs: args.atMs,
     source: "slack",
     title: args.title,
     visibility: args.visibility,
   });
-  await app.stores.conversations.recordExecution({
+  await recordThreadRun(app.sql, app.state, {
     actorIdentityId: await resolveActorIdentityId(app, app.sql, {
       email: ana.email,
       fullName: ana.fullName,
@@ -53,9 +54,9 @@ async function anaTurn(
       teamId: ana.teamId,
       userId: ana.slackUserId,
     }),
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
+    runId: args.runId,
     lastActivityAtMs: args.atMs,
     metrics: { durationMs: 1_000 },
     updatedAtMs: args.atMs,
@@ -122,28 +123,28 @@ describe("person card API", () => {
     const now = Date.now();
     await anaTurn(app, {
       atMs: now - 2 * HOUR_MS,
-      conversationId: "slack:CPUB:1.000001",
+      threadId: "slack:CPUB:1.000001",
       runId: "public-1",
       title: "Plan the launch",
       visibility: "public",
     });
     await anaTurn(app, {
       atMs: now - HOUR_MS,
-      conversationId: "slack:CPUB:1.000001",
+      threadId: "slack:CPUB:1.000001",
       runId: "public-2",
       title: "Plan the launch",
       visibility: "public",
     });
     await anaTurn(app, {
       atMs: now - HOUR_MS / 2,
-      conversationId: "slack:GPRIV:1.000002",
+      threadId: "slack:GPRIV:1.000002",
       runId: "private-1",
       title: "Plan the reorg",
       visibility: "private",
     });
     await anaTurn(app, {
       atMs: now - 10 * 24 * HOUR_MS,
-      conversationId: "slack:CPUB:1.000003",
+      threadId: "slack:CPUB:1.000003",
       runId: "old-1",
       title: "Fix the old bug",
       visibility: "public",

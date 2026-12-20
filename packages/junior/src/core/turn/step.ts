@@ -33,7 +33,7 @@ export type StepRequest<T> = {
 
 export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   history: Message[];
-  request: () => Promise<R | { wait: TurnWait }>;
+  request: () => Promise<R>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
@@ -80,7 +80,6 @@ export type StepResult =
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
-  | { outcome: "waiting_before_request"; wait: TurnWait }
   | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
   | {
       outcome: "failed_after_batch";
@@ -113,15 +112,6 @@ export async function runStep<T, R extends StepRequest<T>>(
     };
   }
   const request = await input.request();
-  if ("wait" in request) {
-    return {
-      result: { outcome: "waiting_before_request", wait: request.wait },
-      newMessages: [],
-      afterReply: [],
-      facts: [],
-      dropped: [],
-    };
-  }
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }

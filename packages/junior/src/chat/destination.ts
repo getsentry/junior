@@ -1,8 +1,4 @@
-import {
-  destinationSchema,
-  type Destination,
-  type SlackDestination,
-} from "@sentry/junior-plugin-api";
+import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import {
   parseSlackChannelReferenceId,
   parseSlackTeamId,
@@ -25,16 +21,6 @@ export function parseDestination(value: unknown): Destination | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-export function requireSlackDestination(
-  destination: Destination | undefined,
-  action: string,
-): SlackDestination {
-  if (destination?.platform === "slack") {
-    return destination;
-  }
-  throw new Error(`${action} requires a Slack destination`);
-}
-
 export function sameDestination(
   left: Destination,
   right: Destination,
@@ -43,7 +29,7 @@ export function sameDestination(
     return false;
   }
   if (left.platform === "local" && right.platform === "local") {
-    return left.conversationId === right.conversationId;
+    return left.threadId === right.threadId;
   }
   if (left.platform === "slack" && right.platform === "slack") {
     return left.teamId === right.teamId && left.channelId === right.channelId;
@@ -53,7 +39,7 @@ export function sameDestination(
 
 export function destinationKey(destination: Destination): string {
   if (destination.platform === "local") {
-    return destination.conversationId;
+    return destination.threadId;
   }
   return `slack:${destination.teamId}:${destination.channelId}`;
 }

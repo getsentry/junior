@@ -8,7 +8,7 @@ import {
 function requireLocalDestination(threadId: string): LocalDestination {
   const parsed = localDestinationSchema.safeParse({
     platform: "local",
-    conversationId: threadId,
+    threadId,
   });
   if (!parsed.success) {
     throw new Error(`Invalid local conversation id: ${threadId}`);
@@ -21,16 +21,16 @@ function requireLocalDestination(threadId: string): LocalDestination {
  * web and event Turns no longer need a local Destination.
  */
 export function resolveThreadDestination(args: {
-  conversationId: string;
+  threadId: string;
   existing?: Destination | undefined;
 }): Destination {
-  return args.existing ?? requireLocalDestination(args.conversationId);
+  return args.existing ?? requireLocalDestination(args.threadId);
 }
 
 export function ownLocalDestination(threadId: string): LocalDestination {
   const own = localDestinationSchema.safeParse({
     platform: "local",
-    conversationId: threadId,
+    threadId,
   });
   if (own.success) return own.data;
   const hex = createHash("sha256").update(threadId).digest("hex").slice(0, 32);

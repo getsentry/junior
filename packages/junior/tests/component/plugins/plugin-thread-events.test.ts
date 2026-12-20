@@ -10,72 +10,23 @@ import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { createTestAppContext } from "../../fixtures/app-context";
-import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorThreads } from "@/db/schema";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
-function completedMessages(): PiMessage[] {
-  return [
-    {
-      role: "user",
-      content: "Run the registered plugin event automation.",
-      timestamp: 1,
-    },
-    {
-      api: "openai-responses",
-      provider: "openai",
-      model: "test-model",
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: {
-          input: 0,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          total: 0,
-        },
-      },
-      stopReason: "stop",
-      role: "assistant",
-      content: [{ type: "text", text: "Done." }],
-      timestamp: 2,
-    },
-  ];
-}
-
 async function recordCompletedSession(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     sessionId: string;
   },
 ): Promise<void> {
-  const { upsertTurnRecord } =
-    await import("@/chat/task-execution/turn-cursor");
-  await upsertTurnRecord(app, {
-    actor: {
-      fullName: "Local CLI",
-      platform: "local",
-      userId: "local-cli",
-      userName: "local",
-    },
-    conversationId: args.conversationId,
-    destination: {
-      platform: "local",
-      conversationId: args.conversationId,
-    },
-    piMessages: completedMessages(),
-    turnId: args.sessionId,
-    sliceId: 1,
-    source: createLocalSource(args.conversationId),
-    state: "completed",
-    surface: "internal",
+  await app.stores.threads.recordActivity({
+    threadId: args.threadId,
+    destination: { platform: "local", threadId: args.threadId },
+    nowMs: Date.now(),
+    source: "local",
   });
 }
 
@@ -141,7 +92,7 @@ describe("plugin conversation events", () => {
       await import("@/chat/plugins/hooks/prompt");
     const builtApp = createTestAppContext({ plugins: [plugin] });
     await recordCompletedSession(builtApp, {
-      conversationId: threadId,
+      threadId,
       sessionId,
     });
     const eventStore = builtApp.stores.events;
@@ -152,8 +103,8 @@ describe("plugin conversation events", () => {
     const request = {
       context: {
         app: builtApp,
-        conversationId: threadId,
-        destination: { platform: "local" as const, conversationId: threadId },
+        threadId,
+        destination: { platform: "local" as const, threadId },
         source: createLocalSource(threadId),
         userText: "Recall relevant memory.",
       },
@@ -229,7 +180,7 @@ describe("plugin conversation events", () => {
     await processPluginTask(
       {
         name: "processSession",
-        params: { conversationId: threadId, sessionId },
+        params: { threadId, sessionId },
         plugin: "prompt-event-demo",
       },
       { app: builtApp },
@@ -287,13 +238,13 @@ describe("plugin conversation events", () => {
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     const builtApp = createTestAppContext({ plugins: [plugin] });
     await recordCompletedSession(builtApp, {
-      conversationId: threadId,
+      threadId,
       sessionId,
     });
     await processPluginTask(
       {
         name: "processSession",
-        params: { conversationId: threadId, sessionId },
+        params: { threadId, sessionId },
         plugin: "event-cost-demo",
       },
       { app: builtApp },
@@ -390,7 +341,7 @@ describe("plugin conversation events", () => {
       plugins: [plugin([completedEventV1])],
     });
     await recordCompletedSession(builtApp, {
-      conversationId: threadId,
+      threadId,
       sessionId,
     });
     const db = builtApp.sql.db();
@@ -401,7 +352,7 @@ describe("plugin conversation events", () => {
         transcriptPurgedAt: new Date(2_500),
         updatedAt: new Date(2_000),
       })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     const readThreadState = async () => {
       const [row] = await db
         .select({
@@ -410,13 +361,13 @@ describe("plugin conversation events", () => {
           updatedAt: juniorThreads.updatedAt,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
       return row;
     };
     const threadState = await readThreadState();
     const message = {
       name: "processSession",
-      params: { conversationId: threadId, sessionId },
+      params: { threadId, sessionId },
       plugin: "task-event-demo",
     };
 

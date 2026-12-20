@@ -248,9 +248,9 @@ function wakePushUrl(
     return undefined;
   }
   if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
-  const [conversationId] = item.conversationIds;
-  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardThreadLink(app, conversationId);
+  const [threadId] = item.threadIds;
+  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && threadId) {
+    return getDashboardThreadLink(app, threadId);
   }
   return undefined;
 }
@@ -310,10 +310,7 @@ export async function pushThreadInboxItemsNow(
         .from(juniorInboxItemThreads)
         .innerJoin(
           juniorThreads,
-          eq(
-            juniorThreads.conversationId,
-            juniorInboxItemThreads.conversationId,
-          ),
+          eq(juniorThreads.threadId, juniorInboxItemThreads.threadId),
         )
         .innerJoin(
           juniorInboxItems,
@@ -323,8 +320,8 @@ export async function pushThreadInboxItemsNow(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorThreads.conversationId, rootThreadId),
-              eq(juniorThreads.rootConversationId, rootThreadId),
+              eq(juniorThreads.threadId, rootThreadId),
+              eq(juniorThreads.rootThreadId, rootThreadId),
             ),
           ),
         );

@@ -1,10 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { mapBounded } from "@/fan-out";
-import { instructionForInputs } from "@/chat/agent/prompt";
-import type {
-  AgentInstruction,
-  RuntimeInstructionInput,
-} from "@/chat/agent/types";
+import type { RuntimeInstructionInput } from "@/chat/agent/types";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import {
   formatUserInputAnswer,
@@ -12,7 +7,6 @@ import {
   type UserInputAnswer,
   type UserInputRequest,
 } from "@/inbox/user-input-request";
-import type { InboundMessage } from "@/chat/task-execution/store";
 import type { InboxItemChangeRecord } from "./change-record";
 import { personName } from "./messages";
 import { getInboxItem, type InboxItem } from "./store";
@@ -97,43 +91,4 @@ export async function loadInboxItemInput(
   if (record?.kind !== "submitted") return undefined;
   const item = await getInboxItem(app.sql.db(), record.reviewItemId);
   return item ? renderInboxItemAnswer(item) : undefined;
-}
-
-export async function savedInputInstruction(
-  app: Pick<AppContext, "plugins" | "sql">,
-  args: {
-    runtime: boolean;
-    requestText?: string | undefined;
-    reviewItemChange: InboxItemChangeRecord | undefined;
-    text: string;
-  },
-): Promise<Pick<AgentInstruction, "inputs" | "text">> {
-  const inboxItemInput = args.runtime
-    ? undefined
-    : await loadInboxItemInput(app, args.reviewItemChange);
-  if (!args.runtime && !inboxItemInput) return { text: args.text };
-  return instructionForInputs([
-    inboxItemInput ?? {
-      kind: "runtime",
-      text: args.text,
-      ...(args.requestText ? { requestText: args.requestText } : undefined),
-    },
-  ]);
-}
-
-export async function eventInboxItemInputs(
-  app: Pick<AppContext, "plugins" | "sql">,
-  messages: readonly InboundMessage[],
-): Promise<Map<string, RuntimeInstructionInput>> {
-  const rendered = await mapBounded(
-    messages,
-    async (message) =>
-      [
-        message.inboundMessageId,
-        await loadInboxItemInput(app, message.input.reviewItemChange),
-      ] as const,
-  );
-  return new Map(
-    rendered.flatMap(([id, input]) => (input ? [[id, input] as const] : [])),
-  );
 }

@@ -1,17 +1,7 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
-import { juniorThreads } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadMessages } from "@/threads/message-projection";
-import { turnStartedKey } from "@/threads/turn-keys";
 import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/thread-message";
-import {
-  latestThreadMessageSeq,
-  normalizeThreadText,
-} from "@/chat/services/thread-memory";
-import type { EngineContext } from "@/core/engine-context";
-import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
+import { normalizeThreadText } from "@/chat/services/thread-memory";
+import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { parentMessageSender } from "@/threads/kind-behavior";
@@ -33,73 +23,12 @@ export async function compat__writeInputMessages(
   const first = await readsFirstTurnInputs({ executor }, turn, inputs);
   await executor.transaction(() =>
     createSqlThreadEventStore(executor, state).append(
-      turn.conversationId,
+      turn.threadId,
       inputs.map((input, index) =>
         compat__inputMessageEvent(input, first && index === 0),
       ),
     ),
   );
-}
-
-export async function compat__writeTurnStarted(
-  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  turn: ClaimedTurn,
-  inputs: UnreadInput[],
-): Promise<void> {
-  if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) {
-    return;
-  }
-  const started = {
-    idempotencyKey: turnStartedKey(turn.turnId),
-    createdAtMs: Date.now(),
-    data: {
-      type: "turn_started" as const,
-      turnId: turn.turnId,
-      inputMessageIds: inputs.map(compat__personMessageId),
-      surface: await turnSurface({ executor }, turn.turnId),
-      ...(await threadContextCursor(
-        { executor, state },
-        turn.conversationId,
-        inputs,
-      )),
-    },
-  };
-  await executor.transaction(async () => {
-    await createSqlThreadEventStore(executor, state).append(
-      turn.conversationId,
-      [started],
-    );
-    await compat__recordCoreProgress(
-      executor.db(),
-      turn.conversationId,
-      started.createdAtMs,
-    );
-    await compat__setChildActor({ executor }, turn.conversationId, inputs[0]);
-  });
-}
-
-async function compat__setChildActor(
-  { executor }: Pick<EngineContext, "executor">,
-  threadId: string,
-  input: Pick<UnreadInput, "actorIdentityId"> | undefined,
-): Promise<void> {
-  if (!input?.actorIdentityId) {
-    return;
-  }
-  await executor
-    .db()
-    .update(juniorThreads)
-    .set({
-      actorIdentityId: input.actorIdentityId,
-      detailVersion: nextDetailVersion,
-    })
-    .where(
-      and(
-        eq(juniorThreads.conversationId, threadId),
-        isNotNull(juniorThreads.parentConversationId),
-        isNull(juniorThreads.actorIdentityId),
-      ),
-    );
 }
 
 function compat__visibleText(payload: TurnInputPayload): string {
@@ -167,34 +96,4 @@ function compat__parentMessageText(payload: TurnInputPayload): string {
       text: payload.text,
     }),
   );
-}
-
-async function threadContextCursor(
-  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  threadId: string,
-  inputs: UnreadInput[],
-): Promise<{ threadContextThroughSeq?: number }> {
-  const later = new Set(
-    inputs
-      .filter((input) => inputSource(input.source).kind !== "slack")
-      .map(compat__personMessageId),
-  );
-  const history = await createSqlThreadEventStore(
-    executor,
-    state,
-  ).loadMessageHistory(threadId);
-  const seq = latestThreadMessageSeq({
-    messages: projectThreadMessages(history).filter(
-      (message) => !later.has(message.id),
-    ),
-  });
-  return seq === undefined ? {} : { threadContextThroughSeq: seq };
-}
-
-async function turnSurface(
-  { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
-): Promise<"slack" | "api"> {
-  const destination = await findTurnDestination({ executor }, turnId);
-  return destination?.["platform"] === "slack" ? "slack" : "api";
 }

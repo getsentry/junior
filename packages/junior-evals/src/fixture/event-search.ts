@@ -16,12 +16,12 @@ const searchInputSchema = z.object({
 
 export async function keywordSearchEvents(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   input: unknown,
 ): Promise<ThreadEvent[]> {
   const search = searchInputSchema.parse(input ?? {});
   if (!search.query) return [];
-  const latestTurn = await app.stores.events.query(conversationId, {
+  const latestTurn = await app.stores.events.query(threadId, {
     limit: 1,
     types: ["turn_started"],
   });
@@ -31,7 +31,7 @@ export async function keywordSearchEvents(
       ? (search.before_seq ?? undefined)
       : Math.min(turnSeq, search.before_seq ?? turnSeq);
   const matches = await searchThreadEventText(app.sql.db(), {
-    conversationId,
+    threadId,
     limit: search.limit ?? DEFAULT_EVENT_SEARCH_LIMIT,
     query: search.query,
     ...(search.after_seq == null ? undefined : { afterSeq: search.after_seq }),

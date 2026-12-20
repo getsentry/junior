@@ -28,13 +28,11 @@ export const createThreadBodySchema = createThreadMessageBodySchema.safeExtend({
   spaceId: z.string().uuid().optional(),
 });
 
-export const acceptedThreadMessageSchema = z
-  .object({
-    threadId: z.string().min(1),
-    messageId: z.string().min(1),
-    status: z.enum(["accepted", "duplicate"]),
-  })
-  .strict();
+export const acceptedThreadMessageSchema = z.object({
+  threadId: z.string().min(1),
+  messageId: z.string().min(1),
+  status: z.enum(["accepted", "duplicate"]),
+});
 
 export type CreateThreadBody = z.infer<typeof createThreadBodySchema>;
 export type CreateThreadMessageBody = z.infer<

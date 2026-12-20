@@ -42,18 +42,25 @@ function changedInstructionsText(
 
 async function readChangedInstructions(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox | undefined,
   history: Message[],
   removal: boolean,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (!sandbox?.sandboxRef()) return undefined;
-  const instructions = await sandbox.captureRepositoryInstructions(signal);
+  let instructions: RepositoryInstructions | undefined;
+  try {
+    instructions = await sandbox.captureRepositoryInstructions(signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    logException(error, "agent.agents_instructions.read.failed");
+    return undefined;
+  }
   const text = changedInstructionsText(history, instructions, removal);
   if (text) {
     await recordAgentsInstructionsUpdated(app, {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       instructions,
       turnId: turn.turnId,
     }).catch((error: unknown) =>
@@ -65,7 +72,7 @@ async function readChangedInstructions(
 
 export async function agentsInstructionsAfterReply(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox,
   messages: Message[],
 ): Promise<UserMessage[]> {
@@ -102,7 +109,7 @@ export function agentsInstructionsFragment(
           history.at(-1)?.role === "toolResult",
           signal,
         ),
-      { timeoutMs: AGENTS_INSTRUCTIONS_TIMEOUT_MS },
+      { optional: true, timeoutMs: AGENTS_INSTRUCTIONS_TIMEOUT_MS },
     ),
     format: (text) =>
       text

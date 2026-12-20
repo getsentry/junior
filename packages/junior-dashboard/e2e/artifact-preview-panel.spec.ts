@@ -152,16 +152,54 @@ test("Details lists the artifacts, and a row opens the dev preview", async ({
   const details = page.getByRole("complementary", {
     name: "Thread details",
   });
-  await details.getByRole("button", { name: /^All \d+/ }).click();
+  await details
+    .getByRole("region", { name: "Linked work" })
+    .getByRole("button", { name: /^All \d+/ })
+    .click();
   await expect(details.getByRole("link").first()).toBeVisible();
   await expect(details.getByText(PREVIEW_TITLE)).toHaveCount(0);
   await details.getByRole("button", { name: "Back to details" }).click();
   const artifacts = details.getByRole("region", { name: "Artifacts" });
+  await expect(artifacts.getByRole("listitem")).toHaveCount(3);
+  await artifacts.getByRole("button", { name: "All 4" }).click();
+  await expect(
+    details.getByRole("list", { name: "Artifacts" }).getByRole("listitem"),
+  ).toHaveCount(4);
+  await details.getByRole("button", { name: "Back to details" }).click();
   await artifacts.getByRole("button", { name: PREVIEW_TITLE }).click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
   await panel.getByRole("button", { name: "Close dev preview" }).click();
   await expect(artifacts).toBeVisible();
+});
+
+test("a published artifact in Details opens beside the transcript", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  await openThreadInApp(page, dashboard.baseURL, THREAD_ID);
+  const details = page.getByRole("complementary", {
+    name: "Thread details",
+  });
+  await details
+    .getByRole("region", { name: "Artifacts" })
+    .getByRole("button", { name: "Crash-free sessions" })
+    .click();
+  const panel = page.getByRole("complementary", { name: "Artifact" });
+  await expect(panel.getByTitle("Crash-free sessions")).toHaveAttribute(
+    "src",
+    /host=crash-free-sessions-c3d4\.junior-artifacts\.dev/,
+  );
+  await expect(page).toHaveURL(/[?&]preview=crash-free-sessions-c3d4/);
+  await expect(
+    panel.getByRole("link", { name: "Open in a new tab" }),
+  ).toHaveAttribute(
+    "href",
+    "https://crash-free-sessions-c3d4.junior-artifacts.dev/",
+  );
+  await panel.getByRole("button", { name: "Close artifact" }).click();
+  await expect(details).toBeVisible();
 });
 
 async function routePreviewStatus(
@@ -437,7 +475,24 @@ test("Publish while Junior works asks first", async ({ page, dashboard }) => {
   expect(publishes).toEqual(["POST"]);
 });
 
-test("edit shows the newest draft build without a dev preview", async ({
+const DRAFT_BUILD_PAGE = `<!doctype html><h1>Draft build</h1>
+<button id="down">Scroll down</button>
+<ul aria-label="Received"></ul>
+<script>
+const post = (message) => parent.postMessage(message, "*");
+down.onclick = () => post({ type: "junior-preview:scroll", y: 640 });
+addEventListener("message", async (event) => {
+  const item = document.createElement("li");
+  item.textContent = JSON.stringify(event.data);
+  document.querySelector("ul").append(item);
+  if (event.data.type !== "junior-preview:scroll-to") return;
+  await fetch("/scrolled");
+  post({ type: "junior-preview:scrolled" });
+});
+post({ type: "junior-preview:ready", restores: true });
+</script>`;
+
+test("edit swaps to a newer draft build in place, at the same scroll", async ({
   page,
   dashboard,
 }) => {
@@ -459,6 +514,31 @@ test("edit shows the newest draft build without a dev preview", async ({
     previewReads.push(route.request().url());
     await route.fulfill({ json: { status: "running" } });
   });
+  await page.route(
+    (url) => url.pathname === "/_junior/artifacts/open",
+    (route) => {
+      const host = new URL(route.request().url()).searchParams.get("host");
+      return route.fulfill({
+        body: `<script>location.replace("https://${host}/")</script>`,
+        contentType: "text/html",
+      });
+    },
+  );
+  let answerScroll = () => {};
+  const scrolled = new Promise<void>((resolve) => {
+    answerScroll = resolve;
+  });
+  await page.route(
+    (url) => url.hostname.endsWith(".junior-artifacts.test"),
+    async (route) => {
+      if (new URL(route.request().url()).pathname === "/scrolled") {
+        await scrolled;
+        await route.fulfill({ body: "" });
+        return;
+      }
+      await route.fulfill({ body: DRAFT_BUILD_PAGE, contentType: "text/html" });
+    },
+  );
   await page.setViewportSize(desktop);
   const reply = await openWithLiveReply(page, dashboard.baseURL, false);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
@@ -468,13 +548,36 @@ test("edit shows the newest draft build without a dev preview", async ({
     "src",
     new RegExp(`host=aaaaaaa--${SLUG}`),
   );
+  await frame
+    .contentFrame()
+    .getByRole("button", { name: "Scroll down" })
+    .click();
 
   draftBuild = "bbbbbbb";
+  const askedToScroll = page.waitForRequest(
+    (request) =>
+      request.url() ===
+      `https://bbbbbbb--${SLUG}.junior-artifacts.test/scrolled`,
+  );
   await reply();
+  await askedToScroll;
+  await expect(frame).toHaveAttribute(
+    "src",
+    new RegExp(`host=aaaaaaa--${SLUG}`),
+  );
+
+  answerScroll();
   await expect(frame).toHaveAttribute(
     "src",
     new RegExp(`host=bbbbbbb--${SLUG}`),
   );
+  await expect(panel.getByTitle(PREVIEW_TITLE)).toHaveCount(1);
+  await expect(
+    frame
+      .contentFrame()
+      .getByRole("list", { name: "Received" })
+      .getByText(JSON.stringify({ type: "junior-preview:scroll-to", y: 640 })),
+  ).toBeVisible();
   expect(previewReads).toEqual([]);
 });
 

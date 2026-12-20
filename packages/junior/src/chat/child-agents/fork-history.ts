@@ -48,13 +48,13 @@ async function forkHistoryBase(
   const e = juniorThreadEvents;
   const db = app.sql.db();
   const inCurrentVersion = and(
-    eq(e.conversationId, parentThreadId),
+    eq(e.threadId, parentThreadId),
     eq(
       e.historyVersion,
       db
         .select({ historyVersion: max(e.historyVersion) })
         .from(e)
-        .where(eq(e.conversationId, parentThreadId)),
+        .where(eq(e.threadId, parentThreadId)),
     ),
   );
   const [lastCall] = await db
@@ -66,7 +66,7 @@ async function forkHistoryBase(
   const calls = lastCall ? toolCalls(lastCall) : [];
   if (lastCall && calls.map((call) => call.id).includes(parentToolCallId)) {
     return {
-      sourceConversationId: parentThreadId,
+      sourceThreadId: parentThreadId,
       historyVersion: lastCall.historyVersion,
       throughSeq: lastCall.seq,
       toolResults: calls.map((call) => ({
@@ -86,7 +86,7 @@ async function forkHistoryBase(
     throw new Error(`Parent ${parentThreadId} has no history to fork`);
   }
   return {
-    sourceConversationId: parentThreadId,
+    sourceThreadId: parentThreadId,
     historyVersion: end.historyVersion,
     throughSeq: end.seq,
   };
@@ -95,18 +95,18 @@ async function forkHistoryBase(
 export async function commitForkHistory(
   app: Pick<AppContext, "sql">,
   args: {
-    childConversationId: string;
-    parentConversationId: string;
+    childThreadId: string;
+    parentThreadId: string;
     parentToolCallId: string;
   },
 ): Promise<void> {
   const base = await forkHistoryBase(
     app,
-    args.parentConversationId,
+    args.parentThreadId,
     args.parentToolCallId,
   );
-  await withThreadEventLock(app.sql, args.childConversationId, () =>
-    appendHistoryBase(app.sql, args.childConversationId, base, Date.now()),
+  await withThreadEventLock(app.sql, args.childThreadId, () =>
+    appendHistoryBase(app.sql, args.childThreadId, base, Date.now()),
   );
 }
 
@@ -129,7 +129,7 @@ export function legacyNotInheritedByForkChild(): SQL {
   return sql`not coalesce(${juniorThreadEvents.createdAt} < (
     select ${firstRow.createdAt}
     from ${juniorThreadEvents} as ${sql.identifier("first_event")}
-    where ${firstRow.conversationId} = ${juniorThreadEvents.conversationId}
+    where ${firstRow.threadId} = ${juniorThreadEvents.threadId}
       and ${firstRow.seq} < ${juniorThreadEvents.seq}
     order by ${firstRow.seq}
     limit 1

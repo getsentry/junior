@@ -3,9 +3,13 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
 import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { joinThreadOperation } from "@/threads/operations/join-thread";
+import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
@@ -31,6 +35,8 @@ import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
 import { slackChannelJoinToolDefinition } from "@/chat/slack/tools/channel-join";
 import { slackChannelListMessagesToolDefinition } from "@/chat/slack/tools/channel-list-messages";
+import { openCodeChannelToolDefinition } from "@/chat/slack/tools/open-code-channel";
+import { closeCodeChannelToolDefinition } from "@/chat/slack/tools/close-code-channel";
 import { slackThreadSearchChannelFilter } from "@/chat/slack/tool-support/thread-search";
 import { searchThreadMessagesToolDefinition } from "@/chat/slack/tools/thread-message-search";
 import { slackListAddItemsToolDefinition } from "@/chat/slack/tools/list/add-items";
@@ -43,9 +49,6 @@ import {
   type StaticZodToolDefinition,
   zodTool,
 } from "@/chat/tool-support/zod-tool";
-import { joinThreadToolDefinition } from "@/chat/tools/join-thread";
-import { leaveThreadToolDefinition } from "@/chat/tools/leave-thread";
-import { listSpacesToolDefinition } from "@/chat/tools/list-spaces";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
@@ -71,7 +74,6 @@ import { searchEventTypesToolDefinition } from "@/chat/tools/search-event-types"
 import { stopWatchingResourcesToolDefinition } from "@/chat/tools/stop-watches";
 import { systemTimeToolDefinition } from "@/chat/tools/system-time";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
-import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
 import { userLookupToolDefinition } from "@/chat/tools/user-lookup";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { watchEventsToolDefinition } from "@/chat/tools/watch-events";
@@ -181,21 +183,22 @@ const CORE_TOOLS = {
     when: ({ app }) => isExperimentalFeatureEnabled(app, "operator-tools"),
     definition: () => runOperatorSqlToolDefinition,
   },
-  updateUserCustomization: {
+  saveUserCustomization: {
     when: ({ app, listedTools }) =>
       isExperimentalFeatureEnabled(app, "user-customization") &&
       listedTools.userCustomization,
-    definition: () => updateUserCustomizationToolDefinition,
+    definition: () =>
+      agentOperationToolDefinition(saveUserCustomizationOperation),
   },
-  joinConversation: {
+  joinThread: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => joinThreadToolDefinition,
+    definition: () => agentOperationToolDefinition(joinThreadOperation),
   },
-  leaveConversation: {
+  leaveThread: {
     when: ({ listedTools }) => listedTools.joinLeave,
-    definition: () => leaveThreadToolDefinition,
+    definition: () => agentOperationToolDefinition(leaveThreadOperation),
   },
-  listSpaces: always(listSpacesToolDefinition),
+  listSpaces: always(agentOperationToolDefinition(listSpacesOperation)),
   createSpace: {
     when: ({ listedTools }) => listedTools.settings,
     definition: () => agentOperationToolDefinition(createSpaceOperation),
@@ -222,6 +225,7 @@ const CORE_TOOLS = {
   viewImage: RUN_BUILT,
   imageGenerate: RUN_BUILT,
   localSendFiles: { runBuilt: true, name: "sendFiles" },
+  showHtmlPage: RUN_BUILT,
   loadAttachment: RUN_BUILT,
   publishImage: RUN_BUILT,
   unpublishImage: RUN_BUILT,
@@ -277,12 +281,27 @@ const CORE_TOOLS = {
     definition: () => slackCanvasWriteToolDefinition,
   },
   slackThreadRead: {
-    when: slackOnly,
+    when: ({ app, platform }) =>
+      platform === "slack" || Boolean(app.config.slack.botToken),
     definition: () => slackThreadReadToolDefinition,
   },
   slackChannelJoin: {
     when: slackOnly,
     definition: () => slackChannelJoinToolDefinition,
+  },
+  openCodeChannel: {
+    when: (scope) =>
+      slackOnly(scope) &&
+      scope.listedTools.postsToLocation &&
+      isExperimentalFeatureEnabled(scope.app, "code-channels"),
+    definition: () => openCodeChannelToolDefinition,
+  },
+  closeCodeChannel: {
+    when: (scope) =>
+      slackOnly(scope) &&
+      scope.listedTools.postsToLocation &&
+      isExperimentalFeatureEnabled(scope.app, "code-channels"),
+    definition: () => closeCodeChannelToolDefinition,
   },
   searchConversationMessages: {
     when: slackOnly,

@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import { hasAssigneeRoles } from "./access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/threads/watch-events";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,
@@ -64,7 +63,7 @@ function sameContent(item: InboxItem, content: InboxItemContent): boolean {
     item.body === content.body &&
     item.kind === content.kind &&
     JSON.stringify(item.request) === JSON.stringify(content.request) &&
-    item.conversationIds.length === content.conversationIds.length &&
+    item.threadIds.length === content.threadIds.length &&
     userIds.size === content.assigneeUserIds.length &&
     content.assigneeUserIds.every((userId) => userIds.has(userId))
   );
@@ -99,7 +98,7 @@ function requireOwner(
 }
 
 interface PluginInboxItemClose {
-  conversationId: string;
+  threadId: string;
   reason: string;
   subject: PluginInboxItemSubject;
   status: "done" | "dismissed";
@@ -153,7 +152,7 @@ export async function closePluginInboxItems(
     const key = subjectKey(pluginItemSubject(plugin, close.subject));
     const item = open.get(key);
     if (!item) continue;
-    requireOwner(item, close.conversationId);
+    requireOwner(item, close.threadId);
     open.delete(key);
     const done = await closeInboxItem(db, {
       id: item.id,
@@ -181,23 +180,23 @@ export function createPluginInboxItems(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     plugin: string;
     show: ShowInboxItem;
   },
 ): PluginInboxItems {
-  const { conversationId, show } = args;
+  const { threadId, show } = args;
   const write = async (
     db: JuniorDatabase,
     notice: PluginReviewNotice,
     subject: InboxItemSubject,
   ): Promise<{ itemId: string; waitText?: string } | undefined> => {
     const existing = await getOpenInboxItemBySubject(db, subject);
-    if (existing) requireOwner(existing, conversationId);
+    if (existing) requireOwner(existing, threadId);
     const roles = hasAssigneeRoles(app, { subject });
     const [withAsk, asked] = await Promise.all([
-      assigneeUsers(app, db, notice.assigneeIdentityIds, conversationId, roles),
-      assigneeUsers(app, db, notice.askedIdentityIds, conversationId, roles),
+      assigneeUsers(app, db, notice.assigneeIdentityIds, threadId, roles),
+      assigneeUsers(app, db, notice.askedIdentityIds, threadId, roles),
     ]);
     const current = new Set(
       existing?.assignees.map((assignee) => assignee.userId),
@@ -212,7 +211,7 @@ export function createPluginInboxItems(
     ) {
       if (!existing) return undefined;
       const itemId = await closePluginInboxItem(db, {
-        conversationId,
+        threadId,
         plugin: args.plugin,
         reason: NOBODY_LEFT_REASON,
         status: "done",
@@ -224,9 +223,7 @@ export function createPluginInboxItems(
       assignedToEveryone: false,
       assigneeUserIds: userIds,
       body: notice.body,
-      conversationIds: [
-        ...new Set([conversationId, ...(existing?.conversationIds ?? [])]),
-      ],
+      threadIds: [...new Set([threadId, ...(existing?.threadIds ?? [])])],
       kind:
         notice.waitsOnAssignees ||
         subjectKindActions(subject.kind, app.plugins).length > 0
@@ -261,7 +258,7 @@ export function createPluginInboxItems(
     } else {
       const item = await insertInboxItem(app, db, {
         ...content,
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
         nowMs: Date.now(),
       }).catch((error: unknown) => {
         if (!(error instanceof InboxItemOwnerMismatchError)) throw error;
@@ -280,7 +277,7 @@ export function createPluginInboxItems(
         app.sql.db(),
         pluginItemSubject(args.plugin, subject),
       );
-      if (items[0]) requireOwner(items[0], conversationId);
+      if (items[0]) requireOwner(items[0], threadId);
       return items.map((item) => {
         const record: PluginInboxItemRecord = {
           id: item.id,
@@ -311,10 +308,9 @@ export function createPluginInboxItems(
       if (waitText !== undefined) {
         await publishAgentUpdate(
           app,
-          conversationId,
+          threadId,
           { type: "waiting", inboxItemId: changed.itemId },
           {
-            queue: createVercelThreadWorkQueue(app),
             update: async () => ({ status: "waiting", text: waitText }),
           },
         );
@@ -323,7 +319,7 @@ export function createPluginInboxItems(
     async close(input) {
       const itemId = await closePluginInboxItem(app.sql.db(), {
         ...input,
-        conversationId,
+        threadId,
         plugin: args.plugin,
       });
       if (!itemId) return false;

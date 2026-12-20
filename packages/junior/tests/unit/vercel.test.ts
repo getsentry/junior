@@ -2,11 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { resolveThreadWorkVisibilityTimeoutSeconds } from "@/chat/task-execution/vercel-callback";
 import { juniorVercelConfig } from "@/vercel";
-import { useAppContext } from "../fixtures/app-context";
-
-const testApp = useAppContext();
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(TEST_DIR, "../../../..");
@@ -57,11 +53,5 @@ describe("juniorVercelConfig", () => {
     const config = juniorVercelConfig();
 
     expect(config["functions"]).toBeUndefined();
-  });
-});
-
-describe("resolveConversationWorkVisibilityTimeoutSeconds", () => {
-  it("keeps queue redelivery past the function timeout boundary", () => {
-    expect(resolveThreadWorkVisibilityTimeoutSeconds(testApp(), 300)).toBe(330);
   });
 });

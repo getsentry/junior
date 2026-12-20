@@ -35,10 +35,10 @@ function rename(app: Hono<JuniorApiEnv>, threadId: string, title: string) {
 describe("conversation rename API", () => {
   it("lets a participant rename a conversation for every viewer", async () => {
     const threadId = "local:test:rename";
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     await store.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1_000,
       source: "internal",
       title: "Generated title",
@@ -51,7 +51,7 @@ describe("conversation rename API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
 
@@ -89,7 +89,7 @@ describe("conversation rename API", () => {
     expect(detail.status).toBe(200);
 
     await store.recordActivity({
-      conversationId: threadId,
+      threadId,
       nowMs: 2_000,
       title: "Another generated title",
     });

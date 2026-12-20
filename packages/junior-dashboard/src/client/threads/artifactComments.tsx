@@ -15,7 +15,7 @@ import * as z from "zod";
 import { buttonVariants } from "../components/ui/button";
 import { BareTextarea } from "../components/ui/textarea";
 import { cn } from "../styles";
-import type { ArtifactPreviewCard } from "./ArtifactPreviewPanel";
+import type { ArtifactCard } from "./ArtifactPreviewPanel";
 
 const pageCommentSchema = z.object({
   id: z.string().min(1),
@@ -42,8 +42,8 @@ const pageMessageSchema = z.discriminatedUnion("type", [
 
 const STORAGE_PREFIX = "junior:dashboard:artifact-comments:";
 
-function storageKey(conversationId: string, slug: string): string {
-  return `${STORAGE_PREFIX}${encodeURIComponent(conversationId)}:${encodeURIComponent(slug)}`;
+function storageKey(threadId: string, slug: string): string {
+  return `${STORAGE_PREFIX}${encodeURIComponent(threadId)}:${encodeURIComponent(slug)}`;
 }
 
 function readStoredComments(key: string): readonly PageComment[] {
@@ -96,8 +96,8 @@ export function useArtifactComments() {
 }
 
 export function useArtifactCommentsStore(
-  card: ArtifactPreviewCard | undefined,
-  conversationId: string,
+  card: ArtifactCard | undefined,
+  threadId: string,
 ): ArtifactCommentsStore | null {
   const [comments, setComments] = useState<readonly PageComment[]>([]);
   const [selecting, setSelectingState] = useState(false);
@@ -110,7 +110,7 @@ export function useArtifactCommentsStore(
     commentsRef.current = comments;
   }, [comments]);
   const slug = card?.subject?.id;
-  const key = slug ? storageKey(conversationId, slug) : undefined;
+  const key = slug ? storageKey(threadId, slug) : undefined;
   useEffect(() => {
     setComments(key ? readStoredComments(key) : []);
     setSelectingState(false);

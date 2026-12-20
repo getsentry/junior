@@ -15,8 +15,134 @@ import * as z from "zod";
 import { createTestAppContext } from "../fixtures/app-context";
 import { useDatabase } from "../fixtures/sql";
 import { createToolState } from "@/chat/tool-support/create-tools";
+import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 
 useDatabase();
+
+const ENG_TEAM = {
+  id: "5c3af793-df71-4fe2-991c-443f77718f45",
+  name: "Engineering",
+  key: "ENG",
+};
+const PY_TEAM_ID = "75de8c9d-0eb9-49ce-89fb-50d6acd5794d";
+const ENG_7 = "a2814273-31ba-4dba-848d-742943992f2f";
+const ENG_124 = "bb211828-f9b9-40ed-800a-94349f505f08";
+const UNREAD = "97b33c12-5b32-4811-bbad-c9e326e889b9";
+
+function newLinearServer(calls: Array<[string, Record<string, unknown>]>) {
+  const server = new McpServer({ name: "linear-test", version: "1.0.0" });
+  const json = (value: unknown) => ({
+    content: [{ type: "text" as const, text: JSON.stringify(value) }],
+  });
+  const read = { annotations: { readOnlyHint: true } };
+  const ref = z.object({ id: z.string() });
+  const team = z.union([z.object({ key: z.string() }), ref]).optional();
+  server.registerTool(
+    "RetrieveEntities",
+    {
+      ...read,
+      description: "Retrieve entities",
+      inputSchema: {
+        entities: z.array(z.object({ type: z.string(), id: z.string() })),
+      },
+    },
+    () =>
+      json({
+        entities: [
+          {
+            id: ENG_7,
+            type: "Issue",
+            title: "Fix login redirect",
+            identifier: "ENG-7",
+            status: "Backlog",
+            team: ENG_TEAM,
+            entityName: "Issue",
+          },
+        ],
+      }),
+  );
+  server.registerTool(
+    "ListTeams",
+    { ...read, description: "List teams", inputSchema: {} },
+    () =>
+      json({
+        totalCount: 1,
+        page: { offset: 0, count: 1, hasMore: false },
+        teams: [{ id: PY_TEAM_ID, name: "Python", key: "PY", private: false }],
+      }),
+  );
+  server.registerTool(
+    "ListUsers",
+    { ...read, description: "List users", inputSchema: {} },
+    () => json({ users: [] }),
+  );
+  server.registerTool(
+    "CreateIssue",
+    {
+      description: "Create an issue",
+      inputSchema: {
+        team,
+        title: z.string(),
+        description: z.string().nullable().optional(),
+        template: ref.optional(),
+      },
+    },
+    (input) => {
+      calls.push(["CreateIssue", input]);
+      const issue: Record<string, unknown> = {
+        id: ENG_124,
+        identifier: "ENG-124",
+        title: input.title,
+        team: ENG_TEAM,
+      };
+      if (!input.template) {
+        issue["url"] = "https://linear.app/acme/issue/ENG-124/consumer-lag";
+      }
+      return json(issue);
+    },
+  );
+  server.registerTool(
+    "UpdateIssue",
+    {
+      description: "Update an issue",
+      inputSchema: {
+        issue: ref,
+        team,
+        description: z
+          .union([
+            z.string(),
+            z.array(z.object({ type: z.string(), value: z.string() })),
+          ])
+          .optional(),
+      },
+    },
+    (input) => {
+      calls.push(["UpdateIssue", input]);
+      return json({
+        id: ENG_124,
+        identifier: "ENG-124",
+        title: "Consumer lag after deploy",
+        status: "In Progress",
+        url: "https://linear.app/acme/issue/ENG-124/consumer-lag",
+      });
+    },
+  );
+  server.registerTool(
+    "PostComment",
+    {
+      description: "Post a comment",
+      inputSchema: {
+        body: z.string(),
+        target: z.object({ type: z.string(), id: z.string() }),
+      },
+    },
+    (input) => {
+      calls.push(["PostComment", input]);
+      return json({ id: "3cd65f94-293e-463e-9722-85ee3f37dda6" });
+    },
+  );
+  return server;
+}
 
 describe("Linear MCP create annotations", () => {
   let manager: McpToolManager | undefined;
@@ -121,21 +247,21 @@ describe("Linear MCP create annotations", () => {
           beforeToolCall: async (input) =>
             await pluginHooks.beforeMcpTool({
               ...input,
-              conversationId: threadId,
+              threadId,
             }),
           onToolSuccess: async (input) => {
             return await pluginHooks.afterMcpTool({
               ...input,
-              conversationId: threadId,
+              threadId,
             });
           },
         },
       );
 
       try {
-        await builtApp.stores.conversations.recordActivity({
-          destination: { platform: "local" as const, conversationId: threadId },
-          conversationId: threadId,
+        await builtApp.stores.threads.recordActivity({
+          destination: { platform: "local" as const, threadId },
+          threadId,
           nowMs: Date.now(),
           source: "local",
           title: "Linear MCP create annotations",
@@ -192,7 +318,7 @@ describe("Linear MCP create annotations", () => {
         ]);
         await sendSlackReply(builtApp, {
           channelId: "C123",
-          conversationId: threadId,
+          threadId,
           text: "Created the issue.",
           cards: createResult.cards,
         });
@@ -243,6 +369,197 @@ describe("Linear MCP create annotations", () => {
       }
     },
   );
+
+  it("reviews, signs and annotates writes from the new Linear tool set", async () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const server = newLinearServer(calls);
+    transport = new WebStandardStreamableHTTPServerTransport({
+      enableJsonResponse: true,
+      sessionIdGenerator: () => "linear-test-session-new-tools",
+    });
+    await server.connect(transport);
+    mswServer.use(
+      http.all("https://mcp.linear.app/mcp", async ({ request }) =>
+        transport!.handleRequest(request),
+      ),
+    );
+
+    const registration = linearPlugin({ publicTeams: ["PY"] });
+    const builtApp = createTestAppContext({ plugins: [registration] });
+    const threadId = "local:test:linear-mcp-new-tools";
+    const pluginHooks = createPluginHookRunner(builtApp, {
+      actor: { platform: "local", userId: "sam", fullName: "Sam Rivera" },
+    });
+    const manifest = parseInlinePluginManifest(
+      {
+        ...registration.manifest,
+        configKeys: registration.manifest.configKeys ?? [],
+      },
+      "/plugins/linear",
+    );
+    manager = new McpToolManager(
+      builtApp,
+      [
+        {
+          dir: "/plugins/linear",
+          skillsDir: "/plugins/linear/skills",
+          manifest,
+        },
+      ],
+      {
+        beforeToolCall: async (input) =>
+          await pluginHooks.beforeMcpTool({ ...input, threadId }),
+        onToolSuccess: async (input) =>
+          await pluginHooks.afterMcpTool({ ...input, threadId }),
+      },
+    );
+    const call = createCallMcpToolTool(manager, createToolState());
+    const review = async (tool: string, args: Record<string, unknown>) => {
+      const input = { tool_name: `mcp__linear__${tool}`, arguments: args };
+      const resolved = await call.resolveApprovalMetadata!(input);
+      const action = await undescribedAction("callMcpTool", resolved, input, {
+        app: builtApp,
+        threadIds: async () => [],
+        plugins: { registrations: builtApp.plugins, catalog: builtApp.catalog },
+      });
+      return { reviewed: toolActionNeedsReview(call, resolved), ...action };
+    };
+    const run = async (tool: string, args: Record<string, unknown>) =>
+      await manager!
+        .getResolvedActiveTools({ provider: "linear" })
+        .find((candidate) => candidate.rawName === tool)!
+        .execute(args);
+    const world = (ref: string) => ({ ref, audience: "world" });
+    const team = (key: string, audience: "internal" | "world") => ({
+      ref: `Linear team ${key}`,
+      audience,
+    });
+
+    try {
+      await builtApp.stores.threads.recordActivity({
+        destination: { platform: "local" as const, threadId },
+        threadId,
+        nowMs: Date.now(),
+        source: "local",
+        title: "Linear MCP new tools",
+      });
+      expect(await manager.activateProvider("linear")).toBe(true);
+
+      for (const tool of ["ListUsers", "RetrieveEntities", "ListTeams"]) {
+        await expect(review(tool, {})).resolves.toEqual({ reviewed: false });
+      }
+      const comment = {
+        body: "Triaged.",
+        target: { type: "Issue", id: ENG_7 },
+      };
+      await expect(review("PostComment", comment)).resolves.toEqual({
+        reviewed: true,
+        target: world(`Linear ${ENG_7}`),
+      });
+      await expect(
+        review("CreateIssue", { team: { id: PY_TEAM_ID }, title: "x" }),
+      ).resolves.toMatchObject({ target: world(`Linear ${PY_TEAM_ID}`) });
+
+      await run("RetrieveEntities", {
+        entities: [{ type: "Issue", id: "ENG-7" }],
+      });
+      await run("ListTeams", {});
+
+      await expect(review("PostComment", comment)).resolves.toEqual({
+        reviewed: true,
+        target: team("ENG", "internal"),
+      });
+      for (const [tool, args, target] of [
+        ["UpdateIssue", { issue: { id: ENG_7 } }, team("ENG", "internal")],
+        ["UpdateIssue", { issue: { id: UNREAD } }, world(`Linear ${UNREAD}`)],
+        [
+          "UpdateIssue",
+          { issue: { id: ENG_7 }, team: { key: "PY" } },
+          team("PY", "world"),
+        ],
+        ["CreateIssue", { team: { key: "ENG" } }, team("ENG", "internal")],
+        ["CreateIssue", { team: { key: "py" } }, world("Linear py")],
+        ["CreateIssue", { team: { id: ENG_TEAM.id } }, team("ENG", "internal")],
+        ["CreateIssue", { team: { id: PY_TEAM_ID } }, team("PY", "world")],
+        ["CreateIssue", { title: "x" }, world("Linear")],
+        [
+          "PostComment",
+          { body: "x", target: { type: "Project", id: ENG_7 } },
+          world(`Linear Project ${ENG_7}`),
+        ],
+      ] as const) {
+        await expect(review(tool, args)).resolves.toMatchObject({
+          reviewed: true,
+          target,
+        });
+      }
+
+      const created = await run("CreateIssue", {
+        team: { key: "ENG" },
+        title: "Consumer lag after deploy",
+        description: "Lag spikes after each deploy.",
+      });
+      expect(created.cards).toMatchObject([
+        {
+          plugin: "linear",
+          key: "ENG-124",
+          title: "Consumer lag after deploy",
+        },
+      ]);
+      const patch = [{ type: "patch", value: "*** Begin Patch" }];
+      const updated = await run("UpdateIssue", {
+        issue: { id: ENG_124 },
+        description: patch,
+      });
+      expect(updated.cards).toMatchObject([
+        { plugin: "linear", key: "ENG-124" },
+      ]);
+      await run("PostComment", { body: "Triaged.", target: comment.target });
+      await expect(
+        listThreadAnnotations(builtApp.sql.db(), threadId),
+      ).resolves.toMatchObject([
+        {
+          key: "ENG-124",
+          subject: { id: ENG_124, kind: "issue" },
+          url: "https://linear.app/acme/issue/ENG-124/consumer-lag",
+        },
+      ]);
+
+      const footer = `Action taken by ${builtApp.config.bot.name} via **Sam Rivera**`;
+      expect(calls).toEqual([
+        [
+          "CreateIssue",
+          {
+            team: { key: "ENG" },
+            title: "Consumer lag after deploy",
+            description: `Lag spikes after each deploy.\n\n---\n\n${footer}`,
+          },
+        ],
+        ["UpdateIssue", { issue: { id: ENG_124 }, description: patch }],
+        [
+          "PostComment",
+          { body: `Triaged.\n\n---\n\n${footer}`, target: comment.target },
+        ],
+      ]);
+
+      const urlless = await run("CreateIssue", {
+        team: { key: "ENG" },
+        title: "From a template",
+        template: { id: ENG_7 },
+      });
+      expect(urlless.cards).toBeUndefined();
+      expect(calls.at(-1)).toEqual([
+        "CreateIssue",
+        {
+          team: { key: "ENG" },
+          title: "From a template",
+          template: { id: ENG_7 },
+        },
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
 
   it("keeps the tool result and saves nothing when the hook fails or annotates a read", async () => {
     const server = new McpServer({ name: "linear-test", version: "1.0.0" });
@@ -336,16 +653,16 @@ describe("Linear MCP create annotations", () => {
         onToolSuccess: async (input) => {
           return await pluginHooks.afterMcpTool({
             ...input,
-            conversationId: threadId,
+            threadId,
           });
         },
       },
     );
 
     try {
-      await builtApp.stores.conversations.recordActivity({
-        destination: { platform: "local" as const, conversationId: threadId },
-        conversationId: threadId,
+      await builtApp.stores.threads.recordActivity({
+        destination: { platform: "local" as const, threadId },
+        threadId,
         nowMs: Date.now(),
         source: "local",
         title: "Linear MCP create hook failure",

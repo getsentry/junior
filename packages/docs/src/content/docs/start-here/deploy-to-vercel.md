@@ -196,7 +196,7 @@ Run these checks after deployment:
 
 If a mention gets no reply, check the deployment for the
 `/api/internal/heartbeat` cron and the Queue triggers for
-`/api/internal/agent/continue` and `/api/internal/plugin/tasks`.
+`/api/internal/turn/wakes` and `/api/internal/plugin/tasks`.
 
 ## Next step
 

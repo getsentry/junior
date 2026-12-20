@@ -123,7 +123,7 @@ describe("daily reconcile of open pull requests", () => {
     await Promise.all(
       seeded(defaultRepository).map((change) =>
         recordJuniorPullRequest(fixture, {
-          conversationIds: change.threadIds,
+          threadIds: change.threadIds,
           number: change.number,
           openedAt: change.openedAt,
           updatedAt: change.updatedAt,
@@ -170,7 +170,7 @@ describe("daily reconcile of open pull requests", () => {
       .db()
       .insert(juniorGitHubPullRequestRequesters)
       .values({
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
         createdAt: new Date(now - 3 * day),
         identityId: "identity-jane",
         number: 949,

@@ -1,11 +1,13 @@
+import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { juniorThreads, juniorIdentities } from "@/db/schema";
+import { juniorThreads, juniorIdentities, juniorTurns } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 export async function turnActorIdentityId(
   app: AppContext,
@@ -27,17 +29,17 @@ export async function recordTurn(
   args: {
     actor: StoredSlackActor;
     atMs: number;
-    conversationId: string;
+    threadId: string;
     costUsd?: number;
     durationMs?: number;
     runId: string;
   },
 ) {
-  await createSqlStore(fixture.sql, app.state).recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, args.actor),
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: args.atMs,
-    execution: { runId: args.runId, status: "idle", updatedAtMs: args.atMs },
+    runId: args.runId,
     lastActivityAtMs: args.atMs,
     metrics: {
       durationMs: args.durationMs ?? 0,
@@ -72,7 +74,7 @@ export async function seedPeople(
     teamId: "T1",
   } satisfies StoredSlackActor;
   await store.recordActivity({
-    conversationId: "slack:C1:123",
+    threadId: "slack:C1:123",
     channelName: "proj-alpha",
     destination: {
       platform: "slack",
@@ -84,15 +86,11 @@ export async function seedPeople(
     visibility: "public",
     nowMs: Date.parse("2026-06-10T10:03:00.000Z"),
   });
-  await store.recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, alice),
-    conversationId: "slack:C1:123",
+    threadId: "slack:C1:123",
     createdAtMs: Date.parse("2026-06-10T10:03:00.000Z"),
-    execution: {
-      runId: "turn-1",
-      status: "running",
-      updatedAtMs: Date.parse("2026-06-10T10:04:00.000Z"),
-    },
+    runId: "turn-1",
     lastActivityAtMs: Date.parse("2026-06-10T10:04:00.000Z"),
     metrics: {
       durationMs: 1_000,
@@ -110,7 +108,7 @@ export async function seedPeople(
       teamId: "T1",
     },
     channelName: "private-project",
-    conversationId: "slack:C4:456",
+    threadId: "slack:C4:456",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -120,20 +118,16 @@ export async function seedPeople(
     source: "slack",
     title: "Private project plan",
   });
-  await store.recordExecution({
+  await recordThreadRun(fixture.sql, app.state, {
     actorIdentityId: await turnActorIdentityId(app, fixture, providerAlice),
-    conversationId: "slack:C4:456",
+    threadId: "slack:C4:456",
     createdAtMs: Date.parse("2026-06-12T11:00:00.000Z"),
     destination: {
       platform: "slack",
       teamId: "T1",
       channelId: "C4",
     },
-    execution: {
-      runId: "turn-2",
-      status: "failed",
-      updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
-    },
+    runId: "turn-2",
     lastActivityAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
     metrics: {
       durationMs: 500,
@@ -149,6 +143,15 @@ export async function seedPeople(
     source: "slack",
     updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
   });
+  await fixture.sql.db().insert(juniorTurns).values({
+    id: randomUUID(),
+    threadId: "slack:C1:123",
+    state: "queued",
+    priority: 0,
+  });
+  await setThreadStatus(fixture.sql.db(), ["slack:C1:123"], {
+    status: "working",
+  });
   await setThreadStatus(fixture.sql.db(), ["slack:C4:456"], {
     status: "failed",
   });
@@ -160,7 +163,7 @@ export async function seedPeople(
     teamId: "T1",
   } satisfies StoredSlackActor;
   await store.recordActivity({
-    conversationId: "slack:C2:789",
+    threadId: "slack:C2:789",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -173,7 +176,7 @@ export async function seedPeople(
   await recordTurn(app, fixture, {
     actor: bob,
     atMs: Date.parse("2026-06-13T11:01:00.000Z"),
-    conversationId: "slack:C2:789",
+    threadId: "slack:C2:789",
     runId: "turn-bob",
   });
   const later = {
@@ -184,7 +187,7 @@ export async function seedPeople(
     teamId: "T1",
   } satisfies StoredSlackActor;
   await store.recordActivity({
-    conversationId: "slack:C1:999",
+    threadId: "slack:C1:999",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -197,11 +200,11 @@ export async function seedPeople(
   await recordTurn(app, fixture, {
     actor: later,
     atMs: Date.parse("2026-06-11T09:04:00.000Z"),
-    conversationId: "slack:C1:999",
+    threadId: "slack:C1:999",
     runId: "turn-later",
   });
   await store.recordActivity({
-    conversationId: "slack:C3:000",
+    threadId: "slack:C3:000",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -236,14 +239,13 @@ export async function seedPeople(
     userId: null,
   });
   await fixture.sql.db().insert(juniorThreads).values({
-    conversationId: "slack:C5:untrusted",
+    threadId: "slack:C5:untrusted",
     schemaVersion: 1,
     source: "slack",
     actorIdentityId: "untrusted-identity",
     createdAt: now,
     lastActivityAt: now,
     updatedAt: now,
-    executionStatus: "idle",
   });
 }
 
@@ -267,7 +269,7 @@ export async function seedDisplayNameBackfill(
     teamId: "T1",
   } satisfies StoredSlackActor;
   await store.recordActivity({
-    conversationId: "slack:C6:nameless-first",
+    threadId: "slack:C6:nameless-first",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -278,7 +280,7 @@ export async function seedDisplayNameBackfill(
     nowMs: Date.parse("2026-06-08T09:00:00.000Z"),
   });
   await store.recordActivity({
-    conversationId: "slack:C6:nameless-later",
+    threadId: "slack:C6:nameless-later",
     destination: {
       platform: "slack",
       teamId: "T1",
@@ -288,15 +290,15 @@ export async function seedDisplayNameBackfill(
     source: "slack",
     nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
   });
-  for (const [conversationId, actor, at] of [
+  for (const [threadId, actor, at] of [
     ["slack:C6:nameless-first", first, "2026-06-08T09:00:00.000Z"],
     ["slack:C6:nameless-later", later, "2026-06-14T09:00:00.000Z"],
   ] as const) {
     await recordTurn(app, fixture, {
       actor,
       atMs: Date.parse(at),
-      conversationId,
-      runId: `turn-${conversationId}`,
+      threadId,
+      runId: `turn-${threadId}`,
     });
   }
 }

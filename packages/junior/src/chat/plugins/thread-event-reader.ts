@@ -39,7 +39,7 @@ export function createPluginThreadEventReader(
       if (!access?.canViewPrivateContent) return undefined;
 
       return await listPluginEvents(app, {
-        filters: [eq(juniorThreadEvents.conversationId, input.threadId)],
+        filters: [eq(juniorThreadEvents.threadId, input.threadId)],
         newestFirst: true,
         plugin,
         eventName,
@@ -51,7 +51,7 @@ export function createPluginThreadEventReader(
 export function createPluginTurnEventReader(
   app: Pick<AppContext, "sql">,
   args: {
-    conversationId: string;
+    threadId: string;
     plugin: PluginRegistration;
     turnId: string;
   },
@@ -61,7 +61,7 @@ export function createPluginTurnEventReader(
       return await listPluginEvents(app, {
         eventName: registeredEventName(args.plugin, input.eventName),
         filters: [
-          eq(juniorThreadEvents.conversationId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.threadId),
           sql`${juniorThreadEvents.payload}->>'turnId' = ${args.turnId}`,
         ],
         newestFirst: false,

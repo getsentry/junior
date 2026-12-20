@@ -40,8 +40,8 @@ export function threadCodeRepositoryFilter(
   viewerUserId: string | undefined,
 ): SQL | undefined {
   return and(
-    sql<boolean>`${juniorThreads.conversationId} IN ${threadAncestorsOrSelf(
-      sql`SELECT unnest(${juniorCodeChanges.conversationIds})
+    sql<boolean>`${juniorThreads.threadId} IN ${threadAncestorsOrSelf(
+      sql`SELECT unnest(${juniorCodeChanges.threadIds})
         FROM ${juniorCodeChanges}
         WHERE ${juniorCodeChanges.repositoryId} = ${repositoryId}`,
     )}`,
@@ -55,7 +55,7 @@ export function threadSpaceFilter(
   viewerUserId: string | undefined,
 ): SQL | undefined {
   return and(
-    inArray(juniorThreads.parentConversationId, spaceRootIds(spaceId)),
+    inArray(juniorThreads.parentThreadId, spaceRootIds(spaceId)),
     status === "archived"
       ? isNotNull(juniorThreads.archivedAt)
       : status === "active"

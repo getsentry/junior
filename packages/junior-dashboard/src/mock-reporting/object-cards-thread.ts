@@ -181,6 +181,22 @@ const OBJECTS: CardObject[] = [
   },
 ];
 
+const publishedArtifact = (slug: string, title: string): CardObject => ({
+  plugin: "junior",
+  key: `artifact:${slug}`,
+  objectType: "web_page",
+  label: `${slug}.junior-artifacts.dev`,
+  subject: { id: slug, kind: "artifact" },
+  title,
+  url: `https://${slug}.junior-artifacts.dev/`,
+});
+
+const PUBLISHED_ARTIFACTS: CardObject[] = [
+  publishedArtifact("crash-free-sessions-c3d4", "Crash-free sessions"),
+  publishedArtifact("build-cache-hits-e5f6", "Build cache hits"),
+  publishedArtifact("ios-release-train-g7h8", "iOS release train"),
+];
+
 export function mockObjectCardsThread(nowMs: number) {
   const at = (minutes: number) =>
     new Date(nowMs - minutes * 60_000).toISOString();
@@ -216,7 +232,7 @@ export function mockObjectCardsThread(nowMs: number) {
   ];
   return {
     actorIdentity,
-    annotations: OBJECTS.map((object) => ({
+    annotations: [...OBJECTS, ...PUBLISHED_ARTIFACTS].map((object) => ({
       kind: "object" as const,
       ...object,
       title: object.title ?? object.label,

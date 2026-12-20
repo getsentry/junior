@@ -1,4 +1,4 @@
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type * as z from "zod";
@@ -7,7 +7,6 @@ import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { WaitUntilFn } from "@/handlers/types";
 import {
   emptyResponse,
@@ -15,14 +14,13 @@ import {
   jsonResponse,
   throwApiError,
 } from "./http";
-import type { McpScope } from "./mcp/oauth/scopes";
+import type { McpScope } from "./oauth/scopes";
 import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
 import { requireViewer, type Viewer } from "./viewer";
 
 export interface OperationServices {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
-  queue: ThreadWorkQueue;
   waitUntil: WaitUntilFn;
 }
 

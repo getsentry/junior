@@ -11,6 +11,7 @@ import type {
 import type { McpResultFile } from "@/chat/mcp/tool-result-content";
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
+import { mcpAuthRequired } from "@/chat/services/auth-pause";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
@@ -28,8 +29,6 @@ interface CallMcpToolManager {
   getAvailableProviderCatalog(): Array<{ provider: string; active: boolean }>;
   getResolvedActiveTools(): ManagedMcpTool[];
 }
-
-const AUTHORIZATION_PENDING = "Authorization pending.";
 
 const RESULT_FILE_DIR = `${SANDBOX_SCRATCH_ROOT}/mcp-files`;
 
@@ -217,11 +216,8 @@ export function createCallMcpToolTool(
         provider,
         intent,
       );
-      if (!ready) {
-        return {
-          content: [{ type: "text" as const, text: AUTHORIZATION_PENDING }],
-          details: { result: AUTHORIZATION_PENDING, objectCards: [] },
-        };
+      if (provider && !ready) {
+        throw mcpAuthRequired(provider);
       }
       const activeTools = mcpToolManager.getResolvedActiveTools();
       const mcpTool = activeTools.find(
@@ -266,7 +262,7 @@ export function createCallMcpToolTool(
       const result = await mcpTool
         .execute(args, {
           ...(intent ? { authorizationIntent: intent } : undefined),
-          conversationPrivacy: options?.conversationPrivacy ?? "private",
+          threadPrivacy: options?.threadPrivacy ?? "private",
           ...(options?.signal ? { signal: options.signal } : undefined),
           ...(options?.toolCallId
             ? { toolCallId: options.toolCallId }
@@ -283,6 +279,9 @@ export function createCallMcpToolTool(
           }
           throw error;
         });
+      if (result.authorizationPending) {
+        throw mcpAuthRequired(mcpTool.provider);
+      }
       const files =
         workspace && result.files?.length
           ? await saveResultFiles(

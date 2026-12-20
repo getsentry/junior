@@ -158,8 +158,8 @@ async function findStarterWatch(
       `Thread is not accessible: ${threadId}. Check identifier, or search Threads to find one that you can read.`,
     );
   }
-  const target = await app.stores.conversations.get({
-    conversationId: threadId,
+  const target = await app.stores.threads.get({
+    threadId,
   });
   return target && watcherStartedThread(target, watcherThreadId)
     ? {
@@ -233,14 +233,14 @@ export function createWatchEventsTool(
       ) {
         const starterWatch = await findStarterWatch(
           context.app,
-          context.conversationId,
+          context.threadId,
           identifier,
         );
         if (starterWatch) return starterWatch;
       }
       const nowMs = Date.now();
       const subscription = await createWatch(context.app, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         creator: context.watchCreator,
         events,
         expiresAtMs: nowMs + ttlMs(input),

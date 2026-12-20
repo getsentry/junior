@@ -5,6 +5,8 @@ import type {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { LINEAR_SUBJECT_KINDS } from "./inbox-subjects.js";
+import { readLinearResult } from "./mcp-result.js";
+import { isLinearUuid } from "./teams.js";
 
 const namedFact = z
   .union([z.string(), z.object({ name: z.string() })])
@@ -45,12 +47,21 @@ const issueSchema = z
       ctx.addIssue({ code: "custom", message: "Missing issue identifier" });
       return z.NEVER;
     }
-    return { ...issue, identifier: identifier.data.toUpperCase() };
+    return {
+      ...issue,
+      identifier: identifier.data.toUpperCase(),
+      uuid:
+        issue.uuid ??
+        (issue.id && isLinearUuid(issue.id) ? issue.id : undefined),
+    };
   });
 
 const issueResultSchema = z.union([
   issueSchema,
   z.object({ issue: issueSchema }).transform(({ issue }) => issue),
+  z
+    .object({ entities: z.tuple([issueSchema]) })
+    .transform(({ entities: [issue] }) => issue),
 ]);
 
 export type LinearIssue = z.output<typeof issueSchema>;
@@ -63,22 +74,7 @@ export function readLinearIssue(result: {
   content?: PluginMcpContent[] | undefined;
   structuredContent?: unknown;
 }) {
-  if (result.structuredContent !== undefined) {
-    return issueResultSchema.safeParse(result.structuredContent);
-  }
-  for (const part of result.content ?? []) {
-    if (part.type !== "text") continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(part.text);
-    } catch (error) {
-      if (error instanceof SyntaxError) continue;
-      throw error;
-    }
-    const parsed = issueResultSchema.safeParse(value);
-    if (parsed.success) return parsed;
-  }
-  return issueResultSchema.safeParse(undefined);
+  return readLinearResult(result, issueResultSchema);
 }
 
 export function linearSavedIssue(issue: LinearIssue): SavedObjectAnnotation {

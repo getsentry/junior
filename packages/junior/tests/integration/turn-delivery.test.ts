@@ -9,14 +9,12 @@ import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { watchDestination, watchDestinationKey } from "@/delivery/destination";
-import { createSqlThreadEventStore } from "@/threads/sql/history";
 import {
   juniorThreadBindings,
   juniorThreads,
   juniorTurnOutbox,
   juniorTurns,
 } from "@/db/schema";
-import { compat__personMessageId } from "@/turn-steps/compat__message-id";
 import {
   modelCalls,
   modelRejected,
@@ -62,7 +60,7 @@ function readOutbox(
     .db()
     .select()
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, threadId))
+    .where(eq(juniorTurnOutbox.threadId, threadId))
     .orderBy(juniorTurnOutbox.eventSeq);
 }
 
@@ -80,8 +78,6 @@ async function compatReplyEvents(harness: TurnHarness) {
     .filter(
       (data) =>
         (data.type === "message" && data.role === "assistant") ||
-        (data.type === "message_handled" &&
-          data.messageId.includes(":assistant:")) ||
         data.type === "turn_completed" ||
         data.type === "turn_failed",
     );
@@ -113,24 +109,20 @@ describe("Turn delivery", () => {
   }
 
   it("checks back when another delivery holds the stream, and posts the reply once", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
-    const release = await holdDeliveryLock(
-      engineCtx,
-      conversationId,
-      destination,
-    );
+    const { engineCtx, threadId, destination, queue } = harness;
+    const release = await holdDeliveryLock(engineCtx, threadId, destination);
 
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
 
     expect(harness.sends()).toEqual([]);
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ state: "pending" }),
     ]);
 
     await release();
     await runAfterBackoff();
-    await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
+    await expect(allSent(engineCtx, threadId)).resolves.toBe(true);
     await runAfterBackoff();
     expect(handledDeliveries(queue, turnId)).toBe(1);
     expect(queue.delivered(DELIVERY_RETRY_TOPIC)).toHaveLength(1);
@@ -138,29 +130,10 @@ describe("Turn delivery", () => {
   });
 
   it("retries a reply after a retryable failure, then sends it", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
 
-    const { turnId, inputId } = await sendForReply("Three.");
-    const inputMessageId = compat__personMessageId({
-      inputId,
-      payload: {},
-    });
-    await createSqlThreadEventStore(engineCtx.executor, testApp().state).append(
-      conversationId,
-      [
-        {
-          idempotencyKey: `message:${inputMessageId}`,
-          createdAtMs: Date.now(),
-          data: {
-            type: "message",
-            messageId: inputMessageId,
-            role: "user",
-            text: "How many Turns?",
-          },
-        },
-      ],
-    );
+    const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
     await expect(compatReplyEvents(harness)).resolves.toEqual([]);
     await runAfterBackoff();
@@ -179,21 +152,12 @@ describe("Turn delivery", () => {
           slackTs: "message-2",
         }),
       },
-      { type: "message_handled", messageId: assistantMessageId },
       { type: "turn_completed", turnId, outcome: "success" },
     ];
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
     await runAfterBackoff();
     expect(handledDeliveries(queue, turnId)).toBe(1);
-    const order = (await harness.events()).flatMap(({ data }) =>
-      data.type === "message_handled" && data.messageId === inputMessageId
-        ? ["input handled"]
-        : data.type === "turn_completed"
-          ? ["ended"]
-          : [],
-    );
-    expect(order).toEqual(["input handled", "ended"]);
-    await publishTurnEnded(engineCtx, { conversationId, turnId });
+    await publishTurnEnded(engineCtx, { threadId, turnId });
     await harness.runUntilIdle();
     await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
     await expect(
@@ -201,10 +165,10 @@ describe("Turn delivery", () => {
         .db()
         .select()
         .from(juniorThreadBindings)
-        .where(eq(juniorThreadBindings.conversationId, conversationId)),
+        .where(eq(juniorThreadBindings.threadId, threadId)),
     ).resolves.toEqual([]);
 
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ state: "sent", attempts: 1 }),
     ]);
     expect(harness.sends()).toEqual([
@@ -214,7 +178,7 @@ describe("Turn delivery", () => {
   });
 
   it("waits the Retry-After of a retryable failure before it tries a reply again", async () => {
-    const { engineCtx, conversationId, queue } = harness;
+    const { engineCtx, threadId, queue } = harness;
     harness.failNextSend(
       new DeliveryRetryableError("Rate limited", { retryAfterMs: 2000 }),
     );
@@ -227,7 +191,7 @@ describe("Turn delivery", () => {
     ]);
     await harness.advanceTime(2);
     await harness.runUntilIdle();
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ state: "sent", attempts: 1 }),
     ]);
     expect(harness.sends()).toHaveLength(2);
@@ -248,14 +212,14 @@ describe("Turn delivery", () => {
   });
 
   it("sends a retried reply no earlier than its retry time when a message comes during the wait", async () => {
-    const { engineCtx, conversationId, queue } = harness;
+    const { engineCtx, threadId, queue } = harness;
     harness.failNextSend(
       new DeliveryRetryableError("Rate limited", { retryAfterMs: 30_000 }),
     );
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
 
-    await publishTurnEnded(engineCtx, { conversationId, turnId });
+    await publishTurnEnded(engineCtx, { threadId, turnId });
     await harness.runUntilIdle();
     expect(harness.sends()).toHaveLength(1);
     expect(queue.pending(DELIVERY_RETRY_TOPIC)).toEqual([
@@ -264,7 +228,7 @@ describe("Turn delivery", () => {
 
     await harness.advanceTime(30);
     await harness.runUntilIdle();
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         state: "sent",
         attempts: 1,
@@ -275,12 +239,12 @@ describe("Turn delivery", () => {
   });
 
   it("records no outbox row for an input whose answer is only the history, and writes its reply message at the Turn end", async () => {
-    const { engineCtx, conversationId, queue } = harness;
+    const { engineCtx, threadId, queue } = harness;
     await setModelReplies([reply("Three.")]);
 
     const { turnId } = await harness.send({
       text: "How many Turns?",
-      source: { kind: "web", visibility: "private", conversationId },
+      source: { kind: "web", visibility: "private", threadId },
       destination: null,
     });
     await harness.runUntilIdle();
@@ -289,11 +253,10 @@ describe("Turn delivery", () => {
     });
     expect(handledDeliveries(queue, turnId)).toBe(1);
 
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([]);
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([]);
     expect(harness.sends()).toEqual([]);
     await expect(compatReplyEvents(harness)).resolves.toEqual([
       expect.objectContaining({ role: "assistant", text: "Three." }),
-      expect.objectContaining({ type: "message_handled" }),
       { type: "turn_completed", turnId, outcome: "success" },
     ]);
   });
@@ -311,7 +274,6 @@ describe("Turn delivery", () => {
         type: "message",
         messageId: `${turnId}:assistant:failure`,
       }),
-      { type: "message_handled", messageId: `${turnId}:assistant:failure` },
       {
         type: "turn_failed",
         turnId,
@@ -323,7 +285,7 @@ describe("Turn delivery", () => {
   });
 
   it("sends to the input's Destination, not the Conversation's Location", async () => {
-    const { conversationId, location } = harness;
+    const { threadId, location } = harness;
     const threadTs = "1718123999.000000";
     await setModelReplies([reply("Three.")]);
 
@@ -341,9 +303,7 @@ describe("Turn delivery", () => {
     expect(harness.sends().map((send) => send.destination)).toEqual([
       expect.objectContaining({ threadTs }),
     ]);
-    await expect(
-      readOutbox(harness.engineCtx, conversationId),
-    ).resolves.toEqual([
+    await expect(readOutbox(harness.engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         state: "sent",
         destination: expect.objectContaining({ threadTs }),
@@ -352,13 +312,13 @@ describe("Turn delivery", () => {
   });
 
   it("keeps one row per reply and Destination for inserts of this release and the one before", async () => {
-    const { conversationId } = harness;
+    const { threadId } = harness;
     await sendForReply("Three.");
     await harness.runUntilIdle();
-    const [row] = await readOutbox(harness.engineCtx, conversationId);
+    const [row] = await readOutbox(harness.engineCtx, threadId);
     const db = harness.engineCtx.executor.db();
     const copy = {
-      conversationId,
+      threadId,
       turnId: row!.turnId,
       eventSeq: row!.eventSeq,
       destination: row!.destination,
@@ -375,21 +335,19 @@ describe("Turn delivery", () => {
       .values({ ...copy, id: randomUUID() })
       .onConflictDoNothing({
         target: [
-          juniorTurnOutbox.conversationId,
+          juniorTurnOutbox.threadId,
           juniorTurnOutbox.eventSeq,
           juniorTurnOutbox.destinationKey,
         ],
       });
 
-    await expect(
-      readOutbox(harness.engineCtx, conversationId),
-    ).resolves.toEqual([
+    await expect(readOutbox(harness.engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ id: row!.id, state: "sent" }),
     ]);
   });
 
   it("claims the thread that a reply with no thread starts", async () => {
-    const { engineCtx, conversationId, location } = harness;
+    const { engineCtx, threadId, location } = harness;
     await setModelReplies([reply("Three.")]);
 
     await harness.send({
@@ -407,18 +365,18 @@ describe("Turn delivery", () => {
         .db()
         .select()
         .from(juniorThreadBindings)
-        .where(eq(juniorThreadBindings.conversationId, conversationId)),
+        .where(eq(juniorThreadBindings.threadId, threadId)),
     ).resolves.toEqual([
       expect.objectContaining({
         provider: "slack",
         providerDestinationId: location.channelId,
-        providerConversationId: "message-1",
+        providerThreadId: "message-1",
       }),
     ]);
   });
 
   it("keeps a Destination it does not know, as the Source wrote it", async () => {
-    const { engineCtx, conversationId } = harness;
+    const { engineCtx, threadId } = harness;
     const destination = { platform: "carrier-pigeon", coop: 3 };
     await setModelReplies([reply("Three.")]);
 
@@ -431,13 +389,13 @@ describe("Turn delivery", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ destination }),
     ]);
   });
 
   it("fails a reply whose Destination is not valid, without sending it", async () => {
-    const { engineCtx, conversationId, location } = harness;
+    const { engineCtx, threadId, location } = harness;
     await setModelReplies([reply("Three.")]);
 
     const { turnId } = await harness.send({
@@ -449,7 +407,7 @@ describe("Turn delivery", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         state: "failed",
         attempts: 0,
@@ -460,14 +418,14 @@ describe("Turn delivery", () => {
   });
 
   it("fails a reply whose send throws an error that is not retryable", async () => {
-    const { engineCtx, conversationId } = harness;
+    const { engineCtx, threadId } = harness;
     harness.failNextSend(new Error("channel_not_found"));
 
     await sendForReply("Three.");
     await harness.runUntilIdle();
     await runAfterBackoff();
 
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         state: "failed",
         attempts: 1,
@@ -490,7 +448,7 @@ describe("Turn delivery", () => {
   });
 
   it("posts the reply on a redelivered wake after a crash before the Turn-ended message", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     const { turnId } = await sendForReply("Three.");
     vi.spyOn(queue, "send").mockRejectedValueOnce(
       new Error("The queue is unreachable"),
@@ -505,13 +463,13 @@ describe("Turn delivery", () => {
     ]);
 
     await harness.runUntilIdle();
-    await expect(allSent(engineCtx, conversationId)).resolves.toBe(true);
+    await expect(allSent(engineCtx, threadId)).resolves.toBe(true);
 
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
   });
 
   it("keeps a reply's outbox row when the queue drops its Turn-ended message, and the next one sends it", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     const { turnId } = await sendForReply("Three.");
     const send = queue.send.bind(queue);
     vi.spyOn(queue, "send").mockImplementation((topic, payload, options) =>
@@ -525,12 +483,12 @@ describe("Turn delivery", () => {
       state: "completed",
     });
     expect(harness.sends()).toEqual([]);
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ turnId, state: "pending" }),
     ]);
 
     vi.mocked(queue.send).mockRestore();
-    await publishTurnEnded(engineCtx, { conversationId, turnId });
+    await publishTurnEnded(engineCtx, { threadId, turnId });
     await harness.runUntilIdle();
 
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
@@ -581,7 +539,7 @@ describe("Turn delivery", () => {
   });
 
   it("records a failed Turn's notice in its end commit, so a reply's retry sends it before main's end", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     harness.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
     await setModelReplies([reply("Three."), modelRejected()]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -592,7 +550,7 @@ describe("Turn delivery", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "failed",
     });
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({ turnId, state: "pending", attempts: 1 }),
       expect.objectContaining({ turnId, state: "pending", attempts: 0 }),
     ]);
@@ -609,11 +567,12 @@ describe("Turn delivery", () => {
       },
     ]);
     const ends = (await compatReplyEvents(harness)).flatMap((data) =>
-      data.type === "message_handled" || data.type === "turn_failed"
+      data.type === "message" || data.type === "turn_failed"
         ? [data.type === "turn_failed" ? "ended" : data.messageId]
         : [],
     );
-    expect(ends.slice(-2)).toEqual([`${turnId}:assistant:failure`, "ended"]);
+    expect(ends.at(-1)).toBe("ended");
+    expect(ends).toContain(`${turnId}:assistant:failure`);
     expect(queue.pending(TURN_SETTLED_TOPIC)).toEqual([]);
     await harness.runUntilIdle();
     expect(harness.sends()).toHaveLength(3);
@@ -655,13 +614,13 @@ describe("Turn delivery", () => {
   });
 
   it("posts the final reply of a Turn that another Turn supersedes while it waits on a newer input", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     await setModelReplies([reply("Three.")]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
     duringNextModelRequest(async () => {
       await harness.send({ text: "And how many failed?" });
       await createTurn(engineCtx, {
-        conversationId,
+        threadId,
         priority: TURN_PRIORITY.supersede,
       });
     });
@@ -677,12 +636,8 @@ describe("Turn delivery", () => {
   });
 
   it("starts the next Turn after the last try of the previous Turn's end work, and never sends that Turn's reply", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
-    const release = await holdDeliveryLock(
-      engineCtx,
-      conversationId,
-      destination,
-    );
+    const { engineCtx, threadId, destination, queue } = harness;
+    const release = await holdDeliveryLock(engineCtx, threadId, destination);
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
     await setModelReplies([reply("None.")]);
@@ -711,7 +666,7 @@ describe("Turn delivery", () => {
       endHandleAttempts: 27,
       endHandledAt: expect.any(Date),
     });
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         turnId,
         state: "failed",
@@ -736,12 +691,8 @@ describe("Turn delivery", () => {
   });
 
   it("posts the automated-turn limit notice on its end work's last try while the reply stays pending", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
-    const release = await holdDeliveryLock(
-      engineCtx,
-      conversationId,
-      destination,
-    );
+    const { engineCtx, threadId, destination, queue } = harness;
+    const release = await holdDeliveryLock(engineCtx, threadId, destination);
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
     const db = engineCtx.executor.db();
@@ -752,7 +703,7 @@ describe("Turn delivery", () => {
     await db
       .update(juniorThreads)
       .set({ automatedTurnLimitAt: sql`(${turnEnd})` })
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     while ((await harness.turn(turnId))?.endHandleAttempts !== 26) {
       await harness.advanceTime(10);
       await queue.runUntilIdle(TURN_ENDED_TOPIC);
@@ -775,21 +726,21 @@ describe("Turn delivery", () => {
   });
 
   it("ends a Turn completed on its end work's last try when only an agent update waits", async () => {
-    const { engineCtx, conversationId, destination, queue } = harness;
+    const { engineCtx, threadId, destination, queue } = harness;
     const watch = watchDestination("watch-1");
     const watchKey = watchDestinationKey("watch-1");
     const releaseReply = await holdDeliveryLock(
       engineCtx,
-      conversationId,
+      threadId,
       destination,
     );
-    const release = await holdStreamLock(engineCtx, conversationId, watchKey);
+    const release = await holdStreamLock(engineCtx, threadId, watchKey);
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
-    const [replyRow] = await readOutbox(engineCtx, conversationId);
+    const [replyRow] = await readOutbox(engineCtx, threadId);
     await engineCtx.executor.db().insert(juniorTurnOutbox).values({
       id: randomUUID(),
-      conversationId,
+      threadId,
       turnId,
       eventSeq: replyRow!.eventSeq,
       destination: watch,
@@ -819,17 +770,13 @@ describe("Turn delivery", () => {
   });
 
   it("fails a reply after its fifth retryable failure, then posts the next Turn's reply", async () => {
-    const { engineCtx, conversationId, destination } = harness;
-    const release = await holdDeliveryLock(
-      engineCtx,
-      conversationId,
-      destination,
-    );
+    const { engineCtx, threadId, destination } = harness;
+    const release = await holdDeliveryLock(engineCtx, threadId, destination);
     await sendForReply("Three.");
     await harness.runUntilIdle();
     await sendForReply("None.");
     await harness.runUntilIdle();
-    const [head] = await readOutbox(engineCtx, conversationId);
+    const [head] = await readOutbox(engineCtx, threadId);
     await engineCtx.executor
       .db()
       .update(juniorTurnOutbox)
@@ -840,7 +787,7 @@ describe("Turn delivery", () => {
     await release();
     await runAfterBackoff();
 
-    await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
+    await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([
       expect.objectContaining({
         state: "failed",
         attempts: 5,

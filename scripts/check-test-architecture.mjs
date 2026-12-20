@@ -229,7 +229,7 @@ const KIND_BRANCH_PATTERNS = [
 ];
 
 const EDGE_FIELD_PATTERN =
-  /\b(?:parentConversationId|parentToolCallId|agentInvocationId)\b/g;
+  /\b(?:parentThreadId|parentToolCallId|agentInvocationId)\b/g;
 const EDGE_CONDITION_BEFORE =
   /(?:\bif\s*\(|!|&&|\|\||===|!==|==|!=)\s*(?:[\w$]+\??\.)*$/;
 const EDGE_CONDITION_AFTER = /^\s*(?:\?(?![.?:])|&&|\|\||===|!==|==|!=)/;

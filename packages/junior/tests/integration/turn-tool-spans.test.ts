@@ -105,7 +105,7 @@ async function runLookup(
       .db()
       .update(juniorThreads)
       .set({ visibility })
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
   }
   await harness.runUntilIdle();
   await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -156,7 +156,7 @@ const reviewedLookup =
         workspace: { writeFiles: async () => {} },
       }),
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     };

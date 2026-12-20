@@ -26,13 +26,6 @@ export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
 
 export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;
 
-export type ThreadExecutionStatus =
-  | "pending"
-  | "running"
-  | "paused"
-  | "idle"
-  | "failed";
-
 export interface ThreadRunMetrics {
   durationMs: number;
   usage?: AgentTurnUsage;
@@ -42,8 +35,6 @@ export interface ThreadExecution {
   lastCheckpointAtMs?: number | undefined;
   lastEnqueuedAtMs?: number | undefined;
   runId?: string | undefined;
-  status: ThreadExecutionStatus;
-  updatedAtMs?: number | undefined;
 }
 
 export interface Thread {
@@ -52,7 +43,7 @@ export interface Thread {
    * reads no longer need the legacy destination projection.
    */
   channelName?: string | undefined;
-  conversationId: string;
+  threadId: string;
   createdAtMs: number;
   /*
    * TODO(dcramer): Remove this legacy Thread routing field after core reads use
@@ -60,11 +51,10 @@ export interface Thread {
    */
   destination?: Destination | undefined;
   execution: ThreadExecution;
-  executionMetrics?: ThreadRunMetrics & { runId?: string };
   kind: ThreadKind;
   lastActivityAtMs: number;
-  parentConversationId?: string;
-  rootConversationId?: string;
+  parentThreadId?: string;
+  rootThreadId?: string;
   spaceId?: string;
   archivedAtMs?: number;
   location?: Location;
@@ -99,38 +89,38 @@ export interface Thread {
 
 export interface ThreadStore {
   createChild(args: {
-    childConversationId: string;
+    childThreadId: string;
     kind: ChildThreadKind;
-    parentConversationId: string;
+    parentThreadId: string;
     nowMs?: number;
     source?: ThreadSource;
     title?: string;
   }): Promise<void>;
-  get(args: { conversationId: string }): Promise<Thread | undefined>;
+  get(args: { threadId: string }): Promise<Thread | undefined>;
   getRunMetrics(args: {
-    conversationId: string;
+    threadId: string;
     runId: string;
   }): Promise<ThreadRunMetrics | undefined>;
-  getConversationIdByProviderConversation(args: {
+  getThreadIdByProviderThread(args: {
     provider: string;
     providerDestinationId: string;
     providerTenantId: string;
-    providerConversationId: string;
+    providerThreadId: string;
   }): Promise<string | undefined>;
-  bindProviderConversation(args: {
-    conversationId: string;
+  bindProviderThread(args: {
+    threadId: string;
     provider: string;
     providerDestinationId: string;
     providerTenantId: string;
-    providerConversationId: string;
+    providerThreadId: string;
   }): Promise<void>;
-  claimProviderConversation(args: {
+  claimProviderThreadOwner(args: {
     atMs: number;
-    conversationId: string;
+    threadId: string;
     provider: string;
     providerDestinationId: string;
     providerTenantId: string;
-    providerConversationId: string;
+    providerThreadId: string;
   }): Promise<string>;
   getDestinationVisibility(args: {
     provider: string;
@@ -150,7 +140,7 @@ export interface ThreadStore {
   recordActivity(args: {
     activityAtMs?: number;
     channelName?: string | undefined;
-    conversationId: string;
+    threadId: string;
     destination?: Destination | undefined;
     nowMs?: number;
     actor?: StoredSlackActor | undefined;
@@ -161,21 +151,5 @@ export interface ThreadStore {
     spaceId?: string | undefined;
     visibility?: ThreadPrivacy | undefined;
   }): Promise<void>;
-  recordExecution(args: {
-    actorIdentityId?: string | undefined;
-    channelName?: string | undefined;
-    conversationId: string;
-    createdAtMs: number;
-    destination?: Destination | undefined;
-    execution: ThreadExecution;
-    lastActivityAtMs: number;
-    metrics: ThreadRunMetrics | null;
-    actor?: StoredSlackActor | undefined;
-    source?: ThreadSource | undefined;
-    title?: string | undefined;
-    updatedAtMs: number;
-    visibility?: ThreadPrivacy | undefined;
-  }): Promise<void>;
-  failLostExecution(args: { conversationId: string }): Promise<void>;
   listByActivity(args?: { limit?: number; offset?: number }): Promise<Thread[]>;
 }

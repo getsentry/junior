@@ -19,9 +19,11 @@ import type { QueueConsumer } from "@/queue/contract";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   clearTurnStatus,
+  settleCodeChannelTurn,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
@@ -29,7 +31,7 @@ import type { StepTools, ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
+import { hasFailureNotice } from "@/delivery/turn-notices";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
@@ -44,6 +46,8 @@ import { findStepRequesterSource } from "@/turn-steps/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
+type SettleApp = ReceiptApp & Pick<AppContext, "plugins" | "sql">;
+
 type SlackReceipt = {
   teamId: string;
   channelId: string;
@@ -51,29 +55,30 @@ type SlackReceipt = {
 };
 
 export function slackReceiptTurnEndedConsumer(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnSettledMessages(engineCtx, async ({ conversationId, turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ threadId, turnId }) => {
       await settleTurnReceipts(app, engineCtx, turnId);
-      await routeHeldSlackMessages(app, engineCtx, conversationId);
+      await routeHeldSlackMessages(app, engineCtx, threadId);
     }),
   );
 }
 
 async function settleTurnReceipts(
-  app: ReceiptApp,
+  app: SettleApp,
   engineCtx: EngineContext,
   turnId: string,
 ): Promise<void> {
   const inputs = await findTurnInputs(engineCtx, turnId);
   const receipts = inputs.flatMap((input) => receiptOf(input) ?? []);
-  if (receipts.length === 0 && !slackStatusTarget(inputs)) {
-    return;
-  }
   const turn = await findTurn(engineCtx, turnId);
   if (!turn) {
+    return;
+  }
+  const codeChannel = await readThreadCodeChannel(app, turn.threadId);
+  if (receipts.length === 0 && !slackStatusTarget(inputs) && !codeChannel) {
     return;
   }
   if (turn.state === "completed") {
@@ -82,12 +87,16 @@ async function settleTurnReceipts(
     turn.failureEventId &&
     (await getsFailureNotice(engineCtx, turn))
   ) {
-    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+    if (!(await hasFailureNotice(engineCtx, turn))) {
       throw new TurnRepliesPendingError(turnId);
     }
     await settledTurnReplies(engineCtx, turnId);
   }
-  await clearTurnStatus(app, engineCtx, turn, inputs);
+  if (codeChannel) {
+    await settleCodeChannelTurn(app, engineCtx, turn, codeChannel);
+  } else {
+    await clearTurnStatus(app, engineCtx, turn, inputs);
+  }
   if (receipts.length === 0) {
     return;
   }
@@ -127,7 +136,7 @@ async function settleSlackReceipts(
   }
 }
 
-type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
+type WatchedTools = Pick<StepTools, "hooks">;
 
 type StepReceipts = {
   watch<T extends WatchedTools>(tools: T): T;
@@ -164,11 +173,6 @@ export async function showStepReceipts(
   return {
     watch: (tools) => ({
       ...tools,
-      waitBeforeRequest: async (signal) => {
-        const wait = await tools.waitBeforeRequest(signal);
-        if (wait) waited = "completed";
-        return wait;
-      },
       hooks: {
         ...tools.hooks,
         afterCall: async (input) => {

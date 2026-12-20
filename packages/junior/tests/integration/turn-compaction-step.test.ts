@@ -89,7 +89,7 @@ async function replacementRows() {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, THREAD_ID),
+        eq(juniorThreadEvents.threadId, THREAD_ID),
         eq(juniorThreadEvents.type, "compaction"),
       ),
     );
@@ -271,7 +271,7 @@ describe("a compacted core step", () => {
       ...stepWith(testApp(), []),
       beforeModelCall: async () => {
         await createTurn(engine.engineCtx, {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           priority: TURN_PRIORITY.supersede,
         });
         await supersedeTurn(engine.engineCtx, engine.turnId);

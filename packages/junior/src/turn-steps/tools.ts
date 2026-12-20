@@ -61,7 +61,7 @@ import type { TurnToolsBuilder } from "./consumer";
 import type { WakeSandboxes } from "./wake-sandboxes";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { withAuthGate } from "./auth-gate";
+import { createAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
 import {
   turnToolCallCount,
@@ -77,11 +77,7 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import {
-  mcpWaitBeforeRequest,
-  openMcpSignIn,
-  withMcpAuthGate,
-} from "./mcp-sign-in";
+import { openMcpSignIn } from "./mcp-sign-in";
 import {
   buildTurnToolContext,
   readTurnPlace,
@@ -305,8 +301,18 @@ async function turnTools(
   const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () => instructionActors(requester.inputs.map(inputProvenance)),
+    resolveActorIdentity: async () => {
+      const identityId = requester.requester.actorIdentityId;
+      return identityId
+        ? await readIdentityByIdFromSql(
+            deps.app,
+            deps.executor.db(),
+            identityId,
+          )
+        : undefined;
+    },
     toolRun: {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       models: deps.app.config.bot,
       turnId: turn.turnId,
       sandbox: () => ({
@@ -326,7 +332,7 @@ async function turnTools(
     pluginHookRunner,
     async (hooks) => {
       const sandboxRef = getPersistedSandboxState(
-        await getPersistedThreadState(deps.app, turn.conversationId),
+        await getPersistedThreadState(deps.app, turn.threadId),
       );
       return createAgentSandbox(deps.app, {
         actorCommandEnv: () => hooks.current.commandEnv(),
@@ -340,10 +346,10 @@ async function turnTools(
             )
           : undefined,
         skills: skills.available,
-        traceContext: { conversationId: turn.conversationId },
+        traceContext: { threadId: turn.threadId },
         tracePropagation: deps.sandboxTracePropagation,
         egressSignals: deps.sandboxEgressSignals,
-        conversationId: turn.conversationId,
+        threadId: turn.threadId,
         credentialEgress: requester.credentialContext,
         credentialAuditSource: credentialSource,
         locationConfiguration: place.locationConfiguration,
@@ -369,14 +375,14 @@ async function turnTools(
           hooks.current.prepareWorkspace(workspace, recipe.repos, signal),
         files: deps.attachmentStorage
           ? createFileSync({
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               db: deps.app.sql,
               storage: deps.attachmentStorage,
             })
           : undefined,
         onSandboxRefChanged: () => {},
         persistSandboxRef: (sandboxRef) =>
-          persistThreadRuntimeState(deps.app, turn.conversationId, {
+          persistThreadRuntimeState(deps.app, turn.threadId, {
             sandboxRef,
           }),
       });
@@ -396,7 +402,7 @@ async function turnTools(
   const { destination } = place;
   const mcp = openTurnMcp(deps, turn, requester, {
     pluginHooks: pluginHookRunner,
-    conversationPrivacy: turnContext.conversationPrivacy,
+    threadPrivacy: turnContext.threadPrivacy,
     signIn: await openMcpSignIn(deps, turn, requester, {
       waitsForSignIn: behavior.waitsForSignIn,
       destination,
@@ -420,7 +426,7 @@ async function turnTools(
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
           deps.app,
-          turn.conversationId,
+          turn.threadId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
       writeGeneratedFiles,
@@ -459,7 +465,7 @@ async function turnTools(
     ? createArtifactDraftBuilds(deps.app, {
         sandbox,
         storage: deps.attachmentStorage,
-        threadId: turn.conversationId,
+        threadId: turn.threadId,
       })
     : undefined;
   const thenBuildDrafts = async <T>(name: string, run: Promise<T>) => {
@@ -469,14 +475,13 @@ async function turnTools(
       draftBuilds?.afterToolCall(name);
     }
   };
-  const gated = (tool: ToolDefinition) =>
-    withAuthGate(deps, turn, requester, tool);
+  const gate = createAuthGate(deps, turn, requester, mcp);
   const runnable = new Map<string, ToolDefinition>(
     Object.entries(tools).map(([name, tool]) => {
       if (SANDBOX_TOOL_NAMES.has(name)) {
         return [
           name,
-          gated(
+          gate(
             coreTool(
               name,
               tool,
@@ -491,42 +496,39 @@ async function turnTools(
                 ),
               pluginHooks,
             ),
+            "sandbox",
           ),
         ];
       }
       return [
         name,
-        gated(
-          withMcpAuthGate(
-            deps,
-            turn,
-            mcp,
-            name,
-            withAuthSignalResult(
-              coreTool(
-                name,
-                tool,
-                (input, { callId, signal }) =>
-                  thenBuildDrafts(
-                    name,
-                    Promise.resolve(
-                      tool.execute!(input, {
-                        signal,
-                        toolCallId: callId,
-                        conversationPrivacy: toolContext.conversationPrivacy,
-                      }),
-                    ),
+        gate(
+          withAuthSignalResult(
+            coreTool(
+              name,
+              tool,
+              (input, { callId, signal }) =>
+                thenBuildDrafts(
+                  name,
+                  Promise.resolve(
+                    tool.execute!(input, {
+                      signal,
+                      toolCallId: callId,
+                      threadPrivacy: toolContext.threadPrivacy,
+                    }),
                   ),
-                pluginHooks,
-              ),
+                ),
+              pluginHooks,
             ),
           ),
+          "call",
+          tool.identity?.plugin,
         ),
       ];
     }),
   );
   const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
-    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+    cost: { threadId: turn.threadId, turnId: turn.turnId },
     modelId: deps.app.config.bot.fastModelId,
   });
   const executeTool = createExecuteToolTool();
@@ -675,15 +677,10 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     onSilentEnd: silentEndContinuation,
-    waitBeforeRequest: async (signal) => {
-      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
-      if (wait) return wait;
-      await pendingSwitches.beforeRequest(signal);
-      return undefined;
-    },
+    beforeRequest: (signal) => pendingSwitches.beforeRequest(signal),
     afterReply: async (messages) => {
       if (messages.at(-1)?.role === "assistant") {
-        await saveArtifactDrafts(deps.app, turn.conversationId, sandbox);
+        await saveArtifactDrafts(deps.app, turn.threadId, sandbox);
       }
       return await agentsInstructionsAfterReply(
         deps.app,

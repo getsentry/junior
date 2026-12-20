@@ -28,6 +28,8 @@ import type { ComposerThread } from "./ComposerMention";
 import type { ThreadMailboxMessage } from "./threadOutbox";
 import { PendingAuthorization } from "./ThreadMeta";
 import { PendingMailboxStack } from "./PendingMailboxStack";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
+import { WorkingAgents } from "./WorkingAgents";
 import { queuedTextInDraft, setQueuedTextInDraft } from "./queuedEditText";
 import {
   useAppendThreadMessage,
@@ -35,7 +37,7 @@ import {
   useSteerThreadPendingMessages,
   useStopThreadTurn,
 } from "./queries";
-import { MOBILE_LAYOUT_QUERY } from "../layoutMedia";
+import { isMobileLayout } from "../layoutMedia";
 import { getDashboardAgentName } from "../agentName";
 
 export type ReplyFocusRequest = {
@@ -51,12 +53,14 @@ function ReplyFooter(props: {
   committedMessageIds: readonly string[];
   threadId: string;
   focusRequest?: ReplyFocusRequest | undefined;
+  hasChildAgents: boolean;
+  onOpenTask(target: ThreadDrawerTarget): void;
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
-  pendingAuthorization?:
-    | ThreadPendingMessagesReport["authorization"]
-    | undefined;
+  pendingAuthorizations: NonNullable<
+    ThreadPendingMessagesReport["authorizations"]
+  >;
   pendingGeneratedAtRef: { current: string | undefined };
   pendingMessages: readonly ThreadMailboxMessage[];
   placeholder?: string | undefined;
@@ -103,7 +107,7 @@ function ReplyFooter(props: {
   useEffect(() => {
     if (pendingMessageVersionRef.current === pendingMessageVersion) return;
     pendingMessageVersionRef.current = pendingMessageVersion;
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, [pendingMessageVersion]);
   const committedIds = new Set(props.committedMessageIds);
@@ -295,11 +299,11 @@ function ReplyFooter(props: {
   }, []);
 
   const onMailboxLayoutChange = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
   const onComposerFocus = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
 
@@ -307,9 +311,17 @@ function ReplyFooter(props: {
     <ComposerDock
       above={
         <>
-          {props.pendingAuthorization ? (
-            <PendingAuthorization authorization={props.pendingAuthorization} />
-          ) : null}
+          <WorkingAgents
+            hasChildAgents={props.hasChildAgents}
+            onOpenTask={props.onOpenTask}
+            threadId={props.threadId}
+          />
+          {props.pendingAuthorizations.map((authorization) => (
+            <PendingAuthorization
+              authorization={authorization}
+              key={authorization.authorizationUrl}
+            />
+          ))}
           <PendingMailboxStack
             authors={props.authors}
             cancelError={cancelError}

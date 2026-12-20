@@ -23,8 +23,8 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createAgentOperationTool } from "@/chat/tools/operation";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import { juniorThreadParticipants } from "@/db/schema";
@@ -44,8 +44,12 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function detail(app: Hono<JuniorApiEnv>, threadId: string) {
   const response = await request(
@@ -256,7 +260,7 @@ describe("Spaces API", () => {
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
     );
     await sql.query(
-      `create trigger fail_lead_rename before update of title on junior_conversations for each row execute function fail_lead_rename()`,
+      `create trigger fail_lead_rename before update of title on junior_threads for each row execute function fail_lead_rename()`,
     );
     try {
       const failed = await send(ana, "PATCH", `/${space.id}`, {
@@ -265,7 +269,7 @@ describe("Spaces API", () => {
       });
       expect(failed.status).toBe(500);
     } finally {
-      await sql.query(`drop trigger fail_lead_rename on junior_conversations`);
+      await sql.query(`drop trigger fail_lead_rename on junior_threads`);
       await sql.query(`drop function fail_lead_rename()`);
     }
     expect(
@@ -423,7 +427,7 @@ describe("Spaces API", () => {
     const move = (input: { thread_id?: string; space: string | null }) =>
       createAgentOperationTool(updateThreadOperation, {
         ...context(testApp()),
-        conversationId: thread,
+        threadId: thread,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
@@ -466,8 +470,8 @@ describe("Spaces API", () => {
     ).rejects.toThrow("A conversation can't move into a private Space.");
 
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
-      createListSpacesTool({
-        app: testApp(),
+      createAgentOperationTool(listSpacesOperation, {
+        ...context(testApp()),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,
@@ -603,8 +607,8 @@ describe("Spaces API", () => {
     });
     const ana = apiFor(appContext, "spaces-slack-ana@example.com");
     const threadId = "slack:CSPACES:1700000000.000100";
-    await appContext.stores.conversations.recordActivity({
-      conversationId: threadId,
+    await appContext.stores.threads.recordActivity({
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "CSPACES" },
       nowMs: 1_000,
       sessionSource: {
@@ -622,7 +626,7 @@ describe("Spaces API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: (
           await signedInViewer(appContext, "spaces-slack-ana@example.com")
         ).id,
@@ -687,7 +691,7 @@ describe("Spaces API", () => {
           identity: { id: `identity:${user.id}` } as Identity,
           user,
         }),
-        conversationId: threadId,
+        threadId,
       }).execute?.(input, {});
     };
     const read = async (app: Hono<JuniorApiEnv>) =>
@@ -734,7 +738,7 @@ describe("Spaces API", () => {
     expect(
       await resolveThreadConfiguration(appContext, {
         configuration: { "github.repo": "a/run", "sentry.org": "run-org" },
-        conversationId: inSpace,
+        threadId: inSpace,
       }),
     ).toMatchObject({
       "github.repo": "getsentry/junior",
@@ -742,7 +746,7 @@ describe("Spaces API", () => {
     });
     expect(
       await resolveThreadConfiguration(appContext, {
-        conversationId: thread,
+        threadId: thread,
       }),
     ).toMatchObject({ "github.repo": "getsentry/junior" });
 
@@ -760,7 +764,7 @@ describe("Spaces API", () => {
     );
     const setInTurn = createSetConfigurationTool({
       app: appContext,
-      conversationId: outside,
+      threadId: outside,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${anaUser.id}` } as Identity,
         user: anaUser,
@@ -813,7 +817,7 @@ describe("Spaces API", () => {
     const read_ = await maybeExecuteJrRpcCustomCommand(
       appContext,
       "jr-rpc config get sentry.org",
-      { conversationId: inSpace, locationConfiguration: channel },
+      { threadId: inSpace, locationConfiguration: channel },
     );
     expect(read_.handled && JSON.parse(read_.result.stdout)).toMatchObject({
       scope: "space",

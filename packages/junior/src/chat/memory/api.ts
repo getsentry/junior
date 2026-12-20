@@ -182,14 +182,14 @@ function viewerEmail(context: unknown): string | undefined {
 
 async function threadMemories(args: {
   threadEvents: PluginThreadEventReader;
-  conversationId: string;
+  threadId: string;
   db: MemoryDb;
   viewer: User;
 }): Promise<z.output<typeof threadMemoryListResponseSchema> | undefined> {
   const [captured, recalled] = await Promise.all(
     (["memories_captured", "memories_recalled"] as const).map((eventName) =>
       args.threadEvents.list({
-        threadId: args.conversationId,
+        threadId: args.threadId,
         eventName,
         viewer: args.viewer,
       }),
@@ -322,7 +322,7 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
         if (threadPath && isRead) {
           const body = await threadMemories({
             threadEvents: options.threadEvents,
-            conversationId: decodeURIComponent(threadPath[1]!),
+            threadId: decodeURIComponent(threadPath[1]!),
             db: options.db,
             viewer,
           });

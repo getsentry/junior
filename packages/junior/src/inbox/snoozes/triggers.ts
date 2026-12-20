@@ -35,7 +35,7 @@ async function resolvedTodos(
   db: JuniorDatabase,
   resolved: readonly { inboxItemId: string; userId: string }[],
 ): Promise<
-  { conversationId: string; id: number; inboxItemId: string; userId: string }[]
+  { threadId: string; id: number; inboxItemId: string; userId: string }[]
 > {
   if (resolved.length === 0) return [];
   const items = await db
@@ -97,7 +97,7 @@ async function fireTriggers(
   await mapBounded(todos, (todo) =>
     setTodoStatusByUser(app, app.sql, {
       assignedOnly: true,
-      conversationId: todo.conversationId,
+      threadId: todo.threadId,
       id: todo.id,
       nowMs,
       status: "done",

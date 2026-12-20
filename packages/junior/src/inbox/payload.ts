@@ -156,7 +156,7 @@ function inboxItemPayload(
   wake: InboxSnoozeWakeReason | undefined,
   views: ReadonlyMap<string, InboxSubjectView>,
   hidden: ReadonlySet<string>,
-): InboxItemPayload {
+): Omit<InboxItemPayload, "needsViewer"> {
   const owner = ownerThreadId(item);
   const threadHidden = owner !== undefined && hidden.has(owner);
   const threadId = threadHidden ? undefined : owner;
@@ -179,7 +179,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    threadIds: threadHidden ? [] : item.conversationIds,
+    threadIds: threadHidden ? [] : item.threadIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -190,7 +190,7 @@ function inboxItemPayload(
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(threadId
-      ? { rootThreadId: root?.rootConversationId ?? threadId }
+      ? { rootThreadId: root?.rootThreadId ?? threadId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
@@ -259,8 +259,17 @@ export async function inboxItemPayloads(
       hidden,
     );
     const snooze = snoozes.snoozed.get(item.id);
-    return snooze
-      ? { ...payload, snoozedByViewer: viewerSnoozePayload(app, snooze) }
-      : payload;
+    const needsViewer =
+      item.status === "open" &&
+      item.kind === "action" &&
+      !snooze &&
+      payload.assignees.some((person) => person.userId === viewer.id);
+    return {
+      ...payload,
+      needsViewer,
+      ...(snooze
+        ? { snoozedByViewer: viewerSnoozePayload(app, snooze) }
+        : undefined),
+    };
   });
 }

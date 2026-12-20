@@ -28,6 +28,7 @@ import {
   turnActorIdentityId,
 } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -69,7 +70,7 @@ describe("people profile API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: rootThreadId,
+        threadId: rootThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -85,7 +86,7 @@ describe("people profile API", () => {
         visibility: "private",
       });
       await store.recordActivity({
-        conversationId: childThreadId,
+        threadId: childThreadId,
         actor: {
           email: "child@example.com",
           platform: "slack",
@@ -101,7 +102,7 @@ describe("people profile API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: ownerChildThreadId,
+        threadId: ownerChildThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -121,34 +122,34 @@ describe("people profile API", () => {
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootThreadId,
-          rootConversationId: rootThreadId,
+          parentThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, childThreadId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       await fixture.sql
         .db()
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootThreadId,
-          rootConversationId: rootThreadId,
+          parentThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, ownerChildThreadId));
+        .where(eq(juniorThreads.threadId, ownerChildThreadId));
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
-      for (const [conversationId, actor, durationMs, totalTokens] of [
+      for (const [threadId, actor, durationMs, totalTokens] of [
         [rootThreadId, owner, 300, 3],
         [childThreadId, child, 700, 7],
         [ownerChildThreadId, owner, 500, 5],
       ] as const) {
         const nowMs = Date.now();
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          threadId,
           createdAtMs: nowMs,
-          execution: { runId: `${conversationId}:turn`, status: "idle" },
+          runId: `${threadId}:turn`,
           lastActivityAtMs: nowMs,
           metrics: { durationMs, usage: { totalTokens } },
           updatedAtMs: nowMs,
@@ -240,7 +241,7 @@ describe("people profile API", () => {
 
       const malformedThreadId = "slack:C-public:malformed-root";
       await store.recordActivity({
-        conversationId: malformedThreadId,
+        threadId: malformedThreadId,
         actor: {
           email: "malformed@example.com",
           platform: "slack",
@@ -258,12 +259,12 @@ describe("people profile API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootConversationId: rootThreadId })
-        .where(eq(juniorThreads.conversationId, malformedThreadId));
+        .set({ rootThreadId })
+        .where(eq(juniorThreads.threadId, malformedThreadId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
-        conversationId: malformedThreadId,
+        threadId: malformedThreadId,
         runId: "malformed-turn",
       });
 
@@ -425,20 +426,20 @@ describe("people profile API", () => {
       });
       await recordWebThreadActivity(testApp(), {
         actor: webActor,
-        conversationId: webThreadId,
-        conversationStore: store,
+        threadId: webThreadId,
+        threadStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId: await resolveActorIdentityId(
           testApp(),
           fixture.sql,
           webActor,
         ),
-        conversationId: webThreadId,
+        threadId: webThreadId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
-        execution: { runId: "web-turn", status: "idle" },
+        runId: "web-turn",
         lastActivityAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         metrics: { durationMs: 0 },
         updatedAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
@@ -479,7 +480,7 @@ describe("people profile API", () => {
       await migrateSchema(fixture.sql);
       const nowMs = Date.parse("2026-06-15T11:00:00.000Z");
       await store.recordActivity({
-        conversationId: "slack:C1:seed",
+        threadId: "slack:C1:seed",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -506,7 +507,7 @@ describe("people profile API", () => {
       const threads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
           actorIdentityId: identity?.id,
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destination: null,
           destinationId: null,
           createdAt: now,
@@ -514,7 +515,7 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      const metrics = threads.flatMap(({ conversationId }) =>
+      const metrics = threads.flatMap(({ threadId }) =>
         (
           [
             ["duration_ms", 2],
@@ -522,10 +523,10 @@ describe("people profile API", () => {
           ] as const
         ).map(([metric, value]) => ({
           actorIdentityId: identity?.id,
-          conversationId,
+          threadId,
           metric,
           occurredAt: now,
-          runId: `${conversationId}:turn`,
+          runId: `${threadId}:turn`,
           updatedAt: now,
           value,
         })),

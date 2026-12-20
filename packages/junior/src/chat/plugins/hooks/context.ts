@@ -5,6 +5,7 @@ import type {
   PluginRegistration,
   UserPromptContext,
 } from "@sentry/junior-plugin-api";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
 import type { SetSpanAttributes } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
@@ -21,11 +22,11 @@ import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
 function pluginInvocationContext(
   context: Pick<
     ToolRuntimeContext,
-    "conversationId" | "locationId" | "destination" | "actor" | "source"
+    "threadId" | "locationId" | "destination" | "actor" | "source"
   >,
 ): InvocationContext {
   const common = {
-    threadId: context.conversationId,
+    threadId: context.threadId,
     locationId: context.locationId,
   };
   switch (context.source.kind) {
@@ -99,7 +100,7 @@ export function invocationPluginContext(
   context: Pick<
     ToolRuntimeContext,
     | "app"
-    | "conversationId"
+    | "threadId"
     | "locationId"
     | "destination"
     | "actor"
@@ -112,10 +113,10 @@ export function invocationPluginContext(
 ): UserPromptContext {
   const base = basePluginContext(app, plugin);
   const modelConfig = context.app.config;
-  const threadId = context.conversationId;
-  const onCost = context.conversationId
+  const threadId = context.threadId;
+  const onCost = context.threadId
     ? createPluginModelCostRecorder(app, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         pluginName: plugin.manifest.name,
         source: "userPrompt",
         ...(turnId ? { turnId } : undefined),
@@ -123,7 +124,7 @@ export function invocationPluginContext(
     : undefined;
   const common = {
     ...base,
-    threadId: context.conversationId,
+    threadId: context.threadId,
     locationId: context.locationId,
     embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
       onCost,
@@ -132,15 +133,15 @@ export function invocationPluginContext(
       ? {
           loadHistory: async () =>
             await loadPluginPromptHistory(app, {
-              conversationId: threadId,
+              threadId,
               pluginName: plugin.manifest.name,
             }),
         }
       : undefined),
-    ...(context.conversationId && turnId
+    ...(context.threadId && turnId
       ? {
           events: createPluginThreadEvents(app, {
-            conversationId: context.conversationId,
+            threadId: context.threadId,
             operationId: `user-prompt:${turnId}`,
             plugin,
             turnId,

@@ -8,7 +8,6 @@ import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import {
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_ROUTE,
   LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
 } from "@/deployment";
@@ -879,7 +878,7 @@ async function validateDeploymentConfig(
   ) {
     checked = true;
     errors.push(
-      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_THREAD_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
+      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the queue triggers through Nitro functionRules.`,
     );
   }
 

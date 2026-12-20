@@ -4,7 +4,6 @@ import {
   slackMention,
   webMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { completedMcpToolCalls } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 
@@ -56,9 +55,7 @@ describe("Dashboard Authorization", () => {
     const next = await paused.continue(
       webMessage("Never mind the budget. What is 17 + 25?"),
     );
-    expect(turnStates(next).sort()).toEqual(
-      evalTurnEngine() === "core" ? ["succeeded"] : ["no_reply", "succeeded"],
-    );
+    expect(turnStates(next).sort()).toEqual(["succeeded"]);
     expect(next.replies.at(-1)?.text).toContain("42");
     expect(next.authorizationPrompt).toBeUndefined();
   });

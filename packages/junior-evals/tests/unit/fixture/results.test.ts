@@ -15,11 +15,11 @@ const answer = Array.from(
 
 function read(texts: string[], text = answer) {
   return slackCallReplies({
-    conversationId: "conversation",
+    threadId: "conversation",
     durable: {
       replies: [
         {
-          conversationId: "conversation",
+          threadId: "conversation",
           messageId: "message-1",
           text,
         },

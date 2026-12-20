@@ -74,6 +74,21 @@ describe("Linear request footer", () => {
     await expect(run("save_issue", first!, owner)).resolves.toBeUndefined();
   });
 
+  it("signs a new-tool issue that has no description", async () => {
+    await expect(
+      run("CreateIssue", {
+        team: { key: "ENG" },
+        title: "Bug",
+        description: null,
+      }),
+    ).resolves.toEqual({
+      team: { key: "ENG" },
+      title: "Bug",
+      description:
+        "Action taken by Junior · [View Session](https://junior.test/conversations/c1)",
+    });
+  });
+
   it("keeps a template body and the text of edits", async () => {
     await expect(
       run("save_issue", { team: "ENG", template: "Bug report" }),
@@ -85,5 +100,19 @@ describe("Linear request footer", () => {
       run("save_comment", { id: "c1", body: "Edited" }),
     ).resolves.toBeUndefined();
     await expect(run("save_project", { name: "P" })).resolves.toBeUndefined();
+    const issue = { id: "b1036ed8-4f46-43c8-89ac-01f666447012" };
+    await expect(
+      run("CreateIssue", { team: { key: "ENG" }, template: { id: issue.id } }),
+    ).resolves.toBeUndefined();
+    await expect(
+      run("UpdateIssue", { issue, description: "New text" }),
+    ).resolves.toBeUndefined();
+    await expect(
+      run("CreateIssue", {
+        team: { key: "ENG" },
+        title: "Bug",
+        description: [{ type: "replace", value: "Body" }],
+      }),
+    ).resolves.toBeUndefined();
   });
 });

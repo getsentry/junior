@@ -31,8 +31,8 @@ import { subqueries } from "@/db/subqueries";
 
 export interface InboxItemReader {
   automationId?: string;
-  conversationId?: string;
-  publicConversationId?: string;
+  threadId?: string;
+  publicThreadId?: string;
   tenants?: readonly ProviderTenant[];
   userId?: string;
   ownerAudienceUserId?: string;
@@ -99,7 +99,7 @@ export function inboxItemAssignedTo(
       assignedOwner,
       and(
         eq(assignedRow.ownerKind, "conversation"),
-        eq(assignedOwner.conversationId, assignedRow.ownerId),
+        eq(assignedOwner.threadId, assignedRow.ownerId),
       ),
     )
     .where(
@@ -154,15 +154,15 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
 }
 
 export function inboxItemLinkedTo(threadId: string): SQL {
-  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${threadId})`;
+  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.threadId} = ${threadId})`;
 }
 
 export function inboxItemAddedByAutomation(automationId: string): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.conversationId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.threadId)} and ${juniorAutomationRuns.automationId} = ${automationId})`;
 }
 
 export function inboxItemAddedByAnyAutomation(): SQL {
-  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.conversationId)})`;
+  return sql`exists (select 1 from ${juniorAutomationRuns} where ${inboxItemOwnedByThread(juniorAutomationRuns.threadId)})`;
 }
 
 export function inboxItemVisibleTo(
@@ -176,15 +176,13 @@ export function inboxItemVisibleTo(
       ...(reader.ownerAudienceUserId
         ? [inboxItemForEveryoneOfOwner(reader.ownerAudienceUserId)]
         : []),
-      ...(reader.conversationId
-        ? [inboxItemLinkedTo(reader.conversationId)]
-        : []),
-      ...(reader.publicConversationId
+      ...(reader.threadId ? [inboxItemLinkedTo(reader.threadId)] : []),
+      ...(reader.publicThreadId
         ? [
             and(
               inboxItemIsPublic(),
               eq(juniorInboxItems.kind, "action"),
-              inboxItemLinkedTo(reader.publicConversationId),
+              inboxItemLinkedTo(reader.publicThreadId),
             )!,
           ]
         : []),
@@ -211,11 +209,11 @@ export function canReadInboxItem(
       )) ||
     (reader.userId !== undefined &&
       item.assignees.some((assignee) => assignee.userId === reader.userId)) ||
-    (reader.conversationId !== undefined &&
-      item.conversationIds.includes(reader.conversationId)) ||
-    (reader.publicConversationId !== undefined &&
+    (reader.threadId !== undefined &&
+      item.threadIds.includes(reader.threadId)) ||
+    (reader.publicThreadId !== undefined &&
       isPublicQuestion(item) &&
-      item.conversationIds.includes(reader.publicConversationId)) ||
+      item.threadIds.includes(reader.publicThreadId)) ||
     (reader.automationId !== undefined &&
       item.addedByAutomationId === reader.automationId)
   );
@@ -233,10 +231,10 @@ export async function canUserReadInboxItem(
     }
     const access = await readThreadAccessFromSql(
       app.sql.db(),
-      [todo.conversationId],
+      [todo.threadId],
       user,
     );
-    return access.get(todo.conversationId)?.canViewPrivateContent === true;
+    return access.get(todo.threadId)?.canViewPrivateContent === true;
   }
   if (canReadInboxItem(item, inboxItemReaderForUser(user))) return true;
   const ownerId =
@@ -247,11 +245,11 @@ export async function canUserReadInboxItem(
       : undefined;
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [...item.conversationIds, ...(ownerId ? [ownerId] : [])],
+    [...item.threadIds, ...(ownerId ? [ownerId] : [])],
     user,
   );
   if (ownerId && access.get(ownerId)?.canViewPrivateContent) return true;
-  return item.conversationIds.some((id) => {
+  return item.threadIds.some((id) => {
     const thread = access.get(id);
     return (
       thread?.isParticipant === true ||
@@ -268,9 +266,9 @@ export async function inboxItemReaderForUserInThread(
   const reader = inboxItemReaderForUser(user);
   const access = await readThreadAccessFromSql(app.sql.db(), [threadId], user);
   const thread = access.get(threadId);
-  if (thread?.isParticipant) return { ...reader, conversationId: threadId };
+  if (thread?.isParticipant) return { ...reader, threadId };
   return thread?.visibility === "public"
-    ? { ...reader, publicConversationId: threadId }
+    ? { ...reader, publicThreadId: threadId }
     : reader;
 }
 
@@ -287,7 +285,7 @@ export async function readInboxItemAgentScope(
   app: Pick<AppContext, "sql">,
   context: Pick<
     ToolRuntimeContext,
-    "actorIsApp" | "conversationId" | "resolveActorIdentity" | "source"
+    "actorIsApp" | "threadId" | "resolveActorIdentity" | "source"
   >,
 ): Promise<InboxItemAgentScope> {
   const resolved = await context.resolveActorIdentity?.();
@@ -300,15 +298,15 @@ export async function readInboxItemAgentScope(
       ? context.source.automationId
       : undefined;
   const current = (
-    await readThreadAccessFromSql(app.sql.db(), [context.conversationId], user)
-  ).get(context.conversationId);
+    await readThreadAccessFromSql(app.sql.db(), [context.threadId], user)
+  ).get(context.threadId);
   const tenant = current?.tenant;
   return {
     actorIsPerson: actor !== undefined,
     ...(appUserId ? { appUserId } : undefined),
     inPrivateConversation: current?.visibility !== "public",
     reader: {
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       ...(automationId ? { automationId } : undefined),
       ...(tenant ? { tenants: [tenant] } : undefined),
     },
@@ -344,7 +342,7 @@ export function canAgentChangeInboxItem(
   if (!isSameTenant(item.tenant, scope.tenant)) return false;
   if (item.visibility === "public") return !scope.inPrivateConversation;
   return (
-    item.owner.id === scope.reader.conversationId ||
+    item.owner.id === scope.reader.threadId ||
     (scope.reader.automationId !== undefined &&
       item.addedByAutomationId === scope.reader.automationId)
   );
@@ -354,7 +352,7 @@ export async function requireInboxItemLinks(
   app: Pick<AppContext, "sql">,
   args: {
     allowedIds: ReadonlySet<string>;
-    conversationIds: readonly string[];
+    threadIds: readonly string[];
     scope: InboxItemAgentScope;
     tenant: ProviderTenant | undefined;
     visibility: InboxItemVisibility;
@@ -362,10 +360,10 @@ export async function requireInboxItemLinks(
 ): Promise<void> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    args.conversationIds,
+    args.threadIds,
     args.scope.user,
   );
-  for (const threadId of args.conversationIds) {
+  for (const threadId of args.threadIds) {
     const thread = access.get(threadId);
     if (!thread || !isSameTenant(thread.tenant, args.tenant)) {
       throw new ToolInputError(

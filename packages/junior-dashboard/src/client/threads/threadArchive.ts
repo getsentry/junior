@@ -152,7 +152,7 @@ export function usePendingArchiveThreadUpdates() {
 }
 
 export type ArchivedFromThreadState = {
-  archivedConversation: Thread;
+  archivedThread: Thread;
 };
 
 function useLatestArchiveStatus(threadId: string | undefined) {
@@ -173,7 +173,7 @@ export function useThreadPageArchiveResult(
   const location = useLocation();
   const navigate = useNavigate();
   const conversation = (location.state as ArchivedFromThreadState | null)
-    ?.archivedConversation;
+    ?.archivedThread;
   const status = useLatestArchiveStatus(conversation?.id);
   useEffect(() => {
     if (!conversation || (status !== "success" && status !== "error")) return;
@@ -233,15 +233,15 @@ export function archiveThreadMutationOptions(
       };
     },
     onMutate: async (args) => {
-      const conversationQueries = { queryKey: ["dashboard", "conversations"] };
+      const threadQueries = { queryKey: ["dashboard", "conversations"] };
       const detailQueryKey = threadDetailQueryKey(threadId);
       const archivedQueryKey = archivedThreadQueryKey(threadId);
       await Promise.all([
-        queryClient.cancelQueries(conversationQueries),
+        queryClient.cancelQueries(threadQueries),
         queryClient.cancelQueries({ queryKey: detailQueryKey }),
       ]);
       const previousFeeds =
-        queryClient.getQueriesData<ThreadFeedCache>(conversationQueries);
+        queryClient.getQueriesData<ThreadFeedCache>(threadQueries);
       const previousDetail =
         queryClient.getQueryData<ThreadDetailReport>(detailQueryKey);
       const previousArchivedSnapshot =
@@ -254,13 +254,13 @@ export function archiveThreadMutationOptions(
 
       for (const [queryKey, feed] of previousFeeds) {
         if (!feed) continue;
-        const conversationExists = Boolean(
+        const threadExists = Boolean(
           findFeedRow(threadFeedCacheRows(feed), threadId),
         );
         const feedStatus = threadFeedStatus(queryKey);
         const shouldRestore =
           !args.archived &&
-          !conversationExists &&
+          !threadExists &&
           Boolean(archivedSnapshot) &&
           feedStatus !== "archived";
         const restoreParentId = archivedSnapshot?.parentThreadId;
@@ -389,14 +389,14 @@ export function applyPendingArchiveUpdate(
   conversation: Thread | undefined,
   update: PendingArchiveThreadUpdate | undefined,
 ): Thread | undefined {
-  const updatedConversation =
+  const updatedThread =
     conversation ??
     (update?.conversation ? buildThreads([update.conversation])[0] : undefined);
-  if (!updatedConversation || !update) return updatedConversation;
+  if (!updatedThread || !update) return updatedThread;
   const archivedAt = update.archived
-    ? (updatedConversation.archivedAt ?? updatedConversation.lastSeenAt)
+    ? (updatedThread.archivedAt ?? updatedThread.lastSeenAt)
     : null;
-  return { ...updatedConversation, archivedAt };
+  return { ...updatedThread, archivedAt };
 }
 
 export function withoutThreads<T extends { threads?: T[] | undefined }>(

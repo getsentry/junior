@@ -43,6 +43,33 @@ describe("Sentry private payload filtering", () => {
     expect(span.attributes?.["url.query"]).toBeUndefined();
   });
 
+  it("removes the link of a personal sign-in from URLs and names", () => {
+    const path = "/_junior/connect/link-id.link-secret";
+    const span = {
+      attributes: {
+        "url.full": `https://junior.example${path}`,
+        "url.path": path,
+      },
+      end_timestamp: 2,
+      is_segment: false,
+      name: `GET ${path}`,
+      span_id: "span",
+      start_timestamp: 1,
+      status: "ok",
+      trace_id: "trace",
+    } as SentrySpan;
+    const event = {
+      type: undefined,
+      request: { url: `https://junior.example${path}` },
+    } as SentryEvent;
+
+    scrubPrivateSentrySpan(span);
+    scrubPrivateSentryEvent(event);
+
+    expect(JSON.stringify([span, event])).not.toContain("link-");
+    expect(span.name).toBe("GET /_junior/connect/<link>");
+  });
+
   it("keeps only the host of private Slack file URLs", () => {
     const fileUrl =
       "https://files.slack.com/files-pri/T123-F456/private-plan.pdf";
@@ -297,6 +324,36 @@ describe("Sentry private payload filtering", () => {
     expect(
       span.attributes?.["app.conversation.payload_redacted"],
     ).toBeUndefined();
+  });
+
+  it("redacts secrets in public channel payloads", () => {
+    const secret = "abc\\defghijklmnop";
+    const span = {
+      attributes: {
+        "gen_ai.input.messages": messageAttribute(
+          `use DB_PASSWORD=${secret} to connect`,
+        ),
+        "gen_ai.tool.call.arguments": `DB_PASSWORD=${secret}`,
+      },
+      end_timestamp: 2,
+      is_segment: false,
+      name: "gen_ai.chat",
+      span_id: "span",
+      start_timestamp: 1,
+      status: "ok",
+      trace_id: "trace",
+    } as SentrySpan;
+
+    runWithThreadPrivacy("public", () => scrubPrivateSentrySpan(span));
+
+    expect(
+      JSON.parse(String(span.attributes?.["gen_ai.input.messages"])),
+    ).toEqual([
+      { role: "user", content: "use DB_PASSWORD=abc\\...mnop to connect" },
+    ]);
+    expect(span.attributes?.["gen_ai.tool.call.arguments"]).toBe(
+      "DB_PASSWORD=abc\\...mnop",
+    );
   });
 
   it("fails closed for payload attributes without conversation privacy", () => {

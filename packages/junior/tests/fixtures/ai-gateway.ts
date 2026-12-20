@@ -277,6 +277,7 @@ export async function installGateway(
   >();
   const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
+  let lastPromptAtMs = 0;
   const imageSummaries: string[] = [];
   const visionPrompts: AgentPrompt[] = [];
   const transcriptions: TranscriptionAnswer[] = [];
@@ -441,6 +442,7 @@ export async function installGateway(
       }
       const prompt = agentPrompt(messages);
       prompts.push(prompt);
+      lastPromptAtMs = Date.now();
       sessions.push(request.headers.get("x-session-affinity"));
       const texts = messageTexts(prompt);
       const route = routes.find(
@@ -541,6 +543,7 @@ export async function installGateway(
       }),
     agentRequests: () => prompts.length,
     agentPrompts: (): readonly AgentPrompt[] => prompts,
+    lastPromptAtMs: (): number => lastPromptAtMs,
     agentSessions: (): readonly (string | null)[] => sessions,
     takeUnexpected: () => unexpected.splice(0),
   };

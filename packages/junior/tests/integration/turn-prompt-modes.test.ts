@@ -33,7 +33,7 @@ const parentMessage = (parentThreadId: string) =>
   ({
     source: {
       kind: "parent_message",
-      parentConversationId: parentThreadId,
+      parentThreadId,
     } satisfies Source,
     actor: { platform: "system", name: "parent" },
   }) as const;
@@ -55,7 +55,7 @@ async function setKind(kind: ThreadKind | null) {
     .db()
     .update(juniorThreads)
     .set({ kind })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
 }
 
 async function layouts() {
@@ -159,19 +159,19 @@ describe("the Prompt mode of core Turns", () => {
 
     const { behavior } = await readTurnThread(
       harness.engineCtx,
-      { conversationId: harness.conversationId },
+      { threadId: harness.threadId },
       {
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: harness.conversationId,
+          threadId: harness.threadId,
         },
       },
     );
 
     expect(behavior.promptMode).toBe("conversation");
     expect(behavior).toMatchObject({
-      relatedConversations: false,
+      relatedThreads: false,
       tools: { settings: false },
     });
   });

@@ -15,12 +15,8 @@ import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
 } from "@/chat/state/thread";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { RuntimeInstructionInput } from "@/chat/agent/types";
-import type {
-  AppendAndEnqueueInboundMessageResult,
-  InboundMessage,
-} from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
 import { eventGuidance } from "@/chat/events/catalog";
@@ -104,7 +100,7 @@ export function timerWatchCredentialSubject(
       !parsed.success ||
       !metadata.event.subscriptionId ||
       !verifyTimerWatchCredentialSubject(app, {
-        conversationId: threadId,
+        threadId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,
       }) ||
@@ -175,46 +171,6 @@ export function renderEventTaskBatch(
     });
   }
   return renderTaskBatchInput({ groups: [...groups.values()] });
-}
-
-export function renderEventBatchInputs(
-  messages: readonly InboundMessage[],
-  rendered: ReadonlyMap<string, RuntimeInstructionInput> = new Map(),
-): RuntimeInstructionInput[] {
-  const entries: EventBatchEntry[] = [];
-  const others: InboundMessage[] = [];
-  for (const message of messages) {
-    const saved = readEventTaskFacts(message);
-    if (!saved) {
-      others.push(message);
-      continue;
-    }
-    const { facts, metadata, watchId } = saved;
-    entries.push({
-      watchId,
-      facts,
-      eventType: metadata.event.eventType,
-      source: metadata.event.namespace,
-    });
-  }
-
-  const ownInputs = (list: readonly InboundMessage[]) =>
-    list
-      .map(
-        (message): RuntimeInstructionInput =>
-          rendered.get(message.inboundMessageId) ?? {
-            kind: "runtime",
-            text: message.input.text.trim(),
-          },
-      )
-      .filter((input) => input.text);
-  if (entries.length < 2) {
-    return ownInputs(messages);
-  }
-  return [
-    { kind: "runtime", text: renderEventTaskBatch(entries) },
-    ...ownInputs(others),
-  ];
 }
 
 function messageEvent(message: InboundMessage): ThreadMessageEvent[] {
@@ -302,7 +258,7 @@ export function createEventInboundMessage(input: {
   event: EventNotification;
   subscription: Pick<
     Watch,
-    "conversationId" | "creator" | "credentialSubject" | "id"
+    "threadId" | "creator" | "credentialSubject" | "id"
   >;
   text: string;
   task?: EventTaskFacts;
@@ -331,7 +287,7 @@ export function createEventInboundMessage(input: {
     },
   };
   return {
-    conversationId: input.subscription.conversationId,
+    threadId: input.subscription.threadId,
     createdAtMs: input.event.occurredAtMs,
     inboundMessageId: eventInboundMessageId(
       input.subscription.id,
@@ -352,12 +308,12 @@ export async function addQuietEventNote(
   app: Pick<AppContext, "stores">,
   args: {
     event: EventNotification;
-    subscription: Pick<Watch, "conversationId" | "id" | "label">;
+    subscription: Pick<Watch, "threadId" | "id" | "label">;
   },
 ): Promise<void> {
   const { event, subscription } = args;
   await addThreadNote(app, {
-    conversationId: subscription.conversationId,
+    threadId: subscription.threadId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
     text: `A Watch received this Event quietly: it started no Turn, and nobody was told. Use it as current state. Do not tell people about it unless they ask or your work needs it. ${subscription.label}, ${event.eventType}: ${event.trustedSummary}`,
@@ -387,11 +343,10 @@ export async function enqueueEventNotification(
     doneBy?: EventDoneBy | undefined;
     event: EventNotification;
     people?: readonly string[] | undefined;
-    queue: ThreadWorkQueue;
     subscription: Watch;
     state?: StateAdapter | undefined;
   },
-): Promise<AppendAndEnqueueInboundMessageResult | { status: "held" }> {
+): Promise<AppendInboundMessageResult | { status: "held" }> {
   const task = {
     ...eventTaskFacts(
       app,
@@ -414,7 +369,7 @@ export async function enqueueEventNotification(
       author: args.author,
       event: args.event,
       subscription: {
-        conversationId: args.subscription.conversationId,
+        threadId: args.subscription.threadId,
         creator: args.subscription.creator,
         credentialSubject: args.subscription.credentialSubject,
         id: args.subscription.id,
@@ -426,8 +381,5 @@ export async function enqueueEventNotification(
         source: args.event.namespace,
       }),
     }),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
   });
 }

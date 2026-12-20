@@ -1,12 +1,19 @@
 import { destinationVisibility } from "./destination-upsert";
 import { fillMissingTreeVisibility } from "./privacy";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, notExists, sql } from "drizzle-orm";
 import { locationSchema, type Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorThreads, juniorDestinations } from "@/db/schema";
-import type { ProviderThreadBinding } from "./bindings";
+import {
+  juniorDestinations,
+  juniorThreadBindings,
+  juniorThreads,
+} from "@/db/schema";
+import {
+  WHOLE_CHANNEL_THREAD_ID,
+  type ProviderThreadBinding,
+} from "./bindings";
 import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
@@ -115,7 +122,7 @@ export async function setFirstThreadLocation(
   executor: JuniorSqlDatabase,
   args: {
     channelName?: string;
-    conversationId: string;
+    threadId: string;
     location: Location;
   },
 ): Promise<boolean> {
@@ -131,12 +138,12 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, args.conversationId),
-        isNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, args.threadId),
+        isNull(juniorThreads.parentThreadId),
         isNull(juniorThreads.location),
       ),
     )
-    .returning({ conversationId: juniorThreads.conversationId });
+    .returning({ threadId: juniorThreads.threadId });
   if (rows.length === 0) return false;
   await db
     .update(juniorThreads)
@@ -147,8 +154,8 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.rootConversationId, args.conversationId),
-        ne(juniorThreads.conversationId, args.conversationId),
+        eq(juniorThreads.rootThreadId, args.threadId),
+        ne(juniorThreads.threadId, args.threadId),
       ),
     );
   const [destination] = await db
@@ -157,7 +164,7 @@ export async function setFirstThreadLocation(
     .where(eq(juniorDestinations.id, location.id));
   const visibility = destinationVisibility(destination?.visibility);
   if (visibility) {
-    await fillMissingTreeVisibility(executor, args.conversationId, visibility);
+    await fillMissingTreeVisibility(executor, args.threadId, visibility);
   }
   return true;
 }
@@ -171,16 +178,31 @@ export async function startLocationSlackThread(
     .db()
     .update(juniorThreads)
     .set({
-      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerConversationId}::text)`,
+      location: sql`${location} || jsonb_build_object('threadTs', ${binding.providerThreadId}::text)`,
       detailVersion: nextDetailVersion,
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, binding.conversationId),
+        eq(juniorThreads.threadId, binding.threadId),
         sql`${location}->>'provider' = ${binding.provider}`,
         sql`${location}->>'teamId' = ${binding.providerTenantId}`,
         sql`${location}->>'channelId' = ${binding.providerDestinationId}`,
         isNull(sql`${location}->>'threadTs'`),
+        notExists(
+          executor
+            .db()
+            .select({ threadId: juniorThreadBindings.threadId })
+            .from(juniorThreadBindings)
+            .where(
+              and(
+                eq(juniorThreadBindings.threadId, binding.threadId),
+                eq(
+                  juniorThreadBindings.providerThreadId,
+                  WHOLE_CHANNEL_THREAD_ID,
+                ),
+              ),
+            ),
+        ),
       ),
     );
 }

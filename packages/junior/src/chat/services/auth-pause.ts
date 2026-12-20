@@ -1,57 +1,8 @@
+import * as z from "zod";
+
 export type AuthorizationPauseKind = "mcp" | "plugin";
 
 export const AUTH_WAIT_REASON_PREFIX = "auth:";
-export type AuthorizationPauseDisposition = "link_already_sent" | "link_sent";
-
-export class AuthorizationPauseError extends Error {
-  readonly disposition: AuthorizationPauseDisposition;
-  readonly kind: AuthorizationPauseKind;
-  readonly provider: string;
-  readonly providerDisplayName: string;
-  readonly requestText?: string | undefined;
-
-  constructor(
-    kind: AuthorizationPauseKind,
-    provider: string,
-    providerDisplayName: string,
-    disposition: AuthorizationPauseDisposition,
-    requestText?: string,
-  ) {
-    super(
-      kind === "mcp"
-        ? `MCP authorization started for ${provider}`
-        : `Plugin authorization started for ${provider}`,
-    );
-    this.name =
-      kind === "mcp"
-        ? "McpAuthorizationPauseError"
-        : "PluginAuthorizationPauseError";
-    this.disposition = disposition;
-    this.kind = kind;
-    this.provider = provider;
-    this.providerDisplayName = providerDisplayName;
-    this.requestText = requestText;
-  }
-}
-
-export class AuthPausePersistenceError extends Error {
-  constructor(threadId: string, turnId: string, cause?: unknown) {
-    super(
-      `Failed to persist auth pause for conversation=${threadId} turn=${turnId}`,
-      cause === undefined ? undefined : { cause },
-    );
-    this.name = "AuthPausePersistenceError";
-  }
-}
-
-export function missingAuthorizationReason(
-  provider: string,
-  { personCredentials }: { personCredentials: boolean },
-): string {
-  return personCredentials
-    ? `This run needs a connected ${provider} account.`
-    : `This run uses system credentials, which have no ${provider} access. Switch it to creator credentials and connect a ${provider} account.`;
-}
 
 export class AuthorizationFlowDisabledError extends Error {
   readonly kind: AuthorizationPauseKind;
@@ -65,4 +16,29 @@ export class AuthorizationFlowDisabledError extends Error {
     this.kind = kind;
     this.provider = provider;
   }
+}
+
+export class AuthRequiredSignal extends Error {
+  readonly details: unknown;
+
+  constructor(message: string, details: unknown) {
+    super(message);
+    this.name = "AuthRequiredSignal";
+    this.details = details;
+  }
+}
+
+const mcpAuthRequiredSchema = z.object({
+  mcp_auth_required: z.object({ provider: z.string().min(1) }),
+});
+
+export function mcpAuthRequired(provider: string): AuthRequiredSignal {
+  return new AuthRequiredSignal("Authorization pending.", {
+    mcp_auth_required: { provider },
+  });
+}
+
+export function mcpAuthRequiredProvider(details: unknown): string | undefined {
+  return mcpAuthRequiredSchema.safeParse(details).data?.mcp_auth_required
+    .provider;
 }

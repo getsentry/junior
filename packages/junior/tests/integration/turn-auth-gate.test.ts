@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
@@ -13,13 +13,13 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { ACTOR, type TurnHarness } from "../fixtures/turn-harness";
 import {
+  bash,
   bashCallReply,
   createSignInHarness,
   createSignInHelpers,
@@ -38,8 +38,7 @@ const testApp = () => app;
 
 let harness: TurnHarness;
 const {
-  linkState,
-  conversationStatus,
+  threadStatus,
   authorizationRequests,
   toolResults,
   sendFromWeb,
@@ -73,7 +72,7 @@ async function sendFromSlackBot() {
     isDM: false,
   });
   const built = buildSlackInboundMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     installation: { teamId },
     message,
     receivedAtMs: Date.now(),
@@ -88,7 +87,7 @@ async function sendFromSlackBot() {
     },
   };
   await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    conversationStore: testApp().stores.conversations,
+    threadStore: testApp().stores.threads,
   });
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
@@ -118,16 +117,10 @@ describe("the sign-in gate of a core Turn", () => {
     const turn = await harness.turn(turnId);
     expect(turn).toMatchObject({ state: "waiting", waitReasons: [REASON] });
     expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
-    expect(
-      slackApiOutbox.calls("chat.postMessage").map((call) => ({
-        thread: call.params["thread_ts"],
-        text: call.params["text"],
-      })),
-    ).toEqual([
-      {
-        thread: harness.location.threadTs,
+    expect(harness.sends()).toEqual([
+      expect.objectContaining({
         text: `<@${ACTOR.userId}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
-      },
+      }),
     ]);
     await expect(authorizationRequests()).resolves.toEqual([
       {
@@ -153,7 +146,17 @@ describe("the sign-in gate of a core Turn", () => {
         content: [
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
+            text: JSON.stringify({
+              cwd: "/vercel/sandbox",
+              exit_code: 22,
+              stderr: "",
+              stdout:
+                "junior-auth-required provider=eval-oauth grant=default access=read 401 unauthorized\nNo eval-oauth credentials available.",
+            }),
+          },
+          {
+            type: "text",
+            text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
           },
         ],
       }),
@@ -176,11 +179,64 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(authorizationRequests()).resolves.toHaveLength(1);
     expect((await toolResults()).at(-1)).toMatchObject({
       content: [
+        { text: "401 Unauthorized" },
         {
-          text: "Eval OAuth needs the person to sign in. The private sign-in link that they already have still works. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
+          text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The private sign-in link that they already have still works. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
         },
       ],
     });
+  });
+
+  it("keeps each call's output and sends one link when calls of one step ran during the same sign-in signal", async () => {
+    let arrived = 0;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => (release = resolve));
+    await startHarness(() => ({
+      ...bash,
+      async execute(args, context) {
+        const result = await bash.execute(args, context);
+        if (++arrived === 2) release();
+        await together;
+        const output =
+          (args as { command?: string }).command === "pnpm test"
+            ? "12 tests passed"
+            : "401 Unauthorized";
+        return { ...result, content: [{ type: "text", text: output }] };
+      },
+    }));
+    await setModelReplies([
+      createAssistantMessage({
+        type: "toolCalls",
+        calls: [
+          { name: "bash", arguments: { command: "pnpm test" }, id: "call-1" },
+          {
+            name: "bash",
+            arguments: { command: "gh issue list" },
+            id: "call-2",
+          },
+        ],
+      }),
+    ]);
+    const { turnId } = await harness.send({ text: "Test and list issues." });
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "waiting",
+      waitReasons: [REASON],
+    });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    expect(harness.sends()).toHaveLength(1);
+    await expect(authorizationRequests()).resolves.toHaveLength(1);
+    const results = await toolResults();
+    expect(
+      results.map(({ content }) =>
+        content.map((part) => (part.type === "text" ? part.text : part.type)),
+      ),
+    ).toEqual([
+      ["12 tests passed", expect.stringContaining("Eval OAuth needs")],
+      ["401 Unauthorized", expect.stringContaining("Eval OAuth needs")],
+    ]);
   });
 
   it("continues with main's note that the sign-in completed when the wait clears", async () => {
@@ -193,7 +249,7 @@ describe("the sign-in gate of a core Turn", () => {
     await harness.runUntilIdle();
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();
@@ -232,10 +288,12 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
+        kind: "plugin",
+        provider: PROVIDER,
       }),
     ).resolves.toMatchObject({
-      authorizationUrl: expect.stringContaining("junior-eval-oauth"),
+      authorizationUrl: expect.stringContaining("/_junior/connect/"),
     });
     expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
     await expect(authorizationRequests()).resolves.toEqual([
@@ -245,7 +303,7 @@ describe("the sign-in gate of a core Turn", () => {
         turnId,
       }),
     ]);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
 
     await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
     await harness.runUntilIdle();
@@ -254,7 +312,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(webPrompt()).resolves.toBeDefined();
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 
@@ -264,21 +322,17 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
 
-    const coreApp = patchConfig(testApp(), { turnEngine: "core" });
-    await stopThreadTree(
-      harness.withAppQueue(coreApp),
-      [harness.conversationId],
-      {
-        stoppedAtMs: Date.now(),
-      },
-    );
+    const coreApp = testApp();
+    await stopThreadTree(harness.withAppQueue(coreApp), [harness.threadId], {
+      stoppedAtMs: Date.now(),
+    });
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "cancelled",
     });
     await expect(webPrompt()).resolves.toBeUndefined();
-    await expect(conversationStatus()).resolves.toBe("stopped");
+    await expect(threadStatus()).resolves.toBe("stopped");
     expectNoSlackPosts();
   });
 
@@ -295,7 +349,7 @@ describe("the sign-in gate of a core Turn", () => {
       .update(juniorTurns)
       .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
       .where(eq(juniorTurns.id, older.turnId));
-    await publishWake(harness.engineCtx, harness.conversationId);
+    await publishWake(harness.engineCtx, harness.threadId);
     await harness.runUntilIdle();
     await expect(harness.turn(older.turnId)).resolves.toMatchObject({
       state: "cancelled",
@@ -305,7 +359,7 @@ describe("the sign-in gate of a core Turn", () => {
     redeliverOlderEnd = async () => {
       redeliverOlderEnd = undefined;
       await publishTurnEnded(harness.engineCtx, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         turnId: older.turnId,
       });
       await harness.runUntilIdle();
@@ -318,9 +372,9 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(webPrompt()).resolves.toMatchObject({
-      authorizationUrl: expect.stringContaining("junior-eval-oauth"),
+      authorizationUrl: expect.stringContaining("/_junior/connect/"),
     });
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
   });
 
   it("keeps the web prompt for the person's newer link when a newer Turn replaces the waiting one", async () => {
@@ -328,7 +382,7 @@ describe("the sign-in gate of a core Turn", () => {
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const older = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
-    const olderLink = await linkState(WEB_ACTOR.userId);
+    const olderLink = (await webPrompt())!.authorizationUrl;
 
     const newer = await sendFromWeb(
       "List my issues again.",
@@ -343,8 +397,8 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
       state: "waiting",
     });
-    await expect(linkState(WEB_ACTOR.userId)).resolves.not.toBe(olderLink);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    expect((await webPrompt())!.authorizationUrl).not.toBe(olderLink);
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 
@@ -381,7 +435,7 @@ describe("the sign-in gate of a core Turn", () => {
                 source.kind === "parent_message"
                   ? {
                       ...source,
-                      parentConversationId: await harness.addParent(),
+                      parentThreadId: await harness.addParent(),
                     }
                   : source,
               actor,
@@ -398,8 +452,9 @@ describe("the sign-in gate of a core Turn", () => {
       await expect(authorizationRequests()).resolves.toEqual([]);
       await expect(toolResults()).resolves.toEqual([
         expect.objectContaining({
-          isError: true,
+          isError: false,
           content: [
+            { type: "text", text: "401 Unauthorized" },
             {
               type: "text",
               text: `Authorization is required for ${PROVIDER}, but this turn cannot start an authorization flow.`,

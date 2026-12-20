@@ -24,7 +24,7 @@ import {
   useSidebarFits,
 } from "../../threads/threadSidebarLayout";
 import { isPlatformShortcut, platformShortcut } from "../../keyboard";
-import { DESKTOP_LAYOUT_QUERY } from "../../layoutMedia";
+import { isDesktopLayout } from "../../layoutMedia";
 import { FOCUS_REPLY_STATE, COMPOSER_PATH } from "../../threads/threadRoutes";
 import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
 import { paneRowLinkState } from "../../inbox/threadOrigin";
@@ -152,7 +152,7 @@ export function PaneNavProvider(props: {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (!window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) return;
+      if (!isDesktopLayout()) return;
       if (isPlatformShortcut(event, "y", { alt: true })) {
         if (!zenAvailable) return;
         event.preventDefault();
@@ -510,7 +510,7 @@ function PaneResizeHandle() {
       aria-valuemax={Math.round(PANE_WIDTH.max * remPx)}
       aria-valuemin={Math.round(PANE_WIDTH.min * remPx)}
       aria-valuenow={Math.round(width * remPx)}
-      className="absolute inset-y-0 right-0 z-20 w-2 cursor-col-resize after:absolute after:inset-y-0 after:right-0 after:w-px after:transition-colors hover:after:bg-dashboard-border-interactive focus-visible:outline-none focus-visible:after:bg-dashboard-border-interactive max-md:hidden"
+      className="absolute inset-y-0 right-0 z-20 w-2 cursor-col-resize after:absolute after:inset-y-0 after:right-0 after:w-px after:transition-colors hover:after:bg-dashboard-border-interactive focus-visible:outline-none focus-visible:after:bg-dashboard-border-interactive max-md:hidden split:hidden"
       onKeyDown={stepWidth}
       onPointerDown={startDrag}
       role="separator"
@@ -527,11 +527,11 @@ export function ListPane(props: {
 }) {
   const pane = usePaneNav();
   const scroll = usePaneScrollMemory(props.scrollList);
-  const newConversationShortcut = useNewThreadShortcutText();
+  const newThreadShortcut = useNewThreadShortcutText();
   return (
     <div
       className={cn(
-        "relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden md:w-[var(--pane-width)] md:shrink-0",
+        "relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden md:w-[var(--pane-width)] md:shrink-0 split:w-[env(viewport-segment-left_1_0)]",
         !pane.open && "md:hidden",
         props.className,
       )}
@@ -540,7 +540,7 @@ export function ListPane(props: {
         newAction={
           props.newAction ?? {
             ...NEW_THREAD_ACTION,
-            shortcut: newConversationShortcut,
+            shortcut: newThreadShortcut,
           }
         }
       />
