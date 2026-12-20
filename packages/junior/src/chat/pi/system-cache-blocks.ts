@@ -2,7 +2,9 @@ import type {
   SimpleStreamOptions,
   StreamFunction,
 } from "@earendil-works/pi-ai/compat";
+import { findTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { THREAD_CAPABILITY_SECTION_TAGS } from "@/chat/turn-context-tag";
 import { splitSystemPrompt } from "@/core/prompt/system-messages";
 
 const oneTextSystemSchema = z.looseObject({
@@ -11,12 +13,25 @@ const oneTextSystemSchema = z.looseObject({
   ]),
 });
 
+function moveThreadSections(split: { shared: string; thread: string }) {
+  let shared = split.shared;
+  const moved: string[] = [];
+  for (const tag of THREAD_CAPABILITY_SECTION_TAGS) {
+    const block = findTag(shared, tag);
+    if (!block) continue;
+    moved.push(shared.slice(block.start, block.end));
+    shared = shared.slice(0, block.start).trimEnd() + shared.slice(block.end);
+  }
+  return { shared, thread: [split.thread, ...moved].join("\n\n") };
+}
+
 function withSystemCacheBlocks(payload: unknown): unknown {
   const parsed = oneTextSystemSchema.safeParse(payload);
   if (!parsed.success) return payload;
   const [block] = parsed.data.system;
-  const split = splitSystemPrompt(block.text);
-  if (!split) return payload;
+  const found = splitSystemPrompt(block.text);
+  if (!found) return payload;
+  const split = moveThreadSections(found);
   return {
     ...parsed.data,
     system: [
