@@ -108,7 +108,7 @@ export function threadDetailIsLive(
   return (
     threadTurnIsActive(snapshot) ||
     Boolean(snapshot?.mailbox?.messages.length) ||
-    Boolean(snapshot?.mailbox?.authorization)
+    Boolean(snapshot?.mailbox?.authorizations)
   );
 }
 
@@ -631,7 +631,7 @@ export function useThreadData(
         ? detail.data
         : undefined,
     isLoadingPreviousPage,
-    pendingAuthorization: mailbox?.authorization,
+    pendingAuthorizations: mailbox?.authorizations ?? [],
     pendingGeneratedAt: mailbox?.generatedAt,
     inlineMessages,
     pendingMessages,

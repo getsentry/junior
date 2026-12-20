@@ -10,7 +10,10 @@ export type OAuthCallbackRoute = "gateway" | "loopback";
 export interface OAuthAuthorization {
   callback: OAuthCallbackRoute;
   createState: () => Promise<string>;
-  deliver: (request: OAuthAuthorizationRequest) => void | Promise<void>;
+  deliver: (
+    request: OAuthAuthorizationRequest,
+    target: { kind: "mcp" | "plugin"; provider: string },
+  ) => void | Promise<void>;
 }
 
 export function authorizationId(args: {

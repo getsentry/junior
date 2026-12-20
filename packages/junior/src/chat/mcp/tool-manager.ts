@@ -263,6 +263,10 @@ export class McpToolManager {
       }));
   }
 
+  isAuthorizationPending(provider: string): boolean {
+    return this.authorizationPendingProviders.has(provider);
+  }
+
   async activateProvider(
     provider: string,
     authorizationContext?: McpAuthorizationContext,

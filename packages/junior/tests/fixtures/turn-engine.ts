@@ -386,7 +386,7 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
     Promise.resolve({
       definitions: tools,
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     });

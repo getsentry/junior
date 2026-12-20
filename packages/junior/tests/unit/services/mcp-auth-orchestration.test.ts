@@ -173,8 +173,6 @@ describe("createMcpAuthOrchestration", () => {
       await getMcpAuthSession(testApp(), provider.authSessionId),
     ).toBeUndefined();
     expect(slackApiOutbox.calls()).toEqual([]);
-    expect(orchestration.getPendingPause(PROVIDER)?.disposition).toBe(
-      "link_already_sent",
-    );
+    expect(orchestration.getPendingPause(PROVIDER)?.reused).toBe(true);
   });
 });

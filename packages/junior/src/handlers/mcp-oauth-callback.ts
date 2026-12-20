@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { acquireActiveLock } from "@/chat/state/locks";
 
 import {
   deleteMcpAuthSession,
@@ -127,36 +126,18 @@ async function readMcpAuthorizationAttempt(
 }
 
 async function runCurrentMcpCredentialMutation<T>(
-  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
   mutation: () => Promise<T>,
   engineCtx: HostEngineContext,
 ): Promise<T> {
-  const threadId = authSession.coreTurn?.threadId;
-  if (!threadId) {
+  if (
+    (await readMcpAuthorizationAttempt(authSession, provider, engineCtx)) ===
+    "expired"
+  ) {
     throw new McpOAuthAttemptExpiredError();
   }
-
-  const stateAdapter = app.state;
-  await stateAdapter.connect();
-  const lock = await acquireActiveLock(stateAdapter, threadId);
-  if (!lock) {
-    throw new Error(
-      `Could not acquire MCP OAuth callback lock for ${threadId}`,
-    );
-  }
-  try {
-    if (
-      (await readMcpAuthorizationAttempt(authSession, provider, engineCtx)) ===
-      "expired"
-    ) {
-      throw new McpOAuthAttemptExpiredError();
-    }
-    return await mutation();
-  } finally {
-    await stateAdapter.releaseLock(lock);
-  }
+  return await mutation();
 }
 
 export async function GET(
@@ -197,7 +178,6 @@ export async function GET(
         }
         try {
           await runCurrentMcpCredentialMutation(
-            app,
             pendingSession,
             provider,
             async () => {
@@ -280,7 +260,6 @@ export async function GET(
       code,
       async (mutation) =>
         await runCurrentMcpCredentialMutation(
-          app,
           pendingSession,
           provider,
           mutation,
@@ -337,6 +316,9 @@ export async function GET(
       await deleteWebAuthorization(app, {
         actorId: authSession.userId,
         threadId: coreTurn.threadId,
+        turnId: coreTurn.turnId,
+        kind: "mcp",
+        provider,
       });
     }
 

@@ -12,9 +12,9 @@ const failureNoticeMessageId = (turnId: string) =>
 
 const signInNoticeMessageId = (
   turnId: string,
-  stepSeq: number,
-  provider: string,
-) => `${turnId}:assistant:sign-in:${stepSeq}:${provider}`;
+  link: { kind: string; provider: string; expiresAtMs: number },
+) =>
+  `${turnId}:assistant:sign-in:${link.kind}:${link.provider}:${link.expiresAtMs}`;
 
 export const isNoticeMessageId = (messageId: string) =>
   messageId.endsWith(":assistant:failure") ||
@@ -72,13 +72,12 @@ export async function writeSignInNotice(
     botName: string;
     threadId: string;
     turnId: string;
-    stepSeq: number;
-    provider: string;
+    link: { kind: string; provider: string; expiresAtMs: number };
     text: string;
   },
 ): Promise<number> {
   return await writeNotice(ctx, args.threadId, {
-    id: signInNoticeMessageId(args.turnId, args.stepSeq, args.provider),
+    id: signInNoticeMessageId(args.turnId, args.link),
     botName: args.botName,
     text: args.text,
     createdAtMs: Date.now(),

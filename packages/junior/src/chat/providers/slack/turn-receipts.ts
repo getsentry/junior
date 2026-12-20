@@ -136,7 +136,7 @@ async function settleSlackReceipts(
   }
 }
 
-type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
+type WatchedTools = Pick<StepTools, "hooks">;
 
 type StepReceipts = {
   watch<T extends WatchedTools>(tools: T): T;
@@ -173,11 +173,6 @@ export async function showStepReceipts(
   return {
     watch: (tools) => ({
       ...tools,
-      waitBeforeRequest: async (signal) => {
-        const wait = await tools.waitBeforeRequest(signal);
-        if (wait) waited = "completed";
-        return wait;
-      },
       hooks: {
         ...tools.hooks,
         afterCall: async (input) => {
