@@ -208,16 +208,16 @@ async function findViewerWebAuthorizations(
       listWebAuthorizations(app, { actorId, threadId }),
     ),
   );
-  const byProvider = new Map(
-    byActor
-      .flat()
-      .map((authorization) => [authorization.provider, authorization]),
-  );
-  return [...byProvider.values()].map((authorization) => ({
-    authorizationUrl: authorization.authorizationUrl,
-    completionText: authorization.completionText,
-    label: authorization.label,
-  }));
+  return [
+    ...new Map(
+      byActor
+        .flat()
+        .map((authorization) => [
+          authorization.authorizationUrl,
+          authorization,
+        ]),
+    ).values(),
+  ];
 }
 
 export async function readThreadPendingMessages(

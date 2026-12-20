@@ -2,6 +2,10 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import {
+  deleteWebAuthorization,
+  getWebAuthorization,
+} from "@/threads/web-authorization";
 import { createEngineFixture } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import { serveMcpServer } from "../fixtures/mcp-http-server";
@@ -46,6 +50,19 @@ const searchBoth = {
       name: "searchMcpTools",
       arguments: { provider: "wiki-mcp", intent: "find the wiki page" },
     },
+    {
+      name: "searchMcpTools",
+      arguments: {
+        provider: EVAL_MCP_AUTH_PROVIDER,
+        intent: "look up the budget",
+      },
+    },
+  ],
+};
+
+const searchBudget = {
+  text: "",
+  toolCalls: [
     {
       name: "searchMcpTools",
       arguments: {
@@ -165,6 +182,47 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       expect(await fixture.turns(threadId)).toEqual([
         { state: "waiting", waitReasons: [reason("wiki-mcp")] },
       ]);
+    });
+
+    it("still shows a dashboard card that main stored before the deploy, and clears it on approval", async () => {
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      fixture.model.reply(searchBudget, "Done.");
+      const threadId = await fixture.webMessage({ text: ASK });
+      await fixture.drain();
+      const [requested] = await eventsOf(
+        fixture,
+        "authorization_requested",
+        threadId,
+      );
+      const target = {
+        actorId: String(requested!.payload["actorId"]),
+        threadId,
+        provider: EVAL_MCP_AUTH_PROVIDER,
+      };
+      const card = await getWebAuthorization(fixture, target);
+      await deleteWebAuthorization(fixture, target);
+      const { provider: _, ...mainCard } = card!;
+      await fixture.state.set(
+        `junior:web_authorization:v1:${threadId}:${target.actorId}`,
+        JSON.stringify(mainCard),
+        mainCard.expiresInMs,
+      );
+
+      expect(await webCards(fixture, threadId)).toEqual([
+        {
+          authorizationUrl: card!.authorizationUrl,
+          completionText: card!.completionText,
+          label: card!.label,
+        },
+      ]);
+
+      await fixture.approve(card!.authorizationUrl);
+      await fixture.drain();
+
+      expect(await webCards(fixture, threadId)).toEqual([]);
+      expect(await eventsOf(fixture, "turn_completed", threadId)).toHaveLength(
+        1,
+      );
     });
 
     it("shows a dashboard card for each pending sign-in, and keeps the other card after one approval", async () => {

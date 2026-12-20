@@ -1,4 +1,5 @@
 import {
+  deleteLegacyWebAuthorization,
   deleteWebAuthorization,
   getWebAuthorization,
 } from "@/threads/web-authorization";
@@ -60,7 +61,9 @@ async function closeWebPrompt(
   },
 ): Promise<void> {
   const prompt = await getWebAuthorization(ctx, args);
-  if (!prompt) return;
-  if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(ctx, args);
+  if (prompt && (!prompt.turnId || prompt.turnId === args.turnId)) {
+    await deleteWebAuthorization(ctx, args);
+  } else {
+    await deleteLegacyWebAuthorization(ctx, args);
+  }
 }
