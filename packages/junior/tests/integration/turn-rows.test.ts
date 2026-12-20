@@ -171,7 +171,12 @@ describe("Turn rows", { timeout: 30_000 }, () => {
 
     it("moves a Thread's activity when an input is saved, before a Turn takes it", async () => {
       const fixture = await createEngineFixture();
-      fixture.model.reply("All green.", "Still green.");
+      fixture.model.reply(
+        "All green.",
+        "Still green.",
+        "Web green.",
+        "Web still green.",
+      );
       const db = testApp().sql.db();
       const lastActivityAt = async (threadId: string) =>
         (
@@ -200,6 +205,18 @@ describe("Turn rows", { timeout: 30_000 }, () => {
         before.getTime(),
       );
       await fixture.drain();
+
+      const webThreadId = await fixture.webMessage({ text: "Check the web." });
+      await fixture.drain();
+      const webBefore = await lastActivityAt(webThreadId);
+      let atWake: Date | undefined;
+      fixture.beforeWakes(async () => {
+        atWake ??= await lastActivityAt(webThreadId);
+      });
+      await fixture.advanceTime(60);
+      await fixture.webMessage({ threadId: webThreadId, text: "Check again." });
+      await fixture.drain();
+      expect(atWake!.getTime()).toBeGreaterThan(webBefore.getTime());
     });
 
     it("records the participants of a crashed take when the step retries", async () => {
