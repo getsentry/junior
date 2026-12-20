@@ -1,11 +1,18 @@
 import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
+import { createAcpBridge } from "@/cli/acp-bridge/bridge";
+import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
+import { attachClient } from "../fixtures/acp-bridge";
 import {
   ACP_TEST_URL,
+  appFetch,
   withAcpClient,
   withRawAcpConnection,
 } from "../fixtures/acp-http";
@@ -13,6 +20,7 @@ import {
   createEngineFixture,
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
+import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
@@ -20,8 +28,13 @@ const ORIGIN = new URL(ACP_TEST_URL).origin;
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function acpFixture() {
-  const fixture = await createEngineFixture({ dashboardUrl: ORIGIN });
+async function acpFixture(
+  options: Omit<Parameters<typeof createEngineFixture>[0], "dashboardUrl"> = {},
+) {
+  const fixture = await createEngineFixture({
+    ...options,
+    dashboardUrl: ORIGIN,
+  });
   const app = new Hono();
   app.all("*", async (context) => {
     const request = context.req.raw;
@@ -32,6 +45,26 @@ async function acpFixture() {
     });
   });
   return { fixture, client: { app, email: VIEWER, state: fixture.state } };
+}
+
+async function bridgeStream(app: Hono): Promise<acp.Stream> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jacp-"));
+  const bridge = createAcpBridge({
+    fetch: appFetch(app),
+    log: () => undefined,
+    signIn: () => Promise.reject(new Error("The bridge opened a browser")),
+    store: createFileAcpConnectionStore(path.join(dir, "connection.json")),
+    streamRetry: { delayMs: 10, maxWaitMs: 2_000 },
+    url: ACP_TEST_URL,
+  });
+  const client = attachClient(bridge);
+  onTestFinished(async () => {
+    client.end();
+    await client.attached;
+    bridge.close();
+    await fs.rm(dir, { force: true, recursive: true });
+  });
+  return acp.ndJsonStream(client.input, client.output);
 }
 
 const sessionSchema = z.object({ sessionId: z.string() });
@@ -202,6 +235,77 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         "turn_completed",
       ]);
     });
+  });
+
+  describe("turn-lifecycle:acp-sign-in-wait", () => {
+    it.each(["http", "stdio bridge"])(
+      "asks the client to connect an account while the prompt waits for the sign-in, and finishes the prompt after it (%s)",
+      async (transport) => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+        vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+        vi.stubEnv("GOOGLE_CLIENT_ID", "google-client");
+        vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
+        const { fixture, client } = await acpFixture({
+          plugins: [evalOAuthPlugin],
+        });
+        fixture.model.reply(
+          {
+            text: "",
+            toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
+          },
+          "ACP-DONE",
+        );
+        const updates: acp.SessionUpdate[] = [];
+        const completed: string[] = [];
+        let asked!: (params: acp.CreateElicitationRequest) => void;
+        const signIn = new Promise<acp.CreateElicitationRequest>((resolve) => {
+          asked = resolve;
+        });
+        const stream =
+          transport === "http" ? undefined : await bridgeStream(client.app);
+        const run = withAcpClient(testApp(), {
+          ...client,
+          ...(stream ? { stream } : undefined),
+          onSignIn: async (params) => {
+            asked(params);
+            return { action: "accept" };
+          },
+          onSignInComplete: (elicitationId) => completed.push(elicitationId),
+          onUpdate: (update) => updates.push(update),
+          run: (context) => promptInNewSession(context, () => undefined),
+        });
+
+        const params = await signIn;
+        expect(params).toMatchObject({
+          message: "Connect your Eval OAuth account",
+          mode: "url",
+          url: expect.stringContaining("/_junior/connect/"),
+        });
+        const { elicitationId, url } = z
+          .object({ elicitationId: z.string(), url: z.string() })
+          .parse(params);
+        expect(completed).not.toContain(elicitationId);
+        await fixture.approve(url);
+        await fixture.drain();
+
+        await expect(run).resolves.toEqual({ stopReason: "end_turn" });
+        expect(completed.filter((id) => id === elicitationId)).toHaveLength(1);
+        expect(
+          updates.flatMap((update) =>
+            update.sessionUpdate === "agent_message_chunk" &&
+            update.content.type === "text"
+              ? [update.content.text]
+              : [],
+          ),
+        ).toEqual([
+          expect.stringMatching(
+            /^Connect your Eval OAuth account to continue\./,
+          ),
+          "ACP-DONE",
+        ]);
+      },
+    );
   });
 
   describe("turn-lifecycle:acp-waits-for-turn-end", () => {

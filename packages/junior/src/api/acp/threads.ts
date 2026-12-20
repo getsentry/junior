@@ -271,9 +271,12 @@ export function createAcpThreads(
       }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;
-      if (turn.waitsForSignIn && user && messages.length === 0 && !terminal) {
-        const links = await findViewerWebAuthorizations(app, threadId, user);
-        if (links.length > 0) turnPage.signInLinks = links;
+      if (turn.waitsForSignIn && user && !terminal) {
+        turnPage.signInLinks = await findViewerWebAuthorizations(
+          app,
+          threadId,
+          user,
+        );
       }
       return turnPage;
     },

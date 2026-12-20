@@ -34,6 +34,7 @@ import {
   createAcpTestApp,
 } from "../fixtures/acp-http";
 import { deferred } from "../fixtures/thread-work";
+import { attachClient } from "../fixtures/acp-bridge";
 import { useAppContext } from "../fixtures/app-context";
 import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
@@ -152,35 +153,6 @@ function startBridge(args: {
   });
   onTestFinished(() => bridge.close());
   return { bridge, logs, signIns };
-}
-
-type AttachedClient = {
-  attached: Promise<void>;
-  end: () => void;
-  input: WritableStream<Uint8Array>;
-  output: ReadableStream<Uint8Array>;
-};
-
-function attachClient(bridge: AcpBridge): AttachedClient {
-  let inputController!: ReadableStreamDefaultController<Uint8Array>;
-  const bridgeInput = new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      inputController = controller;
-    },
-  });
-  const fromBridge = new TransformStream<Uint8Array, Uint8Array>();
-  return {
-    attached: bridge.attach(acp.ndJsonStream(fromBridge.writable, bridgeInput)),
-    end: () => {
-      try {
-        inputController.close();
-      } catch {}
-    },
-    input: new WritableStream<Uint8Array>({
-      write: (chunk) => inputController.enqueue(chunk),
-    }),
-    output: fromBridge.readable,
-  };
 }
 
 async function withBridgeClient<T>(

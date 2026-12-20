@@ -6,6 +6,7 @@ import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
+import { signInElicitations } from "./sign-in-elicitations";
 import { sleep } from "./sleep";
 import * as Sentry from "@/chat/sentry";
 import { fenceLock, withLock } from "@/chat/state/locks";
@@ -520,7 +521,10 @@ async function streamPrompt(args: {
   let idleDelayMs = EVENT_POLL_INTERVAL_MS;
   let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
-  const sentSignInUrls = new Set<string>();
+  const signIns = signInElicitations({
+    sessionId: args.sessionId,
+    turnId: args.output.turnId,
+  });
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
@@ -539,13 +543,11 @@ async function streamPrompt(args: {
       user: args.user,
     });
     cursor = page.cursor;
-    const signInLinks = (page.signInLinks ?? []).filter(
-      (link) => !sentSignInUrls.has(link.authorizationUrl),
-    );
+    const signInMessages = signIns(page.signInLinks ?? []);
     if (
       page.messages.length === 0 &&
       !page.terminal &&
-      signInLinks.length === 0
+      signInMessages.length === 0
     ) {
       await sleep(idleDelayMs, args.signal);
       idleDelayMs = nextIdleDelay(idleDelayMs);
@@ -573,27 +575,8 @@ async function streamPrompt(args: {
         return false;
       }
     }
-    for (const link of signInLinks) {
-      sentSignInUrls.add(link.authorizationUrl);
-      if (
-        !(await args.emit({
-          jsonrpc: "2.0",
-          method: acp.methods.client.session.update,
-          params: {
-            sessionId: args.sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: {
-                type: "text",
-                text: `${link.label}: ${link.authorizationUrl}\n\n${link.completionText}`,
-              },
-              messageId: `${args.output.turnId}:sign-in:${link.authorizationUrl}`,
-            },
-          },
-        }))
-      ) {
-        return false;
-      }
+    for (const message of signInMessages) {
+      if (!(await args.emit(message))) return false;
     }
     if (page.messages.length > 0) await args.saveProgress(cursor);
     if (page.terminal?.status === "completed") {
