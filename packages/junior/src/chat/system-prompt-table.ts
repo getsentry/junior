@@ -4,6 +4,7 @@ import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt
 import {
   buildCoreSystemPromptSections,
   buildPluginSystemPromptContributions,
+  buildThreadSystemPromptSection,
   readSystemPromptFilesForBuild,
   type SystemPromptFiles,
   type SystemPromptSection,
@@ -38,12 +39,8 @@ export function buildModeSections(args: {
   files: SystemPromptFiles;
 }): SystemPromptSection[] {
   return [
-    ...buildCoreSystemPromptSections(
-      args.platform,
-      args.mode,
-      args.bot,
-      args.files,
-    ),
+    ...buildCoreSystemPromptSections(args.files),
+    buildThreadSystemPromptSection(args.platform, args.mode, args.bot),
     ...args.pluginSections,
   ];
 }
