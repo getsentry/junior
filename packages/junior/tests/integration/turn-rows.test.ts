@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, ne, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { InputMessage } from "@/core/turn/input-messages";
 import {
@@ -131,35 +131,42 @@ describe("Turn rows", { timeout: 30_000 }, () => {
 
       const current = await fixture.webMessage({ text: "Check the deploy." });
       await fixture.drain();
-      const legacy = await fixture.webMessage({ text: "Check the deploy." });
-      const [input] = await db
-        .select({ id: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.threadId, legacy));
-      const { message, ...payload } = input!.payload as Record<
-        string,
-        unknown
-      > & { message: InputMessage };
-      await db
-        .update(juniorTurnInbox)
-        .set({
-          payload: {
-            ...payload,
-            compat__messageId: message.messageId,
-            compat__message: {
-              authorIdentityId: message.authorIdentityId,
-              meta: message.meta,
+      let message: InputMessage | undefined;
+      fixture.beforeWakes(async () => {
+        if (message) return;
+        const [input] = await db
+          .select({ id: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
+          .from(juniorTurnInbox)
+          .where(ne(juniorTurnInbox.threadId, current));
+        if (!input) return;
+        const { message: saved, ...payload } = input.payload as Record<
+          string,
+          unknown
+        > & { message: InputMessage };
+        message = saved;
+        await db
+          .update(juniorTurnInbox)
+          .set({
+            payload: {
+              ...payload,
+              compat__messageId: saved.messageId,
+              compat__message: {
+                authorIdentityId: saved.authorIdentityId,
+                meta: saved.meta,
+              },
             },
-          },
-        })
-        .where(eq(juniorTurnInbox.id, input!.id));
+          })
+          .where(eq(juniorTurnInbox.id, input.id));
+      });
+      const legacy = await fixture.webMessage({ text: "Check the deploy." });
       await fixture.drain();
 
       const expected = await userMessage(current);
       const actual = await userMessage(legacy);
-      expect(actual.messageId).toBe(message.messageId);
+      expect(message).toBeDefined();
+      expect(actual.messageId).toBe(message?.messageId);
       expect(actual.payload).toEqual(expected.payload);
-      expect(actual.started).toEqual([[message.messageId]]);
+      expect(actual.started).toEqual([[message?.messageId]]);
     });
 
     it("moves a Thread's activity when an input is saved, before a Turn takes it", async () => {
