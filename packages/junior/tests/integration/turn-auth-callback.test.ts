@@ -130,6 +130,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
         threadId: harness.threadId,
+        provider: PROVIDER,
       }),
     ).resolves.toBeUndefined();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -270,6 +271,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: other,
         threadId: harness.threadId,
+        provider: PROVIDER,
       }),
     ).resolves.toBeDefined();
     await expect(threadStatus()).resolves.toBe("needs_input");
@@ -405,6 +407,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: ACTOR.userId,
         threadId: harness.threadId,
+        provider: PROVIDER,
       }),
     ).resolves.toBeUndefined();
 

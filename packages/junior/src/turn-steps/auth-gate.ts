@@ -26,6 +26,7 @@ import {
 import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
+  mcpAuthRequiredProvider,
 } from "@/chat/services/auth-pause";
 import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
 import {
@@ -35,12 +36,14 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
+import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { writeSignInNotice } from "@/delivery/turn-notices";
+import type { TurnMcp } from "./mcp";
 import type { TurnRequester } from "./requester";
 import {
   readTurnDestination,
@@ -61,6 +64,8 @@ export type SignInWaiter = {
   actor: UserActor;
   source: Extract<Source, { kind: "slack" | "web" | "local" }>;
 };
+
+type McpPendingSignIn = NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>;
 
 export type SignInDeps = TurnContextDeps & {
   localSignIn?: OAuthAuthorization | undefined;
@@ -107,23 +112,6 @@ export async function signInWaiter(
     return undefined;
   }
   return { userId, actor, source: requester.source };
-}
-
-export async function signInWaitResult(
-  deps: TurnContextDeps,
-  turn: ClaimedTurn,
-  args: {
-    actor: UserActor;
-    provider: string;
-    providerLabel: string;
-    request: string;
-    reused: boolean;
-    reason: string;
-    details: ToolResult["details"];
-  },
-): Promise<ToolResult> {
-  await recordAuthPauseNotice(deps, turn, args);
-  return callWaitResult(args);
 }
 
 function callWaitResult(args: {
@@ -181,10 +169,41 @@ export function createAuthGate(
   deps: SignInDeps,
   turn: ClaimedTurn,
   turnRequester: TurnRequester,
-): (tool: ToolDefinition, kind: "sandbox" | "call") => ToolDefinition {
+  mcp: Pick<TurnMcp, "pendingSignIn">,
+): (
+  tool: ToolDefinition,
+  kind: "sandbox" | "call",
+  plugin?: string,
+) => ToolDefinition {
   const { requester } = turnRequester;
   const links = new Map<string, Promise<{ reused: boolean } | string>>();
-  return (tool, kind) => {
+  const notices = new Map<string, Promise<void>>();
+  const mcpWait = async (
+    { pause, waiter }: McpPendingSignIn,
+    details: ToolResult["details"],
+  ): Promise<ToolResult> => {
+    const reason = signInWaitReason("mcp", pause.provider, waiter.userId);
+    if (!pause.reused) {
+      let notice = notices.get(reason);
+      if (!notice) {
+        notice = recordAuthPauseNotice(deps, turn, {
+          actor: waiter.actor,
+          provider: pause.provider,
+          providerLabel: pause.providerLabel,
+          request: pause.requestText,
+        });
+        notices.set(reason, notice);
+      }
+      await notice;
+    }
+    return callWaitResult({
+      providerLabel: pause.providerLabel,
+      reused: pause.reused,
+      reason,
+      details,
+    });
+  };
+  return (tool, kind, plugin) => {
     const failed = (result: ToolResult, text: string): ToolResult =>
       kind === "sandbox"
         ? withNote(result, text)
@@ -193,77 +212,89 @@ export function createAuthGate(
             details: result.details,
             isError: true,
           };
+    const pluginWait = async (result: ToolResult): Promise<ToolResult> => {
+      const signal = pluginAuthRequiredSignal(result.details);
+      if (!signal) {
+        return result;
+      }
+      const target = pluginAuthTarget(deps.app, signal);
+      if (target instanceof PluginCredentialFailureError) {
+        return failed(result, target.message);
+      }
+      const waiter = await signInWaiter(deps, turnRequester, () =>
+        waitsForSignIn(deps, turn.threadId),
+      );
+      if (
+        !waiter &&
+        !credentialUserSubjectId(turnRequester.credentialContext)
+      ) {
+        return failed(
+          result,
+          new AuthorizationFlowDisabledError("plugin", signal.provider).message,
+        );
+      }
+      const unconfigured = unconfiguredOAuthFailure(
+        deps.app,
+        signal,
+        target.provider,
+      );
+      if (unconfigured) {
+        return failed(result, unconfigured.message);
+      }
+      if (!waiter || requester.payload.authorIsBot) {
+        return failed(
+          result,
+          new AuthorizationFlowDisabledError("plugin", target.provider).message,
+        );
+      }
+      const providerLabel = formatProviderLabel(deps.app, target.provider);
+      const reason = signInWaitReason("plugin", target.provider, waiter.userId);
+      let link = links.get(reason);
+      if (!link) {
+        link = sendLink(deps, turn, { ...waiter, ...target }).then(
+          async (sent) => {
+            if (typeof sent !== "string" && !sent.reused) {
+              await recordAuthPauseNotice(deps, turn, {
+                actor: waiter.actor,
+                provider: target.provider,
+                providerLabel,
+                request: requestText([requester]),
+              });
+            }
+            return sent;
+          },
+        );
+        links.set(reason, link);
+      }
+      const sent = await link;
+      if (typeof sent === "string") {
+        return failed(result, sent);
+      }
+      const wait = { providerLabel, reused: sent.reused, reason };
+      return kind === "sandbox"
+        ? sandboxWaitResult(result, wait)
+        : callWaitResult({ ...wait, details: result.details });
+    };
     return {
       ...tool,
       async execute(args, context) {
-        const result = await tool.execute(args, context);
-        const signal = pluginAuthRequiredSignal(result.details);
-        if (!signal) {
-          return result;
+        let result: ToolResult;
+        try {
+          result = await tool.execute(args, context);
+        } catch (error) {
+          const signIn =
+            plugin && isToolInputError(error)
+              ? mcp.pendingSignIn(plugin)
+              : undefined;
+          if (!signIn) throw error;
+          return await mcpWait(signIn, undefined);
         }
-        const target = pluginAuthTarget(deps.app, signal);
-        if (target instanceof PluginCredentialFailureError) {
-          return failed(result, target.message);
+        const provider = mcpAuthRequiredProvider(result.details);
+        if (!provider) {
+          return await pluginWait(result);
         }
-        const waiter = await signInWaiter(deps, turnRequester, () =>
-          waitsForSignIn(deps, turn.threadId),
-        );
-        if (
-          !waiter &&
-          !credentialUserSubjectId(turnRequester.credentialContext)
-        ) {
-          return failed(
-            result,
-            new AuthorizationFlowDisabledError("plugin", signal.provider)
-              .message,
-          );
-        }
-        const unconfigured = unconfiguredOAuthFailure(
-          deps.app,
-          signal,
-          target.provider,
-        );
-        if (unconfigured) {
-          return failed(result, unconfigured.message);
-        }
-        if (!waiter || requester.payload.authorIsBot) {
-          return failed(
-            result,
-            new AuthorizationFlowDisabledError("plugin", target.provider)
-              .message,
-          );
-        }
-        const providerLabel = formatProviderLabel(deps.app, target.provider);
-        const reason = signInWaitReason(
-          "plugin",
-          target.provider,
-          waiter.userId,
-        );
-        let link = links.get(reason);
-        if (!link) {
-          link = sendLink(deps, turn, { ...waiter, ...target }).then(
-            async (sent) => {
-              if (typeof sent !== "string") {
-                await recordAuthPauseNotice(deps, turn, {
-                  actor: waiter.actor,
-                  provider: target.provider,
-                  providerLabel,
-                  request: requestText([requester]),
-                });
-              }
-              return sent;
-            },
-          );
-          links.set(reason, link);
-        }
-        const sent = await link;
-        if (typeof sent === "string") {
-          return failed(result, sent);
-        }
-        const wait = { providerLabel, reused: sent.reused, reason };
-        return kind === "sandbox"
-          ? sandboxWaitResult(result, wait)
-          : callWaitResult({ ...wait, details: result.details });
+        const signIn = mcp.pendingSignIn(provider);
+        return signIn ? await mcpWait(signIn, result.details) : result;
       },
     };
   };

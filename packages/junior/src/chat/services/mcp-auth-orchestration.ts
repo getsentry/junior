@@ -24,25 +24,18 @@ import {
   formatProviderLabel,
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
-import {
-  AuthorizationFlowDisabledError,
-  AuthorizationPauseError,
-} from "@/chat/services/auth-pause";
+import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/chat/services/auth-pause-response";
 
-export class McpAuthorizationPauseError extends AuthorizationPauseError {
-  constructor(
-    provider: string,
-    providerDisplayName: string,
-    disposition: "link_already_sent" | "link_sent",
-    requestText?: string,
-  ) {
-    super("mcp", provider, providerDisplayName, disposition, requestText);
-  }
-}
+export type McpSignInPause = {
+  provider: string;
+  providerLabel: string;
+  reused: boolean;
+  requestText: string;
+};
 
 export type CoreMcpTurn = CoreTurnLink & {
   reusableLink(
@@ -77,14 +70,14 @@ export interface McpAuthOrchestration {
     context?: McpAuthorizationContext,
   ) => Promise<boolean>;
   discardSignIn: (provider: string) => Promise<void>;
-  getPendingPause: (provider: string) => McpAuthorizationPauseError | undefined;
+  getPendingPause: (provider: string) => McpSignInPause | undefined;
 }
 
 export function createMcpAuthOrchestration(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
-  const pendingPauses = new Map<string, McpAuthorizationPauseError>();
+  const pendingPauses = new Map<string, McpSignInPause>();
   const signIns = new Map<string, Promise<boolean>>();
   const authSessionIdsByProvider = new Map<string, string>();
   const botAuthProviders = new Set<string>();
@@ -228,15 +221,12 @@ export function createMcpAuthOrchestration(
         authSessionId: activeAuthSessionId,
       },
     });
-    pendingPauses.set(
+    pendingPauses.set(provider, {
       provider,
-      new McpAuthorizationPauseError(
-        provider,
-        providerLabel,
-        reused ? "link_already_sent" : "link_sent",
-        describeAuthorizationReason(context) ?? input.userMessage,
-      ),
-    );
+      providerLabel,
+      reused: reused !== undefined,
+      requestText: describeAuthorizationReason(context) ?? input.userMessage,
+    });
     return true;
   };
 

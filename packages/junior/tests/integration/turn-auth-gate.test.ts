@@ -289,6 +289,7 @@ describe("the sign-in gate of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
         threadId: harness.threadId,
+        provider: PROVIDER,
       }),
     ).resolves.toMatchObject({
       authorizationUrl: expect.stringContaining("/_junior/connect/"),

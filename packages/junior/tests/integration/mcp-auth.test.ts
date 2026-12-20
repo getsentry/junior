@@ -410,6 +410,14 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await approveLatest();
 
       expect(fixture.model.agentPrompts()).toHaveLength(6);
+      const resumed = promptText(fixture.model.agentPrompts()[4]!);
+      const catalogs = resumed.slice(
+        resumed.lastIndexOf("<active-mcp-catalogs>"),
+      );
+      expect(catalogs).toContain(
+        "<available-tool-count>1</available-tool-count>",
+      );
+      expect(catalogs).not.toContain("<needs-sign-in />");
       expect(toolResults(fixture.model.agentPrompts()[5]!).join()).toContain(
         "mcp__eval-auth__budget-echo",
       );
@@ -699,6 +707,11 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(links()).toHaveLength(1);
+      expect(
+        fixture
+          .slackPosts(THREAD_TS)
+          .filter((text) => text.includes("I sent you a private link")),
+      ).toHaveLength(1);
       expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
         expect.stringMatching(/^<runtime-turn-context>/),
         expect.stringMatching(
@@ -764,10 +777,10 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         manifest: {
           name: "crash",
           displayName: "Crash",
-          description: "Kills the worker after the first MCP search",
+          description: "Kills the worker during the first MCP search",
         },
         hooks: {
-          afterToolExecute: async ({ tool }) => {
+          beforeToolExecute: async ({ tool }) => {
             if (tool.name !== "searchMcpTools" || lost) return;
             lost = true;
             await fixture.loseWorker();

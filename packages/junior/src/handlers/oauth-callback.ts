@@ -456,6 +456,7 @@ export async function GET(
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
       threadId: coreTurn.threadId,
+      provider,
     });
   }
 

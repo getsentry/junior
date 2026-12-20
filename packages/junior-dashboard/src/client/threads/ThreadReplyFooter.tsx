@@ -58,9 +58,9 @@ function ReplyFooter(props: {
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
-  pendingAuthorization?:
-    | ThreadPendingMessagesReport["authorization"]
-    | undefined;
+  pendingAuthorizations: NonNullable<
+    ThreadPendingMessagesReport["authorizations"]
+  >;
   pendingGeneratedAtRef: { current: string | undefined };
   pendingMessages: readonly ThreadMailboxMessage[];
   placeholder?: string | undefined;
@@ -316,9 +316,12 @@ function ReplyFooter(props: {
             onOpenTask={props.onOpenTask}
             threadId={props.threadId}
           />
-          {props.pendingAuthorization ? (
-            <PendingAuthorization authorization={props.pendingAuthorization} />
-          ) : null}
+          {props.pendingAuthorizations.map((authorization) => (
+            <PendingAuthorization
+              authorization={authorization}
+              key={authorization.authorizationUrl}
+            />
+          ))}
           <PendingMailboxStack
             authors={props.authors}
             cancelError={cancelError}

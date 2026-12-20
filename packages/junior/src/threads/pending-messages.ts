@@ -19,7 +19,7 @@ import {
 } from "./schema/pending-messages";
 import { createThreadAccessReader, type ThreadAccessReader } from "./access";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
-import { getWebAuthorization } from "@/threads/web-authorization";
+import { listWebAuthorizations } from "@/threads/web-authorization";
 import {
   legacyWebMailboxMetadataSchema,
   type LegacyWebMailboxMetadata,
@@ -197,16 +197,27 @@ async function attachPendingMentions(
   );
 }
 
-async function findViewerWebAuthorization(
+async function findViewerWebAuthorizations(
   app: Pick<AppContext, "state">,
   threadId: string,
   viewer: User,
 ) {
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
-  const authorizations = await Promise.all(
-    actorIds.map((actorId) => getWebAuthorization(app, { actorId, threadId })),
+  const byActor = await Promise.all(
+    actorIds.map((actorId) =>
+      listWebAuthorizations(app, { actorId, threadId }),
+    ),
   );
-  return authorizations.find((authorization) => authorization !== undefined);
+  const byProvider = new Map(
+    byActor
+      .flat()
+      .map((authorization) => [authorization.provider, authorization]),
+  );
+  return [...byProvider.values()].map((authorization) => ({
+    authorizationUrl: authorization.authorizationUrl,
+    completionText: authorization.completionText,
+    label: authorization.label,
+  }));
 }
 
 export async function readThreadPendingMessages(
@@ -225,10 +236,10 @@ export async function readThreadPendingMessages(
 
   const canExposePayload = access.canViewPrivateContent;
   const isParticipant = access.isParticipant;
-  const authorization =
+  const authorizations =
     isParticipant && options.viewer
-      ? await findViewerWebAuthorization(app, threadId, options.viewer)
-      : undefined;
+      ? await findViewerWebAuthorizations(app, threadId, options.viewer)
+      : [];
 
   const pendingMessages = compat__personInputMessages(
     threadId,
@@ -253,15 +264,7 @@ export async function readThreadPendingMessages(
   );
 
   return {
-    ...(authorization
-      ? {
-          authorization: {
-            authorizationUrl: authorization.authorizationUrl,
-            completionText: authorization.completionText,
-            label: authorization.label,
-          },
-        }
-      : undefined),
+    ...(authorizations.length > 0 ? { authorizations } : undefined),
     threadId,
     generatedAt: new Date().toISOString(),
     messages,

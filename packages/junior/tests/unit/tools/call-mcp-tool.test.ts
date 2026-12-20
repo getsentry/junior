@@ -235,6 +235,7 @@ describe("callMcpTool schema disclosure", () => {
     const manager = {
       activateProvider: vi.fn(async () => true),
       getAvailableProviderCatalog: () => [],
+      isAuthorizationPending: () => false,
       getActiveToolCatalog: () => tools,
       getResolvedActiveTools: () => tools,
     };

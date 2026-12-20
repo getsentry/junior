@@ -207,7 +207,7 @@ export async function deliverOAuthAuthorization(
           }),
         };
   if (input.authorization) {
-    await input.authorization.deliver(request);
+    await input.authorization.deliver(request, { provider: input.provider });
     return "in_context";
   }
   return await deliverPrivateMessage(app, {

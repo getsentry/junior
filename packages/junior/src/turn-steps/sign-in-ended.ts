@@ -11,18 +11,18 @@ export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,
   { threadId, turnId }: TurnEndedMessage,
 ): Promise<void> {
-  const users = await openRequestUsers(ctx, threadId, turnId);
-  if (users.size === 0) return;
-  await mapBounded([...users], (actorId) =>
-    closeWebPrompt(ctx, { actorId, threadId, turnId }),
+  const requests = await openRequests(ctx, threadId, turnId);
+  if (requests.size === 0) return;
+  await mapBounded([...requests.values()], (request) =>
+    closeWebPrompt(ctx, { ...request, threadId, turnId }),
   );
 }
 
-async function openRequestUsers(
+async function openRequests(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
   turnId: string,
-): Promise<Set<string>> {
+): Promise<Map<string, { actorId: string; provider: string }>> {
   const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(threadId, "authorization_requested"),
@@ -34,23 +34,27 @@ async function openRequestUsers(
       completedAt.set(data.authorizationId, seq);
     }
   }
-  const users = new Set<string>();
+  const requests = new Map<string, { actorId: string; provider: string }>();
   for (const { data, seq } of requested) {
     if (
       data.type === "authorization_requested" &&
       data.turnId === turnId &&
       (completedAt.get(data.authorizationId) ?? -1) < seq
     ) {
-      users.add(data.actorId);
+      requests.set(`${data.actorId}:${data.provider}`, {
+        actorId: data.actorId,
+        provider: data.provider,
+      });
     }
   }
-  return users;
+  return requests;
 }
 
 async function closeWebPrompt(
   ctx: Pick<HostEngineContext, "state">,
   args: {
     actorId: string;
+    provider: string;
     threadId: string;
     turnId: string;
   },

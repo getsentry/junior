@@ -14,7 +14,7 @@ import {
   mcpThreadIdSchema,
   mcpCursorSchema,
   mcpThreadSchema,
-  mcpAuthorizationSchema,
+  mcpAuthorizationsSchema,
   mcpLinkedWork,
   mcpLinkedWorkSchema,
   mcpMessages,
@@ -127,7 +127,7 @@ const threadStateSchema = z.object({
     ),
   linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -151,7 +151,7 @@ const mcpToolThreadStateSchema = z.object({
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
   pendingMessages: mcpToolPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -167,8 +167,8 @@ function mcpToolThreadState(
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
-    ...(state.authorization
-      ? { authorization: state.authorization }
+    ...(state.authorizations
+      ? { authorizations: state.authorizations }
       : undefined),
     cursor: state.cursor,
   };

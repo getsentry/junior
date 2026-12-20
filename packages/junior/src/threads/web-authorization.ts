@@ -1,21 +1,44 @@
 import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
+import * as z from "zod";
 import type {
   OAuthAuthorization,
   OAuthAuthorizationRequest,
 } from "@/chat/oauth-authorization";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { mapBounded } from "@/fan-out";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
+const MAX_PENDING_PROVIDERS = 20;
 
-export interface WebAuthorizationState extends OAuthAuthorizationRequest {
+type WebAuthorizationTarget = {
   actorId: string;
   threadId: string;
-  turnId?: string;
+  provider: string;
+};
+
+const webAuthorizationSchema = z.object({
+  actorId: z.string(),
+  threadId: z.string(),
+  provider: z.string(),
+  turnId: z.string().optional(),
+  authorizationUrl: z.string(),
+  completionText: z.string(),
+  label: z.string(),
+  expiresInMs: z.number(),
+});
+
+export type WebAuthorizationState = z.output<typeof webAuthorizationSchema>;
+
+function providersKey(threadId: string, actorId: string): string {
+  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}:providers`;
 }
 
-function authorizationKey(threadId: string, actorId: string): string {
-  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}`;
+function authorizationKey({
+  threadId,
+  actorId,
+  provider,
+}: WebAuthorizationTarget): string {
+  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}:provider:${provider}`;
 }
 
 export function createWebAuthorization(
@@ -25,11 +48,17 @@ export function createWebAuthorization(
   return {
     callback: "gateway",
     createState: async () => randomUUID(),
-    deliver: async (request: OAuthAuthorizationRequest) => {
+    deliver: async (request: OAuthAuthorizationRequest, { provider }) => {
+      const state: WebAuthorizationState = { ...request, ...args, provider };
       await app.state.set(
-        authorizationKey(args.threadId, args.actorId),
-        JSON.stringify({ ...request, ...args } satisfies WebAuthorizationState),
+        authorizationKey({ ...args, provider }),
+        JSON.stringify(state),
         request.expiresInMs,
+      );
+      await app.state.appendToList(
+        providersKey(args.threadId, args.actorId),
+        provider,
+        { maxLength: MAX_PENDING_PROVIDERS, ttlMs: request.expiresInMs },
       );
     },
   };
@@ -37,40 +66,43 @@ export function createWebAuthorization(
 
 export async function getWebAuthorization(
   app: { state: StateAdapter },
-  args: {
-    actorId: string;
-    threadId: string;
-  },
+  target: WebAuthorizationTarget,
 ): Promise<WebAuthorizationState | undefined> {
-  const value = await app.state.get(
-    authorizationKey(args.threadId, args.actorId),
-  );
+  const value = await app.state.get(authorizationKey(target));
   if (typeof value !== "string") return undefined;
+  let json: unknown;
   try {
-    const parsed = readLegacyThreadKeys(
-      JSON.parse(value) as Partial<WebAuthorizationState>,
-    );
-    if (
-      parsed.actorId !== args.actorId ||
-      parsed.threadId !== args.threadId ||
-      typeof parsed.authorizationUrl !== "string" ||
-      typeof parsed.label !== "string" ||
-      typeof parsed.completionText !== "string"
-    ) {
-      return undefined;
-    }
-    return parsed as WebAuthorizationState;
+    json = JSON.parse(value);
   } catch {
     return undefined;
   }
+  const parsed = webAuthorizationSchema.safeParse(json).data;
+  return parsed &&
+    parsed.actorId === target.actorId &&
+    parsed.threadId === target.threadId &&
+    parsed.provider === target.provider
+    ? parsed
+    : undefined;
+}
+
+export async function listWebAuthorizations(
+  app: { state: StateAdapter },
+  args: { actorId: string; threadId: string },
+): Promise<WebAuthorizationState[]> {
+  const providers = new Set(
+    (await app.state.getList(providersKey(args.threadId, args.actorId))).filter(
+      (provider): provider is string => typeof provider === "string",
+    ),
+  );
+  const authorizations = await mapBounded([...providers], (provider) =>
+    getWebAuthorization(app, { ...args, provider }),
+  );
+  return authorizations.filter((authorization) => authorization !== undefined);
 }
 
 export async function deleteWebAuthorization(
   app: { state: StateAdapter },
-  args: {
-    actorId: string;
-    threadId: string;
-  },
+  target: WebAuthorizationTarget,
 ): Promise<void> {
-  await app.state.delete(authorizationKey(args.threadId, args.actorId));
+  await app.state.delete(authorizationKey(target));
 }

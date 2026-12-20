@@ -156,7 +156,7 @@ const reviewedLookup =
         workspace: { writeFiles: async () => {} },
       }),
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     };

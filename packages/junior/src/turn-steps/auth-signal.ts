@@ -3,18 +3,9 @@ import {
   pluginEgressAuthSignal,
   type PluginEgressAuthRequired,
 } from "@/chat/egress/plugin";
+import { AuthRequiredSignal } from "@/chat/services/auth-pause";
 import { pluginAuthRequiredSignal } from "@/chat/services/plugin-auth-orchestration";
 import type { ToolDefinition } from "@/core/tool";
-
-class AuthRequiredSignal extends Error {
-  readonly details: unknown;
-
-  constructor(message: string, details: unknown) {
-    super(message);
-    this.name = "AuthRequiredSignal";
-    this.details = details;
-  }
-}
 
 export function throwAuthRequired(signal: PluginEgressAuthRequired): never {
   throw new AuthRequiredSignal(signal.message, pluginEgressAuthSignal(signal));
