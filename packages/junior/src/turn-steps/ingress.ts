@@ -79,11 +79,11 @@ import {
   writeInput,
 } from "@/core/turn/schedule";
 import {
-  compat__dispatchMessage,
-  compat__isExplicitSlackMention,
-  compat__slackMessage,
-  compat__webMessage,
-} from "./compat__input-message";
+  dispatchVisibleMessage,
+  isExplicitSlackMention,
+  slackVisibleMessage,
+  webVisibleMessage,
+} from "./visible-message";
 import {
   inputMessageOf,
   parentVisibleMessage,
@@ -234,13 +234,10 @@ async function slackFacts(
     ...(saved.sealedActionToken
       ? { slackActionToken: saved.sealedActionToken }
       : undefined),
-    visibleMessage: compat__slackMessage(slackMessage, {
+    visibleMessage: slackVisibleMessage(slackMessage, {
       actor,
       authorIdentityId: message.input.authorIdentityId,
-      explicitMention: compat__isExplicitSlackMention(
-        saved.route,
-        slackMessage,
-      ),
+      explicitMention: isExplicitSlackMention(saved.route, slackMessage),
       reviewItemChange: message.input.reviewItemChange,
       text,
       trusted: saved.authorTrusted === true,
@@ -339,7 +336,7 @@ async function webFacts(
       ? { userName: metadata.authorUserName }
       : undefined),
   };
-  const visible = compat__webMessage(message, actor);
+  const visible = webVisibleMessage(message, actor);
   return {
     actor,
     messageId: visible.id,
@@ -371,11 +368,11 @@ async function eventFacts(
   const [
     { readEventTaskFacts, timerWatchCredentialSubject },
     { childInputActor },
-    { compat__eventMessage },
+    { eventVisibleMessage },
   ] = await Promise.all([
     import("@/chat/events/notification"),
     import("@/chat/child-agents/sender-actors"),
-    import("./compat__event-message"),
+    import("./event-message"),
   ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const saved = readEventTaskFacts(message);
@@ -402,7 +399,7 @@ async function eventFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    visibleMessage: compat__eventMessage(message),
+    visibleMessage: eventVisibleMessage(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
     ...(saved
       ? { eventTask: { watchId: saved.watchId, facts: saved.facts } }
@@ -448,7 +445,7 @@ async function dispatchFacts(
     ...(dispatch.replyAttribution
       ? { replyAttribution: dispatch.replyAttribution }
       : undefined),
-    visibleMessage: compat__dispatchMessage(dispatch),
+    visibleMessage: dispatchVisibleMessage(dispatch),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -830,10 +827,10 @@ async function agentInputFacts(
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Agent input has invalid metadata");
   }
-  const [{ destination, answerDestinations }, { compat__eventMessage }] =
+  const [{ destination, answerDestinations }, { eventVisibleMessage }] =
     await Promise.all([
       eventDestinations(app.stores.threads, message.threadId),
-      import("./compat__event-message"),
+      import("./event-message"),
     ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
@@ -848,7 +845,7 @@ async function agentInputFacts(
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    visibleMessage: compat__eventMessage(message),
+    visibleMessage: eventVisibleMessage(message),
   };
 }
 

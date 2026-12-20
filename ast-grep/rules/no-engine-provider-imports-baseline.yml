@@ -11,7 +11,6 @@ files:
 ignores:
   - packages/junior/src/turn-steps/assistant-thread-title.ts
   - packages/junior/src/turn-steps/automated-turn-limit-notice.ts
-  - packages/junior/src/turn-steps/compat__input-message.ts
   - packages/junior/src/turn-steps/consumer.ts
   - packages/junior/src/turn-steps/ingress.ts
   - packages/junior/src/turn-steps/input-files.ts
@@ -23,12 +22,12 @@ ignores:
   - packages/junior/src/turn-steps/tool-context.ts
   - packages/junior/src/turn-steps/turn-context.ts
   - packages/junior/src/turn-steps/turn-ended.ts
+  - packages/junior/src/turn-steps/visible-message.ts
   - packages/junior/src/turn-steps/vision-context.ts
 metadata:
   baseline:
     packages/junior/src/turn-steps/assistant-thread-title.ts: 3
     packages/junior/src/turn-steps/automated-turn-limit-notice.ts: 1
-    packages/junior/src/turn-steps/compat__input-message.ts: 1
     packages/junior/src/turn-steps/consumer.ts: 5
     packages/junior/src/turn-steps/ingress.ts: 8
     packages/junior/src/turn-steps/input-files.ts: 5
@@ -40,6 +39,7 @@ metadata:
     packages/junior/src/turn-steps/tool-context.ts: 1
     packages/junior/src/turn-steps/turn-context.ts: 1
     packages/junior/src/turn-steps/turn-ended.ts: 1
+    packages/junior/src/turn-steps/visible-message.ts: 1
     packages/junior/src/turn-steps/vision-context.ts: 2
 rule:
   any:
