@@ -1,4 +1,3 @@
-/** Owns one unsaved draft. Query refreshes must never replace it. */
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +8,7 @@ import {
   type AutomationSummary,
 } from "@sentry/junior/api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field";
 import { FormNotice } from "../../../components/FormNotice";
@@ -30,7 +30,6 @@ import {
 import { refreshChangedAutomation } from "../../../inbox/inboxQueries";
 import { getDashboardAgentName } from "../../../agentName";
 
-/** Keep edits until the user saves or discards them. */
 export function AutomationEditor(props: {
   automation: AutomationEdit;
   summary: AutomationSummary;
@@ -42,7 +41,6 @@ export function AutomationEditor(props: {
   );
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [latest, setLatest] = useState<AutomationEdit>();
-  // Undo remounts the fields, so fields with local state show the saved value.
   const [undoCount, setUndoCount] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const allowLeave = useRef(false);
@@ -126,8 +124,6 @@ export function AutomationEditor(props: {
   const triggerField = original.kind === "scheduled" ? "schedule" : "trigger";
   const owned = original.ownedByViewer;
   const creator = props.summary.createdBy;
-  // Core switches a non-creator's execution or outcome change to system
-  // credentials.
   const dropsCreatorCredentials =
     !owned &&
     original.credentialMode === "creator" &&
@@ -215,7 +211,9 @@ export function AutomationEditor(props: {
                 disabled={review.isPending}
                 onClick={() => review.mutate()}
               >
-                {review.isPending ? "Loading…" : "Review latest version"}
+                <StableLabel labels={["Loading…", "Review latest version"]}>
+                  {review.isPending ? "Loading…" : "Review latest version"}
+                </StableLabel>
               </Button>
             ) : null}
             {review.error ? (

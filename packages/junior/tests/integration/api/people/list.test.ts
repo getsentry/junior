@@ -6,8 +6,8 @@ import type { JuniorApiEnv } from "@/api/route";
 import { readPeopleListFromSql } from "@/people/list.query";
 import { readPeopleProfileFromSql } from "@/people/profile.query";
 import { actorDirectoryReportSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { createWaitUntilCollector } from "../../../fixtures/wait-until";
@@ -20,6 +20,7 @@ import {
 import { recordTurn, seedPeople, turnActorIdentityId } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
 import { signedInViewer } from "../../../fixtures/user";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -29,7 +30,6 @@ describe("people list API", () => {
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const background = createWaitUntilCollector();
-    // The viewer is resolved after the schema exists.
     let viewer: User | undefined;
     const api = new Hono<JuniorApiEnv>();
     api.use("*", async (context, next) => {
@@ -49,7 +49,6 @@ describe("people list API", () => {
     try {
       await migrateSchema(fixture.sql);
       viewer = await signedInViewer(testApp(), "reader@example.com");
-      // Concurrent requests with no cached list read it once between them.
       const uncached = await measureSql(() =>
         Promise.all([readPeople(), readPeople()]),
       );
@@ -65,8 +64,6 @@ describe("people list API", () => {
       expect(fresh.result).toEqual(first);
       expect(background.pendingCount()).toBe(0);
 
-      // A list from days ago is still served at once. Concurrent requests
-      // start one refresh between them.
       vi.setSystemTime(new Date("2026-06-18T09:00:00.000Z"));
       const stale = await measureSql(async () => {
         const reports = await Promise.all([readPeople(), readPeople()]);
@@ -109,7 +106,7 @@ describe("people list API", () => {
       } as const;
       await store.recordActivity({
         actor: aliceActor,
-        conversationId: "slack:C1:duplicate-day",
+        threadId: "slack:C1:duplicate-day",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -120,7 +117,7 @@ describe("people list API", () => {
       });
       await store.recordActivity({
         actor: bobActor,
-        conversationId: "slack:C2:shared-day",
+        threadId: "slack:C2:shared-day",
         destination: {
           channelId: "C2",
           platform: "slack",
@@ -129,7 +126,6 @@ describe("people list API", () => {
         nowMs: Date.parse("2026-06-12T12:30:00.000Z"),
         source: "slack",
       });
-      // Dana's last Turn is older than every range.
       const danaActor = {
         email: "dana@example.com",
         fullName: "Dana Example",
@@ -139,7 +135,7 @@ describe("people list API", () => {
       } as const;
       await store.recordActivity({
         actor: danaActor,
-        conversationId: "slack:C3:dormant",
+        threadId: "slack:C3:dormant",
         destination: {
           channelId: "C3",
           platform: "slack",
@@ -148,7 +144,7 @@ describe("people list API", () => {
         nowMs: Date.parse("2026-01-05T09:00:00.000Z"),
         source: "slack",
       });
-      for (const [conversationId, actor, at] of [
+      for (const [threadId, actor, at] of [
         ["slack:C1:duplicate-day", aliceActor, "2026-06-12T12:00:00.000Z"],
         ["slack:C2:shared-day", bobActor, "2026-06-12T12:30:00.000Z"],
         ["slack:C3:dormant", danaActor, "2026-01-05T09:00:00.000Z"],
@@ -157,12 +153,11 @@ describe("people list API", () => {
         await recordTurn(testApp(), fixture, {
           actor,
           atMs: Date.parse(at),
-          conversationId,
-          runId: `turn-${conversationId}-${at}`,
+          threadId,
+          runId: `turn-${threadId}-${at}`,
         });
       }
 
-      // One round of bounded reads, whatever the history length.
       await seedDashboardScale(testApp());
       const report = await expectSqlBudget(
         () => readPeopleListFromSql(testApp().sql.db()),
@@ -188,24 +183,22 @@ describe("people list API", () => {
         },
       });
       expect(alice?.windows[90]).toMatchObject({
-        conversations: 3,
+        threads: 3,
         costUsd: 0.42,
         durationMs: 1_500,
         priorCostUsd: 0,
       });
       expect(alice?.windows[7]).toMatchObject({
-        conversations: 3,
+        threads: 3,
         costUsd: 0.42,
         durationMs: 1_500,
       });
       expect(alice?.windows[1]).toMatchObject({
-        conversations: 0,
+        threads: 0,
         costUsd: 0,
         durationMs: 0,
         priorCostUsd: 0,
       });
-      // The list keeps a person with no Turn in any range, with their
-      // all-time Turn range.
       expect(
         report.people.find(
           (person) => person.actor.email === "dana@example.com",
@@ -221,7 +214,7 @@ describe("people list API", () => {
         windows: Object.fromEntries(
           [1, 7, 30, 90].map((range) => [
             range,
-            { conversations: 0, costUsd: 0, durationMs: 0, priorCostUsd: 0 },
+            { threads: 0, costUsd: 0, durationMs: 0, priorCostUsd: 0 },
           ]),
         ),
       });
@@ -237,7 +230,7 @@ describe("people list API", () => {
         report.activityDays.find((day) => day.date === "2026-06-12"),
       ).toEqual({
         activePeople: 2,
-        conversations: 3,
+        threads: 3,
         date: "2026-06-12",
       });
       expect(report.windowStart).toBe("2026-03-18T00:00:00.000Z");
@@ -271,11 +264,10 @@ describe("people list API", () => {
         slackUserId: "UBEN",
         teamId: "T1",
       } as const;
-      const conversationId = "slack:C1:shared";
-      // Ana starts the Conversation. Ben runs a later Turn in it.
+      const threadId = "slack:C1:shared";
       await store.recordActivity({
         actor: ana,
-        conversationId,
+        threadId,
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-06-14T10:00:00.000Z"),
         source: "slack",
@@ -284,11 +276,11 @@ describe("people list API", () => {
         ["ana-turn", ana, 0.1, Date.parse("2026-06-14T10:00:00.000Z")],
         ["ben-turn", ben, 0.3, Date.parse("2026-06-14T11:00:00.000Z")],
       ] as const) {
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          threadId,
           createdAtMs: atMs,
-          execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
+          runId: turnId,
           lastActivityAtMs: atMs,
           metrics: { durationMs: 1_000, usage: { cost: { total: costUsd } } },
           updatedAtMs: atMs,
@@ -299,25 +291,23 @@ describe("people list API", () => {
       const person = (email: string) =>
         report.people.find((entry) => entry.actor.email === email);
       expect(person("ana@example.com")).toMatchObject({
-        windows: { 7: { conversations: 1, costUsd: 0.1, durationMs: 1_000 } },
+        windows: { 7: { threads: 1, costUsd: 0.1, durationMs: 1_000 } },
       });
-      // Ben did not start the Conversation, but his Turn counts it for him.
       expect(person("ben@example.com")).toMatchObject({
         actor: { fullName: "Ben Example" },
         lastSeenAt: "2026-06-14T11:00:00.000Z",
-        windows: { 7: { conversations: 1, costUsd: 0.3, durationMs: 1_000 } },
+        windows: { 7: { threads: 1, costUsd: 0.3, durationMs: 1_000 } },
       });
-      // Ana ran two Turns on two days in her own Conversation. It failed.
-      for (const [turnId, at, status] of [
-        ["ana-own-1", "2026-06-13T10:00:00.000Z", "idle"],
-        ["ana-own-2", "2026-06-14T10:30:00.000Z", "failed"],
+      for (const [turnId, at] of [
+        ["ana-own-1", "2026-06-13T10:00:00.000Z"],
+        ["ana-own-2", "2026-06-14T10:30:00.000Z"],
       ] as const) {
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, ana),
-          conversationId: "slack:C1:ana-own",
+          threadId: "slack:C1:ana-own",
           createdAtMs: Date.parse(at),
           destination: { channelId: "C1", platform: "slack", teamId: "T1" },
-          execution: { runId: turnId, status, updatedAtMs: Date.parse(at) },
+          runId: turnId,
           lastActivityAtMs: Date.parse(at),
           metrics: { durationMs: 0 },
           updatedAtMs: Date.parse(at),
@@ -329,18 +319,15 @@ describe("people list API", () => {
         testApp().sql.db(),
         "ana@example.com",
       );
-      // Recent order follows Ana's own last Turn, not Ben's later activity.
-      expect(
-        profile.recentConversations.map((item) => item.conversationId),
-      ).toEqual(["slack:C1:ana-own", conversationId]);
-      // The failure counts once, on the day of her last Turn in it.
+      expect(profile.recentThreads.map((item) => item.threadId)).toEqual([
+        "slack:C1:ana-own",
+        threadId,
+      ]);
       const day = (date: string) =>
         profile.activityDays.find((entry) => entry.date === date);
-      expect(day("2026-06-13")).toMatchObject({ conversations: 1, failed: 0 });
-      expect(day("2026-06-14")).toMatchObject({ conversations: 2, failed: 1 });
-      expect(profile.totals).toMatchObject({ conversations: 2, failed: 1 });
-      // A failed Turn fails the shared root for each person who ran a Turn
-      // in it, on the day of their last Turn, until a later Turn starts.
+      expect(day("2026-06-13")).toMatchObject({ threads: 1, failed: 0 });
+      expect(day("2026-06-14")).toMatchObject({ threads: 2, failed: 1 });
+      expect(profile.totals).toMatchObject({ threads: 2, failed: 1 });
       const failed = async (email: string) => {
         const { activityDays, locations, totals } =
           await readPeopleProfileFromSql(testApp(), testApp().sql.db(), email);
@@ -351,7 +338,7 @@ describe("people list API", () => {
           totals: totals.failed,
         };
       };
-      await recordTurnFailure(testApp(), conversationId, "shared-failed");
+      await recordTurnFailure(testApp(), threadId, "shared-failed");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 2,
         locations: [2],
@@ -362,7 +349,7 @@ describe("people list API", () => {
         locations: [1],
         totals: 1,
       });
-      await recordTurnStart(testApp(), conversationId, "shared-retry");
+      await recordTurnStart(testApp(), threadId, "shared-retry");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 1,
         locations: [1],

@@ -4,17 +4,12 @@ import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";
-import { createPluginConversationWatches } from "@/chat/plugins/watches";
+import { createPluginThreadWatches } from "@/chat/plugins/watches";
 import { inboxItemPlugin } from "./access";
 import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";
-import { ownerConversationId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "./store";
 
-/**
- * Give a kind action that a person ran on a plugin item to the plugin that
- * added it, so the plugin does the work. The action starts no Turn. Throws
- * when the plugin fails, so the person can retry the same action.
- */
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
@@ -39,20 +34,17 @@ export async function runPluginInboxItemAction(
 ): Promise<void> {
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
-  // A plugin adds items only for a Conversation.
-  const conversationId = ownerConversationId(item);
-  if (!pluginName || !conversationId) return;
+  const threadId = ownerThreadId(item);
+  if (!pluginName || !threadId) return;
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
-  const events = createEventAppPublisher(app, {
-    conversationWork: () => ({ queue: args.delivery.queue }),
-  });
+  const events = createEventAppPublisher(app);
   await hook({
     ...basePluginContext(app, plugin),
     action: args.action,
     codeChanges: createPluginCodeChanges(app, pluginName),
-    conversationId,
+    threadId,
     subject: {
       id: item.subject.id,
       kind: item.subject.kind.slice(pluginName.length + 1),
@@ -61,14 +53,14 @@ export async function runPluginInboxItemAction(
     itemId: item.id,
     nowMs: args.nowMs,
     inboxItems: {
-      forConversation: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId,
+          threadId,
           plugin: pluginName,
           show: args.delivery.show,
         }),
     },
     state: createPluginState(app, pluginName),
-    watches: createPluginConversationWatches(app, plugin, conversationId),
+    watches: createPluginThreadWatches(app, plugin, threadId),
   });
 }

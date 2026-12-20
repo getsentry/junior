@@ -4,8 +4,6 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { setupJuniorNitro } from "@/build/nitro-setup";
 
-// `deps:check` checks that the build does not load `@/chat/config`.
-
 const tempDirs: string[] = [];
 
 afterEach(async () => {
@@ -36,7 +34,7 @@ it("builds the virtual modules without runtime configuration", async () => {
         virtual,
       },
     } as never,
-    { botName: "jr", plugins: "./plugins" },
+    { botName: "Junior", botSlackName: "jr", plugins: "./plugins" },
     {},
   );
   const rendered = await Promise.all(
@@ -47,7 +45,9 @@ it("builds the virtual modules without runtime configuration", async () => {
   );
 
   expect(rendered).toEqual([
-    expect.stringContaining('export const botName = "jr";'),
+    expect.stringMatching(
+      /export const botName = "Junior";\nexport const botSlackName = "jr";/,
+    ),
     expect.stringContaining("export const systemPrompts = "),
   ]);
 });

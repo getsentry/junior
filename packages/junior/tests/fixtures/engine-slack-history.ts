@@ -1,11 +1,8 @@
-// The Slack thread history of an engine fixture: `conversations.replies`
-// answers with the messages people and apps sent in the thread.
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../msw/server";
-import { conversationsRepliesPage } from "./slack/factories/api";
+import { threadsRepliesPage } from "./slack/factories/api";
 import { TEST_CHANNEL_ID } from "./slack/factories/ids";
 
-/** Serves `conversations.replies` from the messages that a test sends. */
 export function createSlackHistory() {
   const messages: Array<Record<string, unknown>> = [];
   mswServer.use(
@@ -15,7 +12,7 @@ export function createSlackHistory() {
         const params = new URLSearchParams(await request.text());
         const threadTs = params.get("ts") ?? undefined;
         return HttpResponse.json(
-          conversationsRepliesPage({
+          threadsRepliesPage({
             messages: messages.filter(
               (message) =>
                 message["channel"] === params.get("channel") &&
@@ -28,7 +25,6 @@ export function createSlackHistory() {
     ),
   );
   return {
-    /** Adds a posted Slack event's message once. */
     record: (event: Record<string, unknown>) => {
       const { channel, text, ts } = event;
       const sentBefore = messages.some(
@@ -47,10 +43,6 @@ export function createSlackHistory() {
         ...(event["files"] ? { files: event["files"] } : undefined),
       });
     },
-    /**
-     * Another app posts `text` as blocks in the channel, which starts a
-     * thread at `ts`. Slack sends Junior no event for it.
-     */
     appMessage: (args: { text: string; ts: string }) => {
       messages.push({
         type: "message",

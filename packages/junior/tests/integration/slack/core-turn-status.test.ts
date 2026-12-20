@@ -42,8 +42,6 @@ const statuses = () =>
     .filter((call) => call.params["thread_ts"] === THREAD_TS)
     .map((call) => call.params["status"]);
 
-// A core step shows the status while it runs. A stop clears the status when
-// it ends the Turn, so a step that wrote after it must clear it again.
 describe("Slack status of a core step", () => {
   let harness: TurnHarness;
 
@@ -58,7 +56,7 @@ describe("Slack status of a core step", () => {
 
   async function runningTurn(): Promise<string> {
     const { turnId } = await createTurn(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       priority: TURN_PRIORITY.normal,
     });
     await claimTurn(harness.engineCtx, turnId);
@@ -69,6 +67,7 @@ describe("Slack status of a core step", () => {
     const turnId = await runningTurn();
     const status = await showStepStatus(testApp(), harness.engineCtx, {
       turnId,
+      threadId: harness.threadId,
       inputs,
       loadingMessages: ["Thinking"],
     });
@@ -83,13 +82,14 @@ describe("Slack status of a core step", () => {
     const turnId = await runningTurn();
     const status = await showStepStatus(testApp(), harness.engineCtx, {
       turnId,
+      threadId: harness.threadId,
       inputs,
       loadingMessages: ["Thinking"],
     });
 
     await cancelTurns(
       harness.engineCtx,
-      (await findStoppableTurns(harness.engineCtx, harness.conversationId)).map(
+      (await findStoppableTurns(harness.engineCtx, harness.threadId)).map(
         (turn) => turn.turnId,
       ),
       [],
@@ -114,11 +114,10 @@ describe("Slack status of a core step", () => {
       clearTurnStatus(
         testApp(),
         harness.engineCtx,
-        { turnId: first.turnId, conversationId: harness.conversationId },
+        { turnId: first.turnId, threadId: harness.threadId },
         await findTurnInputs(harness.engineCtx, first.turnId),
       );
 
-    // A redelivery of the first Turn's end, while the second Turn works.
     await clearFirst();
     expect(statuses()).toEqual([]);
 

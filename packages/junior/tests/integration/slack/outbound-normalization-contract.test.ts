@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as Sentry from "@/chat/sentry";
-import { runWithConversationPrivacy } from "@/chat/conversation-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { SlackEntity } from "@/chat/slack/work-object";
 import {
@@ -61,8 +61,6 @@ describe("Slack contract: outbound normalization", () => {
     await client?.close();
   });
 
-  // An earlier file in the worker can end with a span still active. Its
-  // scope does not have this client, so bind the client to each test.
   beforeEach(() => {
     if (client) Sentry.setCurrentClient(client);
     spans.length = 0;
@@ -134,7 +132,7 @@ describe("Slack contract: outbound normalization", () => {
           entities,
         });
       const result = await (privacy
-        ? runWithConversationPrivacy(privacy, post)
+        ? runWithThreadPrivacy(privacy, post)
         : post());
       await client?.flush();
       expect(result.ts).toBe("1700000000.000200");
@@ -225,7 +223,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("passes block payloads with a top-level fallback text", async () => {
     const footer = buildSlackReplyFooter(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     await postSlackMessage(testApp(), {
@@ -269,9 +267,9 @@ describe("Slack contract: outbound normalization", () => {
             description: "Dashboard",
           },
           hooks: {
-            slackConversationLink(ctx) {
+            slackFooterLink(ctx) {
               return {
-                url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.conversationId)}`,
+                url: `https://junior.example.com/conversations/${encodeURIComponent(ctx.threadId)}`,
               };
             },
           },
@@ -279,7 +277,7 @@ describe("Slack contract: outbound normalization", () => {
       ],
     });
     const footer = buildSlackReplyFooter(app, {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     await postSlackMessage(app, {

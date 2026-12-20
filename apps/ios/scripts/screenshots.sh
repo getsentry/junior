@@ -1,6 +1,6 @@
 #!/bin/sh
 # Save screenshots of the app's main screens for pull request review. Needs
-# the mock MCP server (scripts/start-mock-server.sh).
+# the mock server (scripts/start-mock-server.sh).
 #
 #   scripts/screenshots.sh <out-dir> [portrait|landscape]
 #
@@ -16,22 +16,25 @@ usage() {
 out="$1"
 orientation="${2:-portrait}"
 scripts="$(dirname "$0")"
-conversation="/conversations/slack:CQA123:1770003600.000200"
+thread="/conversations/slack:CQA123:1770003600.000200"
+# Two people ask here; one has a profile photo.
+people="/conversations/slack:CQA456:1770025200.000700"
 
 set -- \
-  "conversations__dark|/|dark" \
-  "conversations__light|/|light" \
-  "conversation__dark|$conversation|dark" \
-  "conversation-details__dark|$conversation?details=1|dark" \
-  "conversation-rename__dark|$conversation?rename=1|dark" \
-  "conversation-rename__light|$conversation?rename=1|light" \
+  "threads__dark|/|dark" \
+  "threads__light|/|light" \
+  "thread__dark|$thread|dark" \
+  "thread-details__dark|$thread?details=1|dark" \
+  "thread-rename__dark|$thread?rename=1|dark" \
+  "thread-rename__light|$thread?rename=1|light" \
+  "thread-people__dark|$people|dark" \
   "inbox__dark|/inbox|dark" \
   "inbox-item__dark|/inbox?item=qa-rollout|dark" \
   "automations__dark|/automations|dark" \
   "automation__dark|/automations/scheduled-1|dark" \
   "drawer__dark|/?drawer=1|dark" \
   "settings__dark|/settings|dark" \
-  "changelog__dark|/settings?changelog=1|dark"
+  "changelog__dark|/?changelog=1|dark"
 
 case "$orientation" in
   portrait | landscape) ;;

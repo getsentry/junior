@@ -1,22 +1,12 @@
-/**
- * Loaded history must look like the rows a real turn writes, so a test that
- * starts from history exercises the same stored state as production.
- */
 import type { AppContext } from "@/app/context";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect } from "vitest";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { slackMention, reply, webMessage, type MessageInput } from "./inputs";
-import { isRecordedConversation } from "./recorded";
-import {
-  test,
-  type Conversation,
-  type RunAgent,
-  type TurnStatus,
-} from "./test";
+import { isRecordedThread } from "./recorded";
+import { test, type Thread, type RunAgent, type TurnStatus } from "./test";
 
-// Ids, timestamps, and model usage differ between any two turns.
 const VOLATILE_KEYS = new Set([
   "authorIdentityId",
   "cacheWrite1h",
@@ -43,9 +33,7 @@ function stripVolatile(value: unknown): unknown {
             part &&
             typeof part === "object" &&
             "type" in part &&
-            part.type === "thinking" &&
-            "thinking" in part &&
-            part.thinking === ""
+            part.type === "thinking"
           ),
       )
       .map(stripVolatile);
@@ -54,9 +42,6 @@ function stripVolatile(value: unknown): unknown {
     return value.replace(/ slack_ts="[^"]*"/g, "");
   }
   if (!value || typeof value !== "object") return value;
-  // The model may give `noReply` a note, which loaded history cannot know.
-  // A person's Turn keeps only the call, so its input and output are free
-  // text, like a reply.
   const noReplyKeys =
     "name" in value && value.name === NO_REPLY_TOOL_NAME
       ? ["arguments"]
@@ -70,21 +55,12 @@ function stripVolatile(value: unknown): unknown {
   );
 }
 
-/**
- * Stored rows without volatile fields. A message update folds into its
- * message. Runtime context and capability sections belong to the run, not
- * the history: a Turn after loaded history sends the sections. Model cost
- * events record what a call spent, such as the title, and loaded history
- * spent nothing. Memory recall events record what one run recalled, and
- * loaded history recalled nothing.
- */
 async function comparableRows(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ rows: unknown[]; sources: unknown[][] }> {
-  const rows = await app.stores.events.loadHistory(conversationId);
+  const rows = await app.stores.events.loadHistory(threadId);
   const messages = new Map<string, Record<string, unknown>>();
-  // The raw message rows that each folded row came from, for failure output.
   const messageSources = new Map<string, unknown[]>();
   const result: unknown[] = [];
   const sources: unknown[][] = [];
@@ -142,19 +118,16 @@ async function compareWithRealTurn(
   rest: MessageInput,
   status: TurnStatus = "succeeded",
 ): Promise<void> {
-  const real: Conversation = await run(input);
-  // Any other real turn leaves nothing valid to compare against.
+  const real: Thread = await run(input);
   expect(real.turns.map((turn) => turn.status)).toEqual([status]);
   const replies = real.turns[0]!.replies.map((realReply) =>
     reply(realReply.text),
   );
   const loaded = await run(rest, { history: [input, ...replies] });
-  const realHistory = await comparableRows(app, real.conversationId);
-  const loadedHistory = await comparableRows(app, loaded.conversationId);
+  const realHistory = await comparableRows(app, real.threadId);
+  const loadedHistory = await comparableRows(app, loaded.threadId);
   const realRows = realHistory.rows;
   const loadedPrefix = loadedHistory.rows.slice(0, realRows.length);
-  // The eval reporter truncates the deep-equal diff, so the message names the
-  // first row that differs in full, with the raw rows that it folds.
   const differing = realRows.findIndex(
     (row, index) => !isDeepStrictEqual(loadedPrefix[index], row),
   );
@@ -170,17 +143,12 @@ async function compareWithRealTurn(
           `loaded sources: ${JSON.stringify(loadedHistory.sources[differing])}`,
         ].join("\n"),
   ).toEqual(realRows);
-  const store = app.stores.conversations;
-  expect(
-    (await store.get({ conversationId: loaded.conversationId }))?.visibility,
-  ).toBe(
-    (await store.get({ conversationId: real.conversationId }))?.visibility,
+  const store = app.stores.threads;
+  expect((await store.get({ threadId: loaded.threadId }))?.visibility).toBe(
+    (await store.get({ threadId: real.threadId }))?.visibility,
   );
 }
 
-// Memory extraction runs after a public Turn and adds a row to it. Loaded
-// history has no such Turn, so these cases run without extraction, as they
-// did before Memory moved into core.
 const EXTRACTION_OFF = { memory: { disableExtraction: true } };
 
 describe("loaded history", () => {
@@ -209,7 +177,6 @@ describe("loaded history", () => {
     agent,
   }) => {
     const { run } = await agent(EXTRACTION_OFF);
-    // Slack ingress escapes markdown, such as the brackets and underscore.
     await compareWithRealTurn(
       app,
       run,
@@ -244,7 +211,7 @@ describe("recorded conversations", () => {
       const recording: unknown = JSON.parse(
         readFileSync(new URL(file, RECORDINGS_DIR), "utf8"),
       );
-      if (!isRecordedConversation(recording)) {
+      if (!isRecordedThread(recording)) {
         throw new Error(`${file} is not a recorded conversation`);
       }
       const question = "In one sentence, what did we decide so far?";

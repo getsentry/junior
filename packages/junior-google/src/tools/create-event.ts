@@ -70,12 +70,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   ...ownEventOutputFields,
 });
 
-/**
- * Derive a stable Calendar event id from the tool call.
- *
- * Google accepts client ids in base32hex (`a-v`, `0-9`). Hex is a subset, so a
- * retried tool call maps to the same event instead of a duplicate invite.
- */
 function calendarEventId(toolCallId: string | undefined): string {
   return createHash("sha256")
     .update(`junior-google:${toolCallId ?? randomUUID()}`)
@@ -83,7 +77,6 @@ function calendarEventId(toolCallId: string | undefined): string {
     .slice(0, 40);
 }
 
-/** Create an event on Junior's own calendar and invite the attendees. */
 export const createCalendarEventTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -92,9 +85,8 @@ export const createCalendarEventTool = definePluginTool({
     readOnlyHint: false,
   },
   description:
-    "Create a Google Calendar event organized by your own Google account and email invites to the attendees. Every event gets a Google Meet link. You can later change or cancel it. Use after the requester confirms the time, or when they already gave an exact time. Check the time with findMeetingTimes first unless the requester says to book it anyway. Only people in the company's Google Workspace domains can be invited.",
+    "Create a Google Calendar event organized by your own Google account and email invites to the attendees. Every event gets a Google Meet link. Guests can edit it in Google Calendar, and you can later change or cancel it. Use after the requester confirms the time, or when they already gave an exact time. Check the time with findMeetingTimes first unless the requester says to book it anyway. Only people in the company's Google Workspace domains can be invited.",
   inputSchema,
-  // Only people in the company's Workspace domains can be invited.
   describeProposal(input) {
     const optional = input.optional_attendees.length
       ? ` (optional: ${input.optional_attendees.join(", ")})`
@@ -149,7 +141,7 @@ export const createCalendarEventTool = definePluginTool({
         },
         ...(input.description ? { description: input.description } : undefined),
         end: { dateTime: input.end, timeZone },
-        guestsCanModify: false,
+        guestsCanModify: true,
         id: eventId,
         ...(input.location ? { location: input.location } : undefined),
         ...(input.repeat
@@ -169,7 +161,6 @@ export const createCalendarEventTool = definePluginTool({
     let created = true;
     let event = response;
     if (response.status === 409) {
-      // A retry of the same tool call already created this event.
       created = false;
       event = await googleApiRequest(ctx, {
         operation: "google.calendar.event.get",

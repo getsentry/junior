@@ -32,7 +32,7 @@ pnpm add @sentry/junior @sentry/junior-notion
 Add the plugin to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { notionPlugin } from "@sentry/junior-notion";
 
 export const plugins = defineJuniorPlugins([notionPlugin()]);
@@ -103,7 +103,7 @@ admin connects the account again.
 
 ## Link cards
 
-A Notion page or database link in a dashboard conversation shows as a card
+A Notion page or database link in a dashboard Thread shows as a card
 with its title, emoji, first paragraph, last edit time, and cover. Junior
 reads the page with the viewer's own Notion connection, so only a viewer who
 can open the page in Notion sees the card. Other viewers see what Notion

@@ -13,7 +13,6 @@ import {
   WORKSPACES_TOOL_SOURCE,
 } from "../tool-support";
 
-/** Static definition of `createWorkspace` for these repository providers. */
 export function createWorkspaceToolDefinition(
   providers: [string, ...string[]],
 ) {
@@ -24,11 +23,9 @@ export function createWorkspaceToolDefinition(
     source: WORKSPACES_TOOL_SOURCE,
     approvalMode: "review",
     describeProposal: (input) => describeWorkspaceWrite("Create", input),
-    // Workspace recipes are read only by Junior in this organization.
     guardian: ({ name }) => ({
       target: { ref: `Workspace ${name}`, audience: "internal" },
     }),
-    executionMode: "sequential",
     annotations: {
       destructiveHint: false,
       idempotentHint: false,
@@ -44,7 +41,6 @@ export function createWorkspaceToolDefinition(
   });
 }
 
-/** Build `createWorkspace` for these repository providers. */
 export function createWorkspaceTool(
   app: Pick<
     AppContext,

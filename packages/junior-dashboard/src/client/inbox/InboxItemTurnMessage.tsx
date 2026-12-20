@@ -1,6 +1,6 @@
 import {
-  conversationEventPageSchema,
-  type ConversationReportEvent,
+  threadEventPageSchema,
+  type ThreadReportEvent,
   type InboxItemPayload,
 } from "@sentry/junior/api/schema";
 import { useQuery } from "@tanstack/react-query";
@@ -9,23 +9,19 @@ import { createContext, use } from "react";
 import { agentNamePossessive } from "../agentName";
 import { ClampedDisplayText } from "../display-text/DisplayText";
 import { fetchDashboardJson } from "../http";
-import { itemConversationId } from "./inboxItemFormat";
+import { itemThreadId } from "./inboxItemFormat";
 
-/** The last message that Junior sent in a Turn. */
-type TurnMessage = Pick<ConversationReportEvent, "mentions"> & {
+type TurnMessage = Pick<ThreadReportEvent, "mentions"> & {
   messageId: string;
   text: string;
 };
 
-// The last message Junior sent in the Turn, from its start to its end, with
-// the people it mentions. The page starts around the Turn's start, so a very
-// long Turn can end past it.
 function turnLastMessage(
-  events: readonly ConversationReportEvent[],
+  events: readonly ThreadReportEvent[],
   turnId: string,
 ): TurnMessage | undefined {
   let inTurn = false;
-  let message: ConversationReportEvent | undefined;
+  let message: ThreadReportEvent | undefined;
   for (const event of events) {
     const { data } = event;
     if (data.type === "turn_lifecycle" && data.turnId === turnId) {
@@ -44,34 +40,23 @@ function turnLastMessage(
     : undefined;
 }
 
-/**
- * The Events that the transcript has loaded. A card in the transcript takes
- * its Turn's message from them, so it reads nothing and does not grow late.
- */
 export const TranscriptEvents = createContext<
-  readonly ConversationReportEvent[] | undefined
+  readonly ThreadReportEvent[] | undefined
 >(undefined);
 
-/**
- * Read the last message of the Turn that added the item. Out of the
- * transcript, it reads the page of events around that Turn, and is
- * undefined until then or when the read fails. Callers share one read.
- */
 export function useInboxItemTurnMessage(
   item: InboxItemPayload,
 ): TurnMessage | undefined {
-  const conversationId = itemConversationId(item);
+  const threadId = itemThreadId(item);
   const turnId = item.addedByTurnId;
   const transcriptEvents = use(TranscriptEvents);
   const { data: read } = useQuery({
-    enabled: Boolean(!transcriptEvents && conversationId && turnId),
-    // Not under ["dashboard", "conversations"]: every key there is a feed,
-    // and the feed updates read each one as a feed.
-    queryKey: ["dashboard", "conversation-turn", conversationId, turnId],
+    enabled: Boolean(!transcriptEvents && threadId && turnId),
+    queryKey: ["dashboard", "conversation-turn", threadId, turnId],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
-        conversationEventPageSchema,
-        `/api/conversations/${encodeURIComponent(conversationId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
+        threadEventPageSchema,
+        `/api/threads/${encodeURIComponent(threadId!)}/events?${new URLSearchParams({ turn: turnId! })}`,
         signal,
       ),
     retry: false,
@@ -83,11 +68,6 @@ export function useInboxItemTurnMessage(
     : read;
 }
 
-/**
- * The last message of the Turn that asked a question, on its card in the
- * Inbox and in the phone sheet. It shows about 12 lines, then Show more,
- * and nothing until it is read.
- */
 export function InboxItemTurnMessage(props: { item: InboxItemPayload }) {
   const message = useInboxItemTurnMessage(props.item);
   if (!message) return null;
@@ -109,11 +89,6 @@ export function InboxItemTurnMessage(props: { item: InboxItemPayload }) {
   );
 }
 
-/**
- * The text of a reply notice: the reply in full, from its Turn's message,
- * with about 12 lines, then Show more. The notice holds only a short
- * preview, which shows until the read lands or when it fails.
- */
 export function ReplyNoticeText(props: {
   item: InboxItemPayload;
   label: string;

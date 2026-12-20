@@ -1,0 +1,124 @@
+import * as z from "zod";
+import type { AppContext } from "@/app/context-types";
+import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
+import type { ThreadEvent } from "@/threads/history";
+import { canAccessThread, readThreadAccessFromSql } from "./access";
+import { readFirstHumanMessageTexts } from "./first-message";
+import { readIdentityActors } from "./participants";
+import { readThreadRecordsFromSql } from "./record";
+import type { AgentMessagePeer } from "./schema/thread";
+import { threadSummaryFromStoredThread } from "./summary";
+
+const MESSAGE_AGENT_TOOL_NAME = "messageAgent";
+
+const receivedMetaSchema = z.object({
+  eventType: z.string().refine(isAgentMessageEventType),
+  eventIdentifier: z.string().min(1),
+  senderIdentityId: z.string().min(1).optional(),
+});
+
+const assistantContentSchema = z.object({
+  type: z.literal("assistant_message"),
+  content: z.array(z.unknown()),
+});
+
+const messageAgentCallSchema = z.object({
+  type: z.literal("toolCall"),
+  name: z.literal(MESSAGE_AGENT_TOOL_NAME),
+  arguments: z.object({ to: z.string().min(1) }),
+});
+
+type PeerRef = { threadId: string; senderIdentityId?: string };
+
+function eventPeerRefs(event: ThreadEvent): PeerRef[] {
+  const { data } = event;
+  if (data.type === "message") {
+    const meta = receivedMetaSchema.safeParse(data.meta).data;
+    return meta
+      ? [
+          {
+            threadId: meta.eventIdentifier,
+            ...(meta.senderIdentityId
+              ? { senderIdentityId: meta.senderIdentityId }
+              : undefined),
+          },
+        ]
+      : [];
+  }
+  const content = assistantContentSchema.safeParse(data).data?.content ?? [];
+  return content.flatMap((part) => {
+    const call = messageAgentCallSchema.safeParse(part).data;
+    return call ? [{ threadId: call.arguments.to }] : [];
+  });
+}
+
+export async function readAgentMessagePeers(
+  app: Pick<AppContext, "sql">,
+  threadId: string,
+  events: readonly ThreadEvent[],
+): Promise<Map<number, AgentMessagePeer[]>> {
+  const refsBySeq = new Map(
+    events.flatMap((event) => {
+      const refs = eventPeerRefs(event);
+      return refs.length > 0 ? [[event.seq, refs] as const] : [];
+    }),
+  );
+  if (refsBySeq.size === 0) return new Map();
+  const refs = [...refsBySeq.values()].flat();
+  const ids = [
+    ...new Set(refs.map((ref) => ref.threadId).filter((id) => id !== threadId)),
+  ];
+  const identityIds = [
+    ...new Set(refs.flatMap((ref) => ref.senderIdentityId ?? [])),
+  ];
+  const db = app.sql.db();
+  const [access, records, actors] = await Promise.all([
+    readThreadAccessFromSql(db, [threadId, ...ids]),
+    readThreadRecordsFromSql(db, ids),
+    readIdentityActors(db, identityIds),
+  ]);
+  const self = access.get(threadId);
+  const peerRecords = [...records.values()].filter((record) => {
+    const target = access.get(record.conversation.threadId);
+    return (
+      self &&
+      target &&
+      target.rootThreadId !== self.rootThreadId &&
+      canAccessThread({ requester: self, target })
+    );
+  });
+  const threads = peerRecords.map((record) => record.conversation);
+  const [automationTitles, firstHumanMessageTexts] = await Promise.all([
+    readAutomationTitlesByThreadId(app, threads),
+    readFirstHumanMessageTexts(db, threads),
+  ]);
+  const peers = new Map(
+    peerRecords.map((record) => {
+      const id = record.conversation.threadId;
+      const summary = threadSummaryFromStoredThread({
+        access: { ...access.get(id)!, canViewPrivateContent: true },
+        automationTitle: automationTitles.get(id),
+        conversation: record.conversation,
+        durationMs: 0,
+        firstHumanMessageText: firstHumanMessageTexts.get(id),
+        status: record.status,
+        turnActive: record.turnActive,
+      });
+      return [id, { threadId: id, title: summary.displayTitle }];
+    }),
+  );
+  return new Map(
+    [...refsBySeq].flatMap(([seq, eventRefs]) => {
+      const eventPeers = eventRefs.flatMap((ref): AgentMessagePeer[] => {
+        const peer = peers.get(ref.threadId);
+        if (!peer) return [];
+        const actor = ref.senderIdentityId
+          ? actors.get(ref.senderIdentityId)
+          : undefined;
+        return [actor ? { ...peer, actor } : peer];
+      });
+      return eventPeers.length > 0 ? [[seq, eventPeers] as const] : [];
+    }),
+  );
+}

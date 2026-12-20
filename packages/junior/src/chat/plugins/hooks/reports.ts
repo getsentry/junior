@@ -1,4 +1,3 @@
-/** Plugin operational and profile reports. */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginReadState,
@@ -7,7 +6,7 @@ import type {
   PluginOperationalTone,
   User,
 } from "@sentry/junior-plugin-api";
-import { createPluginConversationEventStats } from "@/chat/plugins/conversation-event-stats";
+import { createPluginThreadEventStats } from "@/chat/plugins/thread-event-stats";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
@@ -309,7 +308,6 @@ function failedOperationalReport(args: {
   };
 }
 
-/** Collect read-only operational summaries exposed by plugins. */
 export async function getPluginOperationalReports(
   app: Pick<
     AppContext,
@@ -327,11 +325,7 @@ export async function getPluginOperationalReports(
         (() =>
           hook({
             ...basePluginContext(app, plugin),
-            eventStats: createPluginConversationEventStats(
-              app,
-              plugin,
-              () => nowMs,
-            ),
+            eventStats: createPluginThreadEventStats(app, plugin, () => nowMs),
             nowMs,
             state: pluginReadState(
               createPluginState(app, plugin.manifest.name),
@@ -365,7 +359,6 @@ export async function getPluginOperationalReports(
   return reports;
 }
 
-/** Collect person-scoped plugin reports for one profile subject. */
 export async function getPluginProfileReports(
   app: Pick<
     AppContext,
@@ -416,7 +409,6 @@ export async function getPluginProfileReports(
       log.error("Plugin profile report failed", {
         error: error instanceof Error ? error.message : String(error),
       });
-      // Keep profile usable when one plugin fails; skip the failed card.
     }
   }
   return reports;

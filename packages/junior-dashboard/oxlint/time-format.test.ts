@@ -14,7 +14,6 @@ new RuleTester({
   valid: [
     `const label = formatTime(value, { month: "short" });`,
     "const parts = dateTimeFormat({ timeZone }).formatToParts(time);",
-    // Numbers are not time labels.
     `const count = total.toLocaleString("en-US");`,
     `const total = new Intl.NumberFormat("en-US").format(count);`,
   ],

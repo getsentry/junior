@@ -10,8 +10,8 @@ import { codePersonReportSchema } from "@/api/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { recordCodeChange } from "@/chat/code/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
@@ -33,7 +33,6 @@ function viewerApi(app: AppContext, email: string) {
 }
 
 describe("people code API", () => {
-  // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
@@ -49,7 +48,7 @@ describe("people code API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:alice",
+        threadId: "slack:C1:alice",
         destination: {
           platform: "slack",
           teamId: "T1",
@@ -67,7 +66,7 @@ describe("people code API", () => {
         nowMs: Date.parse("2026-08-20T10:00:00.000Z"),
       });
       await store.recordActivity({
-        conversationId: "slack:C1:bob",
+        threadId: "slack:C1:bob",
         destination: {
           platform: "slack",
           teamId: "T1",
@@ -86,7 +85,7 @@ describe("people code API", () => {
       });
 
       const aliceChange = {
-        conversationIds: ["slack:C1:alice"],
+        threadIds: ["slack:C1:alice"],
         mergedAt: new Date("2026-08-22T12:00:00.000Z"),
         number: 11,
         openedAt: new Date("2026-08-20T12:00:00.000Z"),
@@ -100,7 +99,7 @@ describe("people code API", () => {
         updatedAt: new Date("2026-08-22T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       const bobChange = {
-        conversationIds: ["slack:C1:bob"],
+        threadIds: ["slack:C1:bob"],
         number: 12,
         openedAt: new Date("2026-08-21T12:00:00.000Z"),
         providerId: "change-bob",
@@ -113,7 +112,7 @@ describe("people code API", () => {
         updatedAt: new Date("2026-08-21T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       const aliceStaleChange = {
-        conversationIds: ["slack:C1:alice"],
+        threadIds: ["slack:C1:alice"],
         number: 10,
         openedAt: new Date("2026-05-01T12:00:00.000Z"),
         providerId: "change-alice-stale",
@@ -125,7 +124,6 @@ describe("people code API", () => {
         title: "Alice stale change",
         updatedAt: new Date("2026-05-01T12:00:00.000Z"),
       } satisfies CodeChangeInput;
-      // Updated last, but opened after the stale change's latest activity.
       const aliceFreshChange = {
         ...aliceStaleChange,
         number: 13,
@@ -134,8 +132,6 @@ describe("people code API", () => {
         title: "Alice fresh change",
         updatedAt: new Date("2026-08-24T08:00:00.000Z"),
       } satisfies CodeChangeInput;
-      // Bob's Conversation opened it, but Alice asked for it, as in a Thread
-      // that someone else started.
       const alice = await resolveViewerUserFromSql(
         app,
         fixture.sql.db(),
@@ -159,7 +155,6 @@ describe("people code API", () => {
         identityIds: [alice!.identities[0]!.id],
         providerId: aliceRequestedChange.providerId,
       });
-      // A later update keeps the requesters.
       await recordCodeChange(fixture.sql.db(), "github", {
         ...aliceRequestedChange,
         updatedAt: new Date("2026-08-23T13:00:00.000Z"),
@@ -169,7 +164,6 @@ describe("people code API", () => {
         ...activity,
         at: new Date("2026-08-23T09:00:00.000Z"),
       });
-      // Late webhook deliveries do not move activity back in time.
       await codeChanges.recordActivity({
         ...activity,
         at: new Date("2026-08-01T09:00:00.000Z"),
@@ -190,7 +184,6 @@ describe("people code API", () => {
         mergeRate: 1,
         open: 3,
       });
-      // Open changes come first, longest idle first, by activity or opening.
       expect(report.changes).toEqual([
         expect.objectContaining({
           lastActivityAt: "2026-08-23T09:00:00.000Z",
@@ -215,7 +208,6 @@ describe("people code API", () => {
         merged: 1,
       });
 
-      // A person with no User gets an empty report.
       const unknown = await viewerApi(app, "alice@example.com").request(
         "http://localhost/api/people/nobody@example.com/code",
       );
@@ -249,7 +241,7 @@ describe("people code API", () => {
       const nowMs = Date.now();
       await store.recordActivity({
         actor,
-        conversationId: "slack:C1:fix",
+        threadId: "slack:C1:fix",
         nowMs: nowMs - 3_000,
         destination: channel,
         source: "slack",
@@ -258,7 +250,7 @@ describe("people code API", () => {
       });
       await store.recordActivity({
         actor,
-        conversationId: "slack:D1:secret",
+        threadId: "slack:D1:secret",
         nowMs: nowMs - 2_000,
         destination: { channelId: "D1", platform: "slack", teamId: "T1" },
         source: "slack",
@@ -267,7 +259,7 @@ describe("people code API", () => {
       });
       await store.recordActivity({
         actor,
-        conversationId: "agent-dispatch:sweep-run",
+        threadId: "agent-dispatch:sweep-run",
         destination: channel,
         nowMs: nowMs - 1_000,
         title: "Dependency sweep run",
@@ -302,19 +294,18 @@ describe("people code API", () => {
           timezone: "UTC",
         },
         status: "active",
-        // Untitled, so it is named from its task.
         task: { kind: "instruction", instruction: "Bump dependencies." },
         updatedAtMs: nowMs,
       });
       await recordAutomationExecution(app, "sched_sweep", {
-        conversationId: "agent-dispatch:sweep-run",
+        threadId: "agent-dispatch:sweep-run",
         executionId: "sweep-run",
         nowMs,
         status: "completed",
       });
-      const change = (number: number, ...conversationIds: string[]) =>
+      const change = (number: number, ...threadIds: string[]) =>
         ({
-          conversationIds,
+          threadIds,
           number,
           openedAt: new Date(nowMs - number * 60_000),
           providerId: `change-${number}`,
@@ -341,7 +332,6 @@ describe("people code API", () => {
         "github",
         change(3, "agent-dispatch:sweep-run"),
       );
-      // The earliest Conversation is the source, not the first id.
       await recordCodeChange(
         fixture.sql.db(),
         "github",
@@ -362,7 +352,6 @@ describe("people code API", () => {
             .changes.map((entry) => [entry.number, entry.stack]),
         );
 
-      // A participant reads the private source too.
       expect(await stacks(viewerApi(app, "alice@example.com"))).toEqual({
         1: {
           id: "slack:C1:fix",
@@ -385,8 +374,6 @@ describe("people code API", () => {
           title: "Fix the flaky deploy",
         },
       });
-      // Anyone else gets no stack for a private source, so its title stays
-      // hidden.
       expect(
         (await stacks(viewerApi(app, "bob@example.com")))[2],
       ).toBeUndefined();

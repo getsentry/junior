@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import { authenticateApiBearerToken } from "@/api/oauth/api-token";
+import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
 import {
   approveMcpClient,
@@ -21,8 +22,9 @@ import {
   requestMcpTokens,
   submitMcpConsent,
   withMcpClient,
+  withModernMcpClient,
 } from "../../../fixtures/mcp-http";
-import { seedMcpConversation } from "../../../fixtures/mcp-tools";
+import { seedMcpThread } from "../../../fixtures/mcp-tools";
 import {
   MCP_CLIENT_ID,
   MCP_CLIENT_NAME,
@@ -35,7 +37,6 @@ const testApp = useAppContext();
 const ALL_SCOPES =
   "conversations:read conversations:manage conversations:write inbox_items:read automations:read automations:manage automations:write";
 
-/** Send a raw `tools/list` request with one bearer token. */
 async function listTools(app: Hono, token: string): Promise<Response> {
   return await app.request(MCP_TEST_URL, {
     method: "POST",
@@ -48,7 +49,6 @@ async function listTools(app: Hono, token: string): Promise<Response> {
   });
 }
 
-/** A JSON schema node of a listed tool input. */
 type SchemaNode = {
   anyOf?: SchemaNode[];
   const?: unknown;
@@ -58,14 +58,11 @@ type SchemaNode = {
   properties?: Record<string, SchemaNode>;
 };
 
-/** Find the input fields that a client sees with no description. */
 function undescribedFields(node: SchemaNode, path: string): string[] {
   const branches = [...(node.anyOf ?? []), ...(node.oneOf ?? [])];
   const fields = Object.entries(node.properties ?? {}).flatMap(
     ([key, field]) => {
       const fieldPath = `${path}.${key}`;
-      // A discriminator names itself, and a nullable field holds its
-      // description in the non-null branch.
       const described =
         field.const !== undefined ||
         field.description !== undefined ||
@@ -104,13 +101,13 @@ describe("remote MCP HTTP", () => {
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
     const pkce = createPkce();
-    await seedMcpConversation(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+    await seedMcpThread(testApp(), {
+      threadId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
-    await seedMcpConversation(testApp(), {
-      conversationId: "slack:C123:1700000000.000200",
+    await seedMcpThread(testApp(), {
+      threadId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",
     });
@@ -161,7 +158,7 @@ describe("remote MCP HTTP", () => {
     });
     const tokens = (await issued.json()) as McpTokenBody;
     const listed = await withMcpClient(app, tokens.access_token, (client) =>
-      client.callTool({ name: "searchConversations", arguments: {} }),
+      client.callTool({ name: "searchThreads", arguments: {} }),
     );
     const rotated = await refresh(app, tokens.refresh_token);
     const rotatedTokens = (await rotated.json()) as McpTokenBody;
@@ -170,7 +167,7 @@ describe("remote MCP HTTP", () => {
       rotatedTokens.access_token,
       (client) =>
         client.callTool({
-          name: "searchConversations",
+          name: "searchThreads",
           arguments: { q: "roadmap" },
         }),
     );
@@ -195,10 +192,8 @@ describe("remote MCP HTTP", () => {
       client_id_metadata_document_supported: true,
     });
     expect(page.status).toBe(200);
-    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME}`);
+    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME} to Junior`);
     expect(page.html).toContain("mcp-client.example.test");
-    // The form posts only to Junior. The redirect page navigates onward, so
-    // later hops from the client callback are not form redirects.
     expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
     expect(approved.status).toBe(200);
@@ -226,16 +221,54 @@ describe("remote MCP HTTP", () => {
       token_type: "Bearer",
     });
     expect(listed.structuredContent).toEqual({
-      conversations: [
+      threads: [
         expect.objectContaining({
-          conversationId: "slack:C123:1700000000.000100",
+          threadId: "slack:C123:1700000000.000100",
         }),
       ],
     });
     expect(rotated.status).toBe(200);
     expect(rotatedTokens.refresh_token).not.toBe(tokens.refresh_token);
     expect(rotatedSearch).toMatchObject({
-      structuredContent: { conversations: [] },
+      structuredContent: { threads: [] },
+    });
+  });
+
+  it("serves a 2026-07-28 client the same tools as a 2025 client", async () => {
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    await seedMcpThread(testApp(), {
+      threadId: "slack:C123:1700000000.000100",
+      email: MCP_TEST_VIEWER,
+      title: "Viewer launch plan",
+    });
+    const token = await connectMcpClient(
+      app,
+      MCP_TEST_VIEWER,
+      "conversations:read",
+    );
+    const { modernTools, searched, protocolVersion } =
+      await withModernMcpClient(app, token, async (client) => ({
+        modernTools: (await client.listTools()).tools.map((tool) => tool.name),
+        searched: await client.callTool({
+          name: "searchThreads",
+          arguments: {},
+        }),
+        protocolVersion: client.getNegotiatedProtocolVersion(),
+      }));
+    const legacyTools = await withMcpClient(app, token, async (legacy) =>
+      (await legacy.listTools()).tools.map((tool) => tool.name),
+    );
+
+    expect(protocolVersion).toBe("2026-07-28");
+    expect(modernTools.sort()).toEqual(legacyTools.sort());
+    expect(searched.structuredContent).toEqual({
+      threads: [
+        expect.objectContaining({
+          threadId: "slack:C123:1700000000.000100",
+        }),
+      ],
     });
   });
 
@@ -272,10 +305,8 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
 
-    expect(page.html).toContain("Connect iOS app");
-    expect(page.html).toContain("junior.sentry.dev");
-    // Safari can ignore a meta refresh to a custom scheme, so the app keeps
-    // the 303, and the browser checks it against `form-action`.
+    expect(page.html).toContain("You’re connecting to Junior for iOS");
+    expect(page.html).not.toContain("junior.sentry.dev");
     expect(approved.status).toBe(303);
     expect(page.contentSecurityPolicy).toMatch(
       /form-action 'self' junior-ios:$/,
@@ -285,6 +316,125 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
+  });
+
+  it("gives only Junior's iOS app a token for the REST API, which MCP rejects", async () => {
+    const { app, context } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    const pkce = createPkce();
+    const [redirectUri] = JUNIOR_IOS_CLIENT.redirectUris;
+    const apiResource = `${MCP_TEST_ORIGIN}/api`;
+    const resourceMetadata = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api`,
+    );
+    expect(await resourceMetadata.json()).toEqual({
+      authorization_servers: [`${MCP_TEST_ORIGIN}/api/oauth`],
+      bearer_methods_supported: ["header"],
+      resource: apiResource,
+      scopes_supported: ["api"],
+    });
+
+    const authorize = await app.request(
+      mcpAuthorizeUrl(
+        {
+          client_id: JUNIOR_IOS_CLIENT.clientId,
+          code_challenge: pkce.challenge,
+          redirect_uri: redirectUri ?? "",
+          resource: apiResource,
+          scope: "api",
+        },
+        "/api/oauth/authorize",
+      ),
+    );
+    const consentUrl = authorize.headers.get("location") ?? "";
+    const page = await openMcpConsentPage(app, consentUrl, MCP_TEST_VIEWER);
+    const approved = await submitMcpConsent(app, {
+      consentUrl,
+      csrf: page.csrf ?? "",
+      email: MCP_TEST_VIEWER,
+      referrerPolicy: page.referrerPolicy,
+    });
+    const issued = await requestMcpTokens(
+      app,
+      {
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        code: (await readMcpCallback(approved)).searchParams.get("code") ?? "",
+        code_verifier: pkce.verifier,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri ?? "",
+        resource: apiResource,
+      },
+      "/api/oauth/token",
+    );
+    const tokens = (await issued.json()) as McpTokenBody;
+    const refreshed = await requestMcpTokens(
+      app,
+      {
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        resource: apiResource,
+      },
+      "/api/oauth/token",
+    );
+    const mcpRefresh = await requestMcpTokens(app, {
+      client_id: JUNIOR_IOS_CLIENT.clientId,
+      grant_type: "refresh_token",
+      refresh_token: tokens.refresh_token,
+    });
+    const { access_token: accessToken } =
+      (await refreshed.json()) as McpTokenBody;
+    const request = new Request(`${MCP_TEST_ORIGIN}/api/threads`);
+    const otherClient = await app.request(
+      mcpAuthorizeUrl(
+        {
+          client_id: MCP_CLIENT_ID,
+          code_challenge: pkce.challenge,
+          redirect_uri: MCP_TEST_REDIRECT_URI,
+          resource: apiResource,
+          scope: "api",
+        },
+        "/api/oauth/authorize",
+      ),
+    );
+    const apiAtMcp = await app.request(
+      mcpAuthorizeUrl({
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        code_challenge: pkce.challenge,
+        redirect_uri: redirectUri ?? "",
+        resource: apiResource,
+        scope: "api",
+      }),
+    );
+    const metadata = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/oauth-authorization-server/api/oauth`,
+    );
+
+    expect(await metadata.json()).toMatchObject({
+      issuer: `${MCP_TEST_ORIGIN}/api/oauth`,
+      authorization_endpoint: `${MCP_TEST_ORIGIN}/api/oauth/authorize`,
+      token_endpoint: `${MCP_TEST_ORIGIN}/api/oauth/token`,
+      scopes_supported: ["api"],
+    });
+    expect(mcpRefresh.status).toBe(400);
+    expect(
+      new URL(apiAtMcp.headers.get("location") ?? "").searchParams.get("error"),
+    ).toBe("invalid_target");
+
+    expect(page.html).toContain(
+      "with the same access you have in the dashboard",
+    );
+    expect(tokens.scope).toBe("api");
+    expect(
+      await authenticateApiBearerToken(context, request, accessToken),
+    ).toBe(MCP_TEST_VIEWER);
+    expect((await listTools(app, accessToken)).status).toBe(401);
+    expect(
+      new URL(otherClient.headers.get("location") ?? "").searchParams.get(
+        "error",
+      ),
+    ).toBe("unauthorized_client");
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {
@@ -389,7 +539,6 @@ describe("remote MCP HTTP", () => {
     const rotatedOnce = (await (
       await refresh(app, second.refresh_token)
     ).json()) as McpTokenBody;
-    // A concurrent refresh by another client process loses without logout.
     const racedRefresh = await refresh(app, second.refresh_token);
     const rotated = (await (
       await refresh(app, rotatedOnce.refresh_token)
@@ -453,7 +602,6 @@ describe("remote MCP HTTP", () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    // An empty scope asks for every scope.
     const everyScope = await approveMcpClient(app, MCP_TEST_VIEWER, "");
     const everyTokens = (await (
       await exchangeMcpCode(app, everyScope)
@@ -489,37 +637,41 @@ describe("remote MCP HTTP", () => {
     expect(everyTokens.scope).toBe(ALL_SCOPES);
     expect(await toolNames(everyTokens.access_token)).toEqual([
       "activateAutomationVersion",
-      "archiveConversations",
+      "archiveThreads",
       "cancelQueuedMessages",
       "createAutomation",
-      "createConversation",
+      "createSpace",
+      "createThread",
       "deleteAutomation",
       "getAutomation",
-      "getConversation",
+      "getCurrentUser",
       "getInboxItem",
-      "joinConversation",
-      "leaveConversation",
+      "getThread",
+      "joinThread",
+      "leaveThread",
       "listAutomationRuns",
       "listAutomationVersions",
-      "listConversationMessages",
-      "markConversationRead",
-      "pinConversation",
+      "listThreadMessages",
+      "markThreadRead",
+      "pinThread",
+      "removeSpace",
       "runAutomationNow",
       "searchAutomations",
-      "searchConversations",
       "searchInboxItems",
+      "searchThreads",
       "sendMessage",
       "setAutomationLifecycle",
-      "setConversationAutoArchive",
-      "stopConversation",
+      "setThreadAutoArchive",
+      "stopThread",
       "updateAutomation",
-      "updateConversation",
       "updateSpace",
+      "updateThread",
     ]);
     expect(await toolNames(readOnly)).toEqual([
-      "getConversation",
-      "listConversationMessages",
-      "searchConversations",
+      "getCurrentUser",
+      "getThread",
+      "listThreadMessages",
+      "searchThreads",
     ]);
     expect(
       new URL(invalidScope.headers.get("location") ?? "").searchParams.get(
@@ -566,7 +718,6 @@ describe("remote MCP HTTP", () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
-    // An empty scope asks for every scope, so every tool is listed.
     const tokens = (await (
       await exchangeMcpCode(
         app,

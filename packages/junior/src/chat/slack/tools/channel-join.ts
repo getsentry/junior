@@ -31,14 +31,12 @@ export const slackChannelJoinToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that joins one public Slack channel. */
 export function createSlackChannelJoinTool(
   app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,
 ) {
   return zodTool({
     ...slackChannelJoinToolDefinition,
-    // The channel's audience. A channel that does not resolve is `world`.
     guardian: async ({ channel_id }) => {
       const channelId = await resolveSlackChannelRef(app, {
         field: "channel_id",

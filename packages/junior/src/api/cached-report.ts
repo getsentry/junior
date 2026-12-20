@@ -7,19 +7,10 @@ import { withLock } from "@/chat/state/locks";
 import type { WaitUntilFn } from "@/handlers/types";
 
 const CACHE_NAMESPACE = "core";
-// A report read can take longer than the cache's own 10-second load wait.
-// A caller that waits longer than this reads the report itself.
 const RELOAD_WAIT_MS = 30_000;
 
-/**
- * Create a reader for one report that is the same for every viewer. A cached
- * report is served until `keepMs` after its read. After `freshMs`, a request
- * also starts a background refresh. With no cached report, one request reads
- * it and the others wait for that read.
- */
 export function createCachedReport<T, const N extends string>(source: {
   freshMs: number;
-  /** After this, a request reads the report again before it answers. */
   keepMs: number;
   key: string;
   read: (app: AppContext) => Promise<T>;
@@ -39,10 +30,6 @@ export function createCachedReport<T, const N extends string>(source: {
     },
   });
 
-  /**
-   * Reload the report under one lock. A caller that gets the lock after
-   * another reload first reads the entry that it wrote.
-   */
   const reload = async (
     app: AppContext,
     usable: (cached: Cached) => boolean,
@@ -73,7 +60,6 @@ export function createCachedReport<T, const N extends string>(source: {
       {},
       async () => {
         try {
-          // A request that finds a reload running keeps the stale report.
           await reload(app, (cached) => Date.now() < cached.refreshAtMs, 0);
         } catch (error) {
           logException(error, source.refreshFailedEvent);
@@ -83,7 +69,6 @@ export function createCachedReport<T, const N extends string>(source: {
     );
 
   return ({ app, waitUntil }) =>
-    // Sentry's cache convention: one `cache.get` span per read, named by key.
     withSpan(
       source.key,
       "cache.get",
@@ -97,17 +82,13 @@ export function createCachedReport<T, const N extends string>(source: {
         if (parsed.success) {
           cached = parsed.data;
         } else {
-          // A missing entry, or one from an older report shape, is read once
-          // for all callers.
           const reloaded = await reload(app, () => true, RELOAD_WAIT_MS);
-          // The cache only saves work, so a stuck reload must not block this caller.
           cached = reloaded.acquired
             ? reloaded.value
             : (await loadReport(app)).value;
         }
         const now = Date.now();
         const stale = now >= cached.refreshAtMs;
-        // Reports are small, so serializing the entry again to size it is cheap.
         setSpanAttributes({
           "cache.hit": hit,
           "cache.item_size": Buffer.byteLength(JSON.stringify(cached)),

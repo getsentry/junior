@@ -53,7 +53,7 @@ describe("Workspace snapshot events", () => {
     expect(event.untrustedText).toBe(error);
   });
 
-  it("registers core snapshot events for catalog search and guidance", () => {
+  it("registers core snapshot events for catalog search and failure guidance", () => {
     const registration = workspaceSnapshotEvents();
     const catalog = buildEventCatalog(testApp());
 
@@ -70,7 +70,7 @@ describe("Workspace snapshot events", () => {
         WORKSPACE_SNAPSHOT_NAMESPACE,
         WORKSPACE_SNAPSHOT_READY_EVENT,
       ),
-    ).toContain("switchWorkspace");
+    ).toBeUndefined();
     expect(
       eventGuidance(
         catalog,

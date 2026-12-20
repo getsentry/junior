@@ -4,14 +4,13 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
 import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { buildConversationStatePatch } from "@/chat/state/conversation";
-import type { ThreadConversationState } from "@/chat/state/conversation";
-import { persistConversationMessages } from "@/conversations/messages";
+import { buildThreadStatePatch } from "@/chat/state/thread";
+import type { ThreadState } from "@/chat/state/thread";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
-export interface ThreadStatePatch {
-  conversation?: ThreadConversationState;
+interface ThreadStatePatch {
+  conversation?: ThreadState;
   sandboxRef?: SandboxRef | null | undefined;
 }
 
@@ -28,7 +27,7 @@ function buildThreadStatePayload(
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (patch.conversation) {
-    Object.assign(payload, buildConversationStatePatch(patch.conversation));
+    Object.assign(payload, buildThreadStatePatch(patch.conversation));
   }
   if (patch.sandboxRef !== undefined) {
     payload["app_sandbox_id"] = patch.sandboxRef?.id ?? "";
@@ -42,12 +41,6 @@ function buildThreadStatePayload(
   return payload;
 }
 
-/**
- * Merge a payload into thread scratch with Junior's TTL.
- *
- * Chat SDK state writes hardcode a 30-day TTL. This boundary owns Junior's
- * shorter retention policy for the same scratch keys.
- */
 async function mergePersistedState(
   app: { state: StateAdapter },
   key: string,
@@ -67,7 +60,6 @@ async function mergePersistedState(
   );
 }
 
-/** Extract persisted sandbox metadata from thread state payload. */
 export function getPersistedSandboxState(
   state: Record<string, unknown>,
 ): SandboxRef | undefined {
@@ -91,20 +83,18 @@ export function getPersistedSandboxState(
   };
 }
 
-/** Persist only the Redis-backed runtime scratch in a thread-state patch. */
 export async function persistThreadRuntimeState(
   app: { state: StateAdapter },
-  conversationId: string,
+  threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
   await mergePersistedState(
     app,
-    threadStateKey(conversationId),
+    threadStateKey(threadId),
     buildThreadStatePayload(patch),
   );
 }
 
-/** Load the persisted state payload for a thread without requiring a Chat singleton. */
 export async function getPersistedThreadState(
   app: { state: StateAdapter },
   threadId: string,
@@ -118,40 +108,6 @@ export async function getPersistedThreadState(
   );
 }
 
-/** Persist a thread-state patch by thread id without constructing a Chat thread. */
-export async function persistThreadStateById(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "conversationTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
-  threadId: string,
-  patch: ThreadStatePatch,
-): Promise<void> {
-  // The visible transcript is durable in SQL, keyed by the conversation id
-  // (which is the thread id here); keep it in sync at this id-based persist
-  // boundary so scratch and transcript never diverge.
-  if (patch.conversation) {
-    await persistConversationMessages(app, {
-      conversation: patch.conversation,
-      conversationId: threadId,
-    });
-  }
-
-  await mergePersistedState(
-    app,
-    threadStateKey(threadId),
-    buildThreadStatePayload(patch),
-  );
-}
-
-/** Load legacy Redis-backed channel state during the SQL cutover. */
 async function getLegacyChannelState(
   app: { state: StateAdapter },
   channelId: string,
@@ -165,11 +121,6 @@ async function getLegacyChannelState(
   );
 }
 
-/**
- * Resolve durable location configuration.
- *
- * Slack still reads the old channel-id Redis bag once during cutover.
- */
 export function getLocationConfigurationService(
   app: Pick<AppContext, "sql" | "state">,
   destination: Destination,

@@ -1,6 +1,3 @@
-// The answer of an Automation run's Turn, as main's worker handles it at the
-// Turn's end: `reply` posts to each answer Destination, and an Event Turn's
-// `reportBlocked` blocks the Automation.
 import type { AppContext } from "@/app/context-types";
 import {
   exactDestinationKey,
@@ -16,15 +13,15 @@ import { agentHistoryFromRow } from "@/core/history/rows";
 import { findTurnInputs, findTurnSource } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn } from "@/core/turn/state";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   answerDestinationsSchema,
   type TurnInputPayload,
 } from "./input-payload";
-import { readTurnConversation } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 type AnswerRow = Pick<EventRow, "type" | "schemaVersion" | "payload">;
 
@@ -32,28 +29,30 @@ type AnswerDestination = NonNullable<
   TurnInputPayload["answerDestinations"]
 >[number];
 
-// The `reply` that a tool result event records, if it is one.
-function eventReply(row: AnswerRow) {
+function eventAnswer(row: AnswerRow) {
   if (row.type !== "tool_result") {
     return undefined;
   }
   const data = agentHistoryFromRow(row);
-  const answer =
-    data.type === "tool_result"
-      ? readTurnAnswer([piMessageFromHistoryItem(data)])
-      : undefined;
+  return data.type === "tool_result"
+    ? readTurnAnswer([piMessageFromHistoryItem(data)])
+    : undefined;
+}
+
+function eventReply(row: AnswerRow) {
+  const answer = eventAnswer(row);
   return answer && "reply" in answer ? answer.reply : undefined;
 }
 
-/** The text of a `reply` answer's event, or undefined for any other event. */
-export function runAnswerReplyText(row: AnswerRow): string | undefined {
-  return eventReply(row)?.text;
+export function noReplyNoteText(row: AnswerRow): string | undefined {
+  const answer = eventAnswer(row);
+  return answer && "noReply" in answer ? answer.noReply.note : undefined;
 }
 
-/**
- * The completed Turn of a gated Conversation, whose answer `recordRunAnswer`
- * handles, or undefined for any other Turn.
- */
+export function runAnswerReplyText(row: AnswerRow): string | undefined {
+  return eventReply(row)?.text ?? noReplyNoteText(row);
+}
+
 export async function findRunAnswerTurn(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
@@ -66,40 +65,23 @@ export async function findRunAnswerTurn(
   if (turn?.state !== "completed" || !source) {
     return undefined;
   }
-  const { behavior } = await readTurnConversation(engineCtx, turn, { source });
+  const { behavior } = await readTurnThread(engineCtx, turn, { source });
   return behavior.gated ? { turn, source, behavior } : undefined;
 }
 
-/**
- * Handles the answer of a completed Turn on a gated Conversation. A `reply`
- * gets an outbox row for each answer Destination that ingress recorded, so a
- * detached Conversation skips an Event's reply as it skips any Event reply.
- * A rerun adds no second row, and the Automation stores its block once.
- */
-export async function recordRunAnswer(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+export async function recordRunAnswerRows(
   engineCtx: Pick<EngineContext, "executor">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
   const run = await findRunAnswerTurn(engineCtx, message.turnId);
   if (!run) {
     return;
   }
-  const { turn, source, behavior } = run;
+  const { turn, source } = run;
   const answer = readTurnAnswer(
     await loadTurnAgentHistory(engineCtx, turn.turnId),
   );
-  if (answer && "blocked" in answer) {
-    // A dispatch run's block is its dispatch outcome, as main's.
-    if (
-      source.kind === "event" &&
-      behavior.tools.reportBlocked === "automation"
-    ) {
-      await blockRunAutomation(app, turn.conversationId, answer.blocked);
-    }
-    return;
-  }
   if (!answer || !("reply" in answer)) {
     return;
   }
@@ -108,14 +90,14 @@ export async function recordRunAnswer(
     await executor
       .db()
       .select()
-      .from(juniorConversationEvents)
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.turnId, turn.turnId),
-          eq(juniorConversationEvents.type, "tool_result"),
+          eq(juniorThreadEvents.turnId, turn.turnId),
+          eq(juniorThreadEvents.type, "tool_result"),
         ),
       )
-      .orderBy(asc(juniorConversationEvents.seq))
+      .orderBy(asc(juniorThreadEvents.seq))
   ).find((candidate) => eventReply(candidate)?.toolCallId === toolCallId);
   if (!row) {
     return;
@@ -123,7 +105,7 @@ export async function recordRunAnswer(
   const destinations =
     (await answerDestinations(engineCtx, turn.turnId)) ??
     (source.kind === "event"
-      ? await locationDestinations(engineCtx, turn.conversationId)
+      ? await locationDestinations(engineCtx, turn.threadId)
       : []);
   await addOutboxRows(
     engineCtx,
@@ -136,11 +118,26 @@ export async function recordRunAnswer(
   );
 }
 
-/**
- * The places that the Turn's `reply` goes, in order, as ingress recorded them
- * on its first input. Undefined for an input from before ingress recorded
- * them.
- */
+export async function recordRunBlock(
+  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  engineCtx: Pick<EngineContext, "executor">,
+  message: { threadId: string; turnId: string },
+): Promise<void> {
+  const run = await findRunAnswerTurn(engineCtx, message.turnId);
+  if (
+    run?.source.kind !== "event" ||
+    run.behavior.tools.reportBlocked !== "automation"
+  ) {
+    return;
+  }
+  const answer = readTurnAnswer(
+    await loadTurnAgentHistory(engineCtx, run.turn.turnId),
+  );
+  if (answer && "blocked" in answer) {
+    await blockRunAutomation(app, run.turn.threadId, answer.blocked);
+  }
+}
+
 export async function answerDestinations(
   engineCtx: Pick<EngineContext, "executor">,
   turnId: string,
@@ -149,17 +146,15 @@ export async function answerDestinations(
   return answerDestinationsSchema.parse(input?.payload["answerDestinations"]);
 }
 
-// An Event input from before ingress recorded answer Destinations posts to
-// the Location that the Conversation has now, as the release before did.
 async function locationDestinations(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<AnswerDestination[]> {
   const [conversation] = await executor
     .db()
-    .select({ location: juniorConversations.location })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .select({ location: juniorThreads.location })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.threadId, threadId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

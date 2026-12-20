@@ -2,7 +2,7 @@
 import { bindPluginTools } from "@sentry/junior-testing/plugin-tool";
 import {
   PluginToolInputError,
-  type PluginArtifacts,
+  type PluginPublicImages,
 } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { googlePlugin } from "../src/index";
@@ -18,9 +18,8 @@ function slidesTools(
   responses: Response[],
   curlExitCode = 0,
   readableIds: readonly string[] = [DECK_ID],
-  /** Sandbox files by path. Any other path reads as the PNG stub. */
   files: Record<string, Uint8Array | null> = {},
-  artifacts?: PluginArtifacts,
+  publicImages?: PluginPublicImages,
 ) {
   const fetch = vi.fn();
   for (const response of responses) fetch.mockResolvedValueOnce(response);
@@ -33,7 +32,7 @@ function slidesTools(
     path in files ? (files[path] ?? null) : PNG,
   );
   const tools = bindPluginTools(googlePlugin().hooks!.tools!(), {
-    ...(artifacts ? { artifacts } : undefined),
+    ...(publicImages ? { publicImages } : undefined),
     egress: { fetch: withReadCheck(fetch, readableIds) },
     sandbox: { readFile, root: SANDBOX_ROOT, run, writeFile: vi.fn() },
     users: {
@@ -47,7 +46,6 @@ function slidesTools(
     const tool = tools[name];
     return tool.execute(tool.prepareArguments!(input), { toolCallId: name });
   };
-  /** Operation, URL, and body of each Google request, in order. */
   const calls = async () =>
     Promise.all(
       fetch.mock.calls.map(async ([request]) => ({
@@ -83,7 +81,6 @@ const PAGE_SIZE = {
   width: { magnitude: 9144000, unit: "EMU" },
 };
 
-/** A text shape at a position and size in points. */
 function textBox(
   objectId: string,
   box: { height: number; left: number; top: number; width: number },
@@ -129,7 +126,6 @@ function textBox(
   };
 }
 
-/** The deck read that updateGoogleSlides makes to check its edit. */
 function checkedDeck(...slides: Array<Record<string, unknown>>) {
   return Response.json({ pageSize: PAGE_SIZE, slides });
 }
@@ -196,7 +192,6 @@ describe("Google Slides tools", () => {
         writeControl: { requiredRevisionId: "rev-2" },
       }),
       checkedDeck(
-        // Not touched by the edit, so its empty placeholder is not reported.
         {
           objectId: "s1",
           pageElements: [
@@ -235,7 +230,6 @@ describe("Google Slides tools", () => {
               "Source: logs",
               { fontSize: 9 },
             ),
-            // A flipped box extends left from its translation and fits.
             (() => {
               const flipped = textBox(
                 "s2_flipped",
@@ -375,13 +369,12 @@ describe("Google Slides tools", () => {
       requests,
       revision_id: "rev-1",
     });
-    /** Artifacts that record each published and unpublished image. */
-    const fakeArtifacts = (
+    const fakePublicImages = (
       options: { failAfter?: number; failUnpublish?: boolean } = {},
     ) => {
       const published: Array<{ body: Uint8Array; expiresInMs?: number }> = [];
       const unpublished: string[] = [];
-      const artifacts: PluginArtifacts = {
+      const publicImages: PluginPublicImages = {
         async publishImage(image) {
           if (published.length === options.failAfter) {
             throw new PluginToolInputError("image is empty");
@@ -397,11 +390,11 @@ describe("Google Slides tools", () => {
           unpublished.push(url);
         },
       };
-      return { artifacts, published, unpublished };
+      return { publicImages, published, unpublished };
     };
 
-    it("inserts a sandbox image from a public artifact that expires within 5 minutes", async () => {
-      const store = fakeArtifacts();
+    it("inserts a sandbox image from a public image that expires within 5 minutes", async () => {
+      const store = fakePublicImages();
       const { call, calls } = slidesTools(
         [
           deckFile(),
@@ -415,7 +408,7 @@ describe("Google Slides tools", () => {
         0,
         [DECK_ID],
         { [GRID]: GRID_PNG },
-        store.artifacts,
+        store.publicImages,
       );
       const logo = {
         replaceImage: {
@@ -436,7 +429,6 @@ describe("Google Slides tools", () => {
         "google.slides.presentation.batchUpdate",
         "google.slides.presentation.get",
       ]);
-      // One artifact for the path that two requests use.
       expect(store.published).toEqual([
         { body: GRID_PNG, expiresInMs: 5 * 60 * 1000 },
       ]);
@@ -449,12 +441,10 @@ describe("Google Slides tools", () => {
         ],
         writeControl: { requiredRevisionId: "rev-1" },
       });
-      // Google has fetched the image, so its URL stops serving now.
       expect(store.unpublished).toEqual([url]);
     });
 
-    it("refuses a bad image or an install without artifacts before publishing anything or editing", async () => {
-      // Any absolute sandbox path works, such as the scratch directory.
+    it("refuses a bad image or an install without public images before publishing anything or editing", async () => {
       const PHOTO = "/tmp/jr/photo.jpg";
       const refused: Array<
         [Record<string, Uint8Array | null>, string, string, boolean]
@@ -475,18 +465,18 @@ describe("Google Slides tools", () => {
         [
           { [GRID]: GRID_PNG },
           GRID,
-          "cannot publish artifacts, so you cannot insert a sandbox image",
+          "cannot publish public images, so you cannot insert a sandbox image",
           false,
         ],
       ];
-      for (const [files, path, message, hasArtifacts] of refused) {
-        const store = fakeArtifacts();
+      for (const [files, path, message, hasPublicImages] of refused) {
+        const store = fakePublicImages();
         const tools = slidesTools(
           [deckFile(), editor()],
           0,
           [DECK_ID],
           files,
-          hasArtifacts ? store.artifacts : undefined,
+          hasPublicImages ? store.publicImages : undefined,
         );
         await expect(
           tools.call(
@@ -501,15 +491,14 @@ describe("Google Slides tools", () => {
         ]);
       }
 
-      // A good image is not published when another image in the edit is bad.
-      const store = fakeArtifacts();
+      const store = fakePublicImages();
       await expect(
         slidesTools(
           [deckFile(), editor()],
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG, [PHOTO]: new Uint8Array([1, 2, 3]) },
-          store.artifacts,
+          store.publicImages,
         ).call(
           "updateGoogleSlides",
           input([
@@ -520,16 +509,13 @@ describe("Google Slides tools", () => {
       ).rejects.toThrow(`${PHOTO} is not a PNG, JPEG, or GIF.`);
       expect(store.published).toEqual([]);
 
-      // The artifact store's own refusal, such as its size limit, reaches
-      // the model before any edit, and an image already published stops
-      // serving.
-      const failing = fakeArtifacts({ failAfter: 1 });
+      const failing = fakePublicImages({ failAfter: 1 });
       const tools = slidesTools(
         [deckFile(), editor()],
         0,
         [DECK_ID],
         { [GRID]: GRID_PNG, [PHOTO]: GRID_PNG },
-        failing.artifacts,
+        failing.publicImages,
       );
       await expect(
         tools.call(
@@ -550,7 +536,7 @@ describe("Google Slides tools", () => {
     });
 
     it("unpublishes when the edit fails, and applies the edit when an unpublish fails, because the URL expires anyway", async () => {
-      const refused = fakeArtifacts();
+      const refused = fakePublicImages();
       await expect(
         slidesTools(
           [
@@ -569,7 +555,7 @@ describe("Google Slides tools", () => {
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG },
-          refused.artifacts,
+          refused.publicImages,
         ).call("updateGoogleSlides", input([createGrid])),
       ).rejects.toThrow("Access to the provided image was forbidden.");
       expect(refused.unpublished).toHaveLength(1);
@@ -588,7 +574,7 @@ describe("Google Slides tools", () => {
           0,
           [DECK_ID],
           { [GRID]: GRID_PNG },
-          fakeArtifacts({ failUnpublish: true }).artifacts,
+          fakePublicImages({ failUnpublish: true }).publicImages,
         ).call("updateGoogleSlides", input([createGrid])),
       ).resolves.toMatchObject({ revision_id: "rev-2" });
     });
@@ -601,7 +587,6 @@ describe("Google Slides tools", () => {
       revision_id: "rev-1",
     };
     const readOnly = slidesTools([deckFile(false)]);
-    // Errors before the requester check say nothing about the file.
     await expect(readOnly.call("updateGoogleSlides", input)).rejects.toThrow(
       `Your Google account (${ACCOUNT_EMAIL}) cannot edit this file.`,
     );
@@ -686,8 +671,6 @@ describe("Google Slides tools", () => {
       "google.slides.presentation.batchUpdate",
     );
 
-    // Google also reads snake_case names, which the checks do not read. A
-    // refresh reads a Sheet that the request does not name.
     const refused: Array<[Array<Record<string, unknown>>, string]> = [
       [
         [{ create_video: { id: SHEET_ID, source: "DRIVE" } }],
@@ -743,8 +726,6 @@ describe("Google Slides tools", () => {
       /^revisionId,pageSize,layouts\(objectId,.*\),slides\(objectId,/,
     );
 
-    // The sourceUrl of a sandbox image is its artifact URL, which serves
-    // until it expires, so no read returns any image's sourceUrl.
     const image = {
       contentUrl: "https://lh7-us.googleusercontent.com/image",
       sourceUrl: "https://junior.example/public/artifacts/sandbox-image.png",
@@ -775,7 +756,6 @@ describe("Google Slides tools", () => {
       "revisionId,pageElements(objectId,image)",
     );
 
-    // A revisionId inside a nested selection is not the deck's revision.
     const nested = slidesTools([
       deckFile(),
       Response.json({ revisionId: "rev-1", slides: [{ objectId: "s1" }] }),
@@ -791,7 +771,6 @@ describe("Google Slides tools", () => {
       "revisionId,slides(objectId,revisionId)",
     );
 
-    // Google returns no revision to an account that can only view the deck.
     const viewOnly = slidesTools([
       deckFile(false),
       Response.json({ slides: [{ objectId: "s1" }] }),
@@ -880,7 +859,6 @@ describe("Google Slides tools", () => {
     const { call, calls } = slidesTools([
       Response.json({ presentationId: DECK_ID, title: "Roadmap" }),
       Response.json({ id: "perm-owner", role: "owner" }),
-      // The edit after the hand-over passes the editor check as the owner.
       deckFile(),
       permissions({ role: "owner", type: "user", emailAddress: REQUESTER }),
       Response.json({
@@ -912,7 +890,6 @@ describe("Google Slides tools", () => {
       role: "owner",
       type: "user",
     });
-    // Junior's account keeps its access, so no permission is deleted.
     expect(edit.map((item) => item.operation)).toEqual([
       "google.drive.file.get",
       "google.drive.permissions.list",

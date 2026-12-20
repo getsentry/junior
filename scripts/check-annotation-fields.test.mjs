@@ -8,17 +8,17 @@ import {
 } from "./check-annotation-fields.mjs";
 
 test("reads the Annotation columns of the schema source", () => {
-  const source = `export const juniorConversationAnnotations = pgTable(
-  "junior_conversation_annotations",
+  const source = `export const juniorThreadAnnotations = pgTable(
+  "junior_thread_annotations",
   {
-    conversationId: text("conversation_id")
+    threadId: text("thread_id")
       .notNull()
-      .references(() => juniorConversations.id, { onDelete: "cascade" }),
+      .references(() => juniorThreads.id, { onDelete: "cascade" }),
     title: text("title"),
   },
   (table) => [index("x").on(table.title)],
 );`;
-  assert.deepEqual(schemaColumns(source), ["conversation_id", "title"]);
+  assert.deepEqual(schemaColumns(source), ["thread_id", "title"]);
 });
 
 test("reads the keys of a saved Annotation schema", () => {
@@ -43,7 +43,7 @@ test("reports a dropped field that source reads from the stored JSON", () => {
     [
       "sql`${annotations.annotation}->>'title'`;",
       "sql`annotation_json->>'status'`;",
-      "sql`${juniorConversationAnnotations.annotation}->'facts'`;",
+      "sql`${juniorThreadAnnotations.annotation}->'facts'`;",
     ].join("\n"),
   );
   assert.equal(errors.length, 2);
@@ -53,7 +53,7 @@ test("reports a dropped field that source reads from the stored JSON", () => {
 
 test("reports a new field and a stale baseline entry", () => {
   const errors = compareFields(
-    "junior_conversation_annotations",
+    "junior_thread_annotations",
     ["key", "status"],
     ["key", "label"],
   );

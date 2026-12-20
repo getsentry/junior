@@ -12,11 +12,6 @@ import { formatCostSummary } from "../../format";
 
 const COST_DAYS = 30;
 
-/**
- * What the Automation costs: a 30-day daily spend strip, the total since it
- * was created, and the 30-day averages per day and per run. Cost is the
- * linked Conversation spend, so blocked runs count as free.
- */
 export function AutomationCost(props: {
   automation: AutomationSummary;
   days: readonly AutomationExecutionStatusDay[] | undefined;
@@ -47,7 +42,6 @@ export function AutomationCost(props: {
   );
 }
 
-/** One bar per UTC day, scaled to the most expensive day shown. */
 function DailyCost(props: { days: readonly AutomationExecutionStatusDay[] }) {
   const highest = Math.max(0, ...props.days.map((day) => day.costUsd));
   return (
@@ -72,7 +66,6 @@ function DailyCost(props: { days: readonly AutomationExecutionStatusDay[] }) {
             date={day.date}
             key={day.date}
           >
-            {/* The whole column opens the tooltip, so empty days are easy to hit. */}
             <span className="group flex h-full flex-1 items-end">
               <span
                 className={

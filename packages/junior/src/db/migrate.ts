@@ -7,14 +7,9 @@ import type { JuniorSqlMigrationExecutor } from "./db";
 import { logWarn } from "@/chat/logging";
 import { isPostgresErrorCode } from "./postgres-error";
 
-// A statement such as ADD COLUMN is instant once it has its table lock. While
-// it waits for that lock behind an open app transaction, every later query on
-// the table waits behind it. Give up the wait early, then run the migration's
-// transaction again after a pause.
 const LOCK_TIMEOUT_MS = 5_000;
 const LOCK_ATTEMPTS = 5;
 const LOCK_RETRY_DELAY_MS = 5_000;
-// Postgres `lock_not_available`, raised when `lock_timeout` expires.
 const LOCK_NOT_AVAILABLE = "55P03";
 const MIGRATION_LOCK_POLL_MS = 1_000;
 const CONCURRENT_STATEMENT =
@@ -24,23 +19,18 @@ const CONCURRENT_INDEX =
 const CONCURRENT_DROP =
   /^DROP INDEX CONCURRENTLY IF EXISTS "([a-z0-9_]+)"\s*;?$/i;
 
-/** One row of a Drizzle migration table. */
 export interface MigrationRecord {
   createdAt: number;
   hash: string;
   id: number;
-  /** The migration folder name. Rows from before Drizzle v1 have none. */
   name: string | null;
 }
 
-/** Rows of a Drizzle migration table, or undefined when it does not exist. */
 export async function readMigrationRecords(
   executor: JuniorSqlMigrationExecutor,
   table: string,
 ): Promise<MigrationRecord[] | undefined> {
   try {
-    // A table from before Drizzle v1 has no name column; to_jsonb reads it
-    // when it exists.
     const rows = await executor.query<{
       createdAt: string | null;
       hash: string;
@@ -65,10 +55,6 @@ export async function readMigrationRecords(
 
 const secondOf = (millis: number) => Math.floor(millis / 1000);
 
-// A row from before Drizzle v1 records the migration with its exact time,
-// else the one with its SQL hash (the time changed), else the one in the same
-// second (the SQL changed, or Drizzle v1 reads the time from a folder name
-// with second precision).
 const LEGACY_RECORD_MATCHERS: ((
   migration: MigrationMeta,
   record: MigrationRecord,
@@ -79,12 +65,6 @@ const LEGACY_RECORD_MATCHERS: ((
     secondOf(record.createdAt) === secondOf(migration.folderMillis),
 ];
 
-/**
- * Match rows from before Drizzle v1 to migrations. Rows that match no
- * migration, such as those of a newer release, do not count. The migrations
- * before the first matched one map to no row: adopting a legacy schema
- * recorded only its newest migration, so they count as applied too.
- */
 function matchLegacyRecords<T extends MigrationMeta>(
   migrations: readonly T[],
   records: readonly MigrationRecord[],
@@ -109,12 +89,6 @@ function matchLegacyRecords<T extends MigrationMeta>(
   };
 }
 
-/**
- * Migrations, in order, that their migration table does not record. A
- * migration that merges after a newer one is still pending. Like Drizzle v1,
- * a row records the migration with its folder name. Rows from before Drizzle
- * v1 match as `matchLegacyRecords` says.
- */
 export function pendingMigrations<T extends MigrationMeta>(
   migrations: readonly T[],
   records: readonly MigrationRecord[],
@@ -129,12 +103,6 @@ export function pendingMigrations<T extends MigrationMeta>(
   );
 }
 
-/**
- * Give a migration table from before Drizzle v1 the columns that v1 reads,
- * and name each row with the migration that it records. Add a row for each
- * legacy-adopted migration, so that every applied migration has a named row
- * and Drizzle's own migrator sees the same pending migrations.
- */
 async function upgradeMigrationTable(
   executor: JuniorSqlMigrationExecutor,
   table: string,
@@ -166,7 +134,6 @@ async function upgradeMigrationTable(
   });
 }
 
-/** Statement text without its leading comment lines. */
 function sqlOf(statement: string): string {
   return statement
     .split("\n")
@@ -175,10 +142,6 @@ function sqlOf(statement: string): string {
     .trim();
 }
 
-/**
- * Index builds and drops of a migration that only builds or drops indexes
- * concurrently, or undefined for a migration that runs in a transaction.
- */
 function concurrentIndexes(
   tag: string,
   statements: readonly string[],
@@ -200,12 +163,6 @@ function concurrentIndexes(
   });
 }
 
-/**
- * Wait for the migration lock by polling `pg_try_advisory_lock`. A session
- * blocked in `pg_advisory_lock` holds a snapshot, and `CREATE INDEX
- * CONCURRENTLY` waits for every older snapshot, so a second migrator that
- * blocked there would deadlock with the build of the first.
- */
 export async function waitForMigrationLock(
   tryLock: () => Promise<boolean>,
 ): Promise<void> {
@@ -242,19 +199,6 @@ async function retryOnLockTimeout(
   /* oxlint-enable no-await-in-loop */
 }
 
-/**
- * Apply pending Drizzle migrations, each in its own transaction.
- *
- * Drizzle's `migrate()` runs every pending migration in one transaction
- * (drizzle-orm#3249), so locks from earlier migrations stay held while later
- * migrations wait for theirs. That can deadlock with live traffic. This keeps
- * Drizzle v1's migration table, upgrades one from before v1 the way v1 does,
- * and applies each migration that it does not record (see
- * `pendingMigrations`), so a migration that merges after a newer one still
- * runs. A migration that waits too long for a lock rolls back and
- * runs again. A migration that only builds indexes concurrently runs outside a
- * transaction.
- */
 export async function applyMigrations(
   executor: JuniorSqlMigrationExecutor,
   config: MigrationConfig,
@@ -279,10 +223,6 @@ export async function applyMigrations(
       );
     const indexes = concurrentIndexes(tag, migration.sql);
     if (indexes) {
-      // CONCURRENTLY cannot run in a transaction. Its lock does not block app
-      // reads or writes, so its waits need no lock_timeout. A failed build
-      // leaves an invalid index; drop it so the next run builds it again. A
-      // failed drop leaves one too, which the next run's drop removes.
       for (const { drop, name, statement } of indexes) {
         if (drop) {
           await executor.execute(statement);
@@ -303,8 +243,6 @@ export async function applyMigrations(
     await retryOnLockTimeout(tag, async () => {
       await executor.transaction(async () => {
         await executor.execute(`SET LOCAL lock_timeout = ${LOCK_TIMEOUT_MS}`);
-        // A migration can hold only comments, such as one that records a
-        // Drizzle snapshot and does not change the database.
         for (const statement of migration.sql.filter(sqlOf)) {
           await executor.execute(statement);
         }

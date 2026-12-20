@@ -1,5 +1,3 @@
-// Dashboard routes that createApp() mounts. Dashboard-enabled apps reject
-// plugin route patterns that can shadow dashboard or auth paths.
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { PluginRouteMethod, User } from "@sentry/junior-plugin-api";
@@ -9,38 +7,24 @@ import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
 } from "@/chat/plugins/hooks/routes";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 
 export interface JuniorDashboardOptions {
-  /** Browser auth route prefix used by Better Auth. */
   authPath?: string;
-  /** Require a dashboard browser session before serving dashboard pages and APIs. */
   authRequired?: boolean;
-  /** Browser route prefix for the dashboard shell. */
   basePath?: string;
-  /** Public deployment origin used for auth callbacks and external links. */
   baseURL?: string;
-  /** Disable dashboard route mounting while preserving serializable config shape. */
   disabled?: boolean;
-  /** Replace Conversation route responses with dashboard visual-QA fixtures. */
-  mockConversations?: boolean;
-  /** Browser session lifetime in seconds. */
+  mockThreads?: boolean;
   sessionMaxAgeSeconds?: number;
-  /** Additional trusted origins accepted by Better Auth. */
   trustedOrigins?: string[];
 }
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
-  /** The configured bot name (`config.bot.userName`). */
   agentName: string;
-  /** The app context that the dashboard's API routes read config from. */
   app: AppContext;
-  /** The app's `allowedDomains`. Dashboard auth requires at least one. */
   allowedDomains: string[];
-  /** Google sign-in session of the dashboard. */
   auth?: SignInAuth;
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  conversationWorkQueue?: ConversationWorkQueue;
   pluginRoutes?: PluginApiRouteRegistration[];
 }
 
@@ -66,11 +50,6 @@ export interface AuthenticatedRoute {
 
 const DASHBOARD_PACKAGE_NAME = "@sentry/junior-dashboard";
 
-/**
- * Return true when the dashboard requires Google sign-in. Core passes this
- * value to the dashboard app, so features that need a signed-in user use the
- * same rule as the dashboard.
- */
 export function dashboardRequiresSignIn(
   app: Pick<AppContext, "config">,
   dashboard: JuniorDashboardOptions | undefined,
@@ -79,13 +58,11 @@ export function dashboardRequiresSignIn(
   return dashboard.authRequired ?? app.config.signIn.dashboardAuthRequired;
 }
 
-/** Mount the dashboard app on the dashboard-owned host paths. */
 export async function createDashboardRouteRegistrations(args: {
   allowedDomains: string[];
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ConversationWorkQueue;
   dashboard: JuniorDashboardOptions | undefined;
   createDashboardApp: CreateDashboardApp | undefined;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -102,7 +79,6 @@ export async function createDashboardRouteRegistrations(args: {
     app: args.app,
     auth: args.auth,
     authenticatedRoutes: args.authenticatedRoutes,
-    conversationWorkQueue: args.conversationWorkQueue,
     dashboard: args.dashboard,
     createDashboardApp,
     pluginRoutes: args.pluginRoutes,
@@ -171,7 +147,6 @@ function normalizeDashboardPath(
   return stripTrailingSlashes(withSlash);
 }
 
-/** List every route path core forwards to the dashboard app and reserves from plugin routes. */
 function dashboardHostRoutePaths(
   dashboard: JuniorDashboardOptions,
   authenticatedRoutes: readonly AuthenticatedRoute[] = [],
@@ -180,15 +155,15 @@ function dashboardHostRoutePaths(
   const authPath = normalizeDashboardPath(dashboard.authPath, "/api/auth");
   const pagePath = (suffix: string) =>
     basePath === "/" ? `/${suffix}` : `${basePath}/${suffix}`;
-  const conversationsPath = pagePath("conversations");
+  const threadsPath = pagePath("conversations");
   const peoplePath = pagePath("people");
   const pagePaths = [
     basePath,
     pagePath("admin"),
     pagePath("code"),
     `${pagePath("code")}/*`,
-    conversationsPath,
-    `${conversationsPath}/*`,
+    threadsPath,
+    `${threadsPath}/*`,
     pagePath("locations"),
     `${pagePath("locations")}/*`,
     pagePath("inbox"),
@@ -247,10 +222,11 @@ function dashboardHostRoutePaths(
     "/api/objects",
     "/api/stats",
     "/api/versions",
+    "/api/artifacts/*",
     "/api/attachment-uploads",
     "/api/attachment-uploads/*",
-    "/api/conversations",
-    "/api/conversations/*",
+    "/api/threads",
+    "/api/threads/*",
     "/api/locations",
     "/api/locations/*",
     "/api/people",
@@ -357,7 +333,6 @@ function dashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ConversationWorkQueue;
   dashboard: JuniorDashboardOptions;
   createDashboardApp: CreateDashboardApp;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -366,13 +341,12 @@ function dashboardRouteRegistrations(args: {
   const fetch = (request: Request) => {
     const dashboardOptions: JuniorDashboardRuntimeOptions = {
       ...args.dashboard,
-      agentName: args.app.config.bot.userName,
+      agentName: args.app.config.bot.name,
       allowedDomains: args.allowedDomains,
       app: args.app,
       authRequired: dashboardRequiresSignIn(args.app, args.dashboard),
       ...(args.auth ? { auth: args.auth } : undefined),
       authenticatedRoutes: args.authenticatedRoutes,
-      conversationWorkQueue: args.conversationWorkQueue,
       pluginRoutes: args.pluginRoutes,
     };
     app ??= args.createDashboardApp(dashboardOptions);
@@ -390,13 +364,8 @@ function dashboardRouteRegistrations(args: {
   );
 }
 
-/**
- * Reject plugin routes that would shadow dashboard or auth paths, or other
- * core routes that need the dashboard, such as the MCP routes.
- */
 export function validateDashboardRouteOwnership(args: {
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  /** Core host paths that mount before plugin routes. */
   coreRoutePaths?: readonly string[];
   dashboard: JuniorDashboardOptions | undefined;
   routes: PluginRouteRegistration[];

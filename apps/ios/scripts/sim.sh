@@ -20,6 +20,9 @@
 # JUNIOR_IOS_ORIENTATION=landscape makes `shots` turn the device to landscape
 # first. `simctl` cannot rotate a simulator, so the UI test does it.
 #
+# JUNIOR_IOS_HINGE=closed|book|open makes `shots` set the hinge of iPhone Duo
+# first, with XCUIHinge (Xcode 27.3 or later).
+#
 # JUNIOR_IOS_SERVER=http://127.0.0.1:<port> points the app and the UI tests
 # at a mock server that you started with PORT=<port>.
 set -euo pipefail
@@ -158,6 +161,9 @@ cmd_shots() {
   export TEST_RUNNER_JUNIOR_IOS_SHOTS_DIR
   export TEST_RUNNER_JUNIOR_IOS_SHOTS="$shots"
   export TEST_RUNNER_JUNIOR_IOS_ORIENTATION="${JUNIOR_IOS_ORIENTATION:-portrait}"
+  if [[ -n "${JUNIOR_IOS_HINGE:-}" ]]; then
+    export TEST_RUNNER_JUNIOR_IOS_HINGE="$JUNIOR_IOS_HINGE"
+  fi
   cmd_ui_test ScreenshotUITests/testShots
 }
 

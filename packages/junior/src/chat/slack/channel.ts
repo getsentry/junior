@@ -11,7 +11,6 @@ import type { AppContext } from "@/app/context-types";
 export type SlackChannelMessage = NonNullable<
   ConversationsHistoryResponse["messages"]
 >[number];
-// The replies response omits subtype, although history includes it.
 const replySubtypeSchema = z.object({
   subtype: z.string().optional(),
 }) satisfies z.ZodType<Pick<SlackChannelMessage, "subtype">>;
@@ -21,7 +20,6 @@ export type SlackThreadReply = NonNullable<
   z.output<typeof replySubtypeSchema>;
 export type SlackFileRef = NonNullable<SlackThreadReply["files"]>[number];
 
-/** List channel history using Slack-native, pre-validated timestamp bounds. */
 export async function listChannelMessages(
   app: Pick<AppContext, "config">,
   input: {
@@ -79,7 +77,6 @@ export async function listChannelMessages(
   };
 }
 
-/** Read replies from a Slack thread identified by a validated native thread timestamp. */
 export async function listSlackThreadReplies(
   app: Pick<AppContext, "config">,
   input: {
@@ -142,31 +139,44 @@ export async function listSlackThreadReplies(
   return replies.slice(0, targetLimit);
 }
 
-export interface SlackConversationInfo {
+export interface SlackChannelInfo {
   id: SlackChannelId;
   name?: string;
   topic?: string;
-  /** Slack shows the channel purpose as its description. */
   description?: string;
   isChannel: boolean;
   isPrivate: boolean;
   isIm: boolean;
   isMpim: boolean;
-  /** Shared with another organization (Slack Connect). */
   isExtShared: boolean;
   isMember?: boolean;
+  codeChannel?: { title?: string };
 }
 
-/** Return whether anyone in the workspace can read the conversation. */
-export function isPublicSlackChannel(info: SlackConversationInfo): boolean {
+const codeChannelPropertiesSchema = z.object({
+  properties: z.object({
+    agent_session: z.object({ title: z.string().optional() }).optional(),
+    record_channel: z.object({ record_type: z.literal("agent_channel") }),
+  }),
+});
+
+function readCodeChannel(
+  channel: unknown,
+): SlackChannelInfo["codeChannel"] | undefined {
+  const parsed = codeChannelPropertiesSchema.safeParse(channel);
+  if (!parsed.success) return undefined;
+  const title = parsed.data.properties.agent_session?.title?.trim();
+  return title ? { title } : {};
+}
+
+export function isPublicSlackChannel(info: SlackChannelInfo): boolean {
   return info.isChannel && !info.isPrivate && !info.isIm && !info.isMpim;
 }
 
-/** Load conversation metadata used for cross-channel read access checks. */
-export async function getConversationInfo(
+export async function getThreadInfo(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
-): Promise<SlackConversationInfo> {
+): Promise<SlackChannelInfo> {
   const client = getSlackClient(app);
   const response = await withSlackRetries(
     () =>
@@ -183,6 +193,7 @@ export async function getConversationInfo(
       `Slack conversations.info returned no channel for ${channelId}`,
     );
   }
+  const codeChannel = readCodeChannel(channel);
 
   return {
     id: channelId,
@@ -201,10 +212,10 @@ export async function getConversationInfo(
     ...(typeof channel.is_member === "boolean"
       ? { isMember: channel.is_member }
       : undefined),
+    ...(codeChannel ? { codeChannel } : undefined),
   };
 }
 
-/** Join a public channel so the bot can read history and threads there. */
 export async function joinPublicChannel(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
@@ -220,12 +231,9 @@ export async function joinPublicChannel(
   );
 }
 
-// A private channel with more members than this does not show the viewer as
-// a member, so a card for it fails closed.
 const MAX_MEMBER_PAGES = 5;
 
-/** Return whether a Slack user is a member of a channel, DM, or group DM. */
-export async function isConversationMember(
+export async function isThreadMember(
   app: Pick<AppContext, "config">,
   channelId: SlackChannelId,
   userId: string,
@@ -252,7 +260,6 @@ export async function isConversationMember(
   return false;
 }
 
-/** Read one message by its timestamp. A thread reply needs its thread. */
 export async function getChannelMessage(
   app: Pick<AppContext, "config">,
   input: {

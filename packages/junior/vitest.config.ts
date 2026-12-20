@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import DurationSequencer from "./tests/fixtures/duration-sequencer";
 import { loadJuniorTestEnvFiles } from "./tests/fixtures/env";
 
 const workspaceRoot = path.resolve(__dirname, "../..");
@@ -22,7 +22,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
-      // Restore a real module after tests remove a virtual config mock.
       "#junior/config": path.resolve(
         __dirname,
         "tests/fixtures/virtual-config.ts",
@@ -47,25 +46,16 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    // Undo vi.stubEnv after each test, so env does not leak into later files
-    // in the same worker.
     unstubEnvs: true,
     provide: { liveAiGateway: false },
-    // Inject the `pg` tracing channels that SQL budget tests count.
-    execArgv: [
-      "--import",
-      pathToFileURL(
-        path.resolve(__dirname, "tests/fixtures/pg-tracing-hook.ts"),
-      ).href,
-    ],
+    execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
+    sequence: { sequencer: DurationSequencer },
     projects: [
       {
         extends: true,
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
         },
       },
@@ -74,8 +64,6 @@ export default defineConfig({
         test: {
           name: "component",
           include: ["tests/component/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
         },
       },
@@ -84,8 +72,6 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
           setupFiles: ["tests/fixtures/integration-database-setup.ts"],
         },
@@ -98,11 +84,5 @@ export default defineConfig({
       "tests/fixtures/setup.ts",
       "tests/fixtures/logging.ts",
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["json", "lcov"],
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-    },
   },
 });

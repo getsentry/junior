@@ -1,41 +1,43 @@
 import type { ManagedMcpToolDescriptor } from "@/chat/mcp/tool-manager";
+import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
+import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 
-/** Agent-visible MCP tool descriptor with the provider schema as its argument contract. */
 export interface ExposedToolSummary {
   tool_name: string;
   mcp_tool_name: string;
   provider: string;
   title?: string;
   description: string;
-  input_schema: Record<string, unknown>;
-  output_schema?: Record<string, unknown>;
-  annotations?: Record<string, unknown>;
+  input_schema?: Record<string, unknown>;
+  params?: string;
 }
 
-export interface ActiveMcpCatalogSummary {
-  provider: string;
-  available_tool_count: number;
-}
+export type ActiveMcpCatalogSummary =
+  | { provider: string; available_tool_count: number }
+  | { provider: string; needs_sign_in: true };
 
-/** Convert a managed MCP tool descriptor into agent-visible search output. */
 export function toExposedToolSummary(
   toolDef: ManagedMcpToolDescriptor,
+  includeSchema: boolean,
 ): ExposedToolSummary {
   return {
     tool_name: toolDef.name,
     mcp_tool_name: toolDef.rawName,
     provider: toolDef.provider,
     ...(toolDef.title ? { title: toolDef.title } : undefined),
-    description: toolDef.description,
-    input_schema: toolDef.parameters,
-    ...(toolDef.outputSchema
-      ? { output_schema: toolDef.outputSchema }
-      : undefined),
-    ...(toolDef.annotations ? { annotations: toolDef.annotations } : undefined),
+    ...(includeSchema
+      ? { description: toolDef.description, input_schema: toolDef.parameters }
+      : {
+          description: summarizeModelVisibleDescription(toolDef.description),
+          params: summarizeInputSchema(toolDef.parameters),
+        }),
   };
 }
 
-/** Group discovered MCP tools into provider catalogs for prompt disclosure. */
+export function mcpSchemaDisclosureKey(toolName: string): string {
+  return `searchMcpTools:input_schema:${toolName}`;
+}
+
 export function toActiveMcpCatalogSummaries(
   toolDefs: ManagedMcpToolDescriptor[],
 ): ActiveMcpCatalogSummary[] {

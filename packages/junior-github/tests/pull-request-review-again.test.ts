@@ -5,21 +5,23 @@ import { memoryState } from "./plugin-harness";
 import {
   SUBJECT,
   PULL_URL,
-  checkSuiteCompleted,
-  commented,
   markFeedback,
   mockGitHub,
-  pullRequestAction,
-  reviewRequested,
-  repository,
-  reviewSubmitted,
   route,
   seedJuniorPullRequest,
-  signedRequest,
   stubGitHubAppEnv,
   type GitHubState,
   type InboxItemCall,
 } from "./pull-request-action-harness";
+import {
+  checkSuiteCompleted,
+  commented,
+  pullRequestAction,
+  reviewRequested,
+  repository,
+  reviewSubmitted,
+  signedRequest,
+} from "./pull-request-webhooks";
 
 describe("review again after a change request", () => {
   beforeEach(() => {
@@ -46,7 +48,6 @@ describe("review again after a change request", () => {
     );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      // GitHub sends `requested_reviewer: null` when it asks a team.
       await route(fixture, calls).handler(
         signedRequest(
           {
@@ -91,7 +92,6 @@ describe("review again after a change request", () => {
         notice: { ask: "Review requested" },
       });
 
-      // The requester asks for changes, so GitHub stops asking them.
       github.requestedReviewers = [];
       github.reviews = [
         {
@@ -104,7 +104,7 @@ describe("review again after a change request", () => {
       ];
       await webhook.handler(reviewSubmitted("changes_requested"));
       const ended = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The review request ended.",
@@ -114,24 +114,20 @@ describe("review again after a change request", () => {
       };
       expect(calls.at(-1)).toEqual(ended);
 
-      // Junior pushes the fix. A push alone does not ask.
       github.headSha = "head-2";
       requests.length = 0;
       await webhook.handler(pullRequestAction("synchronize"));
       expect(requests).not.toContain("request requester");
       expect(calls.at(-1)).toEqual(ended);
 
-      // Junior marks the body. The inline comment is still open.
       await markFeedback(state, { id: 301, kind: "review_body" });
       expect(requests).not.toContain("request requester");
 
-      // Junior marks the last comment, and asks its author to review again.
-      // GitHub then asks for the review, so the item comes back.
       await markFeedback(state, { id: 401, kind: "review" });
       expect(requests).toContain("request requester");
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],
@@ -143,7 +139,6 @@ describe("review again after a change request", () => {
         },
       });
 
-      // The approval ends the review.
       github.requestedReviewers = [];
       github.reviews.push({
         commit_id: "head-2",
@@ -184,7 +179,6 @@ describe("review again after a change request", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
-      // The requester asks a question with a change request.
       await webhook.handler(
         reviewSubmitted("changes_requested", {
           at: "2026-07-02T10:00:00Z",
@@ -193,8 +187,6 @@ describe("review again after a change request", () => {
       );
       expect(calls).toEqual([]);
 
-      // Comments by another person and by Junior change nothing, and read
-      // nothing. A reply alone does not ask.
       requests.length = 0;
       await webhook.handler(
         commented(github, "issue_comment", {
@@ -211,12 +203,10 @@ describe("review again after a change request", () => {
       expect(requests).toEqual([]);
       expect(calls).toEqual([]);
 
-      // Junior marks the answered change request addressed. The requester's
-      // review is wanted again, on GitHub and in the Inbox.
       await markFeedback(state, { id: 301, kind: "review_body" });
       expect(requests).toContain("request requester");
       const asked = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: expect.objectContaining({
           body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -228,8 +218,6 @@ describe("review again after a change request", () => {
       );
       expect(calls).toEqual([asked]);
 
-      // The requester replies. Junior acts next, so the item closes, though
-      // GitHub still asks for the review.
       await webhook.handler(
         commented(github, "pull_request_review_comment", {
           at: "2026-07-02T12:00:00Z",
@@ -237,7 +225,7 @@ describe("review again after a change request", () => {
         }),
       );
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The review request ended.",
@@ -246,7 +234,6 @@ describe("review again after a change request", () => {
         kind: "close",
       });
 
-      // Junior's reply in the review thread alone does not ask again.
       await webhook.handler(
         commented(github, "pull_request_review_comment", {
           at: "2026-07-02T13:00:00Z",
@@ -255,9 +242,6 @@ describe("review again after a change request", () => {
       );
       expect(calls).toHaveLength(2);
 
-      // Junior asks them a question. GitHub still asks them, so the tool
-      // removes and adds the request, and GitHub records a new ask. The item
-      // comes back with the question, and a later sync keeps it.
       await markGitHubReviewAsked(
         state,
         { number: 946, repositoryFullName: "getsentry/junior" },
@@ -316,22 +300,18 @@ describe("review again after a change request", () => {
       await markFeedback(state, { id: 401, kind: "review" });
       expect(requests).not.toContain("request requester");
 
-      // GitHub's read does not show the last mark yet, and GitHub rejects
-      // the request. Nothing asks, and the ask waits.
       github.laggingFeedback = ["comment:402"];
       github.rejectReviewRequests = true;
       await markFeedback(state, { id: 402, kind: "review" });
       expect(requests).toContain("rejected requester");
       expect(requests).not.toContain("request requester");
 
-      // The next webhook asks again, though the read still lags, and the
-      // item says why.
       github.rejectReviewRequests = false;
       await webhook.handler(checkSuiteCompleted());
       expect(requests).toContain("request requester");
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -367,17 +347,14 @@ describe("review again after a change request", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
-      // The change request is on the head commit, so nothing is new yet.
       await webhook.handler(reviewSubmitted("changes_requested"));
       expect(calls).toEqual([]);
 
-      // Junior answers without a push, such as when the code was already
-      // right. GitHub asks the requester again, and the item comes back.
       await markFeedback(state, { id: 301, kind: "review_body" });
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -451,7 +428,6 @@ describe("review again after a change request", () => {
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
 
-      // 17:48 The requester requests changes in a body and two comments.
       await requestChanges(
         {
           body: "A few things.",
@@ -461,18 +437,14 @@ describe("review again after a change request", () => {
         },
         "17:48:00",
       );
-      // 17:50 Junior merges main into the branch. A sync push asks nothing.
       await push("head-2", "17:50:00");
       expect(asks()).toEqual([]);
       expect(calls).toEqual([]);
 
-      // Junior marks the body and one comment. One comment is still open.
       await mark({ id: 301, kind: "review_body" }, "17:58:00");
       await mark({ id: 401, kind: "review" }, "17:59:00");
       expect(asks()).toEqual([]);
 
-      // 18:01:20 A commit lands. 18:02:01 The requester requests changes
-      // again, on the older head that they reviewed.
       await push("head-3", "18:01:20");
       await requestChanges(
         { body: "", comments: [403], commit_id: "head-2", id: 302 },
@@ -480,18 +452,13 @@ describe("review again after a change request", () => {
       );
       expect(asks()).toEqual([]);
 
-      // Junior finishes the first change request. It is no longer the
-      // latest, so the new comment is still open.
       await mark({ id: 402, kind: "review" }, "18:05:00");
       expect(asks()).toEqual([]);
 
-      // 18:34 A fix lands. Junior declines the last comment while the
-      // checks run, so the ask waits for them.
       await push("head-4", "18:34:00");
       await mark({ id: 403, kind: "review" }, "18:34:30", "declined");
       expect(asks()).toEqual([]);
 
-      // 18:36 Junior merges main again, and the checks fail.
       await push("head-5", "18:36:00");
       github.checks = [
         { conclusion: "FAILURE", name: "test", status: "COMPLETED" },
@@ -500,7 +467,6 @@ describe("review again after a change request", () => {
       expect(asks()).toEqual([]);
       expect(calls).toEqual([]);
 
-      // Junior fixes the checks. When they pass, the requester is asked.
       await push("head-6", "18:45:00");
       expect(asks()).toEqual([]);
       vi.setSystemTime(new Date(at("18:50:00")));
@@ -509,7 +475,7 @@ describe("review again after a change request", () => {
       expect(asks()).toEqual(["request Requester"]);
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Checks now pass, and every comment is handled.\n\n${PULL_URL}`,
@@ -518,13 +484,11 @@ describe("review again after a change request", () => {
         },
       ]);
 
-      // GitHub's review request keeps the item, and asks nothing twice.
       await webhook.handler(
         reviewRequested(github, "Requester", at("18:50:01")),
       );
       await webhook.handler(checkSuiteCompleted());
       expect(asks()).toEqual(["request Requester"]);
-      // The text may change, but nobody gets a second push.
       expect(
         calls.filter(
           (call) =>
@@ -569,8 +533,6 @@ describe("review again after a change request", () => {
       const webhook = route(fixture, calls, [], { close: 0 }, [], state);
       vi.setSystemTime(new Date("2026-07-02T11:00:00Z"));
       await markFeedback(state, { id: 301, kind: "review_body" });
-      // The requester asks something more before the checks pass. Junior
-      // acts next, so the waiting ask ends.
       await webhook.handler(
         commented(github, "issue_comment", {
           at: "2026-07-02T11:05:00Z",
@@ -596,8 +558,6 @@ describe("review again after a change request", () => {
       webhookState: "approved" as const,
     },
     {
-      // With auto-merge on, a push after the approval can merge with no
-      // other person, so asking again would only bother the requester.
       autoMerge: true,
       name: "an approval that follows a change request",
       reviews: [
@@ -647,8 +607,6 @@ describe("review again after a change request", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const state = memoryState();
-    // A draft, so the removal leaves nobody asked: the limbo ask is only
-    // for a pull request that is ready.
     const github: GitHubState = {
       draft: true,
       mergeableStates: ["blocked"],
@@ -666,8 +624,6 @@ describe("review again after a change request", () => {
       );
       expect(calls).toHaveLength(1);
 
-      // Junior asks a question. The tool removes the request that GitHub
-      // already has, and that removal's sync closes the item.
       await markGitHubReviewAsked(
         state,
         { number: 946, repositoryFullName: "getsentry/junior" },
@@ -681,7 +637,6 @@ describe("review again after a change request", () => {
       await webhook.handler(pullRequestAction("review_request_removed"));
       expect(calls.at(-1)).toMatchObject({ kind: "close" });
 
-      // GitHub asks again, and the item says why.
       github.requestedReviewers = ["requester"];
       await webhook.handler(
         reviewRequested(github, "requester", "2026-07-02T11:00:01Z"),

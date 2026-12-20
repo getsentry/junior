@@ -4,13 +4,13 @@ Use the tools in `SKILL.md` to create or update a PR, mark it ready for review o
 
 ## Repo targeting
 
-If the user omits `owner/repo`, run `jr-rpc config get github.repo`. Then pass `--repo owner/repo` to `gh`.
+If the user omits `owner/repo`, use `github.repo` from `<configuration>`. Then pass `--repo owner/repo` to `gh`.
 
 ## Permissions
 
 | Capability                   | Commands                                                                             |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
-| `github.actions.read`        | `gh run list`, `gh run view`, `gh run watch`, `gh workflow list`, `gh workflow view` |
+| `github.actions.read`        | `gh run list`, `gh run view`, `gh workflow list`, `gh workflow view`                 |
 | `github.actions.write`       | `gh workflow run`, `gh run rerun`, `gh run cancel`                                   |
 | `github.contents.read`       | `github_cloneRepository`, `git fetch`                                                |
 | `github.contents.write`      | Git smart-HTTP `git push` to branches other than the default branch only             |
@@ -41,7 +41,7 @@ If the user omits `owner/repo`, run `jr-rpc config get github.repo`. Then pass `
 | Restack                 | `gh stack rebase` then `gh stack push`, or `gh stack sync`                                      |
 | Unstack                 | `gh stack unstack STACK_NUMBER`                                                                 |
 | Submit review           | `github_submitPullRequestReview`                                                                |
-| Set feedback status     | `github_updatePullRequestFeedback`                                                              |
+| Set feedback status     | `github_updatePullRequestFeedback` (`addressed` on an inline comment also resolves its thread)  |
 | PR comment / reply      | `github_commentOnPullRequest` (`in_reply_to` for a thread reply)                                |
 | Resolve review thread   | `github_resolvePullRequestReviewThread`                                                         |
 | Inline review comment   | `gh api repos/owner/repo/pulls/NUMBER/comments --method POST --input comment.json`              |
@@ -50,16 +50,16 @@ If the user omits `owner/repo`, run `jr-rpc config get github.repo`. Then pass `
 | Branch merge rules      | `gh api repos/owner/repo/rules/branches/BRANCH`                                                 |
 | Diff PR                 | `gh pr diff NUMBER --repo owner/repo`                                                           |
 | List runs               | `gh run list -R owner/repo --workflow WORKFLOW`                                                 |
-| View / watch run        | `gh run view RUN_ID -R owner/repo` / `gh run watch RUN_ID -R owner/repo --exit-status`          |
+| View run                | `gh run view RUN_ID -R owner/repo`                                                              |
 
 ## Notes
 
 - Prefer `--json` where available.
+- Do not wait for checks or runs in bash, such as with `gh run watch`, `gh pr checks --watch`, or a `sleep` loop. To act when a PR's checks finish, watch the PR for `pull_request.checks.*` events with `watchEvents` and end the Turn.
 - A local commit does not call GitHub. A push uses installation credentials. Workflow changes also need `workflows.write`.
 - Deepen a shallow clone before work that needs old history. Do not force-push to work around missing history.
-- Push `head` and read the default `base` before `github_createPullRequest`.
 - Stacks: open each PR with `github_createPullRequest`, based on the branch below. When its base is the head of another open PR, the tool links it into a GitHub stack and returns `stack`; do not run `gh stack link` for it. No `stack` means GitHub could not stack it. Without local stack state, run `gh stack checkout STACK_NUMBER` first. Do not pass `--open`.
 - Junior does not support merges, forks, repository administration, REST content or Git database writes, direct PR update or review writes, auto-merge, or GraphQL mutations.
 - Reviews and inline comments use the App bot.
 - PR labels/assignees use issue endpoints; load `github-issues` for those.
-- Embed local images with `publishImage` first (public URL). Do not use private Slack file links.
+- In GitHub tool text, embed a local image by its sandbox path. The tool publishes it as a public image. A `gh api` write does not, so use `publishImage` first there. Do not use private Slack file links.

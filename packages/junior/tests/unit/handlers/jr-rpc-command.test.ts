@@ -65,7 +65,6 @@ describe("jr-rpc custom command", () => {
   });
 
   it("passes quoted values as plain arguments", async () => {
-    // `config get` echoes the key it got.
     for (const [command, key] of [
       [`jr-rpc config get '["junior","relay"]'`, '["junior","relay"]'],
       ['jr-rpc config get "a \\"b\\" c"', 'a "b" c'],
@@ -131,7 +130,6 @@ describe("jr-rpc custom command", () => {
     );
     const handled = expectHandled(getResult);
     expect(handled.result.exit_code).toBe(0);
-    // just-bash froze these host globals on its first command.
     expect(Object.isFrozen(Math)).toBe(false);
     expect(Object.isFrozen(JSON)).toBe(false);
     expect(Object.isFrozen(Reflect)).toBe(false);

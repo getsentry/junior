@@ -1,10 +1,3 @@
-/**
- * Sentry plugin runtime boundary.
- *
- * This package owns per-user Sentry OAuth, org read access, CLI setup,
- * internal-integration issue and metric alert webhook normalization, and
- * Sentry resource identities. Junior core owns watches and event automations.
- */
 import {
   defineJuniorPlugin,
   mergeEventMatchFields,
@@ -42,7 +35,6 @@ import { resolveSentryOAuthAccount } from "./oauth-account.js";
 import { createSentryWebhookRoute } from "./webhooks/handler.js";
 import { sentryWebhookSecret } from "./webhooks/secret.js";
 
-/** Register Sentry runtime metadata and signed event ingress. */
 export function sentryPlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-sentry",
@@ -77,9 +69,6 @@ export function sentryPlugin(): PluginRegistration {
           matchFields: SENTRY_METRIC_ALERT_MATCH_FIELDS,
         },
       ],
-      // One install is one Sentry org. Issue and metric alert events carry
-      // alert facts, and Junior adds nothing to Sentry, so they can run for
-      // every project. Use the `projects` filter to narrow them.
       events: Object.fromEntries(
         [...SENTRY_ISSUE_EVENTS, ...SENTRY_METRIC_ALERT_EVENTS].map(
           (eventType) => [eventType, { reach: "all" }],
@@ -104,6 +93,7 @@ export function sentryPlugin(): PluginRegistration {
         SENTRY_AUTH_TOKEN: "host_managed_credential",
       },
       configKeys: ["org", "project"],
+      domainsAudience: "internal",
       credentials: {
         authTokenEnv: "SENTRY_AUTH_TOKEN",
         authTokenPlaceholder: "host_managed_credential",
@@ -122,6 +112,7 @@ export function sentryPlugin(): PluginRegistration {
       name: "sentry",
       oauth: {
         authorizeEndpoint: "https://sentry.io/oauth/authorize/",
+        authorizeParams: { force_prompt: "1" },
         clientIdEnv: "SENTRY_CLIENT_ID",
         clientSecretEnv: "SENTRY_CLIENT_SECRET",
         scope:

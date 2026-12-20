@@ -1,5 +1,5 @@
 import { isConnectableProvider, startConnection } from "../accounts";
-import { webActorFromUser } from "@/conversations/web-input";
+import { webActorFromUser } from "@/threads/web-input";
 import { throwApiError } from "@/api/http";
 import { defineOperation } from "@/api/operation";
 import {
@@ -7,7 +7,6 @@ import {
   startConnectionResponseSchema,
 } from "../schema/connection";
 
-/** Start connecting a plugin account, and return its authorization URL. */
 export const startConnectionOperation = defineOperation({
   name: "startConnection",
   description: "Start connecting one plugin account.",

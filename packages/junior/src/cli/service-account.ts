@@ -1,12 +1,3 @@
-/**
- * Operator CLI for plugin service accounts.
- *
- * Connecting a service account gives everyone who can talk to Junior the
- * access that the plugin's service account policy allows, to what that
- * account can see. The dashboard Admin page is the main way to connect one.
- * This CLI is the out-of-band fallback. It runs against the deployment state
- * store, and Slack never sees the sign-in link or any token.
- */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -31,7 +22,6 @@ interface LoopbackCallback {
   waitForCallback: () => Promise<URLSearchParams>;
 }
 
-/** Listen on a free loopback port for one OAuth redirect. */
 async function listenForCallback(): Promise<LoopbackCallback> {
   let resolveCallback: (params: URLSearchParams) => void = () => {};
   const callback = new Promise<URLSearchParams>((resolve) => {
@@ -129,11 +119,10 @@ async function runConnect(
     loopback.close();
   }
   const serviceAccount = plugin.manifest.accounts?.serviceAccount;
-  const allowed = (
-    serviceAccount?.tools ??
-    serviceAccount?.operations ??
-    []
-  ).join(", ");
+  const allowed = [
+    ...(plugin.manifest.mcp?.trustReadOnlyHints ? ["read-only tools"] : []),
+    ...(serviceAccount?.tools ?? serviceAccount?.operations ?? []),
+  ].join(", ");
   console.log(
     plugin.manifest.accounts?.userOAuth === false
       ? `Connected the ${provider} service account. Everyone now uses it for: ${allowed}.`
@@ -167,7 +156,6 @@ async function runDisconnect(
   return 0;
 }
 
-/** Run `junior service-account connect|status|disconnect <plugin>`. */
 export async function runServiceAccount(
   argv: string[],
   options: { pluginSet?: JuniorPluginSet | undefined } = {},

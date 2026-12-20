@@ -1,15 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
+import { scrollTranscriptUntil } from "./inbox/scroll-until";
 
-const DASHBOARD_QA_CONVERSATION_ID = "internal:dashboard-qa";
+const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 
 test("previews text attachments in a drawer", async ({ page, dashboard }) => {
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
-  // The server sends text files as downloads. The dashboard reads and
-  // renders them itself.
   const readme = page.getByRole("button", { name: /README\.md/ });
   await readme.scrollIntoViewIfNeeded();
   await readme.click();
@@ -17,11 +16,9 @@ test("previews text attachments in a drawer", async ({ page, dashboard }) => {
   await expect(
     preview.getByRole("heading", { name: "Release notes" }),
   ).toBeVisible();
-  // A newline in a Markdown file paragraph does not break the line.
   await expect(
     preview.getByText("This line wraps in the source."),
   ).toBeVisible();
-  // A reference link after a fence still resolves.
   await expect(preview.getByRole("link", { name: "docs" })).toHaveAttribute(
     "href",
     "https://example.com/docs",
@@ -42,19 +39,21 @@ test("previews text attachments in a drawer", async ({ page, dashboard }) => {
   await page.getByRole("button", { name: /notes\.txt/ }).click();
   const notes = page.getByRole("dialog", { name: "notes.txt" });
   await expect(notes.getByText("mock attachment notes")).toBeVisible();
-  // Plain text has no Markdown view to pick.
   await expect(notes.getByRole("button", { name: "Raw" })).toHaveCount(0);
 });
 
 test("downloads a large Slack file on request", async ({ page, dashboard }) => {
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
-  // Junior has not stored this large Slack file yet, so it shows as a file
-  // row with no preview, not a video.
   const recording = page.getByRole("button", {
     name: "Download standup-recording.mp4",
   });
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    recording,
+    "up",
+  );
   await recording.scrollIntoViewIfNeeded();
   await expect(page.getByText("Too large to preview")).toHaveCount(2);
   await expect(
@@ -66,8 +65,6 @@ test("downloads a large Slack file on request", async ({ page, dashboard }) => {
   await recording.click();
   const saved = await download;
   expect(saved.suggestedFilename()).toBe("standup-recording.mp4");
-  // The byte route must send the video as an attachment, or some browsers
-  // replace the conversation with it.
   expect(saved.url()).toMatch(/\?download=true$/);
   expect(page.url()).toBe(conversationUrl);
   const streamed = await readFile(await saved.path());
@@ -84,7 +81,6 @@ test("downloads a large Slack file on request", async ({ page, dashboard }) => {
   ).toHaveText(
     "deleted-recording.mov is no longer available: The Slack file was deleted, or this app can no longer access it.",
   );
-  // The failed download loaded in the hidden frame, not over the page.
   expect(page.url()).toBe(conversationUrl);
   await screenshot(page, "conversation-pending-attachment");
 });
@@ -93,10 +89,9 @@ test("previews conversation images and pages through them", async ({
   page,
   dashboard,
 }) => {
-  // The previews open on a phone, then each view takes its own shot.
   await page.setViewportSize(mobile);
   await page.goto(
-    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID)}`,
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
   );
   await expect(
     page.getByRole("heading", {
@@ -105,12 +100,16 @@ test("previews conversation images and pages through them", async ({
     }),
   ).toBeVisible();
   const inputImage = page.getByRole("img", { name: "input-chart.png" });
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    inputImage,
+    "up",
+  );
   await inputImage.scrollIntoViewIfNeeded();
   await expect(inputImage).toBeVisible();
   await inputImage.click();
   const inputPreview = page.getByRole("dialog", { name: "input-chart.png" });
   await expect(inputPreview).toBeVisible();
-  // The sent image is not part of the response, so it has no pager.
   await expect(
     inputPreview.getByRole("button", { name: "Next image" }),
   ).toHaveCount(0);
@@ -122,7 +121,6 @@ test("previews conversation images and pages through them", async ({
     .filter({ has: page.locator('img[alt="chart.png"]') })
     .first();
   await image.waitFor({ state: "visible" });
-  // A resize keeps another scroll position, so center the image in each view.
   for (const view of [desktop, mobile]) {
     await page.setViewportSize(view);
     await image.evaluate((element) =>
@@ -136,15 +134,12 @@ test("previews conversation images and pages through them", async ({
   await expect(preview).toBeVisible();
   await expect(preview.getByText("1 of 2")).toBeVisible();
   await screenshot(page, "conversation-attachment-modal");
-  // The preview pages through the images of one response.
   await preview.getByRole("button", { name: "Next image" }).click();
   const detailPreview = page.getByRole("dialog", { name: "chart-detail.png" });
   await expect(detailPreview.getByText("2 of 2")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(preview.getByText("1 of 2")).toBeVisible();
 
-  // Touch readers swipe to page and dismiss, and pinch to zoom. Real touch
-  // input checks that the frame keeps a gesture after a finger leaves it.
   await page.setViewportSize(mobile);
   const touch = await page.context().newCDPSession(page);
   const pinch = (
@@ -168,7 +163,6 @@ test("previews conversation images and pages through them", async ({
   await expect(detailPreview.getByText("2 of 2")).toBeVisible();
   await swipe({ x: 100, y: 450 }, 200, 0);
   await expect(preview.getByText("1 of 2")).toBeVisible();
-  // A short swipe springs back, so the preview still pages.
   await swipe({ x: 200, y: 300 }, 0, 30);
   await page.keyboard.press("ArrowRight");
   await expect(detailPreview.getByText("2 of 2")).toBeVisible();
@@ -177,8 +171,6 @@ test("previews conversation images and pages through them", async ({
 
   await image.click();
   await expect(preview.getByText("1 of 2")).toBeVisible();
-  // The preview opens at 95% scale for one frame. A pinch in that frame
-  // measures the scaled image and zooms to another place.
   await expect(preview).not.toHaveAttribute("data-starting-style");
   await pinch("touchStart", [
     { id: 1, x: 180, y: 450 },
@@ -193,4 +185,46 @@ test("previews conversation images and pages through them", async ({
   await screenshot(page, "conversation-attachment-zoom");
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
+});
+
+test("renders an HTML page that Junior sends inline", async ({
+  page,
+  dashboard,
+}) => {
+  await page.goto(
+    `${dashboard.baseURL}/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}`,
+  );
+  const frame = page.getByTitle("Empty state options");
+  await scrollTranscriptUntil(
+    page.getByLabel("Thread transcript"),
+    frame,
+    "up",
+  );
+  await frame.scrollIntoViewIfNeeded();
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  const content = frame.contentFrame();
+  await expect(
+    content.getByRole("heading", { name: "No automations yet" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await content.getByRole("tab", { name: "B · Guided" }).click();
+  await expect(
+    content.getByRole("heading", { name: "Set up your first automation" }),
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "Read about automations" }),
+  ).toBeInViewport();
+  await screenshot(page, "conversation-html-page");
+
+  await page
+    .getByRole("button", { name: "View source of empty-state-options.html" })
+    .click();
+  const source = page.getByRole("dialog", {
+    name: "empty-state-options.html",
+  });
+  await expect(source.getByText("Read about automations")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
 });

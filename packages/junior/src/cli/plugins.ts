@@ -1,8 +1,3 @@
-/**
- * Plugin CLI bootstrap for the local/package command line.
- * This module imports app plugins, validates them and their top-level
- * namespaces, and dispatches only plugin-owned subcommands.
- */
 import { stderr as defaultStderr, stdout as defaultStdout } from "node:process";
 import { createJiti } from "jiti";
 import { Command, CommanderError } from "commander";
@@ -14,6 +9,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createPluginLogger } from "@/chat/plugins/logging";
+// ast-grep-ignore: no-feature-list-imports -- the composition root
 import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
@@ -72,7 +68,6 @@ function writeStream(
   });
 }
 
-/** Load the app plugin set once for one CLI process. */
 export async function loadCliPluginSet(): Promise<JuniorPluginSet | undefined> {
   return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
     pluginCliLoader.import<Record<string, unknown>>(moduleRef.importPath),
@@ -209,27 +204,21 @@ function validateConfiguredPluginCommands(plugins: PluginRegistration[]): void {
           `Plugin CLI command "${definition.name}" from plugin "${pluginName}" must define a configure function`,
         );
       }
-      let exitCode = 0;
       validateConfiguredPluginCommand({
         command: createPluginCommanderCommand({
           command: definition,
           io: validationIo,
           plugin,
           pluginSet: undefined,
-          setExitCode: (nextExitCode) => {
-            exitCode = nextExitCode;
-          },
+          setExitCode: () => undefined,
         }),
         definition,
         plugin,
       });
-      void exitCode;
     }
   }
 }
 
-// Validate the plugin set against its own catalog. Each command builds its
-// app context when it runs, so loading commands needs no config.
 function loadCliPlugins(args: {
   pluginSet?: JuniorPluginSet | undefined;
   validateConfiguredCommands?: (plugins: PluginRegistration[]) => void;
@@ -253,7 +242,6 @@ function loadCliPlugins(args: {
   return cliPlugins;
 }
 
-/** Build the plugin CLI command dispatcher for the app's loaded plugin set. */
 export async function loadCliPluginCommands(
   pluginSet: JuniorPluginSet | null,
 ): Promise<CliPluginCommandDispatcher> {

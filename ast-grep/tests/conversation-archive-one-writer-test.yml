@@ -5,6 +5,6 @@ valid:
   - "const row = { archivedAt: null };"
   - "await getDb().update(juniorSpaces).set({ archivedAt: now, updatedAt: now });"
 invalid:
-  - "await db.update(juniorConversations).set({ archivedAt: now, detailVersion: nextDetailVersion });"
-  - "await getDb().update(juniorConversations).set({ detailVersion: nextDetailVersion, archivedAt: null }).where(where);"
-  - "await db.update(juniorConversations).set({ archivedAt, detailVersion: nextDetailVersion });"
+  - "await db.update(juniorThreads).set({ archivedAt: now, detailVersion: nextDetailVersion });"
+  - "await getDb().update(juniorThreads).set({ detailVersion: nextDetailVersion, archivedAt: null }).where(where);"
+  - "await db.update(juniorThreads).set({ archivedAt, detailVersion: nextDetailVersion });"

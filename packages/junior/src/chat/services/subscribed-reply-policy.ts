@@ -6,9 +6,8 @@ import {
 } from "@/chat/services/subscribed-decision";
 import type { AppContext } from "@/app/context-types";
 
-export interface SubscribedReplyPolicyDeps {
-  /** The bot name to classify mentions of, and the model that decides. */
-  bot: Pick<BotConfig, "decisionModelId" | "userName">;
+interface SubscribedReplyPolicyDeps {
+  bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
   completeDecision: Parameters<
     typeof decideSubscribedSlackThreadReply
   >[1]["completeDecision"];
@@ -21,7 +20,7 @@ export interface SubscribedReplyDecision {
   shouldUnsubscribe?: boolean;
 }
 
-export type SubscribedReplyPolicy = (
+type SubscribedReplyPolicy = (
   args: SubscribedDecisionInput,
 ) => Promise<SubscribedReplyDecision>;
 
@@ -31,7 +30,7 @@ export function createSubscribedReplyPolicy(
 ): SubscribedReplyPolicy {
   return async (args) => {
     const decision = await decideSubscribedSlackThreadReply(app, {
-      botUserName: deps.bot.userName,
+      botUserName: deps.bot.slackUserName,
       modelId: deps.bot.decisionModelId,
       input: args,
       completeDecision: deps.completeDecision,

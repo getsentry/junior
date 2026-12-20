@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { and, eq, or } from "drizzle-orm";
 import * as z from "zod";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardInboxItemLink,
 } from "@/chat/dashboard-link";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
@@ -25,8 +25,8 @@ import {
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
-  juniorInboxItemConversations,
+  juniorThreads,
+  juniorInboxItemThreads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
 } from "@/db/schema";
@@ -41,13 +41,8 @@ import {
 } from "./web-push";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 
-/**
- * How long a Slack card waits before its item pushes. A User who saw the
- * card in that time answers it, which closes the item.
- */
 const SLACK_CARD_PUSH_DELAY_MS = 5 * 60_000;
 
-/** Pending pushes after a Slack card. Each id names one item and one User. */
 const INBOX_ITEM_PUSH_TIMER_INDEX: TimerIndex = {
   batchSize: 100,
   key: "junior:inbox-items:push-due",
@@ -73,12 +68,6 @@ async function scheduleInboxItemPushTimer(
   });
 }
 
-/**
- * Record the Slack card of an open item for each assignee, and keep a push
- * timer from their first card for each one with no push yet. A User
- * assigned again after their timer fired gets it again, and a timer that
- * is due already fires at the next heartbeat.
- */
 async function scheduleSlackCardPushes(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
@@ -131,13 +120,6 @@ async function skipReason(
   return await readNotificationPause(app, db, userId, nowMs);
 }
 
-/**
- * Record one push of an item to one User, then send it unless the User is
- * paused or snoozed the item. `record` returns false when another caller
- * already holds this push. `afterSlackCard`: the item's Slack card posted a
- * while ago, so a User active in Slack got Slack's own notification and
- * needs no push.
- */
 async function deliverPush(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   args: {
@@ -170,8 +152,6 @@ async function deliverPush(
     userId,
   });
   if (!recorded) return;
-  // A close that ran before the record cleared no row for this User. Clear
-  // it now and send nothing. A later close clears the recorded row itself.
   if (!(await isInboxItemOpen(db, item.id))) {
     await clearInboxItemDeliveries(db, [item.id], Date.now());
     return;
@@ -182,10 +162,6 @@ async function deliverPush(
     });
     return;
   }
-  // The payload holds only a short plain-text preview. The tag replaces an
-  // earlier push of the item on the device. An ask of one question has it as
-  // both title and body, or a long one as its body and the cut title, so the
-  // push shows it once.
   const title = inboxItemHeadline(item);
   const repeatsTitle = title === cutInboxItemTitle(item.body);
   await sendPushNotificationToUser({
@@ -202,10 +178,6 @@ async function deliverPush(
   });
 }
 
-/**
- * Only an action for named Users pushes. Everyone items and notices
- * show only in the Inbox.
- */
 function pushesToAssignees(item: InboxItem) {
   return (
     item.kind === "action" &&
@@ -214,17 +186,6 @@ function pushesToAssignees(item: InboxItem) {
   );
 }
 
-/**
- * Push a new open action to each of its assigned Users, once per User. The
- * delivery record stops a second push when the item shows again, such as
- * after a content change. An item with a Slack card records that card for
- * each User and pushes to them later, from `runInboxItemPushTimers`, unless
- * `slackWaited` says that its wait already ended. A
- * User outside their notification hours, or who snoozed the item, gets no
- * push for it. Push is optional UI, the same as a Slack card: a failure is
- * logged and never fails the change that caused it, and nothing retries
- * it. Pass the `item` that the caller just read, so it is not read again.
- */
 export async function syncInboxItemPush(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   itemId: string,
@@ -237,8 +198,6 @@ export async function syncInboxItemPush(
       const db = app.sql.db();
       const item = options.item ?? (await getInboxItem(db, itemId));
       if (!item) return;
-      // The close marks its deliveries cleared, but in its own statement.
-      // A retry of the close shows the item again, so clear here too.
       if (item.status !== "open") {
         await clearInboxItemDeliveries(db, [item.id], Date.now());
         return;
@@ -256,7 +215,6 @@ export async function syncInboxItemPush(
         "notification.inbox_item.push",
         {},
         async () => {
-          // Read the pause of only the Users that have no push yet.
           const pushed = await listInboxItemPushUserIds(db, item.id);
           await mapBounded(
             userIds.filter((userId) => !pushed.has(userId)),
@@ -280,12 +238,6 @@ export async function syncInboxItemPush(
   );
 }
 
-/**
- * Return where the wake push of an item opens, or undefined when the
- * item does not push to this User: they must be a named assignee of an
- * action, or the starter of a reply notice. A Slack card shows nothing new
- * when a snooze wakes, so it does not stop this push.
- */
 function wakePushUrl(
   app: Pick<AppContext, "config">,
   item: InboxItem,
@@ -296,19 +248,13 @@ function wakePushUrl(
     return undefined;
   }
   if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
-  const [conversationId] = item.conversationIds;
-  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardConversationLink(app, conversationId);
+  const [threadId] = item.threadIds;
+  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && threadId) {
+    return getDashboardThreadLink(app, threadId);
   }
   return undefined;
 }
 
-/**
- * Push each snooze that a time or an Event woke to the User who snoozed
- * it. The caller passes only the snoozes that its own update woke, so one
- * wake pushes once. A Wake that the User picks does not come here. Push is
- * optional UI: a failure is logged, and nothing retries it.
- */
 export async function pushInboxSnoozeWakes(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   wakes: readonly SettledInboxSnooze[],
@@ -351,41 +297,31 @@ export async function pushInboxSnoozeWakes(
   );
 }
 
-/**
- * Push the open items of a root Conversation and its child agents now,
- * after the root attaches to or detaches from its Slack thread. Those items
- * count as having waited in Slack with no answer, so they skip the rest of
- * the Slack card wait. A User that an item pushed to already gets no
- * second push.
- */
-export async function pushConversationInboxItemsNow(
+export async function pushThreadInboxItemsNow(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
-  rootConversationId: string,
+  rootThreadId: string,
 ): Promise<void> {
   if (!readWebPushConfig(app)) return;
   await runBestEffort(
     async () => {
       const rows = await app.sql
         .db()
-        .selectDistinct({ itemId: juniorInboxItemConversations.itemId })
-        .from(juniorInboxItemConversations)
+        .selectDistinct({ itemId: juniorInboxItemThreads.itemId })
+        .from(juniorInboxItemThreads)
         .innerJoin(
-          juniorConversations,
-          eq(
-            juniorConversations.conversationId,
-            juniorInboxItemConversations.conversationId,
-          ),
+          juniorThreads,
+          eq(juniorThreads.threadId, juniorInboxItemThreads.threadId),
         )
         .innerJoin(
           juniorInboxItems,
-          eq(juniorInboxItems.id, juniorInboxItemConversations.itemId),
+          eq(juniorInboxItems.id, juniorInboxItemThreads.itemId),
         )
         .where(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorConversations.conversationId, rootConversationId),
-              eq(juniorConversations.rootConversationId, rootConversationId),
+              eq(juniorThreads.threadId, rootThreadId),
+              eq(juniorThreads.rootThreadId, rootThreadId),
             ),
           ),
         );
@@ -394,15 +330,10 @@ export async function pushConversationInboxItemsNow(
       );
     },
     "notification.inbox_item.push_failed",
-    { "app.conversation.id": rootConversationId },
+    { "app.conversation.id": rootThreadId },
   );
 }
 
-/**
- * Push the item of one due timer to its User, after the item's Slack card
- * waited for them. A closed item, or a User no longer assigned, gets
- * nothing. An item whose User is not assigned goes in `unassigned`.
- */
 async function pushAfterSlackCard(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,
@@ -444,14 +375,6 @@ async function pushAfterSlackCard(
   );
 }
 
-/**
- * Push the items whose Slack card waited long enough. A failed pass leaves
- * its claims to expire, so the next heartbeat retries them. A push that
- * fails is logged and not retried, the same as one that sends at once.
- * A User assigned again while the pass holds the claim of their timer
- * gets it again from the show, and the removal then drops it. So the pass
- * adds back the timers of each item with a User who was not assigned.
- */
 export async function runInboxItemPushTimers(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   db: JuniorDatabase,

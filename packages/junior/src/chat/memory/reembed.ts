@@ -1,18 +1,19 @@
-/**
- * Backfill of memory vectors for the configured embedding model.
- *
- * The memory heartbeat runs it every minute with a time limit, so a model
- * change backfills itself after deploy, and vectors that a failed or skipped
- * write left out are repaired. It only embeds memories that have no current
- * vector for the model, and `refreshEmbeddings` commits each batch on its own,
- * so it is safe to run again or at the same time.
- */
-import { and, asc, eq, gt, isNull, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
 } from "@/db/schema/memory";
-import { refreshEmbeddings } from "@/db/embeddings";
+import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
@@ -21,13 +22,13 @@ import {
 import { MEMORY_EMBEDDING_DIMENSIONS } from "./types";
 import { normalizeContent, type MemoryDb } from "./store";
 
-/** Live memories that have no vector of this model for their current content. */
 async function listMissingVectors(args: {
   afterId: string | undefined;
   db: MemoryDb;
   embedder: MemoryEmbeddingProvider;
   limit: number;
   nowMs: number;
+  timeoutMs: number;
 }): Promise<Array<{ content: string; id: string }>> {
   const currentVector = args.db
     .select({ one: sql`1` })
@@ -43,11 +44,8 @@ async function listMissingVectors(args: {
         ),
       ),
     );
-  return await args.db
-    .select({
-      content: juniorMemoryMemories.content,
-      id: juniorMemoryMemories.id,
-    })
+  const missingIds = args.db
+    .select({ id: juniorMemoryMemories.id })
     .from(juniorMemoryMemories)
     .where(
       and(
@@ -66,19 +64,30 @@ async function listMissingVectors(args: {
     )
     .orderBy(asc(juniorMemoryMemories.id))
     .limit(args.limit);
+  return await args.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT set_config('statement_timeout', ${String(args.timeoutMs)}, true)`,
+    );
+    return await tx
+      .select({
+        content: juniorMemoryMemories.content,
+        id: juniorMemoryMemories.id,
+      })
+      .from(juniorMemoryMemories)
+      .where(inArray(juniorMemoryMemories.id, missingIds))
+      .orderBy(asc(juniorMemoryMemories.id));
+  });
 }
 
-/** Embed live memories that have no current vector for the embedder's model; return the count. */
 export async function reembedMemories(args: {
   batchSize: number;
   db: MemoryDb;
-  /** Do not start a new batch at or after this time. */
-  deadlineMs?: number;
+  deadlineMs: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
-}): Promise<number> {
+}): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
-  const refresh = await refreshEmbeddings<{
+  return await refreshEmbeddings<{
     content: string;
     id: string;
     text: string;
@@ -88,7 +97,6 @@ export async function reembedMemories(args: {
     dimensions: MEMORY_EMBEDDING_DIMENSIONS,
     embedder: args.embedder,
     now,
-    // Paging by id makes sure that each run ends, even if a row stays missing.
     listMissing: async ({ after, limit }) =>
       (
         await listMissingVectors({
@@ -97,6 +105,7 @@ export async function reembedMemories(args: {
           embedder: args.embedder,
           limit,
           nowMs: now(),
+          timeoutMs: Math.max(1, Math.ceil(args.deadlineMs - now())),
         })
       ).map((memory) => ({
         ...memory,
@@ -134,5 +143,4 @@ export async function reembedMemories(args: {
         });
     },
   });
-  return refresh.embedded;
 }

@@ -38,9 +38,7 @@ function loadDescriptionText(home: string): string {
     if (raw.length > 0) {
       return clampSectionText(raw);
     }
-  } catch {
-    // Use fallback when DESCRIPTION.md is absent.
-  }
+  } catch {}
   return DEFAULT_DESCRIPTION_TEXT;
 }
 
@@ -87,8 +85,6 @@ async function hasConnectedMcpAccount(
     return false;
   }
 
-  // Any stored MCP credential state counts, including DCR client/discovery
-  // left behind when authorization never finished.
   const credentials = await getMcpStoredOAuthCredentials(
     app,
     userId,
@@ -101,7 +97,6 @@ async function hasConnectedMcpAccount(
   );
 }
 
-/** Build the Slack App Home tab view showing skills, connected accounts, and version. */
 export async function buildHomeView(
   app: Pick<
     AppContext,
@@ -164,7 +159,7 @@ export async function buildHomeView(
         type: "header",
         text: {
           type: "plain_text",
-          text: app.config.bot.userName,
+          text: app.config.bot.name,
         },
       },
       {
@@ -211,7 +206,6 @@ export async function buildHomeView(
   };
 }
 
-/** Publish the App Home view to a specific Slack user. */
 export async function publishAppHomeView(
   app: Pick<
     AppContext,

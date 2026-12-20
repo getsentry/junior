@@ -2,9 +2,9 @@ export interface DashboardBaseURLConfig {
   baseURL?: string | undefined;
 }
 
-export interface DashboardConversationURLConfig extends DashboardBaseURLConfig {
+export interface DashboardThreadURLConfig extends DashboardBaseURLConfig {
   basePath?: string;
-  conversationId: string;
+  threadId: string;
 }
 
 function withHttps(host: string): string {
@@ -21,7 +21,6 @@ function stripTrailingSlashes(value: string): string {
   return end === value.length ? value : value.slice(0, end);
 }
 
-/** Normalize dashboard route prefixes for host routes and external links. */
 export function normalizeDashboardPath(
   path: string | undefined,
   fallback: string,
@@ -31,7 +30,6 @@ export function normalizeDashboardPath(
   return stripTrailingSlashes(withSlash);
 }
 
-/** Resolve the dashboard origin used for browser auth and external links. */
 export function resolveDashboardBaseURL(
   config: DashboardBaseURLConfig = {},
 ): string {

@@ -1,0 +1,31 @@
+import { defineOperation, readAnnotations } from "@/api/operation";
+import { setSentryUser } from "@/chat/logging";
+import {
+  threadCatchUpBodySchema,
+  threadCatchUpSchema,
+} from "../schema/catch-up";
+import { catchUpOnThread } from "../catch-up";
+import { threadIdInput } from "./inputs";
+
+export const catchUpOnThreadOperation = defineOperation({
+  name: "catchUpOnThread",
+  description:
+    "Summarize what happened in a range of a conversation that you can read.",
+  input: threadCatchUpBodySchema.extend(threadIdInput),
+  output: threadCatchUpSchema,
+  annotations: { ...readAnnotations, idempotentHint: false },
+  run: (viewer, { threadId, ...range }, services) => {
+    setSentryUser({ id: viewer.id });
+    return catchUpOnThread(
+      services.app,
+      viewer,
+      threadId,
+      range,
+      services.app.config.bot.fastModelId,
+    );
+  },
+  api: {
+    method: "POST",
+    path: "/api/threads/:threadId/catch-up",
+  },
+});

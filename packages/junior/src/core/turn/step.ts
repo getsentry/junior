@@ -1,7 +1,3 @@
-// One step of a Turn: one model request, or one batch of tool calls. A step
-// keeps no state of its own. It reads the history, does one thing, and returns
-// the messages to append. The caller owns the lease, the commit, and the next
-// step, so a step that runs again after a crash sees the same history.
 import {
   toToolDeclaration,
   validateToolArguments,
@@ -28,11 +24,6 @@ import type {
   ToolResult,
 } from "@/core/tool";
 
-/**
- * The model request of a step: the system prompt, the messages with the new
- * ones at the end, the model settings, and the new messages in the caller's
- * own form, which the step returns with its result.
- */
 export type StepRequest<T> = {
   systemPrompt: string;
   messages: Message[];
@@ -41,109 +32,54 @@ export type StepRequest<T> = {
 };
 
 export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
-  /** The Conversation history, without the new messages. */
   history: Message[];
-  /**
-   * Builds the model request. The step calls it only for a model request: a
-   * tool batch must follow its tool calls directly, so it adds no messages.
-   */
-  request: () => Promise<R | { wait: TurnWait }>;
+  request: () => Promise<R>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
   onTextStop?: StepTools["onTextStop"];
   onSilentEnd: StepTools["onSilentEnd"];
   afterReply: StepTools["afterReply"];
-  /** The facts that the Turn's committed steps stored. */
   facts: StepFact[];
   client: ModelClient;
-  /** The Conversation id, which keeps its model requests in one session. */
   session: string;
-  /**
-   * True when an earlier attempt at this step did not commit, so its tool
-   * calls may have run.
-   */
   replay: boolean;
-  /**
-   * True when the pending tool calls belong to an earlier Turn that ended
-   * before their results. The step runs none of them and closes each with an
-   * error result, so the next step is a model request.
-   */
   skipDanglingToolCalls: boolean;
-  /**
-   * Aborts when the lease is lost or when the invocation reaches
-   * `deadlineAtMs`. A deadline abort has a `StepDeadlineError` reason.
-   */
   signal: AbortSignal;
-  /** When the invocation stops the step, in epoch milliseconds. */
   deadlineAtMs: number;
-  /** Reports a tool call that threw. */
   captureFailure?: CaptureFailure;
-  /** Receives the facts of the step. */
   reportStep?: ReportStep;
-  /** Where the step records a hook that fails after its deadline. */
   log: EngineLogger;
-  /** Records the span of each tool call. */
   tracer: EngineTracer;
-  /**
-   * Saves the new messages of a model request that is not compacted, before
-   * the model call. It throws the abort reason when the lease is lost.
-   */
   save?: (newMessages: T[]) => Promise<void>;
-  /**
-   * Called with a model request before it is sent. A History replacement
-   * that it gives is the step's result instead of the request.
-   */
-  compact?: (
+  beforeModelCall?: (
     request: R,
     signal: AbortSignal,
-  ) => Promise<HistoryReplacement | undefined>;
+  ) => Promise<{ replacement: HistoryReplacement } | undefined>;
 };
 
-/** What a tool batch reads of its step's input. */
-type ToolBatchInput = Omit<StepInput<unknown>, "request" | "compact" | "save">;
+type ToolBatchInput = Omit<
+  StepInput<unknown>,
+  "request" | "beforeModelCall" | "save"
+>;
 
-/**
- * Facts about one step for the host. `tool_batch`: the step ran the tool
- * calls of one model message, one at a time when `sequentialToolNames` has
- * any names. `deadline_reached`: the invocation's deadline cut off the
- * step's model request, so the step runs again.
- */
 export type StepFacts =
   | { kind: "tool_batch"; callCount: number; sequentialToolNames: string[] }
   | { kind: "deadline_reached"; budgetMs: number; remainingMs: number }
   | ModelRetry;
 
-/** Receives the facts of a step, inside the step's host context. */
 export type ReportStep = (facts: StepFacts) => void;
 
-/**
- * The abort reason of a step that reached its invocation's deadline with the
- * lease held. A tool batch then ends its unfinished calls with timeout
- * results, so the step can commit. Any other reason means the lease is lost.
- */
 export class StepDeadlineError extends Error {}
 
-/**
- * What a waiting Turn waits on: any of `reasons`, until `untilMs`. With no
- * `untilMs`, the wait does not expire.
- */
 export type TurnWait = { reasons: string[]; untilMs?: number };
 
-/**
- * What the step adds to the history, and what the Turn does next. `continue`
- * runs another step; `completed` ends the Turn. `waiting`: the tools ask it
- * to wait, after a batch or before the request (`waiting_before_request`).
- * `failed_after_batch`: a batch failed it. `failed`: the request failed, or
- * its `reply` is cut off or empty. `compacted`: a History replacement.
- */
 export type StepResult =
-  | { outcome: "compacted"; replacement: HistoryReplacement }
+  | { outcome: "history_replaced"; replacement: HistoryReplacement }
   | {
       outcome: "continue" | "completed";
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
-  | { outcome: "waiting_before_request"; wait: TurnWait }
   | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
   | {
       outcome: "failed_after_batch";
@@ -152,13 +88,6 @@ export type StepResult =
       failure: TurnFailure;
     };
 
-/**
- * Runs one step of a Turn: the pending tool calls if there are any, else one
- * model request. Only a model request calls `request`, and the step returns
- * its new messages. A tool batch returns none. `afterReply` holds the host
- * messages that go after the step's messages, and `facts` the new facts
- * that the step commits about its Turn.
- */
 export async function runStep<T, R extends StepRequest<T>>(
   input: StepInput<T, R>,
 ): Promise<{
@@ -166,7 +95,6 @@ export async function runStep<T, R extends StepRequest<T>>(
   newMessages: T[];
   afterReply: UserMessage[];
   facts: StepFact[];
-  /** Replies that the step dropped, such as a refused or an empty one. */
   dropped: AssistantMessage[];
 }> {
   const pending = collectPendingToolCalls(input.history);
@@ -184,24 +112,15 @@ export async function runStep<T, R extends StepRequest<T>>(
     };
   }
   const request = await input.request();
-  if ("wait" in request) {
-    return {
-      result: { outcome: "waiting_before_request", wait: request.wait },
-      newMessages: [],
-      afterReply: [],
-      facts: [],
-      dropped: [],
-    };
-  }
   if (request.messages.at(-1)?.role === "assistant") {
     throw new Error("The history ends with a reply, so the Turn has no step");
   }
-  if (input.compact) {
-    const replacement = await input.compact(request, input.signal);
+  if (input.beforeModelCall) {
+    const replaced = await input.beforeModelCall(request, input.signal);
     input.signal.throwIfAborted();
-    if (replacement) {
+    if (replaced) {
       return {
-        result: { outcome: "compacted", replacement },
+        result: { outcome: "history_replaced", ...replaced },
         newMessages: [],
         afterReply: [],
         facts: [],
@@ -228,8 +147,6 @@ type ModelOutcome = {
   dropped: AssistantMessage[];
 };
 
-// A refused request gets one more try on the refusal fallback model, and the
-// refused reply is dropped. The fallback stays for the rest of the Turn.
 async function requestWithFallback(
   request: StepRequest<unknown>,
   input: ModelInput & Pick<StepInput<unknown>, "log">,
@@ -268,8 +185,6 @@ async function requestWithFallback(
   };
 }
 
-// A reply with tool calls gets its host messages after its tool batch, as
-// only tool results may follow it.
 async function afterTextReply(
   result: StepResult,
   messages: Message[],
@@ -287,8 +202,6 @@ async function afterTextReply(
   return after;
 }
 
-// A batch past the deadline gets no hook. The results must commit, so the
-// step does not wait for the hook past it.
 async function afterBatch(
   result: StepResult,
   input: ToolBatchInput,
@@ -309,8 +222,6 @@ async function afterBatch(
   return after ?? [];
 }
 
-// A batch that ends the Turn with no reply runs one more step when the
-// host's `onSilentEnd` asks for it. A batch past the deadline gets no hook.
 async function continueSilentBatch(
   result: StepResult,
   input: ToolBatchInput,
@@ -327,8 +238,6 @@ async function continueSilentBatch(
     : { result, facts: [] };
 }
 
-// The first of the host's continuations after a silent end whose key no
-// continuation in the Turn answered yet, so each runs once per Turn.
 async function silentEndFact(
   messages: Message[],
   { onSilentEnd, facts, signal }: ModelInput,
@@ -384,7 +293,6 @@ async function requestModel(
     return settled({ outcome: "continue", messages: [reply] });
   }
   if (reply.stopReason === "stop") {
-    // A legacy no-reply marker is text, so it still ends the Turn quietly.
     if (assistantVisibleText(reply)) {
       const next = input.onTextStop
         ? await input.onTextStop(reply, signal)
@@ -395,14 +303,11 @@ async function requestModel(
         messages: [reply],
       });
     }
-    // A reply with no text, such as one with only thinking, answers nobody.
     const failure: ModelFailure = {
       kind: "empty_output",
       retryable: false,
       message: "The model returned an empty response.",
     };
-    // A continuation drops the reply and commits the step with no messages,
-    // so the next step sends the same request again.
     const fact = await silentEndFact([...messages, reply], input);
     signal.throwIfAborted();
     return fact
@@ -413,8 +318,6 @@ async function requestModel(
         }
       : settled({ outcome: "failed", reply, failure });
   }
-  // Text that the output limit cut off is not a reply, so nobody gets half an
-  // answer. The same request would hit the limit again.
   if (reply.stopReason === "length") {
     return settled({
       outcome: "failed",
@@ -443,17 +346,9 @@ function settled(result: StepResult): ModelOutcome {
 
 type PendingToolCalls = {
   calls: ToolCall[];
-  /**
-   * The reply hit the output token limit, so any call in it may have cut-off
-   * arguments that still parse.
-   */
   truncated: boolean;
 };
 
-/**
- * The tool calls of the last reply that have no result yet. Only tool results
- * may follow the reply. Any other message means the reply has no open calls.
- */
 function collectPendingToolCalls(messages: Message[]): PendingToolCalls {
   const answered = new Set<string>();
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -484,8 +379,6 @@ async function runToolCalls(
   const checks = pending.calls.map((call) =>
     checkToolCall(call, pending.truncated, input),
   );
-  // As Pi runs a tool batch: one call of a sequential tool makes every call
-  // of the message run one at a time.
   const sequentialToolNames = [
     ...new Set(
       pending.calls
@@ -525,9 +418,6 @@ async function runToolCalls(
   );
 }
 
-// Runs each call after the one before it has ended. A lost lease stops the
-// rest. After a result that waits or fails the Turn, or once the deadline
-// passed, the rest do not run, as Pi stops a batch that its run aborted.
 async function runInOrder(
   checks: CheckedToolCall[],
   hooks: ToolExecutionHooks,
@@ -552,8 +442,6 @@ async function runInOrder(
   return outcomes;
 }
 
-// Pi's text for a call that has no result, which the model gets for a call
-// after one that aborted.
 function noResult(
   { call }: CheckedToolCall,
   status: ToolCallStatus,
@@ -561,14 +449,12 @@ function noResult(
   return { call, run: errorRun(status, "No result provided") };
 }
 
-/** Runs the calls that passed the before hooks, and gives the step's result. */
 async function finishToolCalls(
   checked: CheckedToolCall[],
   hooks: ToolExecutionHooks,
   input: ToolBatchInput,
   sequential: boolean,
 ): Promise<StepResult> {
-  // A Turn stopped during a before hook must start no tool.
   throwIfLeaseLost(input.signal);
   const batch = batchStart(checked.length);
   const results = sequential
@@ -577,9 +463,6 @@ async function finishToolCalls(
         // oxlint-disable-next-line junior/bounded-fan-out -- The calls of one model message run together, as Pi runs a tool batch.
         checked.map((check) => runToolCall(check, hooks, input, batch)),
       );
-  // A tool that the lost lease aborted returns an error result. Those results
-  // must not reach the history, so the step throws as it does for an aborted
-  // model request.
   throwIfLeaseLost(input.signal);
   const messages = results.map(({ result, call }) =>
     toResultMessage(call, result),
@@ -615,7 +498,6 @@ async function finishToolCalls(
 
 const DEADLINE = Symbol("deadline");
 
-/** Resolves when `signal` aborts for the step's deadline, and never before. */
 function untilDeadline(signal: AbortSignal): Promise<typeof DEADLINE> {
   return new Promise((resolve) => {
     const onAbort = () => {
@@ -637,17 +519,12 @@ function throwIfLeaseLost(signal: AbortSignal): void {
   }
 }
 
-/**
- * The value of a before hook, or undefined when the deadline comes first. A
- * lost lease throws, so a stopped Turn reaches no later hook or tool.
- */
 async function beforeDeadline<T>(
   work: Promise<T>,
   signal: AbortSignal,
   log: EngineLogger,
 ): Promise<T | undefined> {
   let abandoned = false;
-  // A hook that fails after the deadline has no step left to fail.
   work.catch((error: unknown) => {
     if (abandoned) {
       log.exception(error, "turn.step.error_after_abort");
@@ -657,7 +534,6 @@ async function beforeDeadline<T>(
   try {
     value = await Promise.race([work, untilDeadline(signal)]);
   } catch (error) {
-    // A hook that rejects on the deadline's abort stops like one that hangs.
     if (!(signal.reason instanceof StepDeadlineError)) {
       throw error;
     }
@@ -671,7 +547,6 @@ async function beforeDeadline<T>(
   return value;
 }
 
-/** A call that the deadline stopped before it ran. */
 function notStarted(check: CheckedToolCall): CheckedToolCall {
   return "run" in check
     ? check
@@ -685,12 +560,6 @@ function notStartedRun(call: ToolCall): ToolCallRun {
   );
 }
 
-/**
- * How a call ended. `skipped_after_wait`, `skipped_after_failure` and
- * `skipped_after_deadline`: an earlier call of its sequential batch gave a
- * result that waits or fails the Turn, or the deadline passed during it, so
- * it did not run.
- */
 type ToolCallStatus =
   | "completed"
   | "failed"
@@ -707,7 +576,6 @@ type ToolCallStatus =
   | "skipped_after_failure"
   | "skipped_after_deadline";
 
-/** `thrown` is what the tool threw, when its result stands for a throw. */
 type ToolCallRun = {
   status: ToolCallStatus;
   result: ToolResult;
@@ -716,13 +584,10 @@ type ToolCallRun = {
 
 type ToolCallOutcome = { call: ToolCall; result: ToolResult };
 
-/** A call that is ready to run, or the result that it gets without running. */
 type CheckedToolCall = ReadyToolCall | { call: ToolCall; run: ToolCallRun };
 
-/** A call that passed core's checks. `call.arguments` are the validated ones. */
 type ReadyToolCall = { call: ToolCall; tool: ToolDefinition; args: JsonObject };
 
-/** A call that a before hook stopped: it does not run, and gets `result`. */
 function replaced(
   { call }: ReadyToolCall,
   result: ToolResult,
@@ -730,10 +595,6 @@ function replaced(
   return { call, run: { status: "replaced", result } };
 }
 
-// The start of a parallel batch's calls: they start together once every
-// call's before hook ended, as Pi starts a batch's calls after it prepared
-// all of them. Two calls that need the same connection then share one
-// connect.
 type BatchStart = { hookEnded: () => void; started: Promise<void> };
 
 function batchStart(count: number): BatchStart {
@@ -784,7 +645,6 @@ function runToolCall(
       span.setAttribute("app.tool_call.outcome", status);
       if ("thrown" in run) {
         span.fail("internal_error");
-        // Inside the call's span, so the host can add to it.
         input.captureFailure?.({
           kind: "tool_failed",
           error: run.thrown,
@@ -813,8 +673,6 @@ function runToolCall(
   );
 }
 
-// Runs `beforeCall` and then the call, unless the hook gives its result or
-// the deadline comes first.
 async function startToolCall(
   check: ReadyToolCall,
   beforeCall: ToolExecutionHooks["beforeCall"],
@@ -832,7 +690,6 @@ async function startToolCall(
   return run ?? (await executeBeforeDeadline(check, input));
 }
 
-// The call's run when `beforeCall` ends it, or undefined when it must run.
 async function beforeCallRun(
   check: ReadyToolCall,
   beforeCall: ToolExecutionHooks["beforeCall"],
@@ -861,7 +718,6 @@ async function beforeCallRun(
   return undefined;
 }
 
-/** Finds the call's tool and checks its arguments, without running it. */
 function checkToolCall(
   call: ToolCall,
   truncated: boolean,
@@ -910,11 +766,6 @@ function checkToolCall(
   return { call: { ...call, arguments: args }, tool, args };
 }
 
-/**
- * Runs a call, or gives a `timed_out` result with no text when the step
- * reaches its deadline first; the host's `afterCall` words it. The step does
- * not wait for a tool that ignores the abort.
- */
 async function executeBeforeDeadline(
   check: ReadyToolCall,
   input: ToolBatchInput,
@@ -935,7 +786,6 @@ async function executeToolCall(
   { call, tool, args }: ReadyToolCall,
   input: ToolBatchInput,
 ): Promise<ToolCallRun> {
-  // A throw from the tool is a result the model can react to.
   try {
     const result = await tool.execute(args, {
       callId: call.id,
@@ -961,7 +811,6 @@ function danglingRun(call: ToolCall, input: ToolBatchInput): ToolCallRun {
   );
 }
 
-// `validateToolArguments` returns `any`.
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -3,9 +3,18 @@ import type {
   McpAuthorizationContext,
 } from "@/chat/mcp/tool-manager";
 import * as z from "zod";
+import { mcpAuthRequired } from "@/chat/services/auth-pause";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
-import { toExposedToolSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import {
+  PARAMS_PREVIEW_HINT,
+  parameterText,
+  summarizeModelVisibleDescription,
+} from "@/chat/tool-support/catalog-search";
+import {
+  mcpSchemaDisclosureKey,
+  toExposedToolSummary,
+} from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;
@@ -26,9 +35,8 @@ const exposedToolSummarySchema = z
     provider: z.string(),
     title: z.string().optional(),
     description: z.string(),
-    input_schema: z.record(z.string(), z.unknown()),
-    output_schema: z.record(z.string(), z.unknown()).optional(),
-    annotations: z.record(z.string(), z.unknown()).optional(),
+    input_schema: z.record(z.string(), z.unknown()).optional(),
+    params: z.string().optional(),
   })
   .strict();
 
@@ -64,6 +72,7 @@ interface SearchMcpToolManager {
     provider?: string;
   }): ManagedMcpToolDescriptor[];
   getAvailableProviderCatalog(): ProviderSummary[];
+  isAuthorizationPending(provider: string): boolean;
 }
 
 interface RankedProvider {
@@ -86,9 +95,7 @@ function searchableToolText(toolDef: ManagedMcpToolDescriptor): string {
       toolDef.title,
       toolDef.provider,
       toolDef.description,
-      JSON.stringify(toolDef.parameters),
-      JSON.stringify(toolDef.outputSchema),
-      JSON.stringify(toolDef.annotations),
+      ...parameterText(toolDef.parameters),
     ]
       .filter(Boolean)
       .join(" "),
@@ -220,10 +227,6 @@ function searchProviderCatalog(
     .map((ranked) => ranked.provider);
 }
 
-/**
- * Providers to offer when `provider` is not a configured name, such as a
- * display name. Without them, the empty result reads as "no such tools".
- */
 function unknownProviderSuggestions(
   mcpToolManager: SearchMcpToolManager,
   provider: string,
@@ -240,15 +243,9 @@ function unknownProviderSuggestions(
   return matches.length > 0 ? matches : searchProviderCatalog(configured, "");
 }
 
-/**
- * Name the configured providers in the description, as searchTools names its
- * sources. Without the list, a provider that no skill names is invisible
- * until a search finds it. The list leaves out connection state so the
- * description stays the same on every Turn of a deployment.
- */
 function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
   return [
-    "List or search MCP providers and active MCP tools. When provider is supplied and not yet active, the runtime connects to it on demand and returns tool descriptors including schemas. Without provider, returns active tools plus matching configured providers without connecting. Use when choosing a provider tool or when callMcpTool arguments are unclear.",
+    `List or search MCP providers and active MCP tools. When provider is supplied and not yet active, the runtime connects to it on demand. Without provider, returns active tools plus matching configured providers without connecting. The first result of a query has its full input_schema. ${PARAMS_PREVIEW_HINT} Use when choosing a provider tool or when callMcpTool arguments are unclear.`,
     "Configured providers:",
     ...providers.map(
       (entry) =>
@@ -257,14 +254,15 @@ function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
   ].join("\n");
 }
 
-// TODO(dcramer): Fold MCP discovery into searchTools once the shared catalog can
-// connect a selected provider and return its full tool schemas.
-/**
- * Create the progressive MCP catalog search tool used before callMcpTool.
- *
- * @runBuilt searchMcpTools
+/** @runBuilt searchMcpTools */
+/*
+ * TODO(dcramer): Fold MCP discovery into searchTools once the shared catalog
+ * can connect a selected provider and return its full tool schemas.
  */
-export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
+export function createSearchMcpToolsTool(
+  mcpToolManager: SearchMcpToolManager,
+  state: Pick<ToolState, "setOperationResult">,
+) {
   return zodTool({
     annotations: {
       destructiveHint: false,
@@ -307,8 +305,6 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
           .optional(),
       })
       .strict()
-      // The intent explains a provider connection to the person, so a call
-      // that can connect a provider must carry one.
       .refine((input) => !input.provider || Boolean(input.intent), {
         message: "Pass intent with provider.",
         path: ["intent"],
@@ -327,6 +323,9 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
           provider,
           intent ? { intent } : undefined,
         );
+        if (mcpToolManager.isAuthorizationPending(provider)) {
+          throw mcpAuthRequired(provider);
+        }
       }
       const catalog = mcpToolManager.getActiveToolCatalog(
         provider ? { provider } : {},
@@ -336,6 +335,13 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         0,
         maxResults,
       );
+      const schemaTool = query?.trim() ? matches[0] : undefined;
+      if (schemaTool) {
+        await state.setOperationResult(
+          mcpSchemaDisclosureKey(schemaTool.name),
+          true,
+        );
+      }
       const providers = provider
         ? unknownProviderSuggestions(
             mcpToolManager,
@@ -353,7 +359,9 @@ export function createSearchMcpToolsTool(mcpToolManager: SearchMcpToolManager) {
         returned_tools: matches.length,
         execution_tool: "callMcpTool" as const,
         available_providers: providers,
-        tools: matches.map(toExposedToolSummary),
+        tools: matches.map((toolDef) =>
+          toExposedToolSummary(toolDef, toolDef === schemaTool),
+        ),
       };
     },
   });

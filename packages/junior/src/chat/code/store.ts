@@ -23,10 +23,6 @@ import { setSpanAttributes } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 
-/**
- * Record the name of one code repository as the provider has it at
- * `updatedAt`, and return its id. An older update keeps the stored name.
- */
 export async function recordCodeRepository(
   db: JuniorDatabase,
   provider: string,
@@ -73,10 +69,6 @@ export async function recordCodeRepository(
   return repositoryId;
 }
 
-/**
- * The stored values of a text array column with the given values added,
- * once each and sorted. With no values, the column keeps its value.
- */
 function withAddedValues(
   column: AnyPgColumn,
   values: readonly string[],
@@ -93,15 +85,12 @@ function withAddedValues(
   )`;
 }
 
-/** Record the latest details for one code change created by Junior. */
 export async function recordCodeChange(
   db: JuniorDatabase,
   provider: string,
   input: CodeChangeInput,
 ): Promise<void> {
   const change = codeChangeInputSchema.parse(input);
-  // Each provider event records the change again. These ids count distinct
-  // code changes.
   setSpanAttributes({
     "vcs.change.id": String(change.number),
     "vcs.change.state": change.state,
@@ -115,10 +104,7 @@ export async function recordCodeChange(
 
   const values = {
     closedAt: change.closedAt ?? null,
-    conversationIds: withAddedValues(
-      juniorCodeChanges.conversationIds,
-      change.conversationIds,
-    ),
+    threadIds: withAddedValues(juniorCodeChanges.threadIds, change.threadIds),
     mergedAt: change.mergedAt ?? null,
     number: change.number,
     openedAt: change.openedAt,
@@ -131,7 +117,7 @@ export async function recordCodeChange(
     .insert(juniorCodeChanges)
     .values({
       ...values,
-      conversationIds: change.conversationIds,
+      threadIds: change.threadIds,
       id: randomUUID(),
       provider,
       providerId: change.providerId,
@@ -143,7 +129,6 @@ export async function recordCodeChange(
     });
 }
 
-/** Move a code change's last activity forward. Older activity is a no-op. */
 export async function recordCodeChangeActivity(
   db: JuniorDatabase,
   provider: string,
@@ -161,7 +146,6 @@ export async function recordCodeChangeActivity(
   await db
     .update(juniorCodeChanges)
     .set({
-      // GREATEST skips NULL, so the first activity sets the value.
       lastActivityAt: sql`GREATEST(${juniorCodeChanges.lastActivityAt}, ${input.at.toISOString()}::timestamptz)`,
     })
     .where(
@@ -173,20 +157,16 @@ export async function recordCodeChangeActivity(
     );
 }
 
-/** Add conversation links to an existing code change. */
-export async function associateCodeChangeConversations(
+export async function associateCodeChangeThreads(
   db: JuniorDatabase,
   provider: string,
-  input: { conversationIds: string[]; providerId: string },
+  input: { threadIds: string[]; providerId: string },
 ): Promise<void> {
-  if (input.conversationIds.length === 0) return;
+  if (input.threadIds.length === 0) return;
   await db
     .update(juniorCodeChanges)
     .set({
-      conversationIds: withAddedValues(
-        juniorCodeChanges.conversationIds,
-        input.conversationIds,
-      ),
+      threadIds: withAddedValues(juniorCodeChanges.threadIds, input.threadIds),
     })
     .where(
       and(
@@ -196,7 +176,6 @@ export async function associateCodeChangeConversations(
     );
 }
 
-/** Credit people as requesters of an existing code change. */
 export async function associateCodeChangeRequesters(
   db: JuniorDatabase,
   provider: string,
@@ -219,10 +198,6 @@ export async function associateCodeChangeRequesters(
     );
 }
 
-/**
- * List one provider's code changes that match every part of the filter,
- * oldest update first, in one query.
- */
 export async function listCodeChanges(
   db: JuniorDatabase,
   provider: string,
@@ -234,21 +209,22 @@ export async function listCodeChanges(
   const rows = await db
     .select({
       closedAt: changes.closedAt,
-      conversationIds: changes.conversationIds,
+      threadIds: changes.threadIds,
       mergedAt: changes.mergedAt,
       number: changes.number,
       providerId: changes.providerId,
       repositoryName: repositories.name,
       repositoryProviderId: repositories.providerId,
       state: changes.state,
+      title: changes.title,
     })
     .from(changes)
     .innerJoin(repositories, eq(repositories.id, changes.repositoryId))
     .where(
       and(
         eq(changes.provider, provider),
-        filter.conversationIds
-          ? arrayOverlaps(changes.conversationIds, filter.conversationIds)
+        filter.threadIds
+          ? arrayOverlaps(changes.threadIds, filter.threadIds)
           : undefined,
         filter.providerIds
           ? inArray(changes.providerId, filter.providerIds)
@@ -268,7 +244,7 @@ export async function listCodeChanges(
     .orderBy(changes.updatedAt, changes.id);
   return rows.map((row) => ({
     closedAt: row.closedAt ?? undefined,
-    conversationIds: row.conversationIds,
+    threadIds: row.threadIds,
     mergedAt: row.mergedAt ?? undefined,
     number: row.number,
     providerId: row.providerId,
@@ -277,5 +253,6 @@ export async function listCodeChanges(
       providerId: row.repositoryProviderId,
     },
     state: row.state,
+    ...(row.title ? { title: row.title } : undefined),
   }));
 }

@@ -29,7 +29,6 @@ function calendarTools(...responses: Response[]) {
 
 const LA = "America/Los_Angeles";
 
-// Defaults of findMeetingTimes.
 const SLOT_RULES = {
   lunchEnd: "14:00",
   lunchMinutes: 60,
@@ -39,7 +38,6 @@ const SLOT_RULES = {
 const LONDON = "Europe/London";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Tuesday 2026-10-13 at `time` in London (UTC+1). */
 function london(time: string): number {
   return Date.parse(`2026-10-13T${time}:00+01:00`);
 }
@@ -51,7 +49,6 @@ function busyAt(...ranges: Array<[string, string]>) {
   }));
 }
 
-/** `findFreeSlots` with the same working hours for every attendee. */
 function slotsFor(
   input: Omit<Parameters<typeof findFreeSlots>[0], "attendees"> & {
     attendees: Array<Omit<SlotAttendee, "workingHours">>;
@@ -75,12 +72,10 @@ function starts(slots: Array<{ startMs: number }>): string[] {
 
 describe("findFreeSlots", () => {
   it("spreads non-overlapping weekday slots across days inside local working hours", () => {
-    // Friday 2026-10-09 through Monday 2026-10-12, Los Angeles (UTC-7).
     const slots = slotsFor({
       ...SLOT_RULES,
       attendees: [
         {
-          // Busy Friday 09:00-12:00 local.
           busy: [
             {
               startMs: Date.parse("2026-10-09T16:00:00Z"),
@@ -101,12 +96,7 @@ describe("findFreeSlots", () => {
     });
 
     expect(starts(slots)).toEqual([
-      // Friday has meetings, so its one slot comes first: 13:00 local. 12:00
-      // would make a 4-hour run of meetings, and 12:30 would leave no lunch
-      // break. Then skip the weekend.
       "2026-10-09T20:00:00.000Z",
-      // Monday has no meetings, so it only fills the other places: 09:00,
-      // 11:00, and 13:00 local each keep two hours or more of focus time.
       "2026-10-12T16:00:00.000Z",
       "2026-10-12T18:00:00.000Z",
       "2026-10-12T20:00:00.000Z",
@@ -116,7 +106,6 @@ describe("findFreeSlots", () => {
   it("puts a slot next to existing meetings ahead of an isolated one or an empty day", () => {
     const slots = slotsFor({
       ...SLOT_RULES,
-      // Meetings Tuesday 11:00-12:00 and 14:00-14:50. Monday is empty.
       attendees: [
         {
           busy: busyAt(["11:00", "12:00"], ["14:00", "14:50"]),
@@ -132,9 +121,6 @@ describe("findFreeSlots", () => {
       timeZone: LONDON,
     });
 
-    // Monday 09:00 keeps the most focus time, but Monday has no meetings.
-    // On Tuesday, every slot breaks one 2-hour block. 10:30, 12:00, and
-    // 13:30 join a meeting; 09:00 would add one more interruption.
     expect(starts(slots)).toEqual([
       "2026-10-13T09:30:00.000Z",
       "2026-10-13T11:00:00.000Z",
@@ -145,8 +131,6 @@ describe("findFreeSlots", () => {
   it("uses a day without meetings when no busy day has a slot", () => {
     const slots = slotsFor({
       ...SLOT_RULES,
-      // Tuesday is full except 12:00-13:00, its only lunch break. Monday is
-      // empty.
       attendees: [
         {
           busy: busyAt(["09:00", "12:00"], ["13:00", "17:00"]),
@@ -188,7 +172,6 @@ describe("findFreeSlots", () => {
       workdayEnd: "14:00",
     });
 
-    // 11:00 is next to a meeting too, but it splits the 11:00-13:00 block.
     expect(starts(slots)).toEqual([
       "2026-10-13T08:30:00.000Z",
       "2026-10-13T08:00:00.000Z",
@@ -213,7 +196,6 @@ describe("findFreeSlots", () => {
       timeZone: LONDON,
     });
 
-    // 12:00 leaves 13:00-14:00 for lunch. 12:30 leaves two 30-minute gaps.
     expect(starts(slots)).toEqual(["2026-10-13T11:00:00.000Z"]);
   });
 
@@ -261,7 +243,6 @@ describe("findFreeSlots", () => {
       timeZone: LONDON,
     };
 
-    // 12:00 would make a 3.5-hour run. 12:30 leaves a break.
     expect(starts(slotsFor(rules))).toEqual(["2026-10-13T11:30:00.000Z"]);
     expect(starts(slotsFor({ ...rules, maxBackToBackMinutes: 240 }))).toEqual([
       "2026-10-13T11:00:00.000Z",
@@ -275,7 +256,6 @@ describe("findFreeSlots", () => {
       attendees: [
         { busy: [], email: REQUESTER, required: true, timeZone: LONDON },
         {
-          // 12:30-14:00 in New York (UTC-4), so lunch fits only 11:30-12:30.
           busy: [
             {
               startMs: Date.parse("2026-10-13T16:30:00Z"),
@@ -289,19 +269,15 @@ describe("findFreeSlots", () => {
       ],
       durationMinutes: 30,
       maxResults: 3,
-      // 11:00-12:00 in New York, 16:00-17:00 in London.
       timeMaxMs: Date.parse("2026-10-13T16:00:00Z"),
       timeMinMs: Date.parse("2026-10-13T15:00:00Z"),
       timeZone: LONDON,
     });
 
-    // 11:30 in New York would take Bob's lunch break.
     expect(starts(slots)).toEqual(["2026-10-13T15:00:00.000Z"]);
   });
 
   it("keeps slots inside each attendee's own working hours", () => {
-    // Monday 2026-10-12. With 08:00-17:00 hours, Los Angeles (UTC-7) and
-    // London (UTC+1) share only 08:00-09:00 in Los Angeles.
     const slots = slotsFor({
       ...SLOT_RULES,
       attendees: [
@@ -329,7 +305,6 @@ describe("findFreeSlots", () => {
 
     expect(slots).toEqual([
       {
-        // 08:00 LA, 16:00 London, 00:00 Tuesday Tokyo.
         startMs: Date.parse("2026-10-12T15:00:00Z"),
         endMs: Date.parse("2026-10-12T16:00:00Z"),
         optionalConflicts: ["dana@example.com"],
@@ -340,7 +315,6 @@ describe("findFreeSlots", () => {
 
 describe("accountChooserLink", () => {
   const ACCOUNT = "junior@example.com";
-  // `eid` is base64 for "event1 junior@example.com".
   const LINK =
     "https://www.google.com/calendar/event?eid=ZXZlbnQxIGp1bmlvckBleGFtcGxlLmNvbQ==&ctz=Europe/London";
   const CHOOSER = `https://accounts.google.com/AccountChooser?hd=example.com&continue=${encodeURIComponent(LINK)}`;
@@ -348,9 +322,7 @@ describe("accountChooserLink", () => {
   it("sends an event link through AccountChooser for Junior's domain", () => {
     const chooser = accountChooserLink(LINK, ACCOUNT);
     expect(chooser).toBe(CHOOSER);
-    // The event link and all its params come back unchanged.
     expect(new URL(chooser).searchParams.get("continue")).toBe(LINK);
-    // People paste shared links back in, so the event id still resolves.
     expect(parseEventId(chooser)).toBe("event1");
   });
 
@@ -390,7 +362,6 @@ describe("Google Calendar tools", () => {
     const { fetch, tools } = calendarTools(
       Response.json({
         calendars: {
-          // The requester says this block over the whole search is a hold.
           [REQUESTER]: {
             busy: [
               { start: "2026-10-26T16:00:00Z", end: "2026-11-09T17:00:00Z" },
@@ -414,9 +385,6 @@ describe("Google Calendar tools", () => {
         attendees: ["Bob@example.com", "carol@example.com"],
         max_results: 1,
         optional_attendees: [REQUESTER],
-        // 14 days on the Los Angeles clock, from Monday 09:00 PDT to Monday
-        // 09:00 PST. Daylight saving ends inside it, so it is 14 days and
-        // one hour long.
         time_max: "2026-11-09T17:00:00Z",
         time_min: "2026-10-26T16:00:00Z",
         time_zone: LA,
@@ -438,18 +406,12 @@ describe("Google Calendar tools", () => {
     expect(bobZone.pathname).toBe(
       "/calendar/v3/calendars/bob%40example.com/events",
     );
-    // Without a timeZone parameter, Google returns the calendar's own zone.
     expect(bobZone.searchParams.has("timeZone")).toBe(false);
     expect(result).toMatchObject({
       checked: [
         { email: "bob@example.com", time_zone: "America/New_York" },
         { email: REQUESTER, time_zone: LA },
       ],
-      // Tuesday 13:30 in Los Angeles, 16:30 for Bob in New York. 13:00 would
-      // stretch his 09:00-13:00 run and take his lunch break, and 16:30
-      // keeps the most of his afternoon free. The requester listed
-      // themselves as optional, so the hold does not block it. Monday is
-      // open earlier, but only Tuesdays were asked for.
       slots: [
         {
           optional_conflicts: [REQUESTER],
@@ -462,8 +424,6 @@ describe("Google Calendar tools", () => {
   });
 
   it("searches later hours for people who often meet others late", async () => {
-    // Now is Thursday 2026-10-08 12:00 UTC. London is UTC+1, Los Angeles
-    // UTC-7. Bob had calls with Alice until 22:00 London on three weekdays.
     const event = (
       date: string,
       start: string,
@@ -492,16 +452,11 @@ describe("Google Calendar tools", () => {
           call("2026-09-29"),
           call("2026-10-01"),
           call("2026-10-06"),
-          // A call on a weekend does not count.
           call("2026-10-03"),
-          // Google leaves out `start` and `end` of all-day events, such as a
-          // working location, because the field mask asks for `dateTime`.
           {},
-          // Do-not-schedule blocks that Bob holds alone are not meetings.
           ...["2026-09-30", "2026-10-02", "2026-10-05"].map((date) =>
             event(date, "06:00", "08:00", []),
           ),
-          // Neither are late calls that Bob declined.
           ...["2026-09-30", "2026-10-02", "2026-10-05"].map((date) =>
             event(date, "21:00", "22:00", [
               { email: REQUESTER },
@@ -524,12 +479,9 @@ describe("Google Calendar tools", () => {
       { toolCallId: "call-late" },
     );
 
-    // Junior reads the last 3 weeks of each person's events.
     const history = new URL(fetch.mock.calls[2]![0].request.url).searchParams;
     expect(history.get("timeMin")).toBe("2026-09-17T12:00:00.000Z");
     expect(history.get("timeMax")).toBe("2026-10-08T12:00:00.000Z");
-    // With 09:00-17:00 for both, Los Angeles and London share no time.
-    // Bob's hours now run to 22:00 London, which is 14:00 in Los Angeles.
     expect(result).toMatchObject({
       checked: [
         {
@@ -614,12 +566,12 @@ describe("Google Calendar tools", () => {
     expect(url.searchParams.get("sendUpdates")).toBe("all");
     expect(url.searchParams.get("conferenceDataVersion")).toBe("1");
     expect(body).toMatchObject({
-      // The requester stays required even when also listed as optional.
       attendees: [
         { email: REQUESTER },
         { email: "bob@example.com" },
         { email: "dana@example.com", optional: true },
       ],
+      guestsCanModify: true,
       location: "Bug Tracer",
       recurrence: ["RRULE:FREQ=WEEKLY"],
       conferenceData: {
@@ -649,7 +601,6 @@ describe("Google Calendar tools", () => {
       label: "Mon, Oct 12, 10:00 – 10:30 PDT",
       video_call_url: "https://meet.google.com/abc-defg-hij",
     });
-    // Core saves this annotation and shows its card with the next reply.
     expect(
       annotatedObjectSchema.array().parse(result.objectAnnotations),
     ).toEqual([
@@ -660,7 +611,6 @@ describe("Google Calendar tools", () => {
         subject: { id: body.id, kind: "calendar_event" },
         objectType: "calendar_event",
         title: "Sync",
-        // The link opens in each viewer's Workspace account.
         url: `https://accounts.google.com/AccountChooser?hd=example.com&continue=${encodeURIComponent("https://calendar.google.com/event?eid=1")}`,
       },
     ]);
@@ -684,13 +634,11 @@ describe("Google Calendar tools", () => {
             start: { dateTime: "2026-10-12T10:00:00-07:00" },
             summary: "Planning",
           },
-          // Busy block on a calendar shared as free/busy only.
           {
             end: { dateTime: "2026-10-12T12:00:00-07:00" },
             id: "event2",
             start: { dateTime: "2026-10-12T11:00:00-07:00" },
           },
-          // One occurrence of a weekly series that Junior organizes.
           {
             end: { dateTime: "2026-10-12T12:30:00-07:00" },
             id: "series1_20261012T190000Z",
@@ -699,7 +647,6 @@ describe("Google Calendar tools", () => {
             start: { dateTime: "2026-10-12T12:00:00-07:00" },
             summary: "Weekly 1:1",
           },
-          // All-day events: Google's end date is exclusive.
           {
             end: { date: "2026-10-13" },
             id: "allDay",
@@ -741,7 +688,6 @@ describe("Google Calendar tools", () => {
     expect(result).toMatchObject({
       events: [
         {
-          // Room resources are left out.
           attendees: [
             { email: "bob@example.com", response: "accepted" },
             { email: REQUESTER, optional: true, response: "declined" },
@@ -797,7 +743,6 @@ describe("Google Calendar tools", () => {
 
   it("changes Junior's event only for people invited to it", async () => {
     const event = {
-      // Google can return directory capitalization.
       attendees: [
         { email: REQUESTER.toUpperCase(), responseStatus: "accepted" },
         { email: "Bob@example.com", responseStatus: "needsAction" },
@@ -842,7 +787,6 @@ describe("Google Calendar tools", () => {
         ],
         end: { dateTime: input.end },
         start: { dateTime: input.start },
-        // Someone renamed the event in Calendar past the annotation limit.
         summary: "S".repeat(600),
         updated: "2026-10-08T12:00:00.000Z",
       }),
@@ -858,13 +802,13 @@ describe("Google Calendar tools", () => {
       "all",
     );
     expect(await patch.request.json()).toEqual({
-      // Existing attendees keep their response status.
       attendees: [
         { email: REQUESTER.toUpperCase(), responseStatus: "accepted" },
         { email: "Carol@example.com", responseStatus: "accepted" },
         { email: "dana@example.com", optional: true },
       ],
       end: { dateTime: input.end, timeZone: "America/Los_Angeles" },
+      guestsCanModify: true,
       location: "Bug Tracer",
       start: { dateTime: input.start, timeZone: "America/Los_Angeles" },
     });
@@ -876,8 +820,6 @@ describe("Google Calendar tools", () => {
       ],
       event_id: "event1",
       label: "Tue, Oct 13, 11:00 – 11:30 PDT",
-      // The same key replaces the saved Annotation. Its card reads the new
-      // time live.
       objectAnnotations: [{ key: "event1", title: "S".repeat(512) }],
       start: input.start,
     });
@@ -892,7 +834,6 @@ describe("Google Calendar tools", () => {
       start: { dateTime: "2026-10-12T10:00:00-07:00" },
       summary: "Sync",
     };
-    // People often paste the Google Calendar link instead of an id.
     const input = {
       event_id:
         "https://www.google.com/calendar/event?eid=ZXZlbnQxIGp1bmlvckBleGFtcGxlLmNvbQ==",
@@ -904,7 +845,6 @@ describe("Google Calendar tools", () => {
         { toolCallId: "call-cancel" },
       );
 
-    // Junior is only invited; someone else organizes it.
     const invited = calendarTools(
       Response.json({ ...event, organizer: { email: "bob@example.com" } }),
     );
@@ -934,19 +874,16 @@ describe("Google Calendar tools", () => {
     expect(result).toMatchObject({
       cancelled: true,
       event_id: "event1",
-      // The card stays. It reads that the event is cancelled live.
       objectAnnotations: [{ key: "event1", title: "Sync" }],
       title: "Sync",
     });
 
-    // A retry after Google already deleted the event is not an error.
     const retry = calendarTools(
       Response.json(event),
       Response.json({ error: { message: "Gone" } }, { status: 410 }),
     );
     expect(await cancel(retry.tools)).toMatchObject({ cancelled: false });
 
-    // A later call reads the deleted event back as a stub without attendees.
     for (const deleted of [
       Response.json({ id: "event1", status: "cancelled" }),
       Response.json({ error: { message: "Deleted" } }, { status: 410 }),
@@ -984,7 +921,6 @@ describe("Calendar changes for Guardian", () => {
       "world",
     );
     expect(await audience(new Response("nope", { status: 500 }))).toBe("world");
-    // A booked room reads nothing.
     const room = {
       email: "c_188@resource.calendar.google.com",
       resource: true,

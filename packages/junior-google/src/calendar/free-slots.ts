@@ -1,13 +1,9 @@
-// Meetings this close count as back to back, so 25- and 50-minute meetings
-// join the next one.
 const BACK_TO_BACK_GAP_MS = 15 * 60_000;
 const FOCUS_BLOCK_MS = 2 * 60 * 60_000;
 const SHORT_FOCUS_BLOCK_MS = 60 * 60_000;
 const OPTIONAL_WEIGHT = 0.5;
 
-/** Days that must reach a time before it counts as normal for the person. */
 const HISTORY_MIN_DAYS = 3;
-/** Local hours searched when a person's meetings show nothing wider. */
 export const DEFAULT_WORKDAY_START = "09:00";
 export const DEFAULT_WORKDAY_END = "17:00";
 
@@ -41,7 +37,6 @@ function localFormat(timeZone: string): Intl.DateTimeFormat {
   });
 }
 
-/** Minutes since midnight for a 24-hour `HH:MM` time. */
 export function clockMinutes(value: string): number {
   const [hours = 0, minutes = 0] = value.split(":").map(Number);
   return hours * 60 + minutes;
@@ -52,10 +47,6 @@ function clockTime(minutes: number): string {
   return `${hours}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/**
- * Length of a window on the clock of `timeZone`, so a daylight-saving change
- * inside it does not add or remove an hour.
- */
 export function wallClockMs(
   startMs: number,
   endMs: number,
@@ -71,35 +62,24 @@ export function wallClockMs(
   );
 }
 
-/** A span of time in epoch milliseconds. */
 export interface Interval {
   endMs: number;
   startMs: number;
 }
 
-/** Local 24-hour `HH:MM` hours in the person's calendar time zone. */
 export interface WorkingHours {
   workdayEnd: string;
   workdayStart: string;
 }
 
-/** One checked attendee, with busy times from Google free/busy. */
 export interface SlotAttendee {
   busy: Interval[];
   email: string;
   required: boolean;
-  /** IANA time zone used for this person's working hours. */
   timeZone: string;
   workingHours: WorkingHours;
 }
 
-/**
- * Learn a person's hours from their past weekday meetings, because Google
- * does not expose Calendar working hours. When `HISTORY_MIN_DAYS` days had a
- * meeting outside the default workday, the hours grow to include it. They
- * never shrink, since a free morning is not absence. Meetings that cross
- * midnight are ignored.
- */
 export function workingHoursFromMeetings(input: {
   meetings: Interval[];
   timeZone: string;
@@ -122,7 +102,6 @@ export function workingHoursFromMeetings(input: {
       start: Math.min(day?.start ?? 24 * 60, start.minutes),
     });
   }
-  // The time that at least HISTORY_MIN_DAYS days reach, rounded out to 30 min.
   const starts = [...days.values()]
     .map((day) => day.start)
     .sort((a, b) => a - b);
@@ -142,13 +121,9 @@ export function workingHoursFromMeetings(input: {
   return { workdayEnd: clockTime(end), workdayStart: clockTime(start) };
 }
 
-/** How a slot fits attendees' days. */
 interface Cost {
-  /** Attendees who already have a meeting that day. Higher is better. */
   meetingDays: number;
-  /** Focus time the slot removes. Lower is better. */
   focusLostMs: number;
-  /** New runs of meetings, each one more interruption. Lower is better. */
   runsAdded: number;
 }
 
@@ -170,7 +145,6 @@ function byCost(a: Cost, b: Cost): number {
   );
 }
 
-/** Slots without optional conflicts first, then days with more meetings. */
 function byTier(a: Candidate, b: Candidate): number {
   return (
     Number(a.optionalConflicts.length > 0) -
@@ -179,7 +153,6 @@ function byTier(a: Candidate, b: Candidate): number {
   );
 }
 
-/** Merge busy times that are back to back into runs of meetings. */
 function meetingRuns(busy: Interval[]): Interval[] {
   const runs: Interval[] = [];
   for (const interval of [...busy].sort((a, b) => a.startMs - b.startMs)) {
@@ -193,7 +166,6 @@ function meetingRuns(busy: Interval[]): Interval[] {
   return runs;
 }
 
-/** Free time between sorted runs inside `window`. */
 function freeGaps(runs: Interval[], window: Interval): Interval[] {
   const gaps: Interval[] = [];
   let cursor = window.startMs;
@@ -214,10 +186,6 @@ function length(interval: Interval): number {
   return interval.endMs - interval.startMs;
 }
 
-/**
- * Pick the option that costs the least. Among equal options, pick the one
- * farthest from the options already chosen on that day, then the earliest.
- */
 function bestOption(
   options: Candidate[],
   chosen: Candidate[],
@@ -239,11 +207,6 @@ function bestOption(
   return best;
 }
 
-/**
- * Take one option from each day per round, so people get a real choice of
- * days. In each round, days with a cheaper option go first. Chosen options
- * never overlap.
- */
 function spreadAcrossDays(candidates: Candidate[], max: number): Candidate[] {
   const days = new Map<string, Candidate[]>();
   for (const candidate of candidates) {
@@ -276,13 +239,6 @@ function spreadAcrossDays(candidates: Candidate[], max: number): Candidate[] {
   return result;
 }
 
-/**
- * Find slots when every required attendee is free in their own working
- * hours. Days with meetings come first, so free days stay free (the requester
- * chose this over focus time). Then, per Clockwise's public docs: keep focus
- * time, add few meeting runs, keep lunch gaps, cap back-to-back runs. Optional
- * attendees never block. Free/busy only, so Junior sees no event details.
- */
 export function findFreeSlots(input: {
   attendees: SlotAttendee[];
   durationMinutes: number;
@@ -317,7 +273,6 @@ export function findFreeSlots(input: {
       meetingRuns(attendee.busy),
     ]),
   );
-  /** One attendee's cost for the slot, or undefined if they cannot take it. */
   const assess = (attendee: SlotAttendee, slot: Interval) => {
     const start = partsIn(slot.startMs, attendee.timeZone);
     const end = partsIn(slot.endMs, attendee.timeZone);
@@ -341,8 +296,6 @@ export function findFreeSlots(input: {
     if (run && length(run) > maxRunMs) {
       return undefined;
     }
-    // Daylight-saving changes happen at night, so working hours and lunch
-    // keep the offset of the slot.
     const midnightMs = slot.startMs - start.minutes * 60_000;
     const at = (minutes: number) => midnightMs + minutes * 60_000;
     const lunch = { endMs: at(lunchEnd), startMs: at(lunchStart) };
@@ -352,8 +305,6 @@ export function findFreeSlots(input: {
       return undefined;
     }
     const workday = { endMs: at(dayEnd), startMs: at(dayStart) };
-    // Free/busy leaves out all-day events that do not block time, and one
-    // that does covers the slot, so only timed meetings count here.
     const meetingDay = before.some((run) =>
       overlaps(run, workday.startMs, workday.endMs),
     );
@@ -405,8 +356,6 @@ export function findFreeSlots(input: {
     candidates.push({ ...slot, cost, date: local.date, optionalConflicts });
   }
 
-  // Fill places from the best tier first, so a lower tier only fills the
-  // places that better tiers leave.
   const sorted = [...candidates].sort(byTier);
   const picked: Candidate[] = [];
   let first = 0;

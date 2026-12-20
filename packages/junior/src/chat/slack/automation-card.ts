@@ -1,6 +1,7 @@
 import { getDashboardObjectIconLink } from "@/chat/dashboard-link";
 import type { AutomationCard } from "@/automations/card";
 import type { SlackCard } from "./cards";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
 import type { AppContext } from "@/app/context-types";
 
@@ -9,7 +10,6 @@ function preview(text: string, length: number): string {
   return compact.length > length ? `${compact.slice(0, length - 1)}…` : compact;
 }
 
-/** Show an Automation as a native Work Object, not an operation receipt. */
 export function renderSlackAutomationCard(
   app: Pick<AppContext, "config">,
   card: Pick<AutomationCard, "id" | "title" | "url" | "trigger" | "warning">,
@@ -28,7 +28,6 @@ export function renderSlackAutomationCard(
     .filter(Boolean)
     .join("\n");
 
-  // Work Objects need a real object URL. Do not invent one for headless installs.
   if (!card.url) return { entity: null, text };
 
   return {

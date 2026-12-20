@@ -1,0 +1,408 @@
+import * as z from "zod";
+import type { PluginEmbedder } from "@sentry/junior-plugin-api";
+import {
+  KNOWN_THREAD_EVENT_TYPES,
+  MAX_THREAD_EVENT_SEQ,
+  type ThreadEvent,
+} from "@/threads/history";
+import {
+  assertCanReadThreadEvents,
+  stripReplacementHistory,
+} from "@/threads/event-access";
+import {
+  DEFAULT_EVENT_SEARCH_LIMIT,
+  searchThreadEventText,
+} from "@/threads/event-search";
+import { threadEventText, threadEventToolCalls } from "@/threads/event-text";
+import { THREADS_TOOL_SOURCE } from "@/threads/tool-source";
+import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+
+const MAX_LIMIT = 100;
+const MAX_EVENT_DATA_BYTES = 4_000;
+const MAX_EVENT_TEXT_CHARS = 2_000;
+const MAX_ARGUMENT_STRING_CHARS = 200;
+const MAX_IDENTITY_CHARS = 256;
+const MAX_QUERY_CHARS = 200;
+const textEncoder = new TextEncoder();
+
+const knownEventTypeSchema = z.enum(KNOWN_THREAD_EVENT_TYPES);
+
+const toolCallSchema = z
+  .object({
+    id: z.string().describe("Tool call ID. Its result has it as tool_call_id."),
+    name: z.string().describe("Tool name."),
+    arguments: z
+      .record(z.string(), z.unknown())
+      .describe("Call arguments. A cut string value ends with a cut marker."),
+  })
+  .strict();
+
+const projectedEventSchema = z
+  .object({
+    seq: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe("Stable event position for pagination."),
+    created_at: z.iso.datetime().describe("When the event was recorded."),
+    type: z.string().min(1).describe("Event type."),
+    role: z
+      .enum(["user", "assistant", "system"])
+      .optional()
+      .describe("Who wrote a message event."),
+    message_id: z.string().min(1).optional(),
+    text: z
+      .string()
+      .optional()
+      .describe(
+        "What a person or the agent wrote, or a tool result, without reasoning, tool calls, or runtime context. Cut text ends with a marker that gives the readThreadEvent call for the rest.",
+      ),
+    tool_calls: z
+      .array(toolCallSchema)
+      .optional()
+      .describe("Tool calls of an agent message, in order."),
+    tool_call_id: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Tool call that a tool result answers."),
+    tool_name: z.string().min(1).optional(),
+    is_error: z
+      .literal(true)
+      .optional()
+      .describe("The tool result is an error."),
+    data: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "Bounded data of an event type without text. Read an omitted payload with readThreadEvent.",
+      ),
+    excerpt: z
+      .string()
+      .optional()
+      .describe("Event text around the best query match."),
+  })
+  .strict();
+
+const searchThreadEventsOutputSchema = juniorToolOutputSchema.extend({
+  thread_id: z.string().min(1),
+  events: z
+    .array(projectedEventSchema)
+    .describe("Best match first for a query, else in seq order."),
+  has_older: z
+    .boolean()
+    .optional()
+    .describe("Whether matching older events exist. Omitted for a query."),
+  has_newer: z
+    .boolean()
+    .optional()
+    .describe("Whether matching newer events exist. Omitted for a query."),
+});
+
+export const searchThreadEventsToolDefinition = zodToolDefinition({
+  description:
+    "Search the durable event log for one conversation, including messages, agent history, tool results, and compactions, across every history version. Finds events by words or meaning, or pages them in seq order. Defaults to the current conversation. Outside the current conversation tree, only retained public conversations are accessible.",
+  exposure: "deferred",
+  source: THREADS_TOOL_SOURCE,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: true,
+  },
+  inputSchema: z
+    .object({
+      thread_id: z
+        .string()
+        .trim()
+        .min(1)
+        .nullable()
+        .describe(
+          "Thread ID to search. Omit or null for the current conversation.",
+        )
+        .optional(),
+      query: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_QUERY_CHARS)
+        .nullable()
+        .describe(
+          "Words or meaning to find in messages, agent history, and tool calls and results, such as a path, URL, id, or name. Any word may match. Omit or null to page in seq order.",
+        )
+        .optional(),
+      after_seq: z
+        .number()
+        .int()
+        .nonnegative()
+        .max(MAX_THREAD_EVENT_SEQ)
+        .nullable()
+        .describe(
+          "Exclusive lower bound on event seq. Without a query, returns the oldest events after it.",
+        )
+        .optional(),
+      before_seq: z
+        .number()
+        .int()
+        .nonnegative()
+        .max(MAX_THREAD_EVENT_SEQ)
+        .nullable()
+        .describe(
+          "Exclusive upper bound on event seq. Without a query, returns the newest events before it. Omit both bounds for the newest events.",
+        )
+        .optional(),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_LIMIT)
+        .nullable()
+        .describe(
+          `Maximum events. Default ${DEFAULT_EVENT_SEARCH_LIMIT}; max ${MAX_LIMIT}.`,
+        )
+        .optional(),
+      types: z
+        .array(knownEventTypeSchema)
+        .min(1)
+        .nullable()
+        .describe("Event types to include; omit for all types.")
+        .optional(),
+    })
+    .strict(),
+  outputSchema: searchThreadEventsOutputSchema,
+});
+
+export function createSearchThreadEventsTool(
+  context: ToolRuntimeContext,
+  options: {
+    embedder?: PluginEmbedder;
+  } = {},
+) {
+  return zodTool({
+    ...searchThreadEventsToolDefinition,
+    execute: async (input) => {
+      const currentThreadId = context.threadId;
+      const threadId = input.thread_id?.trim() || currentThreadId;
+      const afterSeq = input.after_seq ?? undefined;
+      const beforeSeq = input.before_seq ?? undefined;
+      const limit = input.limit ?? DEFAULT_EVENT_SEARCH_LIMIT;
+      const types = input.types ?? undefined;
+      if (
+        afterSeq !== undefined &&
+        beforeSeq !== undefined &&
+        afterSeq >= beforeSeq
+      ) {
+        throw new ToolInputError(
+          "after_seq must be less than before_seq when both are provided",
+        );
+      }
+
+      await assertCanReadThreadEvents(context, threadId);
+      const otherThreadId = threadId === currentThreadId ? undefined : threadId;
+
+      const query = input.query ?? undefined;
+      if (query) {
+        const matches = await searchThreadEventText(context.app.sql.db(), {
+          threadId,
+          limit,
+          query,
+          ...(threadId === currentThreadId && context.turnId
+            ? { currentTurnId: context.turnId }
+            : undefined),
+          ...(afterSeq === undefined ? undefined : { afterSeq }),
+          ...(beforeSeq === undefined ? undefined : { beforeSeq }),
+          ...(types === undefined ? undefined : { types }),
+          ...(options.embedder ? { embedder: options.embedder } : undefined),
+        });
+        return {
+          thread_id: threadId,
+          events: matches.map((match) => ({
+            ...projectEvent(match.event, {
+              omitPayload: true,
+              otherThreadId,
+            }),
+            excerpt: match.excerpt,
+          })),
+        };
+      }
+
+      const page = await context.app.stores.events.query(threadId, {
+        limit,
+        ...(afterSeq === undefined ? undefined : { afterSeq }),
+        ...(beforeSeq === undefined ? undefined : { beforeSeq }),
+        ...(types === undefined ? undefined : { types }),
+      });
+      return {
+        thread_id: threadId,
+        events: page.events.map((event) =>
+          projectEvent(event, { otherThreadId }),
+        ),
+        has_older: page.hasOlder,
+        has_newer: page.hasNewer,
+      };
+    },
+  });
+}
+
+function projectEvent(
+  event: ThreadEvent,
+  options: {
+    omitPayload?: boolean;
+    otherThreadId?: string | undefined;
+  },
+) {
+  const { data } = event;
+  const envelope = {
+    seq: event.seq,
+    created_at: new Date(event.createdAtMs).toISOString(),
+    type: data.type,
+  };
+  const fullText = threadEventText(data);
+  if (fullText === undefined) {
+    const { type: _type, ...rest } = stripReplacementHistory(data);
+    return { ...envelope, data: boundEventData(rest, options) };
+  }
+
+  const fields = {
+    ...envelope,
+    ...(data.type === "message" || data.type === "message_updated"
+      ? { role: data.role, message_id: data.messageId }
+      : undefined),
+    ...(data.type === "tool_result"
+      ? {
+          ...identityField("tool_call_id", data["toolCallId"]),
+          ...identityField("tool_name", data["toolName"]),
+          ...(data["isError"] === true
+            ? { is_error: true as const }
+            : undefined),
+        }
+      : undefined),
+  };
+  if (options.omitPayload) return fields;
+
+  const text = threadEventText(data, { writtenOnly: true }) ?? "";
+  const toolCalls = threadEventToolCalls(data);
+  const readText = (offset: number) =>
+    readThreadEventCall(event.seq, options.otherThreadId, {
+      ...(text === fullText ? { offset } : undefined),
+    });
+  const readCall = () => readThreadEventCall(event.seq, options.otherThreadId);
+  return {
+    ...fields,
+    ...(text
+      ? { text: cutText(text, MAX_EVENT_TEXT_CHARS, readText) }
+      : undefined),
+    ...(toolCalls.length > 0
+      ? {
+          tool_calls: toolCalls.map((call) => ({
+            ...call,
+            arguments: cutArguments(call.arguments, readCall),
+          })),
+        }
+      : undefined),
+  };
+}
+
+function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
+  return typeof value === "string" && value
+    ? { [key]: value.slice(0, MAX_IDENTITY_CHARS) }
+    : undefined;
+}
+
+function readThreadEventCall(
+  seq: number,
+  threadId: string | undefined,
+  extra: { offset?: number } = {},
+): string {
+  return `readThreadEvent(${JSON.stringify({
+    ...(threadId ? { thread_id: threadId } : undefined),
+    seq,
+    ...extra,
+  })})`;
+}
+
+function cutText(
+  text: string,
+  max: number,
+  readRest: (offset: number) => string,
+): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}…[+${(text.length - max).toLocaleString("en-US")} chars: ${readRest(max)}]`;
+}
+
+function cutArguments(
+  args: Record<string, unknown>,
+  readCall: () => string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => [
+      key,
+      cutValue(value, readCall),
+    ]),
+  );
+}
+
+function cutValue(value: unknown, readCall: () => string): unknown {
+  if (typeof value === "string") {
+    return cutText(value, MAX_ARGUMENT_STRING_CHARS, readCall);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => cutValue(item, readCall));
+  }
+  if (value && typeof value === "object") {
+    return cutArguments(Object.fromEntries(Object.entries(value)), readCall);
+  }
+  return value;
+}
+
+function boundEventData(
+  data: ThreadEvent["data"] | Record<string, unknown>,
+  options: { omitPayload?: boolean },
+) {
+  const payloadJsonBytes = jsonByteLength(data);
+  if (!options.omitPayload && payloadJsonBytes <= MAX_EVENT_DATA_BYTES) {
+    return data;
+  }
+
+  return {
+    ...eventIdentity(data),
+    payload_omitted: true,
+    payload_json_bytes: payloadJsonBytes,
+  };
+}
+
+function jsonByteLength(value: unknown): number {
+  return textEncoder.encode(JSON.stringify(value)).byteLength;
+}
+
+function eventIdentity(data: Record<string, unknown>) {
+  const identityKeys = [
+    "type",
+    "originalType",
+    "messageId",
+    "role",
+    "turnId",
+    "toolCallId",
+    "toolName",
+    "subagentInvocationId",
+    "subagentKind",
+    "childThreadId",
+    "outcome",
+    "failureCode",
+    "provider",
+    "kind",
+    "modelId",
+  ] as const;
+
+  return Object.fromEntries(
+    identityKeys.flatMap((key) => {
+      const value = data[key];
+      return typeof value === "string"
+        ? [[key, value.slice(0, MAX_IDENTITY_CHARS)]]
+        : [];
+    }),
+  );
+}

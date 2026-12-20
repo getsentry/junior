@@ -1,8 +1,3 @@
-// The files of a core Turn's unread inputs, as main's worker gives them to
-// the model. A Slack input's files are downloaded, stored and, for a model
-// that reads no images, summarized by main's `resolveUserAttachments`. A web
-// input's uploads are already stored, and main's `loadInputAttachments` loads
-// them. Main's prompt parts follow each input's text.
 import type { AppContext } from "@/app/context-types";
 import {
   attachmentContentParts,
@@ -15,40 +10,39 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import { listSlackThreadReplies } from "@/chat/slack/channel";
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import type { EventTaskFacts } from "@/chat/events/watch-creator";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
 import { inputSource } from "./input-source";
+import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
+import { findStepToolPlan } from "./tool-plan";
 
-// Long enough for main's per-file download and image summary limits.
 const INPUT_FILES_TIMEOUT_MS = 120_000;
 
-/** The prompt parts of each unread input's files, by input id. */
 export type InputFiles = ReadonlyMap<string, UserContentPart[]>;
 
-/** What a step's inputs need beyond their payloads. */
-export type StepInputs = { files: InputFiles; steered: boolean };
+export type StepInputs = {
+  files: InputFiles;
+  invokedSkills: ReadonlyMap<string, string[]>;
+  steered: boolean;
+  switchedEvents: ReadonlyMap<string, EventTaskFacts>;
+};
 
-/**
- * Loads the files of a step's unread inputs in one batch. An input with no
- * files has no entry. A file that cannot be downloaded, stored or summarized
- * gets main's note in its place. It also tells whether the inputs were
- * steered into a running Turn.
- */
 export function stepInputsLoader(
   deps: Pick<EngineContext, "executor"> & {
     app: AppContext;
@@ -69,7 +63,6 @@ export function stepInputsLoader(
     async (ctx) => {
       const { turn, inputs } = ctx;
       const files = new Map<string, UserContentPart[]>();
-      // Main caps inline images per Turn, across the batch of its inputs.
       const modelImages: ModelImageCount = { used: 0 };
       /* oxlint-disable no-await-in-loop -- Main resolves a Turn's files in order. */
       for (const input of inputs) {
@@ -78,7 +71,7 @@ export function stepInputsLoader(
           files.set(
             input.inputId,
             await slackFileParts(input, payload.slackFiles, {
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               turnId: turn.turnId,
               modelImages,
               actorId:
@@ -97,7 +90,7 @@ export function stepInputsLoader(
               omittedImageAttachmentCount: 0,
               userAttachments: await loadInputAttachments(app, {
                 attachments: payload.storedAttachments,
-                conversationId: turn.conversationId,
+                threadId: turn.threadId,
                 modelImages,
                 storage: attachmentStorage,
               }),
@@ -106,19 +99,26 @@ export function stepInputsLoader(
         }
       }
       /* oxlint-enable no-await-in-loop */
-      return { files, steered: await readsSteeredInputs(deps, ctx) };
+      const [invokedSkills, steered] = await Promise.all([
+        loadInvokedSkills(app, turn, inputs),
+        readsSteeredInputs(deps, ctx),
+      ]);
+      return {
+        files,
+        invokedSkills,
+        steered,
+        switchedEvents:
+          findStepToolPlan(app, turn)?.switchedEvents ?? new Map(),
+      };
     },
     { timeoutMs: INPUT_FILES_TIMEOUT_MS },
   );
 
-  // As main's Slack worker: restore each file's fetcher, resolve the files
-  // with the Conversation's cached image summaries, and add main's notice
-  // when the model reads no images.
   async function slackFileParts(
     input: UnreadInput,
     slackFiles: SlackFile[],
     context: {
-      conversationId: string;
+      threadId: string;
       turnId: string;
       modelImages: ModelImageCount;
       actorId: string | undefined;
@@ -130,21 +130,18 @@ export function stepInputsLoader(
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadConversationState(undefined);
-    conversation.vision = await loadConversationVisionCache(
-      app,
-      context.conversationId,
-    );
-    await hydrateConversationMessages(app, {
-      conversation,
-      conversationId: context.conversationId,
+    const thread = coerceThreadState(undefined);
+    thread.vision = await loadThreadVisionCache(app, context.threadId);
+    await hydrateThreadMessages(app, {
+      conversation: thread,
+      threadId: context.threadId,
     });
     const userAttachments: AgentAttachment[] = (
       await vision.resolveUserAttachments(attachments, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
-        conversation,
+        conversation: thread,
         modelImages: context.modelImages,
         ...(slack
           ? {

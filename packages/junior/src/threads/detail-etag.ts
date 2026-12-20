@@ -1,0 +1,386 @@
+import { createHash } from "node:crypto";
+import type { User } from "@sentry/junior-plugin-api";
+import { and, asc, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { JuniorDatabase } from "@/db/db";
+import {
+  threadSubtree,
+  threadSubtreeColumns,
+  type ThreadSubtreeMembers,
+} from "@/threads/sql/subtree";
+import { listedKind } from "@/threads/sql/listed";
+import { slackAttachmentsVersionQuery } from "@/chat/slack/attachments";
+import {
+  juniorThreadParticipants,
+  juniorThreads,
+  juniorDestinations,
+  juniorIdentities,
+  juniorUsers,
+} from "@/db/schema";
+import { JUNIOR_VERSION } from "@/version";
+import type { SpaceRef } from "@/spaces/threads";
+import type { ThreadAccess, ThreadAccessReader } from "./access";
+import { readThreadForks } from "./fork-links";
+import { isForkable } from "./kind-behavior";
+import {
+  viewerMarksFromParticipant,
+  type ThreadViewerMarks,
+} from "./membership";
+import { threadReadPositionQuery } from "./read-position";
+import {
+  threadRecordColumns,
+  threadRecordFromRow,
+  threadRecordJoins,
+  type ThreadRecord,
+} from "./record";
+import type { ThreadReadPosition } from "./schema/read-position";
+
+const detailViewer = alias(juniorUsers, "detail_viewer");
+const forkSource = alias(juniorThreads, "detail_fork_source");
+const fork = alias(juniorThreads, "detail_fork");
+const agentTreeRoot = alias(juniorThreads, "detail_agent_tree_root");
+const spaceRoot = alias(juniorThreads, "detail_space_root");
+
+function agentTreeRootLabel(db: JuniorDatabase, rootThreadId: SQL) {
+  return db
+    .select({
+      label: sql<string>`row(${agentTreeRoot.title}, ${agentTreeRoot.channelName})::text`,
+    })
+    .from(agentTreeRoot)
+    .where(eq(agentTreeRoot.threadId, rootThreadId));
+}
+
+const SUBTREE = "detail_subtree";
+
+function subtreeDetailVersions(
+  db: JuniorDatabase,
+  threadIds: readonly string[],
+) {
+  return db
+    .select({
+      threadId: sql<string>`${threadSubtreeColumns.scopeThreadId}`.as(
+        "conversation_id",
+      ),
+      conversations: sql<number>`count(*)::int`.as("conversations"),
+      memberIds: sql<string[]>`array_agg(${juniorThreads.threadId})`.as(
+        "member_ids",
+      ),
+      version:
+        sql<string>`coalesce(sum(${juniorThreads.detailVersion}), 0)::text`.as(
+          "version",
+        ),
+    })
+    .from(juniorThreads)
+    .innerJoin(
+      threadSubtree(threadIds),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
+    )
+    .groupBy(threadSubtreeColumns.scopeThreadId)
+    .as(SUBTREE);
+}
+
+const versionThread = alias(juniorThreads, "version_conversation");
+const versionFork = alias(juniorThreads, "version_fork");
+const versionParticipant = alias(
+  juniorThreadParticipants,
+  "version_participant",
+);
+const versionUser = alias(juniorUsers, "version_user");
+
+function viewerStateVersion(
+  db: JuniorDatabase,
+  threadId: SQLWrapper,
+  viewerId: string,
+) {
+  const root = db
+    .select({
+      id: sql<string>`coalesce(${versionThread.rootThreadId}, ${versionThread.threadId})`,
+    })
+    .from(versionThread)
+    .where(eq(versionThread.threadId, threadId));
+  const participant = db
+    .select({
+      state: sql<string>`row(${versionParticipant.pinnedAt}, ${versionParticipant.pinPosition}, ${versionParticipant.autoArchive}, ${versionParticipant.leftAt})::text`,
+    })
+    .from(versionParticipant)
+    .where(
+      and(
+        eq(versionParticipant.userId, viewerId),
+        eq(versionParticipant.rootThreadId, sql`(${root})`),
+      ),
+    );
+  const autoArchiveDefault = db
+    .select({ value: versionUser.autoArchiveDefault })
+    .from(versionUser)
+    .where(eq(versionUser.id, viewerId));
+  const forks = db
+    .select({
+      ids: sql<string>`string_agg(${versionFork.threadId}, ',' order by ${versionFork.threadId})`,
+    })
+    .from(versionFork)
+    .where(
+      and(
+        eq(versionFork.forkedFromThreadId, threadId),
+        listedKind(versionFork),
+      ),
+    );
+  return sql<string>`md5(concat_ws('|',
+    coalesce((${participant}), ''),
+    coalesce((${autoArchiveDefault})::text, ''),
+    coalesce((${forks}), ''),
+    (${slackAttachmentsVersionQuery(db, threadId)})
+  ))`;
+}
+
+const versionSpaceThread = alias(juniorThreads, "version_space_conversation");
+const versionSpaceRoot = alias(juniorThreads, "version_space_root");
+
+function rootSpaceVersion(db: JuniorDatabase, threadId: SQLWrapper) {
+  const space = db
+    .select({
+      state: sql<string>`md5(concat_ws(':', ${versionSpaceRoot.spaceId}, ${versionSpaceRoot.title}))`,
+    })
+    .from(versionSpaceThread)
+    .innerJoin(
+      versionSpaceRoot,
+      eq(
+        versionSpaceRoot.threadId,
+        sql`coalesce(${versionSpaceThread.rootThreadId}, ${versionSpaceThread.threadId})`,
+      ),
+    )
+    .where(eq(versionSpaceThread.threadId, threadId));
+  return sql<string>`coalesce((${space}), '')`;
+}
+
+export function threadVersionsQuery(
+  db: JuniorDatabase,
+  threadIds: readonly string[],
+  viewerId: string | undefined,
+) {
+  const subtree = subtreeDetailVersions(db, threadIds);
+  const rowThreadId = sql`${sql.identifier(SUBTREE)}.${sql.identifier("conversation_id")}`;
+  const viewerState = viewerId
+    ? viewerStateVersion(db, rowThreadId, viewerId)
+    : sql`null`;
+  return db
+    .select({
+      threadId: subtree.threadId,
+      memberIds: subtree.memberIds,
+      version:
+        sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowThreadId)}, ${viewerState})`.as(
+          "version",
+        ),
+    })
+    .from(subtree);
+}
+
+async function readDetailStateRow(
+  db: JuniorDatabase,
+  threadId: string,
+  viewer?: User,
+) {
+  const rootThreadId = sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`;
+  const forkIds = db
+    .select({ threadId: fork.threadId })
+    .from(fork)
+    .where(and(eq(fork.forkedFromThreadId, threadId), listedKind(fork)))
+    .orderBy(asc(fork.createdAt))
+    .limit(50);
+  const viewerParticipant = viewer
+    ? and(
+        eq(juniorThreadParticipants.userId, viewer.id),
+        eq(juniorThreadParticipants.rootThreadId, rootThreadId),
+      )
+    : sql`false`;
+  const token = threadVersionsQuery(db, [threadId], viewer?.id).as(
+    "detail_token",
+  );
+  const [row] = await db
+    .select({
+      ...threadRecordColumns(),
+      agentTreeRootLabel: sql<
+        string | null
+      >`case when ${juniorThreads.parentThreadId} is null then null else (${agentTreeRootLabel(db, rootThreadId)}) end`,
+      attachmentsVersion: sql<string>`(${slackAttachmentsVersionQuery(db, threadId)})`,
+      autoArchive: juniorThreadParticipants.autoArchive,
+      autoArchiveDefault: detailViewer.autoArchiveDefault,
+      forkIds: sql<string[]>`array${forkIds}`,
+      forkSourceId: forkSource.threadId,
+      forkSourceTitle: forkSource.title,
+      lastReadSeq: viewer
+        ? sql<number | null>`(${threadReadPositionQuery(db, viewer, threadId)})`
+        : sql<null>`null`,
+      pinnedAt: juniorThreadParticipants.pinnedAt,
+      pinPosition: juniorThreadParticipants.pinPosition,
+      rootThreadId,
+      spaceId: spaceRoot.spaceId,
+      spaceName: spaceRoot.title,
+      leftAt: juniorThreadParticipants.leftAt,
+      subtreeMemberIds: token.memberIds,
+      version: token.version,
+    })
+    .from(juniorThreads)
+    .leftJoin(juniorDestinations, threadRecordJoins.location)
+    .leftJoin(juniorIdentities, threadRecordJoins.identity)
+    .leftJoin(juniorUsers, threadRecordJoins.user)
+    .leftJoin(
+      forkSource,
+      eq(forkSource.threadId, juniorThreads.forkedFromThreadId),
+    )
+    .leftJoin(spaceRoot, eq(spaceRoot.threadId, rootThreadId))
+    .leftJoin(juniorThreadParticipants, viewerParticipant)
+    .leftJoin(
+      detailViewer,
+      viewer ? eq(detailViewer.id, viewer.id) : sql`false`,
+    )
+    .leftJoin(token, sql`true`)
+    .where(eq(juniorThreads.threadId, threadId));
+  return row;
+}
+
+export type ThreadDetailState = {
+  access?: ThreadAccess | undefined;
+  autoArchive?: boolean;
+  forks: Awaited<ReturnType<typeof readThreadForks>>;
+  readPosition?: ThreadReadPosition;
+  space: SpaceRef | null;
+  joined?: boolean;
+  transcriptVersion: string;
+  viewerMarks?: ThreadViewerMarks;
+};
+
+async function readDetailState(
+  db: JuniorDatabase,
+  threadId: string,
+  viewer: User | undefined,
+  readAccess: ThreadAccessReader,
+): Promise<
+  DetailStateRead & {
+    agentTreeRootLabel: string | undefined;
+    version: string | undefined;
+  }
+> {
+  const rowRead = readDetailStateRow(db, threadId, viewer);
+  const [accessById, row, forks] = await Promise.all([
+    readAccess([threadId]),
+    rowRead,
+    rowRead.then((stored) =>
+      readThreadForks(
+        threadId,
+        {
+          forkIds: stored?.forkIds ?? [],
+          ...(stored?.forkSourceId
+            ? {
+                forkedFrom: {
+                  threadId: stored.forkSourceId,
+                  title: stored.forkSourceTitle,
+                },
+              }
+            : undefined),
+          forkable: stored
+            ? isForkable({
+                parentThreadId: stored.conversation.parentThreadId,
+              })
+            : false,
+        },
+        readAccess,
+      ),
+    ),
+  ]);
+  const access = accessById.get(threadId);
+  const transcriptVersion = createHash("sha256")
+    .update(
+      JSON.stringify({
+        attachments: row?.attachmentsVersion ?? "",
+        canViewPrivateContent: access?.canViewPrivateContent ?? false,
+        junior: JUNIOR_VERSION,
+      }),
+    )
+    .digest("base64url");
+  const viewerMarks = row ? viewerMarksFromParticipant(row) : undefined;
+  return {
+    agentTreeRootLabel: row?.agentTreeRootLabel ?? undefined,
+    record: row ? threadRecordFromRow(row) : undefined,
+    state: {
+      access,
+      ...(viewer
+        ? { autoArchive: row?.autoArchive ?? row?.autoArchiveDefault ?? false }
+        : undefined),
+      forks,
+      ...(row?.lastReadSeq != null
+        ? { readPosition: { lastReadSeq: row.lastReadSeq } }
+        : undefined),
+      space:
+        row?.spaceId && row.spaceName && access?.canViewPrivateContent
+          ? { id: row.spaceId, name: row.spaceName }
+          : null,
+      ...(viewer ? { joined: !row?.leftAt } : undefined),
+      transcriptVersion,
+      ...(viewerMarks ? { viewerMarks } : undefined),
+    },
+    subtree: row?.subtreeMemberIds
+      ? { threadId, memberIds: row.subtreeMemberIds }
+      : undefined,
+    version: row?.version ?? undefined,
+  };
+}
+
+export type DetailStateRead = {
+  record: ThreadRecord | undefined;
+  state: ThreadDetailState;
+  subtree: ThreadSubtreeMembers | undefined;
+};
+
+export async function readThreadDetailState(
+  db: JuniorDatabase,
+  threadId: string,
+  viewer: User | undefined,
+  readAccess: ThreadAccessReader,
+): Promise<DetailStateRead> {
+  const { record, state, subtree } = await readDetailState(
+    db,
+    threadId,
+    viewer,
+    readAccess,
+  );
+  return { record, state, subtree };
+}
+
+export async function readThreadDetailEtag(
+  db: JuniorDatabase,
+  threadId: string,
+  options: {
+    limit?: number | undefined;
+    readAccess: ThreadAccessReader;
+    viewer?: User;
+  },
+): Promise<
+  | (DetailStateRead & {
+      etag: string;
+      version: string;
+    })
+  | undefined
+> {
+  const { agentTreeRootLabel, record, state, subtree, version } =
+    await readDetailState(db, threadId, options.viewer, options.readAccess);
+  if (!version) return undefined;
+  const basis = JSON.stringify({
+    access: state.access ?? null,
+    agentTree: agentTreeRootLabel ?? null,
+    autoArchive: state.autoArchive ?? null,
+    forks: state.forks,
+    joined: state.joined ?? null,
+    junior: JUNIOR_VERSION,
+    limit: options.limit ?? null,
+    space: state.space,
+    version,
+    viewerMarks: state.viewerMarks ?? null,
+  });
+  return {
+    etag: createHash("sha256").update(basis).digest("hex"),
+    record,
+    state,
+    subtree,
+    version,
+  };
+}

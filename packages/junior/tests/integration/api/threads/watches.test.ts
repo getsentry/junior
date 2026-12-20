@@ -1,0 +1,304 @@
+import type { AppContext } from "@/app/context";
+import { githubPlugin } from "@sentry/junior-github";
+import { Hono } from "hono";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
+import { defineJuniorPlugins } from "@/app";
+import { threadWatchesReportSchema } from "@/api/schema";
+import {
+  createTimerWatch,
+  createWatch,
+  takeDueTimerWatches,
+} from "@/chat/events/store";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { juniorThreadParticipants } from "@/db/schema";
+import {
+  parentThreadId,
+  prepareParentThread,
+  prepareSlackParentThread,
+  slackSpawnInput,
+  slackParentThreadId,
+} from "../../../fixtures/child-agents";
+import { startChildAgent } from "../../../fixtures/child-agent-start";
+import { signedInJuniorApi } from "../../../fixtures/viewer-api";
+import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
+import { createTestApp } from "../../../fixtures/test-app";
+
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
+
+const NOW_MS = Date.now();
+
+async function requestWatches(app: AppContext, threadId: string) {
+  const api = await signedInJuniorApi(app, "reader@example.com");
+  return await api.request(
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
+  );
+}
+
+async function viewerApi(email: string) {
+  const viewer = await resolveViewerUser(testApp(), email);
+  if (!viewer) throw new Error(`missing viewer for ${email}`);
+  const app = new Hono<JuniorApiEnv>();
+  app.use("*", async (context, next) => {
+    context.set("viewer", viewer);
+    await next();
+  });
+  app.route("/", createJuniorApi({ app: testApp() }));
+  return { app, viewer };
+}
+
+async function listWatchIds(app: Hono<JuniorApiEnv>, threadId: string) {
+  const response = await app.request(
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
+  );
+  expect(response.status).toBe(200);
+  return threadWatchesReportSchema
+    .parse(await response.json())
+    .watches.map((watch) => watch.id);
+}
+
+function cancel(app: Hono<JuniorApiEnv>, threadId: string, watchId: string) {
+  return app.request(
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches/${encodeURIComponent(watchId)}`,
+    { method: "DELETE" },
+  );
+}
+
+describe("conversation watches API", () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+  });
+
+  it("returns the watches of the Conversation and of its child agents", async () => {
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    const createdApp = await createTestApp({
+      plugins: defineJuniorPlugins([githubPlugin()]),
+      queue: { apiUrl: queueUrl() },
+    });
+    const { threadStore } = await prepareSlackParentThread(createdApp.context);
+    const reviewer = {
+      childThreadId: await startChildAgent(createdApp.context, {
+        actor: slackSpawnInput.actor,
+        agentName: "reviewer",
+        threadStore,
+        idempotencyKey: "watches-reviewer",
+        nowMs: NOW_MS,
+        parentThreadId: slackParentThreadId,
+      }),
+    };
+    await createWatch(
+      createdApp.context,
+      {
+        threadId: slackParentThreadId,
+        events: ["pull_request.checks.failed"],
+        expiresAtMs: NOW_MS + 3_600_000,
+        identifier: "getsentry/junior#1",
+        intent: "Fix failing checks.",
+        label: "getsentry/junior#1",
+        match: { branch: "main" },
+        namespace: "github",
+        resourceType: "pull_request",
+      },
+      { nowMs: NOW_MS },
+    );
+    await createWatch(
+      createdApp.context,
+      {
+        threadId: reviewer.childThreadId,
+        events: ["pull_request.review_comment.created"],
+        expiresAtMs: NOW_MS + 7_200_000,
+        identifier: "getsentry/junior#2",
+        intent: "Reply to review comments.",
+        label: "getsentry/junior#2",
+        namespace: "github",
+        resourceType: "pull_request",
+      },
+      { nowMs: NOW_MS + 1_000 },
+    );
+
+    const response = await requestWatches(
+      createdApp.context,
+      slackParentThreadId,
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      threadWatchesReportSchema.parse(await response.json()),
+    ).toMatchObject({
+      threadId: slackParentThreadId,
+      watches: [
+        {
+          events: ["pull_request.checks.failed"],
+          expiresAt: new Date(NOW_MS + 3_600_000).toISOString(),
+          intent: "Fix failing checks.",
+          label: "getsentry/junior#1",
+          match: { branch: "main" },
+          namespace: "github",
+          resourceType: "pull_request",
+          url: "https://github.com/getsentry/junior/pull/1",
+        },
+        {
+          childAgent: {
+            threadId: reviewer.childThreadId,
+            name: "reviewer",
+          },
+          intent: "Reply to review comments.",
+          label: "getsentry/junior#2",
+        },
+      ],
+    });
+  });
+
+  it("redacts watch content from viewers without private access", async () => {
+    await prepareParentThread(testApp());
+    await createWatch(
+      testApp(),
+      {
+        threadId: parentThreadId,
+        events: ["message.posted"],
+        expiresAtMs: NOW_MS + 3_600_000,
+        identifier: "C123",
+        intent: "Answer follow-up questions.",
+        label: "#private-channel",
+        namespace: "slack",
+        resourceType: "channel",
+      },
+      { nowMs: NOW_MS },
+    );
+
+    const response = await requestWatches(testApp(), parentThreadId);
+
+    expect(response.status).toBe(200);
+    const report = threadWatchesReportSchema.parse(await response.json());
+    expect(report.watches).toHaveLength(1);
+    expect(report.watches[0]).toMatchObject({
+      events: ["message.posted"],
+      namespace: "slack",
+      redacted: true,
+      resourceType: "channel",
+    });
+    expect(report.watches[0]).not.toHaveProperty("label");
+    expect(report.watches[0]).not.toHaveProperty("intent");
+    expect(report.watches[0]).not.toHaveProperty("url");
+  });
+
+  it("lets participants cancel a timer or an event Watch", async () => {
+    const threadId = "local:test:watches-cancel";
+    const otherThreadId = "local:test:watches-other";
+    for (const id of [threadId, otherThreadId]) {
+      await testApp().stores.threads.recordActivity({
+        threadId: id,
+        destination: { platform: "local", threadId: id },
+        nowMs: NOW_MS,
+        source: "internal",
+        visibility: "private",
+      });
+    }
+    const owner = await viewerApi("watcher@example.com");
+    const outsider = await viewerApi("outsider@example.com");
+    await testApp()
+      .sql.db()
+      .insert(juniorThreadParticipants)
+      .values({
+        lastMessageAt: new Date(NOW_MS),
+        rootThreadId: threadId,
+        userId: owner.viewer.id,
+      });
+    const timer = await createTimerWatch(testApp(), {
+      afterMs: 60_000,
+      threadId,
+      intent: "Remind me to check the deploy.",
+      toolCallId: "tool-call-timer",
+    });
+    const event = await createWatch(
+      testApp(),
+      {
+        threadId,
+        events: ["message.posted"],
+        expiresAtMs: NOW_MS + 3_600_000,
+        identifier: "C123",
+        intent: "Answer follow-up questions.",
+        label: "#support",
+        namespace: "slack",
+        resourceType: "channel",
+      },
+      { nowMs: timer.createdAtMs + 1_000 },
+    );
+    const other = await createWatch(
+      testApp(),
+      {
+        threadId: otherThreadId,
+        events: ["message.posted"],
+        expiresAtMs: NOW_MS + 3_600_000,
+        identifier: "C456",
+        intent: "Answer follow-up questions.",
+        label: "#other",
+        namespace: "slack",
+        resourceType: "channel",
+      },
+      { nowMs: NOW_MS },
+    );
+
+    const response = await owner.app.request(
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
+    );
+    expect(
+      threadWatchesReportSchema.parse(await response.json()).watches,
+    ).toMatchObject([
+      {
+        firesAt: new Date(timer.firesAtMs!).toISOString(),
+        id: timer.id,
+        intent: "Remind me to check the deploy.",
+        resourceType: "timer",
+      },
+      { id: event.id, intent: "Answer follow-up questions." },
+    ]);
+
+    expect((await cancel(outsider.app, threadId, timer.id)).status).toBe(404);
+    expect((await cancel(owner.app, threadId, other.id)).status).toBe(404);
+    expect(await listWatchIds(owner.app, threadId)).toEqual([
+      timer.id,
+      event.id,
+    ]);
+
+    expect((await cancel(owner.app, threadId, timer.id)).status).toBe(204);
+    expect((await cancel(owner.app, threadId, event.id)).status).toBe(204);
+    expect(await listWatchIds(owner.app, threadId)).toEqual([]);
+    expect(
+      (await takeDueTimerWatches(testApp(), timer.firesAtMs! + 1_000)).map(
+        (watch) => watch.id,
+      ),
+    ).not.toContain(timer.id);
+  });
+
+  it("rejects a cancel from a viewer who is not a participant", async () => {
+    await prepareSlackParentThread(testApp());
+    const watch = await createWatch(
+      testApp(),
+      {
+        threadId: slackParentThreadId,
+        events: ["pull_request.merged"],
+        expiresAtMs: NOW_MS + 3_600_000,
+        identifier: "getsentry/junior#3",
+        intent: "Report the merge.",
+        label: "getsentry/junior#3",
+        namespace: "github",
+        resourceType: "pull_request",
+      },
+      { nowMs: NOW_MS },
+    );
+    const reader = await viewerApi("reader@example.com");
+
+    const response = await cancel(reader.app, slackParentThreadId, watch.id);
+
+    expect(response.status).toBe(403);
+    expect(await listWatchIds(reader.app, slackParentThreadId)).toEqual([
+      watch.id,
+    ]);
+  });
+});

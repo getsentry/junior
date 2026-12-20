@@ -4,18 +4,15 @@ import {
   hashTokenAt,
   referenceText,
   splitComposerText,
-} from "../src/client/conversations/composerReferences";
+} from "../src/client/threads/composerReferences";
 
 const ORIGIN = "https://junior.example.com";
 
-// `|` marks the caret.
 const at = (text: string) => {
   const caret = text.indexOf("|");
   return hashTokenAt(text.slice(0, caret) + text.slice(caret + 1), caret);
 };
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("finds the # reference at the caret", () => {
   expect(at("see #38|")).toEqual({ start: 4, end: 7, query: "38" });
   expect(at("(#proj-ju|nior)")).toEqual({
@@ -28,7 +25,6 @@ it("finds the # reference at the caret", () => {
     end: 14,
     query: "getsentry/jun",
   });
-  // An empty query has a reference, but the menu opens only with a name.
   expect(at("# |heading")).toBeUndefined();
   expect(at("#|")).toEqual({ start: 0, end: 1, query: "" });
   expect(at("see #link pull|")).toEqual({
@@ -36,7 +32,6 @@ it("finds the # reference at the caret", () => {
     end: 14,
     query: "link pull",
   });
-  // The word after a trailing space is not in the reference.
   expect(at("see #38 |world")).toEqual({ start: 4, end: 8, query: "38 " });
 });
 
@@ -129,6 +124,5 @@ it("writes each reference as the token that it reads back from", () => {
       "reference" in part ? [referenceText(part.reference)] : [],
     ),
   ).toEqual(references.map(referenceText));
-  // A file is its name, which reads back as text.
   expect(referenceText({ kind: "file", name: "chart.png" })).toBe("chart.png");
 });

@@ -1,32 +1,30 @@
 import { describe, expect, it } from "vitest";
 import type {
-  ConversationReportEvent,
-  ConversationReportEventData,
+  ThreadReportEvent,
+  ThreadReportEventData,
 } from "@sentry/junior/api/schema";
 
-import { groupTranscriptMessages } from "../src/client/conversations/transcriptRenderModel";
-import { conversationTranscriptMessages } from "../src/client/conversations/eventTranscript";
+import { groupTranscriptMessages } from "../src/client/threads/transcriptRenderModel";
+import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
 import type {
-  ConversationTranscript,
+  ThreadTranscript,
   TranscriptViewMessage,
 } from "../src/client/types";
 
 function event(
   seq: number,
   createdAt: string,
-  data: ConversationReportEventData,
-): ConversationReportEvent {
+  data: ThreadReportEventData,
+): ThreadReportEvent {
   return { seq, createdAt, data };
 }
 
-function conversation(
-  events: ConversationReportEvent[],
-): ConversationTranscript {
+function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -62,9 +60,77 @@ describe("transcript render grouping", () => {
     ]);
   });
 
+  it("marks a started Thread whose card shows in a loaded reply", () => {
+    const started = (seq: number, childThreadId: string) =>
+      event(seq, `2026-01-01T00:00:0${seq}.000Z`, {
+        type: "subagent",
+        startedSeq: seq,
+        startedAt: `2026-01-01T00:00:0${seq}.000Z`,
+        childThreadId,
+        childKind: "thread",
+        subagentKind: "agent",
+        task: `Brief for ${childThreadId}`,
+        status: "completed",
+      });
+    const ref = { kind: "object" as const, plugin: "junior", key: "child-1" };
+    const current = thread([
+      started(1, "child-1"),
+      started(2, "child-2"),
+      event(3, "2026-01-01T00:00:03.000Z", {
+        type: "message",
+        messageId: "reply",
+        role: "assistant",
+        text: "Started a Thread.",
+        cards: [ref],
+      }),
+    ]);
+    current.annotations = [
+      {
+        ...ref,
+        objectType: "conversation",
+        title: "Child one",
+        label: "Child one",
+        url: "https://example.com/conversations/child-1",
+        status: "working",
+        createdAt: current.generatedAt,
+        updatedAt: current.generatedAt,
+      },
+    ];
+
+    const entries = groupTranscriptMessages(threadTranscriptMessages(current));
+
+    expect(
+      entries.flatMap((entry) =>
+        entry.kind === "subagent"
+          ? [
+              {
+                id: entry.part.childThreadId,
+                replyCard: entry.replyCard,
+                task: entry.part.task,
+                timestamp: entry.timestamp,
+              },
+            ]
+          : [],
+      ),
+    ).toEqual([
+      {
+        id: "child-1",
+        replyCard: true,
+        task: "Brief for child-1",
+        timestamp: Date.parse("2026-01-01T00:00:01.000Z"),
+      },
+      {
+        id: "child-2",
+        replyCard: false,
+        task: "Brief for child-2",
+        timestamp: Date.parse("2026-01-01T00:00:02.000Z"),
+      },
+    ]);
+  });
+
   it("keeps row identities stable when earlier events are prepended", () => {
-    const current = conversationTranscriptMessages(
-      conversation([
+    const current = threadTranscriptMessages(
+      thread([
         event(10, "2026-01-01T00:00:10.000Z", {
           type: "tool_calls",
           calls: [
@@ -86,8 +152,8 @@ describe("transcript render grouping", () => {
         }),
       ]),
     );
-    const prepended = conversationTranscriptMessages(
-      conversation([
+    const prepended = threadTranscriptMessages(
+      thread([
         event(5, "2026-01-01T00:00:05.000Z", {
           type: "message",
           messageId: "question-5",

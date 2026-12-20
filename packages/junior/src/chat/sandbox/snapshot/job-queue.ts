@@ -1,4 +1,3 @@
-/** Send Workspace snapshot build messages. */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import * as z from "zod";
@@ -43,7 +42,6 @@ function jobId(message: WorkspaceSnapshotJobMessage): string {
   return `workspace-snapshot_${digest}`;
 }
 
-/** Sign a Workspace snapshot job for tests and local checks. */
 export function signWorkspaceSnapshotJobMessage(
   app: Pick<AppContext, "config">,
   message: WorkspaceSnapshotJobMessage,
@@ -57,7 +55,6 @@ export function signWorkspaceSnapshotJobMessage(
   );
 }
 
-/** Check that a recent queue message came from Junior. */
 export function verifyWorkspaceSnapshotJobMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
@@ -87,7 +84,6 @@ async function send(
   );
 }
 
-/** Send a job unless the same Workspace build already has one. */
 export async function sendWorkspaceSnapshotJob(
   app: Pick<AppContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
@@ -95,7 +91,6 @@ export async function sendWorkspaceSnapshotJob(
   await send(app, message, jobId(message));
 }
 
-/** Send the next job for a Workspace build that is still running. */
 export async function sendNextWorkspaceSnapshotJob(
   app: Pick<AppContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,

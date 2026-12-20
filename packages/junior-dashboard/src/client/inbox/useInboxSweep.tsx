@@ -24,10 +24,8 @@ import {
 } from "./queries";
 
 const UNDO_MS = 6_000;
-// Dismiss requests that one sweep sends at once.
 const SWEEP_REQUESTS = 8;
 
-/** Close swept items, refresh the inbox, and return the ids that stay open. */
 async function commitSweep(
   queryClient: QueryClient,
   items: InboxItemPayload[],
@@ -57,8 +55,6 @@ async function commitSweep(
       queryKey: inboxItemQueryKey(id),
     });
   }
-  // A read while an action is in flight would show its item again. The
-  // last action to settle reads the lists.
   if (inboxItemActionsInFlight(queryClient) === 0)
     await invalidateInboxItemCollections(queryClient);
   return kept;
@@ -86,8 +82,6 @@ const InboxSweepContext = createContext<InboxSweeper | null>(null);
 
 type Toasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;
 
-// The toast manager re-renders its caller on every toast change. This leaf
-// takes those renders, so the provider and the Inbox that reads it do not.
 function ToastsBridge(props: { onToasts: (toasts: Toasts) => void }) {
   const { add, close } = useToastManager();
   const { onToasts } = props;
@@ -97,13 +91,6 @@ function ToastsBridge(props: { onToasts: (toasts: Toasts) => void }) {
   return null;
 }
 
-/**
- * Own the Inbox's sweeps for the whole dashboard, next to the toasts. The
- * swept items hide at once and close when their toast closes, by timeout
- * or by its close button. So Undo works from any page while the toast
- * shows, and needs no reopen on the server. Leaving the page closes the
- * items that are still pending.
- */
 export function InboxSweepProvider(props: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const toasts = useRef<Toasts | null>(null);
@@ -111,8 +98,6 @@ export function InboxSweepProvider(props: { children: ReactNode }) {
     toasts.current = next;
   }, []);
   const [swept, setSwept] = useState<ReadonlySet<string>>(() => new Set());
-  // The items of each sweep whose toast still shows, by toast id. Each
-  // sweep gets its own toast, so Undo takes back only its own items.
   const pending = useRef(new Map<string, InboxItemPayload[]>());
   const sweeps = useRef(0);
 
@@ -136,9 +121,6 @@ export function InboxSweepProvider(props: { children: ReactNode }) {
       const ids = items.map((item) => item.id);
       setSwept((current) => new Set([...current, ...ids]));
       pending.current.set(id, items);
-      // Items that did not close come back in their places, so the inbox
-      // shows what is still open on the server. Retry hides them again and
-      // closes them at once: the viewer already chose to dismiss them.
       const settle = (closing: InboxItemPayload[]) =>
         void commitSweep(queryClient, closing).then((kept) => {
           const failed = closing.filter((item) => kept.includes(item.id));
@@ -160,7 +142,6 @@ export function InboxSweepProvider(props: { children: ReactNode }) {
           });
         });
       const commit = () => {
-        // Undo or leaving the page already settled this sweep.
         if (!pending.current.delete(id)) return;
         settle(items);
       };
@@ -194,7 +175,6 @@ export function InboxSweepProvider(props: { children: ReactNode }) {
   );
 }
 
-/** Dismiss Inbox FYIs with an Undo, through `InboxSweepProvider`. */
 export function useInboxSweep(): InboxSweeper {
   const sweeper = useContext(InboxSweepContext);
   if (!sweeper) throw new Error("useInboxSweep needs an InboxSweepProvider");

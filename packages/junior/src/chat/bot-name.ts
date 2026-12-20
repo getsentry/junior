@@ -1,19 +1,42 @@
 import { toOptionalTrimmed } from "@/chat/optional-string";
 
-/**
- * Resolve the name Junior uses for itself: `name`, then `JUNIOR_BOT_NAME`,
- * then `junior`. A build passes `juniorNitro({ botName })` as `name`.
- */
-export function resolveBotName(
+function resolveName(
+  option: "botName" | "botSlackName",
   name: string | undefined,
-  env: NodeJS.ProcessEnv,
+  envValue: string | undefined,
+  fallback: string,
 ): string {
   if (name !== undefined) {
     const trimmed = toOptionalTrimmed(name);
     if (!trimmed) {
-      throw new Error("botName must not be empty");
+      throw new Error(`${option} must not be empty`);
     }
     return trimmed;
   }
-  return toOptionalTrimmed(env["JUNIOR_BOT_NAME"]) ?? "junior";
+  return toOptionalTrimmed(envValue) ?? fallback;
+}
+
+export function resolveBotName(
+  name: string | undefined,
+  env: NodeJS.ProcessEnv,
+): string {
+  return resolveName("botName", name, env["JUNIOR_BOT_NAME"], "junior");
+}
+
+export function resolveBotSlackName(
+  name: string | undefined,
+  env: NodeJS.ProcessEnv,
+  botName: string,
+): string {
+  return resolveName(
+    "botSlackName",
+    name,
+    env["JUNIOR_BOT_SLACK_NAME"],
+    botName,
+  );
+}
+
+export interface BotNames {
+  name: string;
+  slackUserName: string;
 }

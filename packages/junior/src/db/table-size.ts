@@ -7,15 +7,16 @@ interface TableSizeRow {
   bytes: number | string;
 }
 
-/**
- * Emit the estimated row count and total on-disk size of each Junior table as
- * gauges, so production table growth is visible without a table query.
- */
+interface IndexReadRow {
+  table: string;
+  index: string;
+  tuplesRead: number | string;
+  heapFetches: number | string;
+}
+
 export async function reportTableSizes(
   executor: JuniorSqlMigrationExecutor,
 ): Promise<void> {
-  // A catalog read: `reltuples` is the planner's row estimate, and
-  // `pg_total_relation_size` includes indexes and TOAST.
   const tables = await executor.query<TableSizeRow>(`
 SELECT
   c.relname AS "table",
@@ -30,12 +31,33 @@ WHERE n.nspname = current_schema()
   for (const table of tables) {
     const attributes = { "db.collection.name": table.table };
     const rows = Number(table.rows);
-    // `reltuples` is -1 until the table is first vacuumed or analyzed.
     if (rows >= 0) {
       metrics.gauge("db.table.rows", rows, { attributes });
     }
     metrics.gauge("db.table.size", Number(table.bytes), {
       unit: "byte",
+      attributes,
+    });
+  }
+  const indexes = await executor.query<IndexReadRow>(`
+SELECT
+  relname AS "table",
+  indexrelname AS "index",
+  idx_tup_read AS "tuplesRead",
+  idx_tup_fetch AS "heapFetches"
+FROM pg_stat_user_indexes
+WHERE schemaname = current_schema()
+  AND relname LIKE 'junior\\_%' ESCAPE '\\'
+`);
+  for (const index of indexes) {
+    const attributes = {
+      "db.collection.name": index.table,
+      "app.db.index.name": index.index,
+    };
+    metrics.gauge("db.index.tuples_read", Number(index.tuplesRead), {
+      attributes,
+    });
+    metrics.gauge("db.index.heap_fetches", Number(index.heapFetches), {
       attributes,
     });
   }

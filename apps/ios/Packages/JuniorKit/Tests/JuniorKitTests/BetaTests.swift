@@ -1,4 +1,4 @@
-import JuniorKit
+import ChangelogFormat
 import Testing
 
 @testable import junior_changelog
@@ -19,18 +19,6 @@ import Testing
     #expect(betaCommit(notes: "") == nil)
   }
 
-  @Test func startsPromotionNotesWhereTheExternalBuildStopped() {
-    let fromCommit = promotionStart(externalCommit: "abc1234", externalRelease: "0.315.0", fallback: "0.333.0")
-    #expect(fromCommit.start == "abc1234")
-    #expect(fromCommit.since == "the last external build")
-    let fromRelease = promotionStart(externalCommit: nil, externalRelease: "0.315.0", fallback: "0.333.0")
-    #expect(fromRelease.start == "0.315.0")
-    #expect(fromRelease.since == "0.315.0")
-    let fromFallback = promotionStart(externalCommit: nil, externalRelease: nil, fallback: "0.333.0")
-    #expect(fromFallback.start == "0.333.0")
-    #expect(fromFallback.since == "0.333.0")
-  }
-
   @Test func sortsSubjectsOfAnyScopeIntoCraftCategories() {
     #expect(rename.title == "Rename a conversation (#4044)")
     #expect(rename.category == "New Features ✨")
@@ -46,23 +34,56 @@ import Testing
     #expect(merge.category == "Internal Changes 🔧")
   }
 
-  @Test func notesEndWithTheCommit() {
-    let notes = betaNotes(commits: [rename, fix], since: "0.313.0", commit: "abc1234")
-    #expect(notes == "\(rename.subject)\n\(fix.subject)\n\nCommit abc1234")
+  @Test func notesListWhatTheAppShowsAfterAnUpdate() {
+    let markdown = """
+      # Changelog
+
+      ## 0.314.0
+
+      ### Bug Fixes 🐛
+
+      - (ios) Keep the title by @a in [#4062](https://x/4062)
+
+      ## 0.313.0
+
+      ### New Features ✨
+
+      - (ios) Old by @a in [#4000](https://x/4000)
+      """
+    let releases = ChangelogParser.parse(from: changelog(markdown, upcoming: [rename, fix]))
+    let update = ChangelogParser.whatsNew(in: releases, since: "0.313.0", upTo: "0.314.0")
     #expect(
-      betaNotes(commits: [], since: "0.313.0", commit: "abc1234") == "No iOS changes since 0.313.0.\n\nCommit abc1234")
+      testerNotes(releases: update, since: "0.313.0", commit: nil) == """
+        Upcoming
+
+        New Features
+        - Rename a conversation (#4044)
+
+        Bug Fixes
+        - Keep the drawer open (#4050)
+
+        0.314.0
+
+        Bug Fixes
+        - Keep the title (#4062)
+        """)
+    let empty = testerNotes(releases: [], since: "0.313.0", commit: "abc1234")
+    #expect(empty == "No iOS changes since 0.313.0.\n\nCommit abc1234")
   }
 
   @Test func notesStayUnderTheTestFlightLimit() {
-    let commits = Array(repeating: rename, count: 200)
-    let notes = betaNotes(commits: commits, since: "0.313.0", commit: "abc1234")
+    let upcoming = changelog("# Changelog\n", upcoming: Array(repeating: rename, count: 200))
+    let releases = ChangelogParser.parse(from: upcoming)
+    let notes = testerNotes(releases: releases, since: "0.313.0", commit: "abc1234")
     #expect(notes.utf16.count <= whatToTestLimit)
+    #expect(notes.hasPrefix("Upcoming\n\nNew Features\n- Rename a conversation (#4044)\n"))
     #expect(notes.hasSuffix("more.\n\nCommit abc1234"))
     #expect(betaCommit(notes: notes) == "abc1234")
   }
 
   @Test func keepsOnlyReleasedEntriesOfIOSPullRequests() {
-    #expect(pullRequestNumbers(subjects: [rename.subject, "Merge main", "ref(core): B (#12) (#13)"]) == [4044, 13])
+    let subjects = ["feat(ios): Rename a conversation (#4044)", "Merge main", "ref(core): B (#12) (#13)"]
+    #expect(pullRequestNumbers(subjects: subjects) == [4044, 13])
     let markdown = """
       ## 0.313.0
 

@@ -1,63 +1,35 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
-import { uploadFilesToConversation } from "@/chat/slack/outbound";
+import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   sendFiles,
   sendFilesInputSchema,
   sendFilesResultSchema,
-  type FileDelivery,
   type MaterializeFile,
 } from "@/chat/tool-support/send-files";
 import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-/**
- * Deliver files to the active Slack Location and retain Conversation
- * attachments. While the Conversation is detached from Slack, files are only
- * retained.
- *
- * @runBuilt sendFiles
- */
+/** @runBuilt sendFiles */
 export function createSlackSendFilesTool(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   context: SlackPostTarget,
   state: ToolState,
   materializeFile: MaterializeFile,
-  conversationId: string,
+  threadId: string,
   attachments?: {
     db: JuniorSqlDatabase;
     storage: AttachmentStorage;
   },
 ) {
-  const channelId = context.locationChannelId;
-  const threadTs = context.threadTs ?? context.messageTs;
-  const delivery: FileDelivery = {
-    key: `${channelId}:${threadTs ?? ""}`,
-    async send(files) {
-      // Read the pause at send time: a person can detach while this Turn
-      // runs.
-      if (await isConversationDeliveryPaused(app, conversationId)) {
-        if (!attachments) {
-          throw new ToolInputError(
-            "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
-          );
-        }
-        return;
-      }
-      await uploadFilesToConversation(app, {
-        channelId,
-        files: files.map((file) => ({
-          data: file.data,
-          filename: file.filename,
-        })),
-        ...(threadTs ? { threadTs } : undefined),
-      });
-    },
-  };
+  const delivery = slackFileDelivery(
+    app,
+    context,
+    threadId,
+    Boolean(attachments),
+  );
   return zodTool({
     annotations: {
       destructiveHint: false,
@@ -67,12 +39,13 @@ export function createSlackSendFilesTool(
     },
     description:
       "Send one or more sandbox files into the active Slack conversation.",
+    executionMode: "sequential",
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId } }
+          ? { attachments: { ...attachments, threadId } }
           : undefined),
         delivery,
       }),

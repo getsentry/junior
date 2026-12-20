@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The mobile dashboard header (`DashboardHeader.tsx`): 40 | fill | 40 grid,
 /// 56pt tall, translucent canvas, `border-strong` hairline. A pushed screen
-/// leads with Back and its title, as a Conversation does; a place leads with
+/// leads with Back and its title, as a Thread does; a place leads with
 /// the menu and the agent name.
 public struct AppHeader<Trailing: View, Below: View>: View {
   public enum Leading {
@@ -42,7 +42,7 @@ public struct AppHeader<Trailing: View, Below: View>: View {
           Button {
             switch leading {
             case .menu: withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = true }
-            // Pops the window's path: `dismiss()` here leaves the Conversation open.
+            // Pops the window's path: `dismiss()` here leaves the Thread open.
             case .back: if !window.path.isEmpty { window.path.removeLast() }
             }
           } label: {

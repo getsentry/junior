@@ -2,7 +2,6 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@dashboard/lib/utils";
 
-/** Own the selected panel and link each tab to its panel. */
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
   return (
     <TabsPrimitive.Root
@@ -16,16 +15,13 @@ function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
 const tabsListVariants = cva("group/tabs-list flex min-w-0", {
   variants: {
     variant: {
-      /** A pill track. Tabs share the row equally on wide screens. */
       default: "gap-1 rounded-lg border border-border bg-card p-1",
-      /** Underlined tabs on a bottom border, for collection filters. */
       line: "gap-1 border-b border-dashboard-border-subtle",
     },
   },
   defaultVariants: { variant: "default" },
 });
 
-/** Hold the tabs. `variant` sets the look of the row and its tabs. */
 function TabsList({
   className,
   variant = "default",
@@ -41,7 +37,6 @@ function TabsList({
   );
 }
 
-/** Select one panel. The active tab uses the strong fill or the accent line. */
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
@@ -57,7 +52,6 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   );
 }
 
-/** Show the content for the selected tab. */
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel

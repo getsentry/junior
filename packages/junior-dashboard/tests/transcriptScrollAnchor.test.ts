@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { scrollAnchorIndex } from "../src/client/conversations/transcriptScrollAnchor";
+import { scrollAnchorIndex } from "../src/client/threads/transcriptScrollAnchor";
 
 const rows = [
   { top: 0, bottom: 100 },

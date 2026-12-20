@@ -1,13 +1,3 @@
-/**
- * Runs one model-written script in pi-codemode and sends each `tools.x()`
- * call through the normal tool pipeline.
- *
- * The VM runs in `start()` mode: its clock and randomness are fixed, and this
- * module answers each call. The calls of one VM drain (between two `idle`
- * messages) go to action review as one batch. A later change can replay a
- * script from a log of its results, because the answers are numbered in the
- * order they were delivered.
- */
 import { randomInt } from "node:crypto";
 import {
   CodemodeSandbox,
@@ -27,8 +17,8 @@ import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
   ScriptToolCallOutcome,
-  ToolPipeline,
-} from "@/chat/tool-support/pi-tool-adapter";
+  ScriptToolPipeline,
+} from "@/chat/tool-support/script-tool-call";
 import {
   codeModeSpanAttributes,
   type CodeModeErrorKind,
@@ -42,57 +32,33 @@ import {
   findToolNameHint,
 } from "@/chat/tool-support/tool-name-suggestions";
 
-/** Deadline of one script, including the time its nested calls take. */
 export const CODE_MODE_SCRIPT_TIMEOUT_MS = 120_000;
 
 const MAX_CALL_ERROR_CHARS = 2_000;
 
-/**
- * How long a script that ended waits for its nested calls. It is longer than
- * the adapter's 2s executor grace, so a preempted executor still reports, and
- * shorter than the agent's 5s abort settle grace. A call that ignores the
- * abort before its executor (in a plugin hook, for example) is detached.
- */
 const CALL_SETTLE_GRACE_MS = 3_000;
 const TRUNCATED = "\n[truncated]";
 
-/** One nested call while the script runs. */
 interface ScriptCall extends CodeModeCall {
-  /** What the script passed. Guardian sees it as provenance. */
   input: unknown;
-  /** Action review allowed the call and it began to run. */
   started: boolean;
 }
 
-/** Run inputs for {@link runCodeModeScript}. */
 export interface CodeModeScriptRun {
-  /** Id of the `codemode` tool call. Nested calls use `<id>/c<n>`. */
   toolCallId: string;
-  /** Script source: the body of an async function. */
   source: string;
-  /** Tools the script may call: `scriptTools` from `planToolExposure`. */
   tools: Record<string, AnyToolDefinition>;
-  /**
-   * Model tools that are not script tools. The VM declares them, and a call
-   * gets the call to make instead (`codemode/redirect.ts`).
-   */
   modelOnlyTools: readonly string[];
-  pipeline: Pick<ToolPipeline, "callFromScript" | "reviewScriptCalls">;
-  /** Charge one call to the Turn's durable tool-call total; return the total. */
+  pipeline: ScriptToolPipeline;
   countToolCall(): number;
-  /** Calls past this total get the wrap-up message instead of running. */
   maxToolCallsPerTurn: number;
-  /** The Run's abort signal. It stops the VM and every pending nested call. */
   signal?: AbortSignal | undefined;
 }
 
-/** Services of one Run that the `codemode` tool needs. */
 export interface CodeModeToolOptions {
-  /** Tools a script may call: `scriptTools` from `planToolExposure`. */
   scriptTools: Record<string, AnyToolDefinition>;
   modelOnlyTools: CodeModeScriptRun["modelOnlyTools"];
   pipeline: CodeModeScriptRun["pipeline"];
-  /** Charge one nested call to the Turn's durable tool-call total. */
   countToolCall(): number;
   maxToolCallsPerTurn: number;
 }
@@ -105,10 +71,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/**
- * Wait for the nested calls of an ended script, at most
- * `CALL_SETTLE_GRACE_MS`. A drain that is still starting can add calls.
- */
 async function settleCalls(pending: Set<Promise<void>>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const grace = new Promise<void>((done) => {
@@ -138,10 +100,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * The value a script gets for a call: the structured details, or the text of
- * a result that has only content.
- */
 function scriptValue(
   result: Extract<ScriptToolCallOutcome, { status: "ok" }>["result"],
 ): unknown {
@@ -173,7 +131,6 @@ function provenanceStatus(call: ScriptCall): ScriptCallStatus | undefined {
   }
 }
 
-/** pi's `tools` proxy throws this when a script reads an undeclared name. */
 const MISSING_TOOL_MESSAGE = /^tools\.(\S+) does not exist\./;
 
 function vmErrorKind(result: CodemodeResult): CodeModeErrorKind | undefined {
@@ -196,11 +153,6 @@ function vmErrorKind(result: CodemodeResult): CodeModeErrorKind | undefined {
   return "script";
 }
 
-/**
- * Close script tool names for a `missing_tool` error, and the hint to add
- * to it. pi names close tools by substring only, so it misses typos. The
- * hint is empty when pi named some or Junior has none.
- */
 function missingToolHint(
   message: string,
   tools: Record<string, AnyToolDefinition>,
@@ -214,7 +166,6 @@ function missingToolHint(
   };
 }
 
-/** The script output as text. The tool pipeline cuts long text for the model. */
 function scriptOutput(result: CodemodeResult): string {
   return result.output
     .map((item) =>
@@ -223,30 +174,13 @@ function scriptOutput(result: CodemodeResult): string {
     .join("\n");
 }
 
-/**
- * Run one Code Mode script. Each nested call takes the normal tool path:
- * argument checks, plugin hooks, action review (one batch per VM drain),
- * credentials and auth handling, then the executor. The script decides
- * concurrency: `await a(); await b()` runs the calls one after the other,
- * and `Promise.all` runs them at the same time. `executionMode` applies only
- * to direct calls. A tool whose calls must not overlap serializes them in
- * its own executor.
- *
- * The result lists every nested call, also after a timeout or abort. An
- * authorization pause from a nested call stops the script and throws, so the
- * Run can pause.
- */
 export async function runCodeModeScript(
   run: CodeModeScriptRun,
 ): Promise<CodeModeResult> {
-  // pi-codemode reports calls from a worker callback, which loses the async
-  // context. Run each nested call with the `codemode` span active.
   const parentSpan = Sentry.getActiveSpan();
   const inParentSpan = <T>(work: () => Promise<T>): Promise<T> =>
     parentSpan ? Sentry.withActiveSpan(parentSpan, work) : work();
 
-  // Aborts the VM and every pending nested call: on Run abort, when the
-  // script ends, or on an authorization pause.
   const controller = new AbortController();
   const onAbort = () => controller.abort(run.signal?.reason);
   if (run.signal?.aborted) {
@@ -279,7 +213,6 @@ export async function runCodeModeScript(
       !Object.hasOwn(run.tools, host.name)
         ? scriptRedirect(host.name, host.args, run.tools)
         : undefined;
-    // Each call reaches this once: when its drain starts, or at the end.
     if (redirect) {
       telemetry.redirectedCallCount += 1;
     }
@@ -292,11 +225,6 @@ export async function runCodeModeScript(
   };
 
   let vm: CodemodeRun | undefined;
-  /**
-   * Answer one call. Answers are numbered in delivery order. Returns the
-   * error the script got instead when the value cannot make a JSON round
-   * trip.
-   */
   const answer = (
     hostCallId: number,
     outcome: CodemodeOutcome,
@@ -309,8 +237,6 @@ export async function runCodeModeScript(
       vm.deliver(seq, Date.now(), hostCallId, outcome);
       return undefined;
     } catch (error) {
-      // `deliver` checks the value before it records the seq, so the seq
-      // is still unused.
       const message = `The tool result cannot be sent to the script: ${errorMessage(error)}`;
       vm.deliver(seq, Date.now(), hostCallId, { ok: false, message });
       return message;
@@ -360,7 +286,6 @@ export async function runCodeModeScript(
         }),
       );
     } catch (error) {
-      // Only an authorization pause throws. The Run must pause.
       pauseError ??= error;
       controller.abort(error);
       call.status = call.started ? "interrupted" : "not_started";
@@ -399,7 +324,6 @@ export async function runCodeModeScript(
     }
   };
 
-  /** Start the calls of one drain, and review them as one batch. */
   const flush = async () => {
     const hostCalls = drain;
     drain = [];
@@ -417,9 +341,6 @@ export async function runCodeModeScript(
         toolName: host.name,
       };
       calls.push(call);
-      // The VM declares script tools and the `modelOnly` tools. Check again,
-      // so no other tool runs from a script. A `modelOnly` tool only gets
-      // its redirect error.
       const tool =
         host.target === "tool" && Object.hasOwn(run.tools, host.name)
           ? run.tools[host.name]
@@ -433,8 +354,6 @@ export async function runCodeModeScript(
         );
         continue;
       }
-      // Past the limit, the call gets the wrap-up message of a blocked
-      // direct call, so the model replies with its progress.
       if (run.countToolCall() > run.maxToolCallsPerTurn) {
         fail(call, host.id, "error", TURN_LIMIT_WRAP_UP_MESSAGE);
         continue;
@@ -452,8 +371,6 @@ export async function runCodeModeScript(
       input: (call.input ?? {}) as Record<string, unknown>,
     }));
     if (accepted.length > MAX_TOOL_ACTION_BATCH) {
-      // The gate fails an oversized batch before any review. Refuse the
-      // whole drain before hooks run, with the gate's error.
       const results = await run.pipeline.reviewScriptCalls(
         rawActions,
         controller.signal,
@@ -473,8 +390,6 @@ export async function runCodeModeScript(
       return;
     }
 
-    // Each call reaches review after its own checks and hooks. The batch
-    // waits until each call has an action or has failed.
     const submissions = accepted.map(() => deferred<ToolAction | undefined>());
     const reviews = (async () => {
       const actions = (
@@ -483,7 +398,6 @@ export async function runCodeModeScript(
       if (actions.length === 0) {
         return new Map<string, ToolActionReviewResult>();
       }
-      // Calls of this drain have no status yet, so only earlier calls count.
       const earlier = calls.flatMap((call) => {
         const status = provenanceStatus(call);
         return status
@@ -499,7 +413,6 @@ export async function runCodeModeScript(
         controller.signal,
       );
     })();
-    // Each waiting call gets this failure through its own review.
     void reviews.catch(() => undefined);
 
     for (const [index, { call, host, tool }] of accepted.entries()) {
@@ -550,14 +463,11 @@ export async function runCodeModeScript(
     }
     const settledAt = performance.now();
     await settleCalls(pending);
-    // A started call with no outcome yet was cut off, or is detached.
     for (const call of calls) {
       if (call.status === "not_started" && call.started) {
         call.status = "interrupted";
       }
     }
-    // Calls of the last drain never reached an idle, so they did not start.
-    // A `modelOnly` tool keeps its redirect error, so the model still sees it.
     for (const host of drain) {
       const error = redirectOf(host);
       calls.push({

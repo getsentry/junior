@@ -1,10 +1,3 @@
-/**
- * Run plugin tasks that `tasks.start` started.
- *
- * The queue message carries the payload. A failed run throws to the queue,
- * which delivers the message again after the fixed plugin task backoff. The
- * last allowed delivery logs `plugin.task.failed` and acknowledges.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginRegistration,
@@ -14,9 +7,9 @@ import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
 import { logException, withSpan } from "@/chat/logging";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginState } from "@/chat/plugins/state";
 import { createPluginUsers } from "@/chat/plugins/viewer";
@@ -33,11 +26,8 @@ import type { SendPluginTask } from "./task-runner";
 import { createPluginTaskStarter, startedTaskDefinition } from "./task-start";
 
 interface StartedTaskOptions {
-  /** Queue delivery of this message, when the queue reports it. */
   deliveryCount?: number | undefined;
-  /** Core event publisher, which the queue consumer of the app supplies. */
   events: AppEventPublisher;
-  /** Sends the tasks that this task starts. */
   sendPluginTask: SendPluginTask;
   showInboxItem?: ShowInboxItem | undefined;
 }
@@ -54,22 +44,22 @@ function startedTaskContext(
 ): PluginStartedTaskContext {
   const pluginName = plugin.manifest.name;
   return {
-    annotations: createPluginConversationAnnotations({
+    annotations: createPluginThreadAnnotations({
       db: () => app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(app, pluginName),
     codeChanges: createPluginCodeChanges(app, pluginName),
-    conversationChanges: createPluginConversationChanges(app, {
+    threadChanges: createPluginThreadChanges(app, {
       plugin: pluginName,
       show: options.showInboxItem ?? (async () => {}),
     }),
     db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
-      forConversation: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId,
+          threadId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
         }),
@@ -89,7 +79,6 @@ function startedTaskContext(
   };
 }
 
-/** Run one delivery of a started task. */
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
@@ -109,7 +98,6 @@ export async function processStartedPluginTask(
   const definition = startedTaskDefinition(plugin?.tasks, message.name);
   const payload = definition?.payload.safeParse(message.payload);
   if (!plugin || !definition || !payload?.success) {
-    // A retry cannot fix a missing task or a payload it cannot read.
     logException(
       new Error(
         `Plugin task "${message.plugin}.${message.name}" is not registered or cannot read its payload`,

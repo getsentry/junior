@@ -9,7 +9,6 @@ export type RepoDraft = {
 export type WorkspaceDraft = {
   name: string;
   setupScript: string;
-  /** Text input value. Empty means the app default. */
   vcpus: string;
   repos: RepoDraft[];
 };
@@ -39,7 +38,6 @@ export function editWorkspaceDraft(workspace: WorkspaceReport): WorkspaceDraft {
     repos:
       workspace.repos.length > 0
         ? workspace.repos.map((repo) => ({
-            // Stable keys keep focused inputs mounted across draft reseeds.
             key: `${repo.provider}:${repo.repo.toLowerCase()}`,
             provider: repo.provider,
             repo: repo.repo,

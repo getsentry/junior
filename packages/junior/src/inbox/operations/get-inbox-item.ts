@@ -8,7 +8,6 @@ import { inboxItemPayloads } from "../payload";
 import { INBOX_ITEM_ERROR_STATUS } from "@/inbox/actions";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
 
-/** Get one Inbox item, open or closed. */
 export const getInboxItemOperation = defineOperation({
   name: "getInboxItem",
   description: "Get one inbox item, open or closed.",
@@ -42,7 +41,9 @@ export const getInboxItemOperation = defineOperation({
     scope: "inbox_items:read",
     output: {
       schema: z.object({ item: mcpInboxItemSchema }).strict(),
-      toOutput: (item, { app }) => ({ item: mcpInboxItem(app, item) }),
+      toOutput: (item, { app }) => ({
+        item: mcpInboxItem(app, item),
+      }),
     },
   },
 });

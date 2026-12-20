@@ -3,14 +3,8 @@ import {
   type PluginDecider,
 } from "@sentry/junior-plugin-api";
 
-// Reviewers read the description before the diff. Each check comes from
-// reviewer pushback on agent-written descriptions in getsentry/junior. A
-// classifier with no reasoning answers one plain fact well, so each question
-// asks one thing. A "yes" rejects the body, and the fix tells the agent what
-// to send instead.
 const MISSING_REASON_FIX = "Say why the change is needed.";
 
-// Update PULL_REQUEST_BODY_RULES along with these checks.
 const DESCRIPTION_CHECKS = [
   {
     question:
@@ -34,20 +28,13 @@ const DESCRIPTION_CHECKS = [
   },
 ] as const;
 
-/**
- * The `DESCRIPTION_CHECKS` rules, for the `body` param of the pull request
- * tools, so the first draft can pass without a rejection.
- */
 export const PULL_REQUEST_BODY_RULES =
   "Say what changes and why. Omit your own test or CI results, test plans or coverage, work logs, and the request or chat behind it. Describing what a test tool checks is fine. The runtime appends attribution and the footer.";
 
-/** List the fixes that a pull request description needs. Empty means it passes. */
 export async function pullRequestDescriptionFixes(
   decider: PluginDecider,
   body: string,
 ): Promise<string[]> {
-  // A blank body says nothing, so it cannot say why. Do not let a retry with
-  // an empty body skip the checks.
   if (!body.trim()) {
     return [MISSING_REASON_FIX];
   }
@@ -65,10 +52,6 @@ export async function pullRequestDescriptionFixes(
   ).map(({ fix }) => fix);
 }
 
-/**
- * Reject a pull request description that has what reviewers do not need.
- * The agent gets the reasons as a tool input error and sends a better body.
- */
 export async function checkPullRequestDescription(
   decider: PluginDecider,
   body: string,

@@ -14,8 +14,8 @@ const queueFunctionDir = path.join(
   functionsRoot,
   "api",
   "internal",
-  "agent",
-  "continue.func",
+  "turn",
+  "wakes.func",
 );
 
 function fail(message) {
@@ -56,11 +56,8 @@ function expectedPluginPackages() {
     .sort();
 }
 
-// Each queue topic and the route that Vercel pushes its messages to. Keep
-// this list written out: a check that reads Junior's own table would agree
-// with any mistake in it.
 const QUEUE_TRIGGERS = [
-  { route: "/api/internal/agent/continue", topic: "junior_conversation_work" },
+  { route: "/api/internal/turn/wakes", topic: "junior_turn_wake" },
   { route: "/api/internal/plugin/tasks", topic: "junior_plugin_tasks" },
   {
     route: "/api/internal/workspace/snapshots",
@@ -117,8 +114,6 @@ function assertFunctionHasJuniorContent(functionDir, pluginPackages) {
   }
 }
 
-// Code Mode loads these files from the installed packages at run time, so the
-// bundler cannot inline them. juniorNitro() traces both packages.
 function assertFunctionHasCodemodeFiles(functionDir) {
   const nodeModules = path.join(functionDir, "node_modules");
   requireFile(path.join(nodeModules, "quickjs-wasi", "quickjs.wasm"));

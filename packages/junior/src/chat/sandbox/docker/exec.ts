@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
+import { timeoutArgs } from "@/chat/sandbox/command-timeout";
 import { dockerJson, dockerOkStream } from "@/chat/sandbox/docker/api";
 import { sleep } from "@/chat/sleep";
 import type {
@@ -8,27 +9,14 @@ import type {
 } from "@/chat/sandbox/workspace";
 import type { AppContext } from "@/app/context-types";
 
-// Module overview: run commands in a sandbox container with Docker exec.
-//
-// Docker cannot kill an exec instance. So every command runs in its own
-// process group and writes its group id to a file. Abort kills that group
-// with a second exec.
-
-/** Directory for command state in each sandbox. The runtime image creates it. */
 export const COMMAND_STATE_DIR = "/var/tmp/junior-commands";
-/** User for commands without `sudo`. It matches Vercel Sandbox. */
-export const SANDBOX_USER = "vercel-sandbox";
+export const SANDBOX_USER = "ubuntu";
 const KILL_GRACE_MS = 2_000;
 const EXIT_POLL_MS = 250;
 
 interface ExecInspect {
   ExitCode: number | null;
   Running: boolean;
-}
-
-function timeoutArgs(timeoutMs: number | undefined): string[] {
-  if (!timeoutMs || timeoutMs <= 0) return [];
-  return ["timeout", "-k", "5", `${Math.ceil(timeoutMs / 1000)}s`];
 }
 
 function envList(env: Record<string, string> | undefined): string[] {
@@ -63,7 +51,6 @@ async function createExec(
   return created.Id;
 }
 
-/** Split Docker's multiplexed exec stream into stdout and stderr. */
 async function demux(
   stream: Readable,
 ): Promise<{ stdout: string; stderr: string }> {
@@ -122,7 +109,6 @@ async function killGroup(
   });
 }
 
-/** Run one exec without the process-group wrapper. Used for internal steps. */
 export async function runRawExec(
   app: Pick<AppContext, "config">,
   containerId: string,
@@ -150,7 +136,6 @@ export async function runRawExec(
   return { exitCode: await waitForExit(app, execId), ...output };
 }
 
-/** Run one command in a sandbox container. Abort kills its process group. */
 export async function runSandboxCommand(
   app: Pick<AppContext, "config">,
   containerId: string,
@@ -176,8 +161,6 @@ export async function runSandboxCommand(
     root: input.sudo,
     attach: true,
   });
-  // The exec keeps running after this request is aborted, so the stream is
-  // not bound to the signal. Abort kills the process group instead.
   const stream = await dockerOkStream(app, {
     method: "POST",
     path: `/exec/${execId}/start`,
@@ -189,9 +172,7 @@ export async function runSandboxCommand(
       await killGroup(app, containerId, id, "TERM");
       await sleep(KILL_GRACE_MS);
       await killGroup(app, containerId, id, "KILL");
-    })().catch(() => {
-      // The container may already be gone.
-    });
+    })().catch(() => {});
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
@@ -203,13 +184,10 @@ export async function runSandboxCommand(
     void runRawExec(app, containerId, {
       cmd: ["rm", "-f", pidFile],
       root: true,
-    }).catch(() => {
-      // Best-effort cleanup.
-    });
+    }).catch(() => {});
   }
 }
 
-/** Start a command that keeps running after this request. Return its id. */
 export async function startDetachedCommand(
   app: Pick<AppContext, "config">,
   containerId: string,
@@ -267,12 +245,6 @@ async function readCommandFile(
   return result.exitCode === 0 ? result.stdout : null;
 }
 
-/**
- * Wait until a detached command writes its exit code.
- *
- * The state lives in files in the container, so any process can wait for a
- * command that another process started.
- */
 export async function waitForDetachedCommand(
   app: Pick<AppContext, "config">,
   containerId: string,

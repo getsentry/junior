@@ -3,6 +3,7 @@ import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { slackMention } from "@/chat/slack/mrkdwn";
 import { juniorIdentities } from "@/db/schema";
 
@@ -30,11 +31,6 @@ function personCondition(person: EventPerson) {
   );
 }
 
-/**
- * Read the Slack users in one workspace whose linked User has an identity that
- * matches `condition`, by person key. A key with more than one Slack user is
- * ambiguous, so callers must not mention it.
- */
 async function readLinkedSlackUsers(
   app: Pick<AppContext, "sql">,
   condition: SQL | undefined,
@@ -82,17 +78,10 @@ function soleMention(users: Set<string> | undefined): string | undefined {
   return users?.size === 1 ? slackMention([...users][0]!) : undefined;
 }
 
-// `@handle` words, as most providers write account mentions.
 const HANDLE_MENTION_PATTERN =
   /(?<![\w.@/-])@([A-Za-z0-9][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z0-9])/g;
 const MAX_REPLY_HANDLES = 50;
 
-/**
- * Resolve the `@handle` words in reply text to Slack mentions of known people
- * in one Slack workspace, by `provider:handle` key in lowercase. A handle
- * resolves only when exactly one linked Slack user has it for that provider.
- * Plugins pick the provider when they format the reply.
- */
 export async function resolveHandleMentions(
   app: Pick<AppContext, "sql">,
   text: string,
@@ -119,16 +108,6 @@ export async function resolveHandleMentions(
   return mentions;
 }
 
-/**
- * Resolve the Event people to Slack mentions through linked user identities
- * in one Slack workspace, with one query. Returns them in input order, with
- * no duplicates.
- *
- * A person resolves only when exactly one linked Slack user in that workspace
- * matches. Core drops unlinked and ambiguous people, so a provider value never
- * guesses a mention. The Event author is not resolved here: a handle can be
- * renamed or reused, so only the trust decision names the author.
- */
 export async function resolveEventMentions(
   app: Pick<AppContext, "sql">,
   people: readonly EventPerson[],

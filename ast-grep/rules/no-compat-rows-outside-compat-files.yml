@@ -1,6 +1,8 @@
-# Core Turns write the visible messages and Turn lifecycle events that main's
+# Core Turns write the visible message copies and `message_handled` that main's
 # readers need only from `compat__*.ts` files, so deleting those files deletes
-# every write once the readers read `junior_turns`.
+# every write once the readers read `junior_turns`. Turn lifecycle events are
+# core's own: `turn_started` when a Turn takes its inputs, and the end event
+# when its delivery settles.
 id: no-compat-rows-outside-compat-files
 language: TypeScript
 severity: error
@@ -15,8 +17,8 @@ rule:
   any:
     - all:
         - kind: string
-        - regex: ^["'](turn_started|turn_completed|turn_failed|message_handled)["']$
-    - pattern: appendConversationMessages($$$)
+        - regex: ^["'](message_handled)["']$
+    - pattern: appendThreadMessages($$$)
     - pattern: commitAcceptedReply($$$)
-    - pattern: claimProviderConversation($$$)
+    - pattern: claimProviderThread($$$)
     - pattern: startLocationSlackThread($$$)

@@ -1,0 +1,755 @@
+import type { AppContext } from "@/app/context";
+import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import { Hono } from "hono";
+import { afterEach, describe, expect, it } from "vitest";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { createJuniorApi } from "@/api";
+import { updateUserSettings } from "@/api/user-settings";
+import { readThreadDetail } from "@/threads/detail";
+import { readThreadFeedFromSql } from "@/threads/list";
+import type { JuniorApiEnv } from "@/api/route";
+import {
+  archiveThreadsResponseSchema,
+  threadAutoArchiveSchema,
+  threadDetailReportSchema,
+} from "@/api/schema";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { stopThreadTree } from "@/threads/session-stop";
+import { getSpaceRoot } from "@/spaces/root";
+import { createSpace } from "@/spaces/store";
+import { changeTodos } from "@/chat/todos/store";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { insertInboxItem } from "@/inbox/store";
+import { closeInboxItem } from "@/inbox/close";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
+import { JUNIOR_AUTO_ARCHIVE_ROUTE } from "@/deployment";
+import { defineJuniorPlugins } from "@/plugins";
+import { eq, isNotNull } from "drizzle-orm";
+import {
+  REQUEST,
+  SLACK_VIEWER,
+  lastSeq,
+  recordAnswer,
+} from "../../../fixtures/thread-status";
+import { useAppContext } from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
+
+const testApp = useAppContext();
+
+async function authenticatedApi(app: AppContext, email: string) {
+  const viewer = await resolveViewerUser(app, email);
+  if (!viewer) throw new Error(`missing viewer for ${email}`);
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    context.set("viewer", viewer);
+    await next();
+  });
+  api.route("/", createJuniorApi({ app }));
+  return { app: api, viewer };
+}
+
+async function addParticipant(args: {
+  threadId: string;
+  email: string;
+  lastMessageAt: Date;
+}) {
+  const viewer = await resolveViewerUser(testApp(), args.email);
+  if (!viewer) throw new Error(`missing viewer for ${args.email}`);
+  await testApp().sql.db().insert(juniorThreadParticipants).values({
+    lastMessageAt: args.lastMessageAt,
+    rootThreadId: args.threadId,
+    userId: viewer.id,
+  });
+  return viewer;
+}
+
+describe("conversation auto-archive API", () => {
+  afterEach(async () => {
+    delete process.env["JUNIOR_SCHEDULER_SECRET"];
+  });
+
+  it("auto-archives finished work for everyone after one viewer's grace period and respects per-conversation choices", async () => {
+    const nowMs = Date.now();
+    const hour = 60 * 60 * 1000;
+    const doneId = "local:test:auto-archive-done";
+    const unfinishedId = "local:test:auto-archive-unfinished";
+    const optedOutId = "local:test:auto-archive-opted-out";
+    const oldId = "local:test:auto-archive-old";
+    const busyChildId = "local:test:auto-archive-busy-child";
+    const pinnedId = "local:test:auto-archive-pinned";
+    const noWorkId = "local:test:auto-archive-no-work";
+    const childDoneId = "local:test:auto-archive-child-done";
+    const childOpenId = "local:test:auto-archive-child-open";
+    for (const threadId of [
+      doneId,
+      unfinishedId,
+      optedOutId,
+      oldId,
+      busyChildId,
+      pinnedId,
+      noWorkId,
+      childDoneId,
+      childOpenId,
+    ]) {
+      await testApp().stores.threads.recordActivity({
+        destination: { platform: "local" as const, threadId },
+        threadId,
+        nowMs: nowMs - (threadId === oldId ? 30 * 24 : 48) * hour,
+        source: "internal",
+      });
+    }
+    await testApp().stores.threads.createChild({
+      kind: "task",
+      childThreadId: `${busyChildId}:child`,
+      nowMs: nowMs - 2 * hour,
+      parentThreadId: busyChildId,
+    });
+    for (const parentThreadId of [childDoneId, childOpenId]) {
+      await testApp().stores.threads.createChild({
+        childThreadId: `${parentThreadId}:child`,
+        kind: "task",
+        nowMs: nowMs - 48 * hour,
+        parentThreadId,
+      });
+    }
+    const viewer = await addParticipant({
+      threadId: doneId,
+      email: "auto@example.com",
+      lastMessageAt: new Date(nowMs - 48 * hour),
+    });
+    for (const threadId of [
+      unfinishedId,
+      optedOutId,
+      oldId,
+      busyChildId,
+      pinnedId,
+      noWorkId,
+      childDoneId,
+      childOpenId,
+    ]) {
+      await testApp()
+        .sql.db()
+        .insert(juniorThreadParticipants)
+        .values({
+          lastMessageAt: new Date(nowMs - 48 * hour),
+          pinnedAt: threadId === pinnedId ? new Date(nowMs) : null,
+          rootThreadId: threadId,
+          userId: viewer.id,
+        });
+    }
+    const otherViewer = await addParticipant({
+      threadId: doneId,
+      email: "manual@example.com",
+      lastMessageAt: new Date(nowMs - 30 * hour),
+    });
+    await updateUserSettings(testApp(), viewer.id, {
+      autoArchiveDefault: true,
+    });
+    await updateUserSettings(testApp(), otherViewer.id, {
+      autoArchiveDefault: true,
+      autoArchiveGraceHours: 36,
+    });
+    const finishedAt = new Date(nowMs - 30 * hour).toISOString();
+    process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
+    const { app: juniorApp, context: created } = await createTestApp({
+      dashboard: { disabled: true },
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "work",
+            displayName: "Work",
+            description: "Auto-archive work test plugin",
+          },
+          hooks: {
+            unfinishedWork: () => ({
+              assignedThreadIds: [
+                doneId,
+                unfinishedId,
+                optedOutId,
+                oldId,
+                busyChildId,
+                pinnedId,
+                `${childDoneId}:child`,
+                `${childOpenId}:child`,
+              ],
+              threadIds: [unfinishedId, `${childOpenId}:child`],
+              finishedWorkAtByThreadId: {
+                [`${childDoneId}:child`]: finishedAt,
+                [busyChildId]: finishedAt,
+                [pinnedId]: finishedAt,
+                [doneId]: finishedAt,
+                [optedOutId]: finishedAt,
+                [oldId]: new Date(nowMs - 29 * 24 * hour).toISOString(),
+              },
+            }),
+          },
+        }),
+      ]),
+    });
+    const sweep = async () => {
+      const response = await juniorApp.request(
+        `http://localhost${JUNIOR_AUTO_ARCHIVE_ROUTE}`,
+        { headers: { authorization: "Bearer auto-archive-secret" } },
+      );
+      expect(response.status).toBe(200);
+      return await response.json();
+    };
+
+    const { app } = await authenticatedApi(created, viewer.email);
+    const detailUrl = `http://localhost/api/threads/${optedOutId}`;
+    const beforeEtag = (await app.request(detailUrl)).headers.get(
+      THREAD_DETAIL_VERSION_HEADER,
+    )!;
+    const optOut = await app.request(
+      `http://localhost/api/threads/${optedOutId}/auto-archive`,
+      {
+        body: JSON.stringify({ autoArchive: false }),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      },
+    );
+    expect(optOut.status).toBe(200);
+    expect(threadAutoArchiveSchema.parse(await optOut.json())).toEqual({
+      autoArchive: false,
+    });
+    expect(
+      (
+        await app.request(detailUrl, {
+          headers: { [THREAD_DETAIL_VERSION_HEADER]: beforeEtag },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      threadDetailReportSchema.parse(
+        await readThreadDetail(created, optedOutId, { viewer }),
+      ).autoArchive,
+    ).toBe(false);
+
+    await expect(sweep()).resolves.toEqual({
+      archived: 4,
+      scanned: 6,
+    });
+    const archivedIds = async () =>
+      (
+        await created.sql
+          .db()
+          .select({ threadId: juniorThreads.threadId })
+          .from(juniorThreads)
+          .where(isNotNull(juniorThreads.archivedAt))
+      )
+        .map((row) => row.threadId)
+        .sort();
+    await expect(archivedIds()).resolves.toEqual(
+      [oldId, doneId, noWorkId, childDoneId].sort(),
+    );
+    await expect(
+      readThreadFeedFromSql(created, { viewer: otherViewer }),
+    ).resolves.toMatchObject({ threads: [] });
+
+    const { app: otherApp } = await authenticatedApi(
+      created,
+      otherViewer.email,
+    );
+    const restore = await otherApp.request(
+      "http://localhost/api/threads/archive",
+      {
+        body: JSON.stringify({
+          archived: false,
+          threads: [
+            {
+              threadId: doneId,
+              lastSeenAt: new Date(nowMs - 48 * hour).toISOString(),
+            },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(restore.status).toBe(200);
+    expect(
+      threadDetailReportSchema.parse(
+        await readThreadDetail(created, doneId, {
+          viewer: otherViewer,
+        }),
+      ).autoArchive,
+    ).toBe(false);
+    await expect(sweep()).resolves.toEqual({ archived: 0, scanned: 2 });
+    await expect(archivedIds()).resolves.toEqual(
+      [oldId, noWorkId, childDoneId].sort(),
+    );
+  });
+
+  it("archives nothing when a plugin cannot report work", async () => {
+    const nowMs = Date.now();
+    const threadId = "local:test:archive-done-plugin-failed";
+    await testApp().stores.threads.recordActivity({
+      destination: { platform: "local" as const, threadId },
+      threadId,
+      nowMs: nowMs - 60_000,
+      source: "internal",
+    });
+    const viewer = await addParticipant({
+      threadId,
+      email: "archive-failed@example.com",
+      lastMessageAt: new Date(nowMs - 60_000),
+    });
+    const created = await createTestApp({
+      dashboard: { disabled: true },
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "work",
+            displayName: "Work",
+            description: "Failing work test plugin",
+          },
+          hooks: {
+            unfinishedWork: () => {
+              throw new Error("provider unavailable");
+            },
+          },
+        }),
+      ]),
+    });
+
+    const { app } = await authenticatedApi(created.context, viewer.email);
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(archiveThreadsResponseSchema.parse(await response.json())).toEqual({
+      threads: [],
+    });
+  });
+
+  it("archives the viewer's done conversations once on request", async () => {
+    const nowMs = Date.now();
+    const doneId = "local:test:archive-done-now";
+    const waitingId = "local:test:archive-done-waiting";
+    const optedOutId = "local:test:archive-done-opted-out";
+    const unfinishedId = "local:test:archive-done-unfinished";
+    const recentId = "local:test:archive-done-recent";
+    const ids = [doneId, waitingId, optedOutId, unfinishedId, recentId];
+    const staleMs = nowMs - 25 * 60 * 60 * 1000;
+    const activityMsById = (id: string) =>
+      id === recentId ? nowMs - 60_000 : staleMs;
+    for (const threadId of ids) {
+      await testApp().stores.threads.recordActivity({
+        destination: { platform: "local" as const, threadId },
+        threadId,
+        nowMs: activityMsById(threadId),
+        source: "internal",
+      });
+    }
+    const viewer = await addParticipant({
+      threadId: doneId,
+      email: "archive-now@example.com",
+      lastMessageAt: new Date(staleMs),
+    });
+    for (const threadId of ids.slice(1)) {
+      await testApp()
+        .sql.db()
+        .insert(juniorThreadParticipants)
+        .values({
+          autoArchive: threadId === optedOutId ? false : null,
+          lastMessageAt: new Date(activityMsById(threadId)),
+          rootThreadId: threadId,
+          userId: viewer.id,
+        });
+    }
+    await insertInboxItem(testApp(), testApp().sql.db(), {
+      subject: { id: "archive-done:waiting", kind: "question" },
+      owner: { id: waitingId, kind: "conversation" },
+      assignedToEveryone: false,
+      assigneeUserIds: [viewer.id],
+      body: "Merge or close the follow-up?",
+      threadIds: [waitingId],
+      kind: "action",
+      nowMs,
+      request: {
+        fields: [
+          {
+            id: "decision",
+            kind: "choice",
+            label: "Decision",
+            options: [{ label: "Merge" }, { label: "Close" }],
+          },
+        ],
+        question: "Merge or close the follow-up?",
+      },
+      title: "Follow-up",
+    });
+    await setThreadStatus(testApp().sql.db(), [waitingId], {
+      status: "needs_input",
+    });
+    const space = await createSpace(testApp(), {
+      creator: viewer,
+      instructions: null,
+      visibility: "public",
+      name: "Follow-ups",
+    });
+    const lead = await getSpaceRoot(testApp(), space.id);
+    await testApp()
+      .sql.db()
+      .update(juniorThreads)
+      .set({ lastActivityAt: new Date(staleMs) })
+      .where(eq(juniorThreads.threadId, lead.threadId));
+    await testApp()
+      .sql.db()
+      .insert(juniorThreadParticipants)
+      .values({
+        lastMessageAt: new Date(staleMs),
+        rootThreadId: lead.threadId,
+        userId: viewer.id,
+      })
+      .onConflictDoUpdate({
+        set: { lastMessageAt: new Date(staleMs) },
+        target: [
+          juniorThreadParticipants.userId,
+          juniorThreadParticipants.rootThreadId,
+        ],
+      });
+    const finishedAt = new Date(staleMs).toISOString();
+    const created = await createTestApp({
+      dashboard: { disabled: true },
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "work",
+            displayName: "Work",
+            description: "Archive-done work test plugin",
+          },
+          hooks: {
+            unfinishedWork: () => ({
+              assignedThreadIds: ids,
+              threadIds: [unfinishedId],
+              finishedWorkAtByThreadId: {
+                [doneId]: finishedAt,
+                [optedOutId]: finishedAt,
+                [waitingId]: finishedAt,
+              },
+            }),
+          },
+        }),
+      ]),
+    });
+
+    const { app } = await authenticatedApi(created.context, viewer.email);
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(response.status).toBe(200);
+    expect(archiveThreadsResponseSchema.parse(await response.json())).toEqual({
+      threads: [{ archivedAt: expect.any(String), threadId: doneId }],
+    });
+    const feed = await readThreadFeedFromSql(created.context, {
+      limit: 1,
+      viewer,
+    });
+    expect(feed.threads.map((thread) => thread.threadId)).toEqual([
+      recentId,
+      waitingId,
+    ]);
+    const fullFeed = await readThreadFeedFromSql(created.context, {
+      viewer,
+    });
+    expect(fullFeed.threads.map((thread) => thread.threadId).sort()).toEqual(
+      [optedOutId, recentId, unfinishedId, waitingId].sort(),
+    );
+    expect(
+      threadDetailReportSchema.parse(
+        await readThreadDetail(created.context, doneId, { viewer }),
+      ).archivedAt,
+    ).toEqual(expect.any(String));
+    const [leadRow] = await created.context.sql
+      .db()
+      .select({ archivedAt: juniorThreads.archivedAt })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.threadId, lead.threadId));
+    expect(leadRow?.archivedAt).toBeNull();
+  });
+
+  it("keeps a conversation that waits on a person to finish an authorization", async () => {
+    const nowMs = Date.now();
+    const hour = 60 * 60 * 1000;
+    const connectingId = "local:test:archive-auth-connecting";
+    const childConnectingId = "local:test:archive-auth-child-connecting";
+    const connectedId = "local:test:archive-auth-connected";
+    const ids = [connectingId, childConnectingId, connectedId];
+    for (const threadId of ids) {
+      await testApp().stores.threads.recordActivity({
+        destination: { platform: "local" as const, threadId },
+        threadId,
+        nowMs: nowMs - 3 * hour,
+        source: "internal",
+      });
+    }
+    await testApp().stores.threads.createChild({
+      childThreadId: `${childConnectingId}:child`,
+      kind: "thread",
+      nowMs: nowMs - 3 * hour,
+      parentThreadId: childConnectingId,
+    });
+    const requestedIn = async (threadId: string, createdAtMs: number) => {
+      const authorizationId = `${threadId}:turn:mcp:linear`;
+      await testApp().stores.events.append(threadId, [
+        {
+          data: {
+            type: "turn_started",
+            turnId: `${threadId}:turn`,
+            inputMessageIds: [`${threadId}:message`],
+            surface: "api",
+          },
+          createdAtMs: createdAtMs - 60_000,
+        },
+        {
+          data: {
+            type: "authorization_requested",
+            kind: "mcp",
+            provider: "linear",
+            actorId: "identity:archive-auth",
+            authorizationId,
+            delivery: "private_link_sent",
+          },
+          createdAtMs,
+        },
+      ]);
+      return authorizationId;
+    };
+    await requestedIn(connectingId, nowMs - 3 * hour);
+    await requestedIn(`${childConnectingId}:child`, nowMs - 3 * hour);
+    const connectedAuthorizationId = await requestedIn(
+      connectedId,
+      nowMs - 3 * hour,
+    );
+    await testApp().stores.events.append(connectedId, [
+      {
+        data: {
+          type: "authorization_completed",
+          kind: "mcp",
+          provider: "linear",
+          actorId: "identity:archive-auth",
+          authorizationId: connectedAuthorizationId,
+        },
+        createdAtMs: nowMs - 3 * hour + 60_000,
+      },
+    ]);
+    await setThreadStatus(
+      testApp().sql.db(),
+      [connectingId, `${childConnectingId}:child`],
+      { status: "needs_input" },
+    );
+    const viewer = await addParticipant({
+      threadId: connectingId,
+      email: "archive-auth@example.com",
+      lastMessageAt: new Date(nowMs - 3 * hour),
+    });
+    for (const threadId of ids.slice(1)) {
+      await testApp()
+        .sql.db()
+        .insert(juniorThreadParticipants)
+        .values({
+          lastMessageAt: new Date(nowMs - 3 * hour),
+          rootThreadId: threadId,
+          userId: viewer.id,
+        });
+    }
+    await updateUserSettings(testApp(), viewer.id, {
+      autoArchiveGraceHours: 1,
+    });
+    const created = await createTestApp({ dashboard: { disabled: true } });
+
+    const { app } = await authenticatedApi(created.context, viewer.email);
+    const response = await app.request("http://localhost/api/threads/archive", {
+      body: JSON.stringify({ filter: "done" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(
+      archiveThreadsResponseSchema.parse(await response.json()).threads,
+    ).toHaveLength(1);
+    const remaining = await readThreadFeedFromSql(created.context, {
+      viewer,
+    });
+    expect(remaining.threads.map((thread) => thread.threadId).sort()).toEqual(
+      [childConnectingId, connectingId].sort(),
+    );
+  });
+  it("keeps a conversation whose tree needs a person", async () => {
+    const nowMs = Date.now();
+    const hour = 60 * 60 * 1000;
+    const quietMs = nowMs - 3 * hour;
+    const childItemId = "local:test:archive-needs-child-item";
+    const childItemClosedId = "local:test:archive-needs-child-item-closed";
+    const todoId = "local:test:archive-needs-todo";
+    const todoDoneId = "local:test:archive-needs-todo-done";
+    const childTodoId = "local:test:archive-needs-child-todo";
+    const childAgentTodoId = "local:test:archive-needs-child-agent-todo";
+    const unreadId = "local:test:archive-needs-unread";
+    const readId = "local:test:archive-needs-read";
+    const linkedItemId = "local:test:archive-needs-linked-item";
+    const stoppedId = "local:test:archive-stopped";
+    const stoppedRecentlyId = "local:test:archive-stopped-recently";
+    const failedId = "local:test:archive-needs-failed";
+    const ids = [
+      childItemId,
+      childItemClosedId,
+      todoId,
+      todoDoneId,
+      childTodoId,
+      childAgentTodoId,
+      unreadId,
+      readId,
+      linkedItemId,
+      stoppedId,
+      stoppedRecentlyId,
+      failedId,
+    ];
+    for (const threadId of ids) {
+      await testApp().stores.threads.recordActivity({
+        actor: { platform: "slack", ...SLACK_VIEWER },
+        threadId,
+        destination: { platform: "local" as const, threadId },
+        nowMs: quietMs,
+        source: "local",
+        visibility: "public",
+      });
+    }
+    for (const parentThreadId of [
+      childItemId,
+      childItemClosedId,
+      childTodoId,
+      childAgentTodoId,
+    ]) {
+      await testApp().stores.threads.createChild({
+        childThreadId: `${parentThreadId}:child`,
+        kind: "thread",
+        nowMs: quietMs,
+        parentThreadId,
+      });
+    }
+    const viewer = await resolveViewerUser(testApp(), SLACK_VIEWER.email);
+    if (!viewer) throw new Error("missing starter viewer");
+    await updateUserSettings(testApp(), viewer.id, {
+      autoArchiveDefault: true,
+      autoArchiveGraceHours: 1,
+    });
+
+    await setThreadStatus(testApp().sql.db(), [failedId], {
+      status: "failed",
+    });
+    await setThreadStatus(testApp().sql.db(), [`${childItemId}:child`], {
+      status: "needs_input",
+    });
+    for (const threadId of [childItemId, childItemClosedId]) {
+      const item = await insertInboxItem(testApp(), testApp().sql.db(), {
+        subject: { id: `archive-needs:${threadId}`, kind: "question" },
+        owner: { id: `${threadId}:child`, kind: "conversation" },
+        assignedToEveryone: true,
+        assigneeUserIds: [],
+        body: "Ship the release now?",
+        threadIds: [`${threadId}:child`],
+        kind: "action",
+        nowMs: quietMs,
+        request: REQUEST,
+        title: "Release",
+      });
+      if (threadId === childItemClosedId) {
+        await closeInboxItem(testApp().sql.db(), {
+          id: item!.id,
+          nowMs: quietMs,
+          status: "dismissed",
+        });
+      }
+    }
+    await insertInboxItem(testApp(), testApp().sql.db(), {
+      subject: { id: "archive-needs:linked", kind: "question" },
+      owner: { id: `${childItemId}:child`, kind: "conversation" },
+      assignedToEveryone: true,
+      assigneeUserIds: [],
+      body: "Ship the linked release now?",
+      threadIds: [`${childItemId}:child`, linkedItemId],
+      kind: "action",
+      nowMs: quietMs,
+      request: REQUEST,
+      title: "Linked release",
+    });
+    await stopThreadTree(testApp(), [stoppedId], {
+      stoppedAtMs: quietMs,
+    });
+    await stopThreadTree(testApp(), [stoppedRecentlyId], {
+      stoppedAtMs: nowMs,
+    });
+    const addTodo = async (
+      threadId: string,
+      assignee: { threadId: string } | { userId: string },
+      status: "open" | "in_progress" | "done",
+    ) =>
+      await changeTodos(testApp(), testApp().sql, {
+        change: {
+          add: [{ assignee, status, title: "Approve the rollout" }],
+          remove: [],
+          update: [],
+        },
+        threadId,
+        nowMs: quietMs,
+      });
+    await addTodo(todoId, { userId: viewer.id }, "open");
+    await addTodo(todoDoneId, { userId: viewer.id }, "done");
+    await addTodo(`${childTodoId}:child`, { userId: viewer.id }, "in_progress");
+    await addTodo(
+      `${childAgentTodoId}:child`,
+      { threadId: `${childAgentTodoId}:child` },
+      "open",
+    );
+    for (const threadId of [unreadId, readId]) {
+      await recordAnswer(testApp(), threadId, 1, quietMs);
+    }
+
+    process.env["JUNIOR_SCHEDULER_SECRET"] = "auto-archive-secret";
+    const { app: juniorApp, context: created } = await createTestApp({
+      dashboard: { disabled: true },
+    });
+    const { app } = await authenticatedApi(created, viewer.email);
+    const read = await app.request(
+      `http://localhost/api/threads/${readId}/read-position`,
+      {
+        body: JSON.stringify({
+          lastReadSeq: await lastSeq(created, readId),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      },
+    );
+    expect(read.status).toBe(200);
+
+    const response = await juniorApp.request(
+      `http://localhost${JUNIOR_AUTO_ARCHIVE_ROUTE}`,
+      { headers: { authorization: "Bearer auto-archive-secret" } },
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      archived: 7,
+      scanned: 7,
+    });
+    const archived = await created.sql
+      .db()
+      .select({ threadId: juniorThreads.threadId })
+      .from(juniorThreads)
+      .where(isNotNull(juniorThreads.archivedAt));
+    expect(archived.map((row) => row.threadId).sort()).toEqual(
+      [
+        childItemClosedId,
+        todoDoneId,
+        childAgentTodoId,
+        readId,
+        unreadId,
+        linkedItemId,
+        stoppedId,
+      ].sort(),
+    );
+  });
+});

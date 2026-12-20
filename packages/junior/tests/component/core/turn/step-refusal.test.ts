@@ -1,4 +1,3 @@
-// A refused model request, with a refusal fallback model.
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import type { ModelClient } from "@/core/model/client";
@@ -27,8 +26,6 @@ const refused: AssistantMessage = {
 };
 const answer = createAssistantMessage({ type: "text", text: "hello" });
 
-// A step on `test-model`, with `fallback-model` for refusals, that records
-// the model of each request.
 function refusalStep(
   replies: AssistantMessage[],
   facts: StepFact[],

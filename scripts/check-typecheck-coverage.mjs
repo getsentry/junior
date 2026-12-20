@@ -1,8 +1,3 @@
-// Fails when a tracked TypeScript file is in no project that a check runs.
-// A project counts only when `pnpm typecheck` or `astro check` runs it, and
-// only when it does not set `noCheck`. Every other tsconfig.json fails.
-// `tsc --showConfig` lists the files of a project without a type check, so
-// this runs fast.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,13 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tsc = path.join(root, "node_modules/.bin/tsc");
 const BASELINE_PATH = "scripts/typecheck-coverage-baseline.json";
 
-// Files that are not repository code. Give the reason for each entry.
 const EXCLUDED = [
-  // Project files that coding evals copy into a sandbox. They are eval
-  // inputs, not repository code.
   "packages/junior-evals/fixtures/",
-  // Compiled against the packed release tarballs, not the workspace, by
-  // scripts/release-artifacts.mjs.
   "scripts/release-consumer/",
 ];
 
@@ -26,9 +16,10 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
-/** Project directories that the root typecheck and the docs check run. */
+const PACKAGE_TYPECHECK = /^tsc(?: --noEmit| -p (\S+\.json))$/;
+
 function runProjects() {
-  const projects = new Set();
+  const projects = new Map();
   const errors = [];
   const rootScript = readJson("package.json").scripts?.typecheck ?? "";
   const [first, ...rest] = rootScript.split(" && ");
@@ -37,10 +28,9 @@ function runProjects() {
   }
   for (const command of rest) {
     const project = /^tsc --noEmit -p (\S+)$/.exec(command)?.[1];
-    if (project) projects.add(project);
+    if (project) projects.set(project, project);
     else errors.push(`Unknown root typecheck command: ${command}`);
   }
-  // The workspace packages, as pnpm-workspace.yaml lists them.
   const directories = ["apps", "packages"].flatMap((group) =>
     fs.readdirSync(path.join(root, group)).map((name) => `${group}/${name}`),
   );
@@ -48,18 +38,19 @@ function runProjects() {
     const manifest = `${directory}/package.json`;
     if (!fs.existsSync(path.join(root, manifest))) continue;
     const scripts = readJson(manifest).scripts ?? {};
-    if (scripts.typecheck === "tsc --noEmit") {
-      projects.add(directory);
+    const typecheck = PACKAGE_TYPECHECK.exec(scripts.typecheck ?? "");
+    if (typecheck) {
+      const config = typecheck[1];
+      projects.set(directory, config ? `${directory}/${config}` : directory);
     } else if (scripts.typecheck !== undefined) {
       errors.push(`Unknown typecheck script in ${manifest}`);
     } else if (scripts.check?.startsWith("astro check")) {
-      projects.add(directory);
+      projects.set(directory, directory);
     }
   }
   return { projects, errors };
 }
 
-/** Check that a type-check project covers each TypeScript file. */
 export function run({ files }) {
   const { projects, errors } = runProjects();
   const discovered = files
@@ -71,17 +62,17 @@ export function run({ files }) {
       errors.push(`No check runs this project: ${project}/tsconfig.json`);
     }
   }
-  for (const project of projects) {
+  for (const project of projects.keys()) {
     if (!discovered.includes(project)) {
       errors.push(`A check runs a missing project: ${project}`);
     }
   }
 
   const checked = new Set();
-  for (const project of projects) {
+  for (const [project, target] of projects) {
     if (!discovered.includes(project)) continue;
     const config = JSON.parse(
-      execFileSync(tsc, ["--showConfig", "-p", project], {
+      execFileSync(tsc, ["--showConfig", "-p", target], {
         cwd: root,
         encoding: "utf8",
       }),
@@ -95,8 +86,6 @@ export function run({ files }) {
     }
   }
 
-  // Files with type errors that no project checks yet. The list only shrinks:
-  // a new unchecked file fails, and so does an entry that a project checks now.
   const baseline = new Set(readJson(BASELINE_PATH));
   const unchecked = files.filter(
     (file) =>

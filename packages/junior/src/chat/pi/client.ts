@@ -26,16 +26,18 @@ import {
   experimental_decide,
   Experimental_DecisionRefusalError,
   generateImage,
-  generateObject,
   generateText,
   NoImageGeneratedError,
   NoObjectGeneratedError,
+  NoOutputGeneratedError,
+  Output,
   rerank,
+  type EmbedEndEvent,
   type GeneratedFile,
+  type Experimental_DecideEndEvent,
   type Experimental_DecisionQuestion,
   type Experimental_DecisionResult,
   type Experimental_DecisionState,
-  type GenerateObjectResult,
   type LanguageModelUsage,
 } from "ai";
 
@@ -45,33 +47,23 @@ import type * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import {
   languageModelPiUsage,
-  objectCompletionAttributes,
   structuredOutputErrorCause,
+  structuredOutputLengthError,
   structuredOutputTokenLimit,
 } from "@/chat/pi/object-completion";
 import {
   extractGenAiUsageAttributes,
-  serializeGenAiAttribute,
-} from "@/chat/logging";
-import {
   logException,
   logWarn,
-  withSpan,
+  setSpanAttributes,
+  withLogContext,
   type LogContext,
 } from "@/chat/logging";
-import {
-  getCurrentConversationPrivacy,
-  toCanonicalInputMessage,
-  toCanonicalOutputMessage,
-  toGenAiMessagesTraceAttributes,
-} from "@/chat/conversation-privacy";
 import {
   createProviderError,
   isProviderRetryError,
 } from "@/chat/services/provider-error";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
-import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
-import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
+import { withChatRequestTelemetry } from "@/chat/pi/chat-span";
 
 export const GEN_AI_PROVIDER_NAME = GATEWAY_PROVIDER;
 export const GEN_AI_SERVER_ADDRESS = "ai-gateway.vercel.sh";
@@ -79,9 +71,6 @@ export const GEN_AI_SERVER_PORT = 443;
 const GEN_AI_OPERATION_CHAT = "chat" as const;
 const GEN_AI_OPERATION_EMBEDDINGS = "embeddings" as const;
 const GEN_AI_OPERATION_RERANK = "rerank" as const;
-const GEN_AI_OPERATION_DECIDE = "decide" as const;
-// AI Gateway input rates in USD per million tokens. Keep estimates
-// model-specific so unlisted configured models remain explicitly unknown.
 const EMBEDDING_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   Record<string, number>
 > = {
@@ -98,7 +87,6 @@ const EMBEDDING_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   "voyage/voyage-4-large": 0.12,
   "voyage/voyage-4-lite": 0.02,
 };
-// Decision models bill input tokens only.
 const DECISION_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   Record<string, number>
 > = {
@@ -128,6 +116,23 @@ function embeddingCostUsd(
     : (inputTokens * costPerMillionTokens) / 1_000_000;
 }
 
+function inputCostAttributes(costUsd: number | undefined) {
+  return extractGenAiUsageAttributes({
+    cost: { input: costUsd, total: costUsd },
+  });
+}
+
+function aiSdkSpanCallbacks<TEndEvent>(
+  attributes: Record<string, unknown>,
+  endAttributes?: (event: TEndEvent) => Record<string, unknown>,
+) {
+  return {
+    onStart: () => setSpanAttributes(attributes),
+    onEnd: (event: TEndEvent) =>
+      setSpanAttributes(endAttributes?.(event) ?? {}),
+  };
+}
+
 function extractText(message: {
   content?: Array<{ type: string; text?: string }>;
 }): string {
@@ -138,16 +143,12 @@ function extractText(message: {
     .trim();
 }
 
-/** Execute a direct chat completion inside a dedicated `gen_ai.chat` span. */
 export async function completeText(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   system?: string | undefined;
   messages: Message[];
-  /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  /** `metadata` drops content even in a public Conversation. */
   messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
@@ -155,137 +156,82 @@ export async function completeText(params: {
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
   promptName?: string;
-  /** AI Gateway session ID. Pass the Conversation ID to share its session. */
   sessionId?: string;
-  /** The model stream of the app that makes the call. */
   stream: (
     ...args: Parameters<ModelStream>
   ) => Pick<ReturnType<ModelStream>, "result">;
 }) {
   const model = resolveGatewayModel(params.modelId);
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
-  const apiKey = credential.token;
-  const authMode = credential.mode;
-  const effectivePrivacy = getCurrentConversationPrivacy() ?? "private";
-  // Only a public Conversation records content. A caller can narrow this,
-  // never widen it.
-  const recordContent =
-    effectivePrivacy === "public" && params.messageAttributeMode !== "metadata";
-  const baseAttributes = {
-    "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-    "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
-    "gen_ai.request.model": params.modelId,
-    "gen_ai.prompt.name": params.promptName,
-    "server.address": GEN_AI_SERVER_ADDRESS,
-    "gen_ai.conversation.compacted":
-      hasCompactedConversationContext(params.messages) || undefined,
-    "app.conversation.privacy": effectivePrivacy,
-    "gen_ai.request.reasoning.level": params.thinkingLevel,
-    "gen_ai.request.max_tokens": params.maxTokens,
-  };
-  const startAttributes = {
-    ...baseAttributes,
-    ...toGenAiMessagesTraceAttributes("gen_ai.input", params.messages),
-    "gen_ai.system_instructions.content_chars": params.system?.length,
-    "gen_ai.system_instructions":
-      recordContent && params.system
-        ? serializeGenAiAttribute([{ type: "text", content: params.system }])
-        : undefined,
-    "gen_ai.input.messages": recordContent
-      ? serializeGenAiAttribute(params.messages.map(toCanonicalInputMessage))
-      : undefined,
-    "gen_ai.provider.auth_mode": authMode,
-  };
-  return withSpan(
-    `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
-    "gen_ai.chat",
-    logContextFromMetadata(params.modelId, params.metadata),
-    async (setSpanAttributes) => {
-      let message: AssistantMessage;
-      try {
-        message = await params
-          .stream(
-            model,
-            {
-              systemPrompt: params.system,
-              messages: params.messages,
-              ...(params.tools ? { tools: params.tools } : undefined),
-            },
-            {
-              apiKey,
-              maxTokens: params.maxTokens,
-              reasoning: params.thinkingLevel,
-              cacheRetention: params.cacheRetention,
-              signal: params.signal,
-              metadata: params.metadata,
-              sessionId: params.sessionId,
-              onPayload: (payload) => {
-                setSpanAttributes(requestPrefixAttributes(payload));
-                return undefined;
-              },
-              // The edge request id lets Vercel trace how the gateway routed
-              // the call, for example when a cache warmup misses.
-              onResponse: (response) => {
-                setSpanAttributes({
-                  "app.ai.gateway.vercel_id": response.headers["x-vercel-id"],
-                });
-              },
-              onProviderStreamEvent: (event) => {
-                setSpanAttributes(gatewayRoutingAttributes(event) ?? {});
-              },
-            },
-          )
-          .result();
-      } catch (error) {
-        throw createProviderError(error, { modelId: params.modelId });
-      }
-      const outputText = extractText(message);
-      setSpanAttributes({
-        ...toGenAiMessagesTraceAttributes("gen_ai.output", [
+  let message: AssistantMessage;
+  try {
+    message = await withLogContext(
+      logContextFromMetadata(params.modelId, params.metadata),
+      () =>
+        withChatRequestTelemetry(
           {
-            role: "assistant",
-            content: outputText ? [{ type: "text", text: outputText }] : [],
+            attributes: {
+              "gen_ai.prompt.name": params.promptName,
+              "gen_ai.agent.name": params.promptName,
+              "gen_ai.provider.auth_mode": credential.mode,
+            },
+            messageAttributeMode: params.messageAttributeMode,
           },
-        ]),
-        "gen_ai.output.messages": recordContent
-          ? serializeGenAiAttribute([toCanonicalOutputMessage(message)])
-          : undefined,
-        ...extractGenAiUsageAttributes(message),
-        "gen_ai.response.finish_reasons": [message.stopReason],
-        "gen_ai.response.model": message.model,
-        "gen_ai.response.id": message.responseId,
-      });
-      if (message.stopReason === "error") {
-        const providerMessage =
-          message.errorMessage?.trim() || "Unknown provider error";
-        logWarn("ai.completion.provider_error", {
-          ...baseAttributes,
-          "exception.message": providerMessage,
-        });
-        throw createProviderError(providerMessage, { modelId: params.modelId });
-      }
+          () =>
+            params
+              .stream(
+                model,
+                {
+                  systemPrompt: params.system,
+                  messages: params.messages,
+                  ...(params.tools ? { tools: params.tools } : undefined),
+                },
+                {
+                  apiKey: credential.token,
+                  maxTokens: params.maxTokens,
+                  reasoning: params.thinkingLevel,
+                  cacheRetention: params.cacheRetention,
+                  signal: params.signal,
+                  metadata: params.metadata,
+                  sessionId: params.sessionId,
+                },
+              )
+              .result(),
+        ),
+    );
+  } catch (error) {
+    throw createProviderError(error, { modelId: params.modelId });
+  }
+  if (message.stopReason === "error") {
+    const providerMessage =
+      message.errorMessage?.trim() || "Unknown provider error";
+    logWarn("ai.completion.provider_error", {
+      "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
+      "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
+      "gen_ai.request.model": params.modelId,
+      "gen_ai.prompt.name": params.promptName,
+      "exception.message": providerMessage,
+    });
+    throw createProviderError(providerMessage, { modelId: params.modelId });
+  }
 
-      return {
-        message,
-        text: outputText,
-      };
-    },
-    startAttributes,
-  );
+  return {
+    message,
+    text: extractText(message),
+  };
 }
 
 function logContextFromMetadata(
   modelId: string,
   metadata: Record<string, unknown> | undefined,
 ): LogContext {
-  const conversationId =
-    typeof metadata?.["conversationId"] === "string" &&
-    metadata["conversationId"]
-      ? metadata["conversationId"]
-      : undefined;
-  const messageConversationId =
-    typeof metadata?.["threadId"] === "string"
+  const threadId =
+    typeof metadata?.["threadId"] === "string" && metadata["threadId"]
       ? metadata["threadId"]
+      : undefined;
+  const messageThreadId =
+    typeof metadata?.["slackThreadId"] === "string"
+      ? metadata["slackThreadId"]
       : undefined;
   const destinationName =
     typeof metadata?.["channelId"] === "string"
@@ -296,8 +242,8 @@ function logContextFromMetadata(
 
   return {
     modelId,
-    ...(conversationId ? { conversationId } : undefined),
-    ...(messageConversationId ? { messageConversationId } : undefined),
+    ...(threadId ? { threadId } : undefined),
+    ...(messageThreadId ? { messageThreadId } : undefined),
     ...(destinationName ? { destinationName } : undefined),
     ...(runId ? { runId } : undefined),
   };
@@ -326,7 +272,6 @@ function objectCompletionCost(
   }).total;
 }
 
-/** Estimate cost without changing the outcome of a successful completion. */
 function bestEffortObjectCompletionCost(
   modelId: string,
   usage: LanguageModelUsage,
@@ -343,39 +288,39 @@ function bestEffortObjectCompletionCost(
   }
 }
 
-/** Execute a schema-constrained completion using the AI SDK structured output path. */
+function abortedByTimeout(signal: AbortSignal | undefined): boolean {
+  return (
+    signal?.aborted === true &&
+    signal.reason instanceof DOMException &&
+    signal.reason.name === "TimeoutError"
+  );
+}
+
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   schema: TSchema;
   system?: string;
   prompt: string;
   thinkingLevel?: ThinkingLevel;
-  /** Tokens for the object itself. Reasoning gets its own room on top. */
   maxTokens?: number;
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
   promptName?: string;
 }): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
-  // Plugins can name a model outside the catalog, so a miss sends the sum.
   const maxOutputTokens = structuredOutputTokenLimit(
     params.maxTokens,
     findGatewayModel(params.modelId)?.maxTokens,
   );
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
-  let result: GenerateObjectResult<unknown>;
-  let costUsd: number | undefined;
   try {
-    result = await withSpan(
-      `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
-      "gen_ai.chat",
+    const result = await withLogContext(
       logContextFromMetadata(params.modelId, params.metadata),
-      async (setSpanAttributes) => {
-        const result = await generateObject({
+      () =>
+        generateText({
           model: provider.chat(params.modelId),
-          schema: params.schema,
+          output: Output.object({ schema: params.schema }),
           prompt: params.prompt,
           ...(params.system !== undefined
             ? { system: params.system }
@@ -384,32 +329,33 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           ...(params.signal !== undefined
             ? { abortSignal: params.signal }
             : undefined),
-        }).catch((error: unknown) => {
-          if (NoObjectGeneratedError.isInstance(error)) {
-            setSpanAttributes(
-              objectCompletionAttributes(error.finishReason, error.usage),
-            );
-          }
-          throw error;
-        });
-        costUsd = bestEffortObjectCompletionCost(params.modelId, result.usage);
-        setSpanAttributes({
-          ...objectCompletionAttributes(result.finishReason, result.usage),
-          "app.cost.total_usd": costUsd,
-        });
-        return result;
-      },
-      {
-        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-        "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
-        "gen_ai.request.model": params.modelId,
-        "gen_ai.prompt.name": params.promptName,
-        "server.address": GEN_AI_SERVER_ADDRESS,
-        "gen_ai.provider.auth_mode": credential.mode,
-        "gen_ai.request.reasoning.level": params.thinkingLevel,
-        "gen_ai.request.max_tokens": maxOutputTokens,
-      },
+          ...(params.promptName
+            ? { telemetry: { functionId: params.promptName } }
+            : undefined),
+          ...aiSdkSpanCallbacks({
+            "gen_ai.prompt.name": params.promptName,
+            "gen_ai.agent.name": params.promptName,
+            "gen_ai.provider.auth_mode": credential.mode,
+            "gen_ai.request.reasoning.level": params.thinkingLevel,
+            "gen_ai.request.max_tokens": maxOutputTokens,
+          }),
+        }),
     );
+    if (result.finishReason === "length" && result.text.length === 0) {
+      throw createProviderError(structuredOutputLengthError(), {
+        kind: "invalid_response",
+        modelId: params.modelId,
+      });
+    }
+    const object = result.output as z.infer<TSchema>;
+    const costUsd = bestEffortObjectCompletionCost(
+      params.modelId,
+      result.usage,
+    );
+    return {
+      object,
+      ...(costUsd !== undefined ? { costUsd } : undefined),
+    };
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error)) {
       throw createProviderError(structuredOutputErrorCause(error), {
@@ -417,19 +363,22 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         modelId: params.modelId,
       });
     }
-    throw createProviderError(error, { modelId: params.modelId });
+    if (NoOutputGeneratedError.isInstance(error)) {
+      throw createProviderError(error, {
+        kind: "invalid_response",
+        modelId: params.modelId,
+      });
+    }
+    throw createProviderError(error, {
+      modelId: params.modelId,
+      ...(abortedByTimeout(params.signal) ? { kind: "timeout" } : undefined),
+    });
   }
-  return {
-    object: result.object as z.infer<TSchema>,
-    ...(costUsd !== undefined ? { costUsd } : undefined),
-  };
 }
 
-/** Answer typed decision questions with an AI Gateway decision model, such as Jev. */
 export async function completeDecision<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   state: Experimental_DecisionState;
@@ -443,71 +392,34 @@ export async function completeDecision<
 }> {
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
-  const privacy = getCurrentConversationPrivacy() ?? "private";
-  const content = privacy === "public";
   try {
-    const result = await withSpan(
-      `${GEN_AI_OPERATION_DECIDE} ${params.modelId}`,
-      "gen_ai.decide",
+    const result = await withLogContext(
       logContextFromMetadata(params.modelId, params.metadata),
-      async (setSpanAttributes) => {
-        const result = await experimental_decide({
+      () =>
+        experimental_decide({
           model: provider.decisionModel(params.modelId),
           state: params.state,
           questions: params.questions,
           ...(params.signal !== undefined
             ? { abortSignal: params.signal }
             : undefined),
-        });
-        const costUsd = decisionCostUsd(
-          params.modelId,
-          result.usage.inputTokens,
-        );
-        setSpanAttributes({
-          ...extractGenAiUsageAttributes(result.usage, {
-            cost: { input: costUsd, total: costUsd },
-          }),
-          "gen_ai.output.messages": content
-            ? serializeGenAiAttribute([
-                {
-                  role: "assistant",
-                  parts: [
-                    { type: "text", content: JSON.stringify(result.answers) },
-                  ],
-                },
-              ])
-            : undefined,
-        });
-        return { answers: result.answers, costUsd };
-      },
-      {
-        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-        "gen_ai.operation.name": GEN_AI_OPERATION_DECIDE,
-        "gen_ai.request.model": params.modelId,
-        "gen_ai.prompt.name": params.promptName,
-        "server.address": GEN_AI_SERVER_ADDRESS,
-        "gen_ai.provider.auth_mode": credential.mode,
-        "app.conversation.privacy": privacy,
-        "gen_ai.input.messages": content
-          ? serializeGenAiAttribute([
-              {
-                role: "user",
-                parts: [{ type: "text", content: params.state }],
-              },
-            ])
-          : undefined,
-        "gen_ai.system_instructions": content
-          ? serializeGenAiAttribute([
-              { type: "text", content: JSON.stringify(params.questions) },
-            ])
-          : undefined,
-      },
+          ...aiSdkSpanCallbacks(
+            {
+              "gen_ai.prompt.name": params.promptName,
+              "gen_ai.agent.name": params.promptName,
+              "gen_ai.provider.auth_mode": credential.mode,
+            },
+            (event: Experimental_DecideEndEvent) =>
+              inputCostAttributes(
+                decisionCostUsd(params.modelId, event.usage.inputTokens),
+              ),
+          ),
+        }),
     );
+    const costUsd = decisionCostUsd(params.modelId, result.usage.inputTokens);
     return {
       answers: result.answers,
-      ...(result.costUsd !== undefined
-        ? { costUsd: result.costUsd }
-        : undefined),
+      ...(costUsd !== undefined ? { costUsd } : undefined),
     };
   } catch (error) {
     throw createProviderError(error, {
@@ -519,7 +431,6 @@ export async function completeDecision<
   }
 }
 
-/** Map the input type to the provider option for models that embed queries and documents differently. */
 function embeddingProviderOptions(
   modelId: string,
   inputType: "document" | "query" | undefined,
@@ -530,9 +441,23 @@ function embeddingProviderOptions(
   return { voyage: { inputType } };
 }
 
-/** Generate text embeddings through the host-owned AI Gateway provider. */
+function embeddingDimensions(
+  embeddings: unknown[],
+  count: number,
+): number | undefined {
+  const first: unknown = embeddings[0];
+  const dimensions = Array.isArray(first) ? first.length : 0;
+  return embeddings.length === count &&
+    dimensions > 0 &&
+    embeddings.every(
+      (embedding) =>
+        Array.isArray(embedding) && embedding.length === dimensions,
+    )
+    ? dimensions
+    : undefined;
+}
+
 export async function embedTexts(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   inputType?: "document" | "query";
   modelId: string;
@@ -557,61 +482,47 @@ export async function embedTexts(params: {
     params.inputType,
   );
   try {
-    const result = await withSpan(
-      `${GEN_AI_OPERATION_EMBEDDINGS} ${params.modelId}`,
-      "gen_ai.embeddings",
+    const result = await withLogContext(
       logContextFromMetadata(params.modelId, params.metadata),
-      async (setSpanAttributes) => {
-        const result = await embedMany({
+      () =>
+        embedMany({
           model: provider.embeddingModel(params.modelId),
           values: texts,
           ...(providerOptions !== undefined ? { providerOptions } : undefined),
           ...(params.signal !== undefined
             ? { abortSignal: params.signal }
             : undefined),
-        });
-        const dimensions = result.embeddings[0]?.length;
-        if (
-          result.embeddings.length !== texts.length ||
-          !dimensions ||
-          !result.embeddings.every(
-            (embedding) => embedding.length === dimensions,
-          )
-        ) {
-          throw createProviderError(
-            "Embedding provider returned invalid vectors.",
-            {
-              kind: "invalid_response",
-              modelId: params.modelId,
-            },
-          );
-        }
-        const costUsd = embeddingCostUsd(params.modelId, result.usage.tokens);
-        setSpanAttributes({
-          "gen_ai.embeddings.dimension.count": dimensions,
-          ...extractGenAiUsageAttributes({
-            inputTokens: result.usage.tokens,
-            cost: { input: costUsd, total: costUsd },
-          }),
-        });
-        return { costUsd, dimensions, result };
-      },
-      {
-        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-        "gen_ai.operation.name": GEN_AI_OPERATION_EMBEDDINGS,
-        "gen_ai.request.model": params.modelId,
-        "server.address": GEN_AI_SERVER_ADDRESS,
-        "gen_ai.provider.auth_mode": credential.mode,
-      },
+          ...aiSdkSpanCallbacks(
+            { "gen_ai.provider.auth_mode": credential.mode },
+            (event: EmbedEndEvent) => ({
+              "gen_ai.embeddings.dimension.count": embeddingDimensions(
+                event.embedding,
+                texts.length,
+              ),
+              ...inputCostAttributes(
+                embeddingCostUsd(params.modelId, event.usage.tokens),
+              ),
+            }),
+          ),
+        }),
     );
+    const dimensions = embeddingDimensions(result.embeddings, texts.length);
+    if (dimensions === undefined) {
+      throw createProviderError(
+        "Embedding provider returned invalid vectors.",
+        {
+          kind: "invalid_response",
+          modelId: params.modelId,
+        },
+      );
+    }
+    const costUsd = embeddingCostUsd(params.modelId, result.usage.tokens);
     return {
-      ...(result.costUsd !== undefined
-        ? { costUsd: result.costUsd }
-        : undefined),
-      dimensions: result.dimensions,
+      ...(costUsd !== undefined ? { costUsd } : undefined),
+      dimensions,
       model: params.modelId,
       provider: GEN_AI_PROVIDER_NAME,
-      vectors: result.result.embeddings,
+      vectors: result.embeddings,
     };
   } catch (error) {
     const providerError = createProviderError(error, {
@@ -630,7 +541,6 @@ export async function embedTexts(params: {
   }
 }
 
-/** Read the billed cost that AI Gateway reports in provider metadata. */
 export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
   const cost = (
     providerMetadata as { gateway?: { cost?: unknown } } | undefined
@@ -641,9 +551,7 @@ export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
     : undefined;
 }
 
-/** Score documents against one query through the host-owned AI Gateway provider. */
 export async function rerankTexts(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   documents: string[];
   modelId: string;
@@ -657,51 +565,37 @@ export async function rerankTexts(params: {
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   try {
-    return await withSpan(
-      `${GEN_AI_OPERATION_RERANK} ${params.modelId}`,
-      "gen_ai.rerank",
+    const result = await withLogContext(
       logContextFromMetadata(params.modelId, params.metadata),
-      async (setSpanAttributes) => {
-        const result = await rerank({
+      () =>
+        rerank({
           model: provider.rerankingModel(params.modelId),
           query,
           documents: params.documents,
-        });
-        // The SDK sorts by score. Plugins get scores in input order.
-        const scores = params.documents.map(() => Number.NaN);
-        for (const { originalIndex, score } of result.ranking) {
-          scores[originalIndex] = score;
-        }
-        if (
-          result.ranking.length !== params.documents.length ||
-          !scores.every(Number.isFinite)
-        ) {
-          throw createProviderError(
-            "Reranking provider returned invalid scores.",
-            {
-              kind: "invalid_response",
-              modelId: params.modelId,
-            },
-          );
-        }
-        const costUsd = gatewayCostUsd(result.providerMetadata);
-        setSpanAttributes(
-          extractGenAiUsageAttributes({ cost: { total: costUsd } }),
-        );
-        return {
-          ...(costUsd !== undefined ? { costUsd } : undefined),
-          scores,
-        };
-      },
-      {
-        "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-        "gen_ai.operation.name": GEN_AI_OPERATION_RERANK,
-        "gen_ai.request.model": params.modelId,
-        "server.address": GEN_AI_SERVER_ADDRESS,
-        "gen_ai.provider.auth_mode": credential.mode,
-        "app.rerank.document.count": params.documents.length,
-      },
+          ...aiSdkSpanCallbacks({
+            "gen_ai.provider.auth_mode": credential.mode,
+            "app.rerank.document.count": params.documents.length,
+          }),
+        }),
     );
+    const scores = params.documents.map(() => Number.NaN);
+    for (const { originalIndex, score } of result.ranking) {
+      scores[originalIndex] = score;
+    }
+    if (
+      result.ranking.length !== params.documents.length ||
+      !scores.every(Number.isFinite)
+    ) {
+      throw createProviderError("Reranking provider returned invalid scores.", {
+        kind: "invalid_response",
+        modelId: params.modelId,
+      });
+    }
+    const costUsd = gatewayCostUsd(result.providerMetadata);
+    return {
+      ...(costUsd !== undefined ? { costUsd } : undefined),
+      scores,
+    };
   } catch (error) {
     const providerError = createProviderError(error, {
       modelId: params.modelId,
@@ -721,9 +615,7 @@ export async function rerankTexts(params: {
 
 const WEB_SEARCH_TOOL_NAME = "parallelSearch";
 
-/** Run one AI Gateway parallel search inside a `gen_ai.chat` span. */
 export async function searchWeb(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   query: string;
@@ -731,59 +623,40 @@ export async function searchWeb(params: {
   signal: AbortSignal;
   promptName?: string;
 }) {
-  // Use Junior's shared resolver so OIDC wins over a leftover team API key.
-  // createGatewayProvider() alone prefers AI_GATEWAY_API_KEY and would keep
-  // project attribution as unknown while the key remains set.
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
-  return await withSpan(
-    `${GEN_AI_OPERATION_CHAT} ${params.modelId}`,
-    "gen_ai.chat",
-    {},
-    async (setSpanAttributes) => {
-      const response = await generateText({
-        model: provider.chat(params.modelId),
-        prompt: params.query,
-        tools: {
-          [WEB_SEARCH_TOOL_NAME]: provider.tools.parallelSearch({
-            mode: "agentic",
-            maxResults: params.maxResults,
-          }),
-        },
-        toolChoice: { type: "tool", toolName: WEB_SEARCH_TOOL_NAME },
-        abortSignal: params.signal,
-      });
-      const costUsd = gatewayCostUsd(response.providerMetadata);
-      setSpanAttributes({
-        "gen_ai.response.finish_reasons": [response.finishReason],
-        ...extractGenAiUsageAttributes(languageModelPiUsage(response.usage), {
-          cost: { total: costUsd },
-        }),
-      });
-      return {
-        ...(costUsd !== undefined ? { costUsd } : undefined),
-        outputs: response.toolResults
-          .filter((result) => result.toolName === WEB_SEARCH_TOOL_NAME)
-          .map((result): unknown => result.output),
-      };
+  const response = await generateText({
+    model: provider.chat(params.modelId),
+    prompt: params.query,
+    tools: {
+      [WEB_SEARCH_TOOL_NAME]: provider.tools.parallelSearch({
+        mode: "agentic",
+        maxResults: params.maxResults,
+      }),
     },
-    {
-      "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-      "gen_ai.operation.name": GEN_AI_OPERATION_CHAT,
-      "gen_ai.request.model": params.modelId,
+    toolChoice: { type: "tool", toolName: WEB_SEARCH_TOOL_NAME },
+    abortSignal: params.signal,
+    ...(params.promptName
+      ? { telemetry: { functionId: params.promptName } }
+      : undefined),
+    ...aiSdkSpanCallbacks({
       "gen_ai.prompt.name": params.promptName,
-      "server.address": GEN_AI_SERVER_ADDRESS,
+      "gen_ai.agent.name": params.promptName,
       "gen_ai.provider.auth_mode": credential.mode,
-    },
-  );
+    }),
+  });
+  const costUsd = gatewayCostUsd(response.providerMetadata);
+  return {
+    ...(costUsd !== undefined ? { costUsd } : undefined),
+    outputs: response.toolResults
+      .filter((result) => result.toolName === WEB_SEARCH_TOOL_NAME)
+      .map((result): unknown => result.output),
+  };
 }
 
-/** Generate or edit images with an AI Gateway image model. */
 export async function generateImages(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
-  /** Input images make this an edit of those images. */
   prompt: string | { text: string; images: Buffer[] };
   fetch?: typeof fetch | undefined;
 }): Promise<{ costUsd?: number; images: GeneratedFile[] }> {

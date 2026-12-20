@@ -18,28 +18,23 @@ new RuleTester({
     `import pLimit from "p-limit";
     const limit = pLimit(8);
     await Promise.all(ids.map(async (id) => (await limit(() => read(id))) ?? fallback));`,
-    // A local work function that runs through the limiter is bounded.
     `import pLimit from "p-limit";
     const limit = pLimit(8);
     const read = (id) => limit(() => load(id));
     await Promise.all(ids.map(read));`,
-    // The callback starts no async work of its own.
     "await Promise.all(pending.map((entry) => entry.promise));",
     "const rows = ids.map(async (id) => read(id));",
-    // A literal list has a fixed size.
     "await Promise.all([a, b].map(async (id) => read(id)));",
     "await Promise.all(([a, b] as const).map((id) => read(id)));",
     `const ids = [a, b] as const;
     await Promise.all(ids.map(read));`,
     `const ids = [a, b] satisfies [string, string];
     await Promise.all(ids.map(read));`,
-    // A tuple type fixes the length, and the compiler checks it.
     `const ids: readonly [string, string] = actorIds(user);
     await Promise.all(ids.map((id) => read(id)));`,
     `async function run(ids: [string, string, string]) {
       await Promise.all(ids.map((id) => read(id)));
     }`,
-    // A constant caps the slice.
     `const MAX = 3;
     const first = items.slice(0, MAX);
     await Promise.all(first.map((item) => read(item)));`,
@@ -56,7 +51,6 @@ new RuleTester({
       errors: unbounded,
     },
     {
-      // A sync callback that returns a call.
       code: "await Promise.all(ids.map((id) => read(id)));",
       errors: unbounded,
     },
@@ -65,7 +59,6 @@ new RuleTester({
       errors: unbounded,
     },
     {
-      // A function reference.
       code: "await Promise.all(ids.map(read));",
       errors: unbounded,
     },
@@ -90,7 +83,6 @@ new RuleTester({
       errors: unbounded,
     },
     {
-      // Promises mapped into a const first.
       code: `const reads = ids.map(async (id) => read(id));
       await Promise.all(reads);`,
       errors: unbounded,
@@ -100,14 +92,12 @@ new RuleTester({
       errors: unbounded,
     },
     {
-      // A plain array literal in a binding can grow before the map.
       code: `const ids = [a];
       ids.push(...more);
       await Promise.all(ids.map((id) => read(id)));`,
       errors: unbounded,
     },
     {
-      // An array type has no fixed length.
       code: `async function run(ids: readonly string[]) {
         await Promise.all(ids.map((id) => read(id)));
       }`,
@@ -118,7 +108,6 @@ new RuleTester({
       errors: unbounded,
     },
     {
-      // A limiter that is not from p-limit does not bound the work.
       code: `const limit = makeLimit(8);
       await Promise.all(ids.map(async (id) => limit(() => read(id))));`,
       errors: unbounded,

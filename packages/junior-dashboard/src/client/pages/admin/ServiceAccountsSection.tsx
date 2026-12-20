@@ -14,6 +14,7 @@ import {
 } from "@sentry/junior/api/schema";
 import { getDashboardAgentName } from "../../agentName";
 import { Button } from "../../components/ui/button";
+import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
 import { StatusChip } from "../../components/StatusChip";
 import { Card } from "../../components/layout/Card";
@@ -29,7 +30,6 @@ function serviceAccountPath(provider: string): string {
   return `/api/service-accounts/${encodeURIComponent(provider)}`;
 }
 
-/** Load the plugins that support a service account, with their status. */
 export function useServiceAccounts() {
   return useQuery({
     queryKey: serviceAccountsQueryKey,
@@ -39,7 +39,6 @@ export function useServiceAccounts() {
         "/api/service-accounts",
         signal,
       ),
-    // OAuth finishes in another tab. Refresh when the admin returns.
     refetchOnWindowFocus: true,
     retry: false,
   });
@@ -59,10 +58,6 @@ function statusText(account: ServiceAccount): string {
   return `Connected by ${by} ${formatRelativeTime(account.connectedAt)}. ${usage}`;
 }
 
-/**
- * Connect and disconnect the shared provider accounts that Junior uses for
- * people who have not connected their own account.
- */
 export function ServiceAccountsSection(props: {
   accountsQuery: UseQueryResult<z.infer<typeof serviceAccountListSchema>>;
 }) {
@@ -76,8 +71,6 @@ export function ServiceAccountsSection(props: {
         {},
       ),
     onSuccess: ({ authorizationUrl }, { popup }) => {
-      // A blocked popup returns null, so use this tab. A tab the admin
-      // closed means they cancelled; keep them on the dashboard.
       if (!popup) {
         window.location.assign(authorizationUrl);
         return;
@@ -183,7 +176,11 @@ export function ServiceAccountsSection(props: {
                   {statusText(account)}
                 </p>
                 <p className="mt-1 mb-0 break-words font-mono text-xs text-dashboard-text-faint">
-                  {[...account.tools, ...account.operations].join(", ")}
+                  {[
+                    ...(account.readOnlyTools ? ["read-only tools"] : []),
+                    ...account.tools,
+                    ...account.operations,
+                  ].join(", ")}
                 </p>
               </div>
               {account.connected ? (
@@ -213,8 +210,6 @@ export function ServiceAccountsSection(props: {
                 disabled={busy}
                 onClick={() => {
                   disconnectMutation.reset();
-                  // Open the tab during the click so popup blockers allow
-                  // it, then point it at the provider.
                   const popup = window.open("about:blank", "_blank");
                   connectMutation.mutate({
                     provider: account.provider,
@@ -222,12 +217,14 @@ export function ServiceAccountsSection(props: {
                   });
                 }}
               >
-                {connectMutation.isPending &&
-                pendingProvider === account.provider
-                  ? "Connecting…"
-                  : account.connected
-                    ? "Reconnect"
-                    : "Connect"}
+                <StableLabel labels={["Connecting…", "Reconnect", "Connect"]}>
+                  {connectMutation.isPending &&
+                  pendingProvider === account.provider
+                    ? "Connecting…"
+                    : account.connected
+                      ? "Reconnect"
+                      : "Connect"}
+                </StableLabel>
               </Button>
             </div>
           ))}

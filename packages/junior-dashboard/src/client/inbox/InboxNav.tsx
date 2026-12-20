@@ -1,4 +1,4 @@
-import { Ellipsis, Pin, PinOff } from "lucide-react";
+import { Ellipsis, Pin, PinOff, Zap } from "lucide-react";
 import { useCallback, useId } from "react";
 import { Link } from "react-router";
 
@@ -12,33 +12,50 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { useConversationActionToasts } from "../conversations/conversationActionToasts";
-import { conversationPath } from "../conversations/conversationRoutes";
+import { useThreadActionToasts } from "../threads/threadActionToasts";
+import { usePrefetchThread } from "../threads/threadPrefetch";
+import { threadPath } from "../threads/threadRoutes";
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../conversations/StatusIndicator";
+} from "../threads/StatusIndicator";
 import {
-  PinnedConversationOrder,
+  PinnedThreadOrder,
   usePinnedRowDrag,
-} from "../conversations/PinnedConversationOrder";
+} from "../threads/PinnedThreadOrder";
 import {
   ROW_ACTION_BUTTON_CLASS,
   ROW_ACTIONS_REVEAL_CLASS,
-} from "../conversations/sidebarRowActions";
-import { useInboxRowActions } from "../conversations/useInboxRowActions";
-import { useReorderPinnedConversations } from "../conversations/useReorderPinnedConversations";
+} from "../threads/sidebarRowActions";
+import { useInboxRowActions } from "../threads/useInboxRowActions";
+import { useReorderPinnedThreads } from "../threads/useReorderPinnedThreads";
+import { SlackMark } from "../threads/SlackMark";
 import { cn, dashboardCountClass } from "../styles";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { useInboxData } from "./inboxData";
 import { useInboxReturnHere, useInFlightExpanded } from "./inboxListState";
 import { inboxViewPath } from "./inboxModel";
-import { paneEntryClass, PaneDestinations } from "./PaneDestinations";
+import {
+  paneEntryClass,
+  PaneDestinations,
+  paneSectionHeadingClass,
+} from "./PaneDestinations";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpacesNav } from "../spaces/SpacesNav";
 
+function OriginMark(props: { conversation: Thread }) {
+  const className = "size-4 text-dashboard-text-faint";
+  if (props.conversation.kind === "automation")
+    return (
+      <Zap aria-label="Automation" className={className} strokeWidth={1.9} />
+    );
+  if (props.conversation.surface === "slack")
+    return <SlackMark className={cn(className, "p-px")} />;
+  return <span aria-hidden="true" className="size-4" />;
+}
+
 function InFlightRow(props: {
-  conversation: Conversation;
+  conversation: Thread;
   phone?: boolean;
   selected: boolean;
 }) {
@@ -49,9 +66,11 @@ function InFlightRow(props: {
     move: drag?.move,
     selected: props.selected,
   });
+  const prefetch = usePrefetchThread(conversation.id);
   return (
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
       <ContextMenuTrigger
+        {...prefetch}
         {...browserMenuOnLinks}
         className={cn(
           "group relative list-none",
@@ -66,38 +85,27 @@ function InFlightRow(props: {
           aria-current={props.selected ? "page" : undefined}
           aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           className={cn(
-            // A pin leads the row, where a Space row shows its icon. A row
-            // without one gives its title that column.
-            paneEntryClass(
-              props.selected ? "page" : undefined,
-              props.phone,
-              pinned,
-            ),
-            // Phones always show the `⋯`, so the title stops before it.
+            paneEntryClass(props.selected ? "page" : undefined, props.phone),
             "max-sm:pr-10",
-            // The row shows which Conversation its open menu acts on. The
-            // row stays lit while the pointer is on its pin or `⋯`, which
-            // sit beside the link, not in it.
             !props.selected &&
               "group-hover:bg-dashboard-fill-hover group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
-            // A long press opens the row menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
           data-row-menu=""
           draggable={drag ? false : undefined}
-          to={conversationPath(conversation.id)}
+          to={threadPath(conversation.id)}
         >
-          {/* The pin fills the icon column the way a Space tile does. Its
-              Unpin button sits over this cell, outside the link. */}
-          {pinned ? <span aria-hidden="true" className="size-4" /> : null}
+          {pinned ? (
+            <span aria-hidden="true" className="size-4" />
+          ) : (
+            <OriginMark conversation={conversation} />
+          )}
           <span
             className={cn(fadeOverflowClass, "text-dashboard-text")}
             ref={fadeWhenOverflowing}
           >
             {conversation.displayTitle}
           </span>
-          {/* The `⋯` takes the state's place while it shows. Phones show
-              both. */}
           <StatusIndicator
             className="sm:group-focus-within:invisible sm:group-hover:invisible sm:group-has-data-popup-open:invisible"
             state={statusIndicatorState(conversation)}
@@ -119,7 +127,6 @@ function InFlightRow(props: {
                   ROW_ACTION_BUTTON_CLASS,
                   ROW_ACTIONS_REVEAL_CLASS,
                   "absolute top-1/2 right-1 -translate-y-1/2 border-0 bg-transparent p-0",
-                  // The `⋯` stays while its menu is open.
                   "sm:data-popup-open:pointer-events-auto sm:data-popup-open:opacity-100",
                 )}
                 type="button"
@@ -139,11 +146,6 @@ function InFlightRow(props: {
   );
 }
 
-/**
- * The pin that leads an In flight row. A pointer on it shows Unpin, and a
- * click unpins. A touch passes through to the row, so a tap opens the
- * Conversation and does not unpin by accident; the row menu unpins there.
- */
 function UnpinButton(props: {
   disabled: boolean;
   onUnpin(): void;
@@ -171,28 +173,17 @@ function UnpinButton(props: {
   );
 }
 
-/**
- * The pane, like Google Inbox: no list of Conversations, only the
- * destinations that open a list in the main area, then the viewer's
- * Spaces, then the Conversations in flight, running or pinned, each one
- * click away. Pins drag into a new order here. Every page with destinations
- * shows it.
- */
 export function InboxNav(props: {
-  /** On a phone the entries are a page, and each opens its list page. */
   phone?: boolean;
-  selectedConversationId?: string;
-  /** The Space of the selected Conversation. A child is in its root's. */
+  selectedThreadId?: string;
   selectedSpaceId?: string;
 }) {
   const data = useInboxData();
-  // On a phone the entries are a screen of their own, so Back from what
-  // they open returns here.
   useInboxReturnHere(props.phone ? inboxViewPath("inbox") : undefined);
-  const reorderPins = useReorderPinnedConversations();
-  const { showActionError } = useConversationActionToasts();
+  const reorderPins = useReorderPinnedThreads();
+  const { showActionError } = useThreadActionToasts();
   const onReorderError = useCallback(
-    (conversation: Conversation) =>
+    (conversation: Thread) =>
       showActionError(conversation, "Could not reorder"),
     [showActionError],
   );
@@ -211,19 +202,17 @@ export function InboxNav(props: {
     >
       <PaneDestinations phone={props.phone} />
       <SpacesNav
-        conversationSpaceId={props.selectedSpaceId}
+        threadSpaceId={props.selectedSpaceId}
         phone={props.phone}
         signedIn={data.signedIn}
       />
       {data.inFlight.length > 0 ? (
         <>
-          <h2 className="m-0 flex items-baseline justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted">
+          <h2 className={paneSectionHeadingClass}>
             In flight
             <span className={dashboardCountClass}>{data.inFlight.length}</span>
           </h2>
-          {/* Every pin here shows, in the stored order. The API places
-              the pins that a drop leaves out after the ones it lists. */}
-          <PinnedConversationOrder
+          <PinnedThreadOrder
             conversations={data.inFlightPinned}
             onError={onReorderError}
             reorder={reorderPins}
@@ -238,19 +227,17 @@ export function InboxNav(props: {
                   conversation={conversation}
                   key={conversation.id}
                   phone={props.phone}
-                  selected={props.selectedConversationId === conversation.id}
+                  selected={props.selectedThreadId === conversation.id}
                 />
               ))}
             </ul>
-          </PinnedConversationOrder>
+          </PinnedThreadOrder>
           {data.idleRows.length > 0 ? (
-            // A row of its own, so its text starts where an unpinned
-            // title does.
             <button
               aria-controls={inFlightId}
               aria-expanded={expanded}
               className={cn(
-                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
+                "mt-0.5 flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent pr-3 pl-9 text-left font-sans text-sm text-dashboard-text-muted transition-colors hover:bg-dashboard-fill-hover hover:text-dashboard-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
                 props.phone ? "h-11" : "h-8",
               )}
               onClick={() => setExpanded(!expanded)}

@@ -3,9 +3,9 @@ import { truncateStatusText } from "@/chat/slack/status-format";
 import {
   applyPluginFormatMarkdown,
   type PluginMarkdownFormat,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/plugins/hooks/prompt";
 
-/** Escape dynamic text for Slack mrkdwn without changing intended formatting. */
 export function escapeSlackMrkdwnText(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -13,7 +13,6 @@ export function escapeSlackMrkdwnText(text: string): string {
     .replaceAll(">", "&gt;");
 }
 
-/** Escape a URL for Slack explicit link syntax while preserving query semantics. */
 function escapeSlackLinkUrl(url: string): string {
   return url
     .replaceAll("&", "&amp;")
@@ -21,7 +20,6 @@ function escapeSlackLinkUrl(url: string): string {
     .replaceAll(">", "%3E");
 }
 
-/** Build a Slack explicit link from dynamic URL and label values. */
 export function formatSlackLink(url: string, label: string): string {
   return `<${escapeSlackLinkUrl(url)}|${escapeSlackMrkdwnText(label)}>`;
 }
@@ -153,8 +151,6 @@ function readBareUrl(
     raw = raw.slice(0, -1);
   };
 
-  // Peel trailing non-URL chars in a single stable loop so mixed suffixes
-  // (e.g. trailing `_` then `.`) are emitted in the correct order.
   const shouldPeel = (): boolean =>
     raw.endsWith("_") ||
     /[.,!?;:]$/.test(raw) ||
@@ -174,7 +170,6 @@ function readBareUrl(
   return { url: raw, suffix, end };
 }
 
-// Slack user IDs start with U or W and contain a digit, so `@URGENT` stays text.
 const BARE_SLACK_USER_ID_RE = /^@([UW](?=[A-Z0-9]*\d)[A-Z0-9]{8,})(?![\w])/;
 
 function readBareSlackUserMention(
@@ -191,10 +186,6 @@ function readBareSlackUserMention(
   return { text: `<@${match[1]}>`, end: start + match[0].length };
 }
 
-/**
- * Wrap bare http(s) URLs and bare `@U123` Slack user IDs on a single line as
- * Slack explicit `<url>` links and `<@U123>` mentions.
- */
 function wrapBareReferencesOnLine(line: string, urls: boolean): string {
   let result = "";
   let i = 0;
@@ -247,16 +238,6 @@ function wrapBareReferencesOnLine(line: string, urls: boolean): string {
   return result;
 }
 
-/**
- * Pre-wrap bare http(s) URLs outside fenced code blocks as Slack explicit
- * links, preventing Slack's auto-linker from consuming adjacent formatting
- * markers into the URL. Bare `@U123` user IDs become `<@U123>` mentions,
- * because Slack shows a bare ID as literal text. Pass `urls: false` to wrap
- * only the user IDs.
- *
- * Uses the same fence-toggle rule as `ensureBlockSpacing` so both passes
- * agree on which lines are code.
- */
 function wrapBareReferences(text: string, urls = true): string {
   const lines = text.split("\n");
   const out: string[] = [];
@@ -274,34 +255,16 @@ function wrapBareReferences(text: string, urls = true): string {
   return out.join("\n");
 }
 
-/**
- * Wrap bare `@U123` Slack user IDs as `<@U123>` mentions. Call it before
- * plugin Markdown rewrites of chat text, so a plugin does not read `@U123`
- * as an account name of its provider.
- */
 export function wrapBareSlackUserIds(text: string): string {
   return wrapBareReferences(text, false);
 }
 
 const LIST_ITEM_PATTERN = /^[-*•]\s|^\d+\.\s/;
 
-/**
- * Report whether a line is a Markdown pipe-table row. Slack's `markdown`
- * block renders a table only when its rows are on consecutive lines.
- */
 export function isTableRow(line: string): boolean {
   return line.trimStart().startsWith("|");
 }
 
-/**
- * Turn a follow-up paragraph inside a list item into a bullet at the same
- * indent.
- *
- * Slack's `markdown` block keeps only one paragraph per list item. It joins
- * the other paragraphs to the top-level item's text with no space and renders
- * nested lists after them. As a bullet, the paragraph keeps its place and
- * nesting.
- */
 function bulletListFollowUpParagraphs(text: string): string {
   const lines = text.split("\n");
   let inCodeBlock = false;
@@ -331,7 +294,6 @@ function bulletListFollowUpParagraphs(text: string): string {
   return lines.join("\n");
 }
 
-/** Insert blank lines between content blocks so Slack renders them with visual separation. */
 export function ensureBlockSpacing(text: string): string {
   const lines = text.split("\n");
   const result: string[] = [];
@@ -359,7 +321,6 @@ export function ensureBlockSpacing(text: string): string {
 
     const prev = result.length > 0 ? result[result.length - 1] : undefined;
     const isListItem = LIST_ITEM_PATTERN.test(line.trimStart());
-    // An indented line under a list item continues that item's text.
     const isListContinuation =
       prev !== undefined &&
       !isListItem &&
@@ -382,22 +343,11 @@ export function ensureBlockSpacing(text: string): string {
   return result.join("\n");
 }
 
-/**
- * Normalize model-authored Slack markdown for delivery via `markdown_text`
- * or `{ type: "markdown" }` blocks.
- *
- * Plugins may first rewrite ordinary Markdown with the Conversation facts in
- * `format`. Core then applies Slack-only
- * delivery shaping: bare URL wrapping, block spacing, and list follow-up
- * paragraph bullets. Slack reply delivery owns chunking and continuation
- * markers separately.
- */
 export function normalizeSlackReplyMarkdown(
   app: Pick<AppContext, "config" | "plugins">,
   text: string,
   format?: PluginMarkdownFormat,
 ): string {
-  // URLs wait, because plugins rewrite them.
   let normalized = applyPluginFormatMarkdown(
     app,
     wrapBareSlackUserIds(text),
@@ -411,7 +361,6 @@ export function normalizeSlackReplyMarkdown(
   return normalized.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Normalize assistant status text before handing it to Slack. */
 export function normalizeSlackStatusText(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -420,15 +369,22 @@ export function normalizeSlackStatusText(text: string): string {
   return truncateStatusText(trimmed.replace(/(?:\.\s*)+$/, "").trim());
 }
 
-/** Render a Slack user mention, which Slack shows as the person's name. */
 export function slackMention(userId: string): string {
   return `<@${userId}>`;
 }
 
-/** Slack user mentions: `<@U123>` or `<@U123|label>`. */
 export const SLACK_USER_MENTION_RE = /<@([UW][A-Z0-9]+)(?:\|[^<>]*)?>/g;
 
-/** Return the Slack user IDs that the text mentions, once each, in order. */
+export function labelSlackMentions(
+  text: string,
+  names: ReadonlyMap<string, string>,
+): string {
+  return text.replace(SLACK_USER_MENTION_RE, (mention: string, id: string) => {
+    const name = names.get(id);
+    return name ? `<@${id}|${name.replace(/[<>|]/g, "")}>` : mention;
+  });
+}
+
 export function slackMentionedUserIds(text: string): string[] {
   return [
     ...new Set([...text.matchAll(SLACK_USER_MENTION_RE)].map((m) => m[1]!)),

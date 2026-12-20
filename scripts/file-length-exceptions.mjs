@@ -1,8 +1,3 @@
-/**
- * Existing files allowed to exceed 1,000 lines.
- *
- * Every entry needs a reason. Remove the entry when the file is split.
- */
 export const fileLengthExceptions = {
   "packages/junior-dashboard/src/mock-reporting/fixtures.ts":
     "Large static reporting fixture set.",
@@ -16,41 +11,25 @@ export const fileLengthExceptions = {
     "Existing memory store; split by storage concern.",
   "packages/junior/tests/component/memory/storage.test.ts":
     "Existing broad memory storage suite; split by storage concern.",
-  "packages/junior/src/chat/agent/index.ts":
-    "Existing agent run lifecycle; split only at a clear lifecycle boundary.",
   "packages/junior/src/chat/logging.ts":
     "Existing logging module; split console, Sentry, and model usage concerns.",
   "packages/junior/src/chat/plugins/manifest.ts":
     "Existing manifest parser; split parsing from validation.",
-  "packages/junior/src/chat/providers/slack/turn.ts":
-    "Existing mixed Slack Turn behavior; shrink as native execution moves to the runtime.",
-  "packages/junior/src/chat/providers/slack/runtime.ts":
-    "Existing Slack provider routing; split only at a clear provider behavior boundary.",
-  "packages/junior/src/chat/task-execution/turn-cursor.ts":
-    "Turn cursor storage behind checkpoint; split by persistence concern.",
-  "packages/junior/src/chat/task-execution/state.ts":
-    "Existing mailbox and lease store; split without separating shared locks.",
   "packages/junior/src/cli/check.ts":
     "Existing CLI check command; split checks by subject.",
-  "packages/junior/tests/component/conversation-sql-store.test.ts":
+  "packages/junior/tests/component/thread-sql-store.test.ts":
     "Existing broad conversation SQL suite; split by behavior.",
-  "packages/junior/tests/component/conversation-storage-sql.test.ts":
+  "packages/junior/tests/component/thread-storage-sql.test.ts":
     "Existing broad conversation storage suite; split by behavior.",
   "packages/junior/tests/component/misc/sandbox-executor.test.ts":
     "Existing broad sandbox executor suite; split by behavior.",
   "packages/junior/tests/component/plugins/plugin-registry-packages.test.ts":
     "Existing broad plugin registry suite; split by package behavior.",
-  "packages/junior/tests/component/task-execution/checkpoint.test.ts":
-    "Existing broad turn checkpoint suite; split by behavior.",
-  "packages/junior/tests/component/task-execution/conversation-work.test.ts":
-    "Existing broad conversation work suite; split by behavior.",
-  "packages/junior/tests/component/task-execution/slack-conversation-work.test.ts":
-    "Existing broad Slack conversation work suite; split by behavior.",
   "packages/junior/tests/integration/sandbox-egress-proxy.test.ts":
     "Existing broad sandbox egress suite; split by behavior.",
   "packages/junior/tests/integration/scheduled-automation-tools.test.ts":
     "Existing broad scheduled automation tool suite; split by tool.",
-  "packages/junior/tests/unit/api/conversation-events.test.ts":
+  "packages/junior/tests/unit/api/thread-events.test.ts":
     "Existing broad conversation events suite; split by behavior.",
   "packages/junior/tests/unit/plugins/agent-hooks.test.ts":
     "Existing broad agent hooks suite; split by hook.",

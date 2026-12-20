@@ -1,7 +1,3 @@
-// Write Modules/JuniorComponents/Theme/IconPaths.swift from the dashboard's own icon sources:
-// the Lucide icons it imports, the Octicons in junior-plugin-api, and the
-// Slack and GitHub marks. Run after those sources change or when the app
-// needs another icon: `node apps/ios/scripts/generate-icons.mjs`.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,11 +18,8 @@ for (const match of octicons.matchAll(
 
 const marks = {};
 for (const [name, file] of [
-  ["slack", "packages/junior-dashboard/src/client/conversations/SlackMark.tsx"],
-  [
-    "github",
-    "packages/junior-dashboard/src/client/conversations/GitHubMark.tsx",
-  ],
+  ["slack", "packages/junior-dashboard/src/client/threads/SlackMark.tsx"],
+  ["github", "packages/junior-dashboard/src/client/threads/GitHubMark.tsx"],
 ]) {
   const source = read(file);
   const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(source);
@@ -37,7 +30,6 @@ for (const [name, file] of [
   if (Number(h) !== Number(w)) throw new Error(`${name} mark is not square`);
 }
 
-// Lucide icons the app draws, by Lucide file name.
 const LUCIDE = [
   "archive",
   "archive-restore",
@@ -71,14 +63,18 @@ const LUCIDE = [
   "hash",
   "history",
   "info",
+  "keyboard",
   "layers",
   "lightbulb",
   "link",
   "loader-circle",
   "lock-keyhole",
+  "maximize-2",
   "menu",
   "message-square",
   "message-square-text",
+  "mic",
+  "minimize-2",
   "monitor",
   "moon",
   "panel-right",
@@ -96,6 +92,8 @@ const LUCIDE = [
   "square",
   "square-terminal",
   "sun",
+  "thumbs-down",
+  "thumbs-up",
   "trash-2",
   "user",
   "wrench",

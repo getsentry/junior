@@ -10,7 +10,7 @@ import {
 } from "../fixtures/ai-emulator";
 import { installGateway } from "../fixtures/ai-gateway";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { threadsRepliesPage } from "../fixtures/slack/factories/api";
 import { createTestMessage } from "../fixtures/slack-harness";
 import {
   createTurnHarness,
@@ -39,7 +39,6 @@ function reply(text: string) {
   return createAssistantMessage({ type: "text", text });
 }
 
-// The thread context blocks of a model request, oldest first.
 function threadContextBlocks(call: ModelCall | undefined): string[] {
   return (call?.messages ?? [])
     .filter((message) => message.role === "user")
@@ -47,7 +46,6 @@ function threadContextBlocks(call: ModelCall | undefined): string[] {
     .filter((text) => text.startsWith("<thread-context "));
 }
 
-// A thread reply with no mention, which Slack intake saves as skipped.
 async function threadReply(
   text: string,
   ts: string,
@@ -55,7 +53,7 @@ async function threadReply(
 ) {
   const { channelId, threadTs } = harness.location;
   await saveSkippedSlackMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     message: createTestMessage({
       id: ts,
       text,
@@ -83,10 +81,7 @@ describe("the thread context of a core Turn", () => {
     const [first, second] = await modelCalls();
     const [firstBlock] = threadContextBlocks(first);
     expect(firstBlock).toContain("The deploy is red again.");
-    // The Turn's input is in the prompt as the instruction, not here.
     expect(firstBlock).not.toContain("What's going on?");
-    // The second request holds the first Turn's block in its history, then
-    // its own block with only the reply after the first Turn's cursor.
     const secondBlock = threadContextBlocks(second).at(-1);
     expect(threadContextBlocks(second)).toHaveLength(2);
     expect(secondBlock).toContain("Rolled back.");
@@ -108,7 +103,6 @@ describe("the thread context of a core Turn", () => {
 
     await harness.runUntilIdle();
 
-    // As main, the running Turn's history holds its one block.
     const blocks = threadContextBlocks((await modelCalls()).at(-1));
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).not.toContain("Rolled back.");
@@ -122,8 +116,6 @@ describe("the thread context of a core Turn", () => {
     await setModelReplies([sendCallReply(), reply("Checked.")]);
     const first = await harness.send({ text: "Send it." });
     await harness.runWake();
-    // The Turn fails with its tool call pending, so the next Turn's step 0
-    // closes it, and its step 1 reads the input.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -141,8 +133,6 @@ describe("the thread context of a core Turn", () => {
   it("is added when an input joins the Turn while its first step starts", async () => {
     let joined = false;
     harness = await createTurnHarness(testApp(), {
-      // The step reads its unread inputs, then builds its tools. An input
-      // that joins the Turn in between is not one of them.
       tools: async () => {
         if (!joined) {
           joined = true;
@@ -151,7 +141,7 @@ describe("the thread context of a core Turn", () => {
         return {
           definitions: [],
           onSilentEnd: () => Promise.resolve([]),
-          waitBeforeRequest: () => Promise.resolve(undefined),
+          beforeRequest: () => Promise.resolve(),
           afterReply: () => Promise.resolve([]),
           close: () => {},
         };
@@ -171,7 +161,6 @@ describe("the thread context of a core Turn", () => {
 
   it("shows a summary of an image in a reply with no mention", async () => {
     harness = await createTurnHarness(testApp());
-    // The vision model answers through the AI Gateway.
     await installGateway();
     const visionModel = testApp().config.bot.visionModelId;
     await setModelReplies([
@@ -186,7 +175,7 @@ describe("the thread context of a core Turn", () => {
       { type: "image", mimeType: "image/png", name: "deploy.png" },
     ]);
     queueSlackApiResponse("conversations.replies", {
-      body: conversationsRepliesPage({
+      body: threadsRepliesPage({
         threadTs,
         messages: [
           {

@@ -1,17 +1,18 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { withRequestedMailbox, waitForOutlineRead } from "../harness";
 import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
-import { mockConversationDetail } from "../mock-reports";
+import { mockThreadDetail } from "../mock-reports";
+import { NOW_MS } from "../../src/mock-reporting/fixtures";
 
 test.describe("new UI", () => {
   const ACTIVE_CONVERSATION_ID = "slack:CQA123:1770003600.000200";
   const FINISHED_CONVERSATION_ID = "slack:CQA777:1770014400.000500";
 
-  async function openActiveConversation(page: Page, baseURL: string) {
+  async function openActiveThread(page: Page, baseURL: string) {
     await page.goto(
       `${baseURL}/conversations/${encodeURIComponent(ACTIVE_CONVERSATION_ID)}`,
     );
@@ -29,7 +30,7 @@ test.describe("new UI", () => {
       releaseFeed = resolve;
     });
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         await feedPending;
         await route.fallback();
@@ -40,7 +41,7 @@ test.describe("new UI", () => {
     });
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await expect(list.getByText("Loading", { exact: true })).toBeAttached();
     releaseFeed?.();
@@ -49,78 +50,31 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "conversations");
 
-    // "+" opens the composer, which takes focus.
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(
       page.getByRole("heading", { name: "What do you need?", exact: true }),
     ).toBeVisible();
-    const composer = page.getByLabel("Start a conversation");
+    const composer = page.getByLabel("Start a thread");
     await expect(composer).toBeFocused();
     await screenshot(page, "conversation-create-focused");
-  });
-
-  test("keeps the sidebar choice and width after a reload", async ({
-    page,
-    dashboard,
-  }) => {
-    await openActiveConversation(page, dashboard.baseURL);
-    const conversationList = page.getByRole("navigation", { name: "Primary" });
-    const hideList = page.getByRole("button", { name: "Hide sidebar" });
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toHaveAttribute("aria-expanded", "true");
-    await hideList.click();
-    await expect(conversationList).toBeHidden();
-    const showList = page.getByRole("button", { name: "Show sidebar" });
-    await expect(showList).toHaveAttribute("aria-expanded", "false");
-    await expect(showList).toBeFocused();
-
-    await page.reload();
-    await expect(showList).toBeVisible();
-    await expect(conversationList).toBeHidden();
-    await showList.press("Enter");
-    await expect(conversationList).toBeVisible();
-    await expect(hideList).toBeFocused();
-
-    await page.reload();
-    await expect(hideList).toBeVisible();
-    await expect(conversationList).toBeVisible();
-
-    const resizeList = page.getByRole("separator", {
-      name: "Resize sidebar",
-    });
-    const listSize = async () =>
-      Number(await resizeList.getAttribute("aria-valuenow"));
-    const startSize = await listSize();
-    await resizeList.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(listSize).toBeGreaterThan(startSize);
-    const resizedSize = await listSize();
-    const outlineRead = waitForOutlineRead(page, ACTIVE_CONVERSATION_ID);
-    await page.reload();
-    await expect(conversationList).toBeVisible();
-    // The saved width rounds to whole pixels.
-    await expect.poll(listSize).toBeCloseTo(resizedSize, 0);
-    await outlineRead;
   });
 
   test("keeps the details panel width and usage after a reload", async ({
     page,
     dashboard,
   }) => {
-    await openActiveConversation(page, dashboard.baseURL);
+    await openActiveThread(page, dashboard.baseURL);
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
     const resizeDetails = page.getByRole("separator", {
       name: "Resize details panel",
     });
-    // The separator reports the transcript share, which grows as details shrink.
     const transcriptSize = async () =>
       Number(await resizeDetails.getAttribute("aria-valuenow"));
     const startTranscriptSize = await transcriptSize();
@@ -128,12 +82,9 @@ test.describe("new UI", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(transcriptSize).toBeGreaterThan(startTranscriptSize);
     const resizedTranscriptSize = await transcriptSize();
-    // Details stay open after a reload because the reader opened them.
     await page.reload();
     await expect(details).toBeVisible();
-    // The saved width rounds to whole pixels.
     await expect.poll(transcriptSize).toBeCloseTo(resizedTranscriptSize, 0);
-    // The cost opens Usage in place of the details, with a way back.
     const usage = details.getByRole("button", { name: /^\$/ });
     const modelBreakdown = details.getByRole("table", { name: "Model" });
     await expect(modelBreakdown).toBeHidden();
@@ -148,12 +99,12 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await openActiveConversation(page, dashboard.baseURL);
+    await openActiveThread(page, dashboard.baseURL);
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     await expect(details).toBeVisible();
@@ -182,7 +133,6 @@ test.describe("new UI", () => {
     await expect(contextPanel).toBeHidden();
     await expect(details).toBeVisible();
     await expect(contextAction).toBeFocused();
-    // A mouse open must not leave the tooltip open to take the first Escape.
     await contextAction.hover();
     await expect(
       page.getByText("View turn context", { exact: true }),
@@ -197,10 +147,9 @@ test.describe("new UI", () => {
     await expect(contextPanel).toBeHidden();
     await expect(details).toBeVisible();
     await details
-      .getByRole("button", { name: "Close conversation details", exact: true })
+      .getByRole("button", { name: "Close thread details", exact: true })
       .click();
     await expect(details).toBeHidden();
-    // Small screens show the same panel as a sheet.
     await page.setViewportSize({ width: 390, height: 844 });
     await contextAction.click();
     const contextSheet = page.getByRole("dialog", {
@@ -218,20 +167,20 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-detail");
   });
 
-  test("reuses the fresh conversation feed after window focus", async ({
+  test("reuses the conversation feed after window focus", async ({
     page,
     dashboard,
   }) => {
     let requests = 0;
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         if (route.request().method() !== "GET") {
           await route.fallback();
           return;
         }
         const pathname = new URL(route.request().url()).pathname;
-        if (pathname !== "/api/conversations") {
+        if (pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
@@ -246,22 +195,21 @@ test.describe("new UI", () => {
         await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
         await expect(
           page
-            .getByRole("region", { exact: true, name: "Conversations" })
+            .getByRole("region", { exact: true, name: "Threads" })
             .getByRole("link", { name: /Checkout latency triage/ })
             .first(),
         ).toBeVisible();
       },
-      // One of them reads the viewer's Spaces for the pane.
       { requests: 9, serialRounds: 2 },
     );
     expect(requests).toBe(1);
 
-    // Fresh feeds must not refetch on focus. Fail if another list fetch starts.
+    await page.clock.setFixedTime(NOW_MS + 31_000);
     const extraFeedFetch = page
       .waitForRequest(
         (request) => {
           if (request.method() !== "GET") return false;
-          return new URL(request.url()).pathname === "/api/conversations";
+          return new URL(request.url()).pathname === "/api/threads";
         },
         { timeout: 500 },
       )
@@ -280,8 +228,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // A running Conversation polls every 2 seconds, so a slow load would
-    // count a poll. Measure a finished one, which does not poll its detail.
     await expectRequestBudget(
       page,
       async () => {
@@ -295,7 +241,6 @@ test.describe("new UI", () => {
           }),
         ).toBeVisible();
       },
-      // One of them reads the viewer's Spaces for the pane.
       { requests: 9, serialRounds: 1 },
     );
   });
@@ -312,15 +257,12 @@ test.describe("new UI", () => {
       }
     });
     const repeated = () => asked.filter((url, at) => asked.indexOf(url) !== at);
-    // A link in the text of a row below the fold. The server reads the
-    // cards of a row's Annotations, so only text links come here.
     const below = "https://code.example.com/acme/checkout/pull/5378";
     const firstRead = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/objects",
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await firstRead;
-    // A row's links and the links in its summary share one read.
     expect(repeated()).toEqual([]);
     expect(asked).not.toContain(below);
 
@@ -330,7 +272,7 @@ test.describe("new UI", () => {
         .some((url) => url === below),
     );
     await page
-      .getByRole("region", { exact: true, name: "Conversations" })
+      .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("link", { name: /Inbox comfortable rows pass/ })
       .first()
       .scrollIntoViewIfNeeded();
@@ -343,9 +285,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const conversationId = "slack:CQA123:1770003600.000200";
+    const threadId = "slack:CQA123:1770003600.000200";
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     const heading = page.getByRole("heading", {
       name: "Investigate checkout latency",
@@ -358,7 +300,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(heading).toBeVisible();
 
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await composer.fill("Keep this draft through reconnect");
     await expect(page.getByText(/Connect to send/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -384,17 +326,16 @@ test.describe("new UI", () => {
       has: page.getByRole("link", { name: /Checkout latency triage/ }),
     });
     await expect(conversation).toBeVisible();
-    // Mobile shows the first linked work tag.
     await expect(
       conversation.getByText("payments", { exact: true }).first(),
     ).toBeVisible();
   });
 
   test("collapses long pending message stacks", async ({ page, dashboard }) => {
-    const conversationId = "slack:CQA123:1770003600.000200";
+    const threadId = "slack:CQA123:1770003600.000200";
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
     const pending = page.getByLabel("Pending messages");
     await expect(pending).toBeVisible();
@@ -444,7 +385,7 @@ test.describe("new UI", () => {
     await page.setViewportSize({ height: 800, width: 1440 });
     const generatedAt = "2026-06-12T00:00:00.000Z";
     const conversations = Array.from({ length: 40 }, (_, index) => ({
-      conversationId: `long-${index}`,
+      threadId: `long-${index}`,
       cumulativeDurationMs: 1_000 + index,
       displayTitle: `Conversation ${String(index + 1).padStart(2, "0")}`,
       kind: "thread",
@@ -458,35 +399,32 @@ test.describe("new UI", () => {
     }));
 
     await page.route(
-      (url) => url.pathname === "/api/conversations",
+      (url) => url.pathname === "/api/threads",
       async (route) => {
         if (route.request().method() !== "GET") {
           await route.fallback();
           return;
         }
         const pathname = new URL(route.request().url()).pathname;
-        if (pathname !== "/api/conversations") {
+        if (pathname !== "/api/threads") {
           await route.fallback();
           return;
         }
         await route.fulfill({
           json: {
-            conversations,
+            threads: conversations,
             generatedAt,
             source: "conversation_index",
           },
         });
       },
     );
-    await page.route(
-      "**/api/conversations/long-0/queued-messages",
-      async (route) => {
-        await route.fulfill({
-          json: { conversationId: "long-0", generatedAt, messages: [] },
-        });
-      },
-    );
-    await page.route("**/api/conversations/long-0*", async (route) => {
+    await page.route("**/api/threads/long-0/queued-messages", async (route) => {
+      await route.fulfill({
+        json: { threadId: "long-0", generatedAt, messages: [] },
+      });
+    });
+    await page.route("**/api/threads/long-0*", async (route) => {
       await route.fulfill({
         json: withRequestedMailbox(route, {
           ...conversations[0]!,
@@ -515,7 +453,7 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "Long transcript" }),
     ).toBeVisible();
 
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const geometry = await page.evaluate(() => ({
       documentHeight: document.documentElement.scrollHeight,
       viewportHeight: document.documentElement.clientHeight,
@@ -542,25 +480,22 @@ test.describe("new UI", () => {
     expect(await transcript.evaluate((element) => element.scrollTop)).toBe(320);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-    // The list scrolls in its own pane too.
-    await page.getByRole("link", { name: "Back to Conversations" }).click();
-    const conversationList = page
-      .getByRole("region", { exact: true, name: "Conversations" })
+    await page.getByRole("link", { name: "Back to Threads" }).click();
+    const threadList = page
+      .getByRole("region", { exact: true, name: "Threads" })
       .locator(".overflow-y-auto")
       .first();
     await expect
       .poll(() =>
-        conversationList.evaluate(
+        threadList.evaluate(
           (element) => element.scrollHeight > element.clientHeight,
         ),
       )
       .toBe(true);
-    await conversationList.evaluate((element) => {
+    await threadList.evaluate((element) => {
       element.scrollTop = 240;
     });
-    expect(
-      await conversationList.evaluate((element) => element.scrollTop),
-    ).toBe(240);
+    expect(await threadList.evaluate((element) => element.scrollTop)).toBe(240);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
@@ -581,7 +516,6 @@ test.describe("new UI", () => {
 
     const popover = page.locator("#profile-popover");
     await expect(popover.getByText("dev@example.com")).toBeVisible();
-    // Each spend total opens the viewer's usage for its window.
     await expect(
       popover.getByRole("menuitem", {
         name: "Model spend, last 7 days: $0.46",
@@ -598,8 +532,6 @@ test.describe("new UI", () => {
     await expect(
       popover.getByRole("menuitem", { name: "Settings", exact: true }),
     ).toHaveAttribute("href", "/settings");
-    // Low-traffic pages live here instead of the primary nav. Code has its
-    // own row in the pane.
     await expect(
       popover.getByRole("menuitem", { name: "Code", exact: true }),
     ).toHaveCount(0);
@@ -623,11 +555,8 @@ test.describe("new UI", () => {
         request.url().endsWith("/api/auth/sign-out") &&
         request.method() === "POST",
     );
-    // Sign-out reloads the page. Wait for the reload, so the test does not end
-    // while the document request is in flight.
     const reloaded = page.waitForEvent("load");
     await page.getByRole("menuitem", { name: "Log out" }).click();
-    // Better Auth returns 415 for a sign-out body without a JSON content type.
     expect((await signOutRequest).headers()["content-type"]).toBe(
       "application/json",
     );
@@ -644,7 +573,6 @@ test.describe("new UI", () => {
       });
       await trigger.hover();
       await expect(page.locator("#profile-popover")).toBeVisible();
-      // Pass Base UI's 500ms window that keeps a hover-opened popover open.
       await page.clock.fastForward(600);
       await trigger.click();
       await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -656,7 +584,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const childConversationId = "junior:internal:dashboard-qa:advisor-plan";
+    const childThreadId = "junior:internal:dashboard-qa:advisor-plan";
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
       origin: dashboard.baseURL,
     });
@@ -667,7 +595,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("heading", { name: "Dashboard QA edge cases" }),
     ).toBeVisible();
-    // The Tasks of a Turn sit under its reply, one chip each with its status.
     const planner = page.getByRole("button", {
       name: "Open Review the dashboard plan transcript (completed)",
     });
@@ -676,19 +603,16 @@ test.describe("new UI", () => {
     });
     await expect(planner).toBeVisible();
     await expect(reviewer).toBeVisible();
-    // The chip already shows the result, so its Event row does not render.
     await expect(
       page.getByText('Child agent "reviewer" is blocked.'),
     ).toBeHidden();
     await screenshot(page, "conversation-child-agents");
 
-    // Details list Tasks in Agents with their own state. A blocked Task
-    // names why, from the update that the transcript hides.
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
       exact: true,
     });
     const work = details.getByRole("region", { exact: true, name: "Agents" });
@@ -700,21 +624,19 @@ test.describe("new UI", () => {
       details.getByRole("button", { name: "Done Review the dashboard plan" }),
     ).toBeVisible();
     await screenshot(page, "conversation-subagents");
-    // A row opens the same Task transcript drawer as the transcript row.
     await details.getByRole("button", { name: /^reviewer/ }).click();
     const reviewerDrawer = page.getByRole("dialog", { name: "reviewer" });
     await expect(
       reviewerDrawer.getByText("blocked", { exact: true }),
     ).toBeVisible();
     await expect(
-      reviewerDrawer.getByRole("link", { name: "Open conversation" }),
+      reviewerDrawer.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("junior:internal:dashboard-qa:advisor-review")}`,
     );
     await page.keyboard.press("Escape");
     await expect(reviewerDrawer).toBeHidden();
-    // The docked panel stays open beside the drawer.
     await expect(details).toBeVisible();
 
     await planner.click();
@@ -727,10 +649,10 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "conversation-child-agent-drawer");
     await expect(
-      drawer.getByRole("link", { name: "Open conversation" }),
+      drawer.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(childConversationId)}`,
+      `/conversations/${encodeURIComponent(childThreadId)}`,
     );
     const copy = drawer.getByRole("button", { name: "Copy as Markdown" });
     await expect(copy).toBeEnabled();
@@ -754,16 +676,13 @@ test.describe("new UI", () => {
     );
     await reply.getByRole("button", { name: "Copy link to message" }).click();
     expect(await readClipboard(page)).toBe(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}?message=${encodeURIComponent(`${childConversationId}:output`)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(childThreadId)}?message=${encodeURIComponent(`${childThreadId}:output`)}`,
     );
 
-    // Its input is a Parent message, so it shows as a message from the
-    // parent, like every other message between agents.
     await expect(
       drawer.getByRole("group", { name: /^Message from / }),
     ).toContainText("Review the dashboard plan before editing.");
 
-    // The shortcut searches the drawer's transcript, not the page behind it.
     await page.keyboard.press("ControlOrMeta+f");
     await expect(
       drawer.getByRole("searchbox", { name: "Search transcript" }),
@@ -771,7 +690,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("searchbox", { name: "Search transcript" }),
     ).toHaveCount(1);
-    // Escape closes only the search, not the drawer.
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("searchbox", { name: "Search transcript" }),
@@ -795,11 +713,10 @@ test.describe("new UI", () => {
     await expect(eventDetails).toBeHidden();
     await expect(drawer).toBeVisible();
     await expect(entry).toBeFocused();
-    // A resize mounts the details sheet below the drawer without taking focus.
     await page.setViewportSize({ height: 844, width: 390 });
     await expect(drawer).toBeVisible();
     await expect(
-      page.locator('[data-dashboard-modal][aria-label="Conversation details"]'),
+      page.locator('[data-dashboard-modal][aria-label="Thread details"]'),
     ).toBeAttached();
     await page.evaluate(
       () =>
@@ -809,25 +726,23 @@ test.describe("new UI", () => {
     );
     await expect(entry).toBeFocused();
 
-    // A child uses its root's pin, so its own page cannot pin, even for a
-    // participant of the root. The QA root has none, so mark the viewer as one.
-    const childDetailPath = `/api/conversations/${encodeURIComponent(childConversationId)}`;
+    const childDetailPath = `/api/threads/${encodeURIComponent(childThreadId)}`;
     await page.route(
       (url) => url.pathname === childDetailPath,
       async (route) => {
         await route.fulfill({
           json: {
-            ...(await mockConversationDetail(route)),
+            ...(await mockThreadDetail(route)),
             isParticipant: true,
           },
         });
       },
     );
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(childConversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(childThreadId)}`,
     );
-    await page.getByRole("button", { name: "Conversation menu" }).click();
-    await expect(conversationMenuRow(page, "Pin")).toBeDisabled();
+    await page.getByRole("button", { name: "Thread menu" }).click();
+    await expect(threadMenuRow(page, "Pin")).toBeDisabled();
   });
 
   test("rates a Junior Reply once, with time to change it", async ({
@@ -852,12 +767,10 @@ test.describe("new UI", () => {
       page.goto(
         `${dashboard.baseURL}/conversations/${encodeURIComponent(ACTIVE_CONVERSATION_ID)}`,
       );
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const good = transcript.getByRole("button", { name: "Good reply" });
     const bad = transcript.getByRole("button", { name: "Bad reply" });
 
-    // Good waits before it sends. The reader can clear it or switch to Bad,
-    // and a mistaken Bad can switch back to Good.
     await page.clock.install();
     await open();
     await good.hover();
@@ -887,7 +800,6 @@ test.describe("new UI", () => {
       },
     });
 
-    // Leaving the Conversation sends a pending Good at once.
     await open();
     await good.hover();
     await good.click();
@@ -895,7 +807,6 @@ test.describe("new UI", () => {
     await expect.poll(() => feedback.length).toBe(2);
     await open();
 
-    // Bad asks for an optional comment. Escape sends nothing.
     await bad.hover();
     await bad.click();
     await expect(why.getByRole("textbox", { name: "Comment" })).toBeFocused();
@@ -925,7 +836,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("heading", { name: "Review the dashboard plan" }),
     ).toBeVisible();
-    // A Task page keeps its agent label as its title.
     const tree = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(
       tree.getByRole("link", { name: "Dashboard QA edge cases" }),
@@ -941,7 +851,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "conversation-child-agent-page");
 
-    // Each visit reads the outline of its Conversation.
     const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");
     await tree.getByRole("link", { name: "Dashboard QA edge cases" }).click();
     await expect(

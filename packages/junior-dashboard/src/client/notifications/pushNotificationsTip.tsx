@@ -25,7 +25,6 @@ function tipShown(): boolean {
   try {
     return window.localStorage.getItem(TIP_SHOWN_STORAGE_KEY) !== null;
   } catch {
-    // Without storage the tip could show on every message. Skip it.
     return true;
   }
 }
@@ -33,13 +32,9 @@ function tipShown(): boolean {
 function markTipShown(): void {
   try {
     window.localStorage.setItem(TIP_SHOWN_STORAGE_KEY, "1");
-  } catch {
-    // tipShown() reports true without storage, so nothing repeats.
-  }
+  } catch {}
 }
 
-// The toast stack renders outside the router, so links are buttons that
-// navigate through the hook's router.
 function ToastLink(props: { children: ReactNode; onClick: () => void }) {
   return (
     <Button
@@ -52,13 +47,6 @@ function ToastLink(props: { children: ReactNode; onClick: () => void }) {
   );
 }
 
-/**
- * Tell the viewer once per browser that Junior can send a push notification
- * when it replies, and let them turn it on in the toast. Call it after the
- * viewer starts a dashboard Conversation: that is when a reply notification
- * helps. The tip does not show when the install has no Web Push keys, the
- * browser cannot receive notifications, or this device already gets them.
- */
 export function usePushNotificationsTip(): () => void {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -109,7 +97,6 @@ export function usePushNotificationsTip(): () => void {
     async function turnOn(key: string) {
       update(TIP_TOAST_ID, {
         actionProps: { children: "Turning on…", disabled: true },
-        // The loading type stops the auto-dismiss timer while the browser asks.
         type: "loading",
       });
       try {
@@ -126,10 +113,7 @@ export function usePushNotificationsTip(): () => void {
       }
     }
 
-    // iPhone and iPad must add the dashboard to the Home Screen first.
-    // Settings explains how, so the tip links there.
     if (support === "supported") {
-      // Install the worker now, so the subscribe call after the tap is quick.
       void registerDashboardServiceWorker()?.catch(() => undefined);
     }
     add({
@@ -145,6 +129,5 @@ export function usePushNotificationsTip(): () => void {
     });
   }, [add, close, navigate, queryClient, update]);
 
-  // A failed check only skips the tip. It shows on a later Conversation.
   return useCallback(() => void offer().catch(() => undefined), [offer]);
 }

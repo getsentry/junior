@@ -1,20 +1,21 @@
 import type { AppContext } from "@/app/context";
 import { describe, expect, it } from "vitest";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
+import { createAgentOperationTool } from "@/chat/tools/operation";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
 import { patchConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:user-customization:current";
+const THREAD_ID = "local:user-customization:current";
 const IDENTITY: Identity = {
   id: "identity-1",
   provider: "slack",
@@ -26,9 +27,9 @@ function context(
   overrides: Partial<ToolRuntimeContext> = {},
 ): ToolRuntimeContext {
   return {
-    conversationId: CONVERSATION_ID,
-    destination: { platform: "local", conversationId: CONVERSATION_ID },
-    source: createLocalSource(CONVERSATION_ID),
+    threadId: THREAD_ID,
+    destination: { platform: "local", threadId: THREAD_ID },
+    source: createLocalSource(THREAD_ID),
     egress: {
       async fetch() {
         return new Response("ok");
@@ -49,9 +50,12 @@ async function updateCustomization(
   runtime: ToolRuntimeContext,
   customization: string,
 ): Promise<unknown> {
-  const tool = createUpdateUserCustomizationTool(runtime);
+  const tool = createAgentOperationTool(
+    saveUserCustomizationOperation,
+    runtime,
+  );
   if (!tool.execute || !tool.prepareArguments) {
-    throw new Error("updateUserCustomization is missing");
+    throw new Error("saveUserCustomization is missing");
   }
   return await tool.execute(tool.prepareArguments({ customization }), {});
 }
@@ -63,7 +67,7 @@ describe("user customization tool", () => {
         createTools([], {}, runtime, { toolState: createToolState() }),
       );
     expect(toolNames(context(testApp()))).not.toContain(
-      "updateUserCustomization",
+      "saveUserCustomization",
     );
 
     const configured = patchConfig(testApp(), {
@@ -72,11 +76,11 @@ describe("user customization tool", () => {
         "user-customization": true,
       },
     });
-    expect(toolNames(context(configured))).toContain("updateUserCustomization");
+    expect(toolNames(context(configured))).toContain("saveUserCustomization");
     expect(
       toolNames(
         context(configured, {
-          parentConversationId: "local:user-customization:parent",
+          parentThreadId: "local:user-customization:parent",
           turnTools: turnBehavior({
             kind: "task",
             hasParent: true,
@@ -84,7 +88,7 @@ describe("user customization tool", () => {
           }).tools,
         }),
       ),
-    ).not.toContain("updateUserCustomization");
+    ).not.toContain("saveUserCustomization");
   });
 
   it("replaces the current user's text and rejects people without a user", async () => {

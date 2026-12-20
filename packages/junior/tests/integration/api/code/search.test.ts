@@ -10,14 +10,10 @@ import type { JuniorApiEnv } from "@/api/route";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import {
-  juniorConversationParticipants,
-  juniorConversations,
-} from "@/db/schema";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createTestApp } from "../../../fixtures/test-app";
 
-/** A dashboard API signed in as one person. */
 async function signedIn(app: AppContext, email: string) {
   const viewer = await resolveViewerUser(app, email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
@@ -39,21 +35,21 @@ async function signedIn(app: AppContext, email: string) {
   return { request, search, viewer };
 }
 
-async function conversation(
+async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ) {
-  await app.stores.conversations.recordActivity({
-    conversationId,
+  await app.stores.threads.recordActivity({
+    threadId,
     destination: {
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
       platform: "slack",
       teamId: "T1",
     },
     nowMs: Date.parse("2026-08-20T12:00:00.000Z"),
     source: "internal",
-    title: conversationId,
+    title: threadId,
     visibility,
   });
 }
@@ -61,7 +57,7 @@ async function conversation(
 async function codeChange(
   app: AppContext,
   args: {
-    conversationIds: string[];
+    threadIds: string[];
     day: number;
     number: number;
     repository?: string;
@@ -71,7 +67,7 @@ async function codeChange(
   const repository = args.repository ?? "getsentry/junior";
   const at = new Date(Date.UTC(2026, 7, args.day, 12));
   await recordCodeChange(app.sql.db(), "github", {
-    conversationIds: args.conversationIds,
+    threadIds: args.threadIds,
     number: args.number,
     openedAt: at,
     providerId: `${repository}#${args.number}`,
@@ -83,7 +79,6 @@ async function codeChange(
 }
 
 describe("code change search API", () => {
-  // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
@@ -93,29 +88,29 @@ describe("code change search API", () => {
   });
 
   it("finds changes the viewer can see by number, title, or repository", async () => {
-    await conversation(app, "slack:C1:public", "public");
-    await conversation(app, "slack:D1:mine", "private");
-    await conversation(app, "slack:D2:theirs", "private");
+    await thread(app, "slack:C1:public", "public");
+    await thread(app, "slack:D1:mine", "private");
+    await thread(app, "slack:D2:theirs", "private");
     await codeChange(app, {
-      conversationIds: ["slack:C1:public"],
+      threadIds: ["slack:C1:public"],
       day: 10,
       number: 1234,
       title: "Add the composer menu",
     });
     await codeChange(app, {
-      conversationIds: ["slack:D1:mine"],
+      threadIds: ["slack:D1:mine"],
       day: 11,
       number: 1250,
       title: "Fix the composer focus",
     });
     await codeChange(app, {
-      conversationIds: ["slack:D2:theirs"],
+      threadIds: ["slack:D2:theirs"],
       day: 12,
       number: 1260,
       title: "Secret composer work",
     });
     await codeChange(app, {
-      conversationIds: ["slack:C1:public"],
+      threadIds: ["slack:C1:public"],
       day: 13,
       number: 12,
       repository: "getsentry/sentry-docs",
@@ -124,10 +119,10 @@ describe("code change search API", () => {
     const { search, viewer } = await signedIn(app, "ana@example.com");
     await app.sql
       .db()
-      .insert(juniorConversationParticipants)
+      .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
-        rootConversationId: "slack:D1:mine",
+        rootThreadId: "slack:D1:mine",
         userId: viewer.id,
       });
 
@@ -135,8 +130,6 @@ describe("code change search API", () => {
       statements: 4,
       serialRounds: 4,
     });
-    // An exact number comes first, then newest activity. A change linked
-    // only to another person's private Conversation never shows.
     expect(byNumber.map((change) => change.number)).toEqual([12, 1250, 1234]);
     expect(byNumber[0]).toEqual({
       number: 12,
@@ -155,35 +148,32 @@ describe("code change search API", () => {
       12,
     ]);
     expect(await search("secret")).toEqual([]);
-    // Punctuation is not tsquery syntax.
     expect(await search("&|!")).toEqual([]);
   });
 
   it("returns at most 8 changes and rejects an empty query", async () => {
-    await conversation(app, "slack:C1:public", "public");
+    await thread(app, "slack:C1:public", "public");
     for (let number = 1; number <= 10; number += 1) {
       await codeChange(app, {
-        conversationIds: ["slack:C1:public"],
+        threadIds: ["slack:C1:public"],
         day: number,
         number,
         title: `Ship step ${number}`,
       });
     }
-    // Other Conversations, so a visibility check that reads every root for
-    // each matching change costs that read once per change.
     const [root] = await app.sql
       .db()
       .select()
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, "slack:C1:public"));
+      .from(juniorThreads)
+      .where(eq(juniorThreads.threadId, "slack:C1:public"));
     await app.sql
       .db()
-      .insert(juniorConversations)
+      .insert(juniorThreads)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
           ...root!,
-          conversationId: `slack:C1:other-${index}`,
-          rootConversationId: `slack:C1:other-${index}`,
+          threadId: `slack:C1:other-${index}`,
+          rootThreadId: `slack:C1:other-${index}`,
         })),
       );
     await app.sql.query("analyze");

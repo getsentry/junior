@@ -1,0 +1,374 @@
+import { readThreadDetail } from "@/threads/detail";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import { http, HttpResponse } from "msw";
+import { githubPlugin } from "@sentry/junior-github";
+import type { User } from "@sentry/junior-plugin-api";
+import { describe, expect, test, vi } from "vitest";
+import { defineJuniorPlugins } from "@/app";
+import { juniorThreadParticipants } from "@/db/schema";
+import { readThreadFeedFromSql } from "@/threads/list";
+import { resolveObjectLinks } from "@/api/objects/resolve";
+import { recordCodeChange } from "@/chat/code/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import {
+  GITHUB_API,
+  GITHUB_REPO,
+  linkGitHubMember,
+  pullRequest,
+  stubGitHubApp,
+} from "../../../fixtures/github-objects";
+import {
+  readLiveCards,
+  recordOutboundRequests,
+} from "../../../fixtures/object-cards";
+import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { signedInViewer } from "../../../fixtures/user";
+import { mswServer } from "../../../msw/server";
+import {
+  createTestAppContext,
+  useAppContext,
+} from "../../../fixtures/app-context";
+import { createTestApp } from "../../../fixtures/test-app";
+
+const testApp = useAppContext();
+
+describe("conversation list sidebar annotations", () => {
+  test("shows resource links as chips on viewable feed conversations", async () => {
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
+    const publicId = "slack:C123:annotated-public";
+    const privateId = "slack:D123:annotated-private";
+
+    try {
+      const appContext = createTestAppContext({
+        plugins: [
+          defineJuniorPlugin({
+            manifest: {
+              name: "github",
+              displayName: "GitHub",
+              description: "GitHub sidebar test plugin",
+            },
+            hooks: {
+              threadSidebar(ctx) {
+                return {
+                  annotationsByThreadId: Object.fromEntries(
+                    Object.keys(ctx.annotationsByThreadId).map((threadId) => [
+                      threadId,
+                      [
+                        {
+                          icon: "circle-dot",
+                          key: "github",
+                          label: "junior",
+                        },
+                      ],
+                    ]),
+                  ),
+                };
+              },
+            },
+          }),
+        ],
+      });
+      await migrateSchema(fixture.sql);
+      await store.recordActivity({
+        threadId: publicId,
+        destination: {
+          channelId: "C123",
+          platform: "slack",
+          teamId: "T123",
+        },
+        nowMs: 2_000,
+        source: "slack",
+        title: "Public annotated conversation",
+        visibility: "public",
+      });
+      await store.recordActivity({
+        threadId: privateId,
+        destination: {
+          channelId: "D123",
+          platform: "slack",
+          teamId: "T123",
+        },
+        nowMs: 1_000,
+        source: "slack",
+        title: "Private annotated conversation",
+        visibility: "private",
+      });
+      for (const threadId of [publicId, privateId]) {
+        const annotations = createPluginAnnotations({
+          threadId,
+          db: fixture.sql.db(),
+          plugin: "github",
+        });
+        await annotations.upsert({
+          kind: "resource_link",
+          key: "getsentry/junior#1081",
+          url: "https://github.com/getsentry/junior/pull/1081",
+        });
+      }
+
+      await createPluginAnnotations({
+        threadId: publicId,
+        plugin: "junior",
+        db: fixture.sql.db(),
+      }).upsert({
+        kind: "object",
+        objectType: "automation",
+        key: "daily",
+        title: "Daily check",
+        url: null,
+      });
+      const feed = await readThreadFeedFromSql(appContext);
+      expect(feed).toMatchObject({
+        threads: [
+          expect.objectContaining({
+            threadId: publicId,
+            sidebarAnnotations: [
+              { objectType: "automation", key: "daily", label: "Automation" },
+              { icon: "circle-dot", key: "github", label: "junior" },
+            ],
+          }),
+          expect.objectContaining({ threadId: privateId }),
+        ],
+      });
+      for (const row of feed.threads) {
+        expect(row).not.toHaveProperty("annotations");
+      }
+      const detail = await readThreadDetail(appContext, publicId);
+      expect(detail?.sidebarAnnotations).toEqual(
+        feed.threads.find((item) => item.threadId === publicId)
+          ?.sidebarAnnotations,
+      );
+      expect(detail?.annotations).toEqual([
+        expect.objectContaining({
+          objectType: "automation",
+          key: "daily",
+        }),
+        expect.objectContaining({
+          key: "getsentry/junior#1081",
+          kind: "resource_link",
+          label: "github.com",
+          plugin: "github",
+          url: "https://github.com/getsentry/junior/pull/1081",
+        }),
+      ]);
+      expect(
+        (await readThreadDetail(appContext, privateId))?.sidebarAnnotations,
+      ).toBeUndefined();
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("search matches Annotations in the tree that the reader can see", async () => {
+    const fixture = createConfiguredJuniorSqlFixture(testApp());
+    const store = createSqlStore(fixture.sql, testApp().state);
+    const publicId = "slack:C123:roach-public";
+    const childId = "agent:roach-child";
+    const grandchildId = "agent:roach-grandchild";
+    const privateId = "slack:D123:roach-private";
+
+    try {
+      await migrateSchema(fixture.sql);
+      for (const [threadId, visibility] of [
+        [publicId, "public"],
+        [privateId, "private"],
+      ] as const) {
+        await store.recordActivity({
+          threadId,
+          destination: {
+            channelId: visibility === "public" ? "C123" : "D123",
+            platform: "slack",
+            teamId: "T123",
+          },
+          nowMs: 1_000,
+          source: "slack",
+          title: "Tidy up the release",
+          visibility,
+        });
+      }
+      await store.createChild({
+        childThreadId: childId,
+        kind: "task",
+        parentThreadId: publicId,
+      });
+      await store.createChild({
+        childThreadId: grandchildId,
+        kind: "task",
+        parentThreadId: childId,
+      });
+      await createPluginAnnotations({
+        threadId: grandchildId,
+        db: fixture.sql.db(),
+        plugin: "github",
+      }).upsert({
+        kind: "object",
+        objectType: "code_change",
+        key: "getsentry/snuba#5",
+        subject: { id: "500", kind: "pull_request" },
+        title: "Shard the uploads table",
+        url: "https://github.com/getsentry/snuba/pull/5",
+      });
+      for (const threadId of [childId, privateId]) {
+        await createPluginAnnotations({
+          threadId,
+          db: fixture.sql.db(),
+          plugin: "github",
+        }).upsert({
+          kind: "object",
+          objectType: "code_change",
+          key: "getsentry/roach#12",
+          subject: { id: "1200", kind: "pull_request" },
+          title: "Retry flaky uploads",
+          url: "https://github.com/getsentry/roach/pull/12",
+        });
+      }
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
+      await recordCodeChange(fixture.sql.db(), "github", {
+        number: 12,
+        openedAt: new Date(1_000),
+        providerId: "1200",
+        repository: { name: "getsentry/cockroach", providerId: "repo-roach" },
+        state: "open",
+        updatedAt: new Date(1_000),
+      });
+
+      const ids = async (q: string) =>
+        (await readThreadFeedFromSql(appContext, { q })).threads.map(
+          (thread) => thread.threadId,
+        );
+      await expect(ids("roach")).resolves.toEqual([publicId]);
+      await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
+      await expect(ids("FLAKY uploads")).resolves.toEqual([publicId]);
+      await expect(ids("snuba#5")).resolves.toEqual([publicId]);
+      await expect(ids("uploads")).resolves.toEqual([publicId]);
+      await expect(ids("getsentry/cockroach#12")).resolves.toEqual([publicId]);
+      await expect(
+        ids("https://github.com/getsentry/cockroach/pull/12"),
+      ).resolves.toEqual([publicId]);
+      await expect(
+        ids("https://github.com/getsentry/roach/pull/12"),
+      ).resolves.toEqual([publicId]);
+      await expect(ids("getsentry/cockroach#13")).resolves.toEqual([]);
+      await expect(ids("pull")).resolves.toEqual([]);
+      await expect(ids("sentry/relay")).resolves.toEqual([]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("shows each row's objects from the caches, with its child agents' objects, and reads no provider", async () => {
+    stubGitHubApp();
+    mswServer.use(
+      http.get(`${GITHUB_API}/pulls/36`, () =>
+        HttpResponse.json(
+          pullRequest(36, {
+            merged: true,
+            state: "closed",
+            title: "Retry flaky uploads",
+          }),
+        ),
+      ),
+      http.get(
+        `${GITHUB_REPO}/pull/36`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+    const rootId = "slack:C123:live-chips";
+    const childId = "agent:live-chips-child";
+    try {
+      const { context: appContext } = await createTestApp({
+        plugins: defineJuniorPlugins([githubPlugin()]),
+      });
+      await linkGitHubMember(appContext);
+      const alice = await signedInViewer(appContext, "alice@example.com");
+      const bob = await signedInViewer(appContext, "bob@example.com");
+      const store = appContext.stores.threads;
+      await store.recordActivity({
+        threadId: rootId,
+        destination: { channelId: "C123", platform: "slack", teamId: "T123" },
+        nowMs: Date.now(),
+        source: "slack",
+        title: "Fix the uploads",
+        visibility: "public",
+      });
+      await appContext.sql
+        .db()
+        .insert(juniorThreadParticipants)
+        .values(
+          [alice, bob].map((viewer) => ({
+            lastMessageAt: new Date(),
+            rootThreadId: rootId,
+            userId: viewer.id,
+          })),
+        );
+      await store.createChild({
+        childThreadId: childId,
+        kind: "task",
+        parentThreadId: rootId,
+      });
+      await createPluginAnnotations({
+        threadId: childId,
+        db: appContext.sql.db(),
+        plugin: "github",
+      }).upsert({
+        kind: "object",
+        objectType: "code_change",
+        key: "getsentry/junior#36",
+        title: "Draft: retry uploads",
+        url: `${GITHUB_REPO}/pull/36`,
+      });
+
+      const chips = async (viewer: User) =>
+        (await readThreadFeedFromSql(appContext, { viewer })).threads.find(
+          (row) => row.threadId === rootId,
+        )?.sidebarAnnotations;
+      const titleOnly = [
+        {
+          key: "getsentry/junior#36",
+          label: "junior",
+          objectType: "code_change",
+          title: "Draft: retry uploads",
+          url: `${GITHUB_REPO}/pull/36`,
+        },
+      ];
+      const outbound = recordOutboundRequests();
+      const cardReads = () =>
+        outbound.urls.filter((url) => !url.endsWith("/api/team.info"));
+      await expect(chips(alice)).resolves.toEqual(titleOnly);
+      expect(cardReads()).toEqual([]);
+      await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/36`]);
+      outbound.urls.length = 0;
+      const stored = [
+        {
+          key: "getsentry/junior#36",
+          label: "junior",
+          objectType: "code_change",
+          status: "merged",
+          title: "Retry flaky uploads",
+          url: `${GITHUB_REPO}/pull/36`,
+        },
+      ];
+      await expect(chips(alice)).resolves.toEqual(stored);
+      await expect(chips(bob)).resolves.toEqual(stored);
+      const [atIssueUrl] = await resolveObjectLinks(
+        appContext,
+        bob,
+        [`${GITHUB_REPO}/issues/36`],
+        { cacheOnly: true },
+      );
+      expect(atIssueUrl?.object).toMatchObject({
+        status: "merged",
+        title: "Retry flaky uploads",
+      });
+      expect(cardReads()).toEqual([]);
+      outbound.stop();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

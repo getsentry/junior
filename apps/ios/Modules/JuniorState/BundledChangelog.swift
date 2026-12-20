@@ -1,3 +1,4 @@
+import ChangelogFormat
 import JuniorKit
 import SwiftUI
 

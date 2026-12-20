@@ -1,9 +1,3 @@
-/**
- * Configuration of a Space: the same keys that a Slack channel sets, such as
- * a default repository. A value applies to every Conversation in the Space.
- * It wins over the Slack channel's value and the install default, and an
- * explicit target in a request wins over it.
- */
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -16,21 +10,19 @@ import {
   validateConfigValue,
 } from "@/chat/configuration/validation";
 import {
-  juniorConversations,
+  juniorThreads,
   juniorSpaceConfigurations,
   juniorSpaces,
 } from "@/db/schema";
 
-const rootConversation = alias(juniorConversations, "space_config_root");
+const rootThread = alias(juniorThreads, "space_config_root");
 
-/** One configuration value of a Space. */
 export interface SpaceConfigEntry {
   key: string;
   value: ConfigValue;
   updatedAt: Date;
 }
 
-/** List the configuration of a Space, by key. */
 export async function listSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   spaceId: string,
@@ -51,10 +43,6 @@ export async function listSpaceConfiguration(
   }));
 }
 
-/**
- * Set one configuration value of a Space. Returns an error message when the
- * key or the value is not allowed, such as a secret.
- */
 export async function setSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   args: {
@@ -64,8 +52,7 @@ export async function setSpaceConfiguration(
     value: ConfigValue;
   },
 ): Promise<string | undefined> {
-  const error =
-    validateConfigKey(args.key) ?? validateConfigValue(args.key, args.value);
+  const error = validateConfigKey(args.key) ?? validateConfigValue(args.value);
   if (error) return error;
   const values = {
     value: JSON.stringify(args.value),
@@ -86,7 +73,6 @@ export async function setSpaceConfiguration(
   return undefined;
 }
 
-/** Remove one configuration value of a Space. */
 export async function unsetSpaceConfiguration(
   app: Pick<AppContext, "sql">,
   spaceId: string,
@@ -103,47 +89,40 @@ export async function unsetSpaceConfiguration(
     );
 }
 
-/** The Space that a Conversation's root is in. Its name is the root's title. */
-export interface ConversationSpace {
+export interface ThreadSpace {
   id: string;
   name: string;
   instructions: string | null;
 }
 
-/** Return the Space that a Conversation's root is in, if any. */
-export async function readConversationSpace(
+export async function readThreadSpace(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
-): Promise<ConversationSpace | undefined> {
+  threadId: string,
+): Promise<ThreadSpace | undefined> {
   const [row] = await app.sql
     .db()
     .select({
       id: juniorSpaces.id,
-      name: sql<string>`coalesce(${rootConversation.title}, '')`,
+      name: sql<string>`coalesce(${rootThread.title}, '')`,
       instructions: juniorSpaces.instructions,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      rootConversation,
-      // An older root has no root id, so it matches by its own id.
+      rootThread,
       eq(
-        rootConversation.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        rootThread.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
-    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootConversation.spaceId))
-    .where(eq(juniorConversations.conversationId, conversationId))
+    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootThread.spaceId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return row;
 }
 
-/**
- * Return the configuration of the Space that a Conversation's root is in. A
- * child is in the Space of its root. A Conversation outside a Space has none.
- */
-export async function readConversationSpaceConfiguration(
+export async function readThreadSpaceConfiguration(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Record<string, ConfigValue>> {
   const rows = await app.sql
     .db()
@@ -151,20 +130,19 @@ export async function readConversationSpaceConfiguration(
       key: juniorSpaceConfigurations.key,
       value: juniorSpaceConfigurations.value,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
-      rootConversation,
-      // An older root has no root id, so it matches by its own id.
+      rootThread,
       eq(
-        rootConversation.conversationId,
-        sql`coalesce(${juniorConversations.rootConversationId}, ${juniorConversations.conversationId})`,
+        rootThread.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .innerJoin(
       juniorSpaceConfigurations,
-      eq(juniorSpaceConfigurations.spaceId, rootConversation.spaceId),
+      eq(juniorSpaceConfigurations.spaceId, rootThread.spaceId),
     )
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   return Object.fromEntries(
     rows.map((row) => [
       row.key,

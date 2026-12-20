@@ -7,7 +7,10 @@ import {
   useServiceAccountMcpServer,
 } from "../../fixtures/service-account-mcp";
 import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
-import { McpServiceAccountRequiredError } from "@/chat/mcp/errors";
+import {
+  McpServiceAccountRequiredError,
+  McpToolError,
+} from "@/chat/mcp/errors";
 import {
   deleteMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
@@ -46,7 +49,6 @@ const plugin: PluginDefinition = {
   },
 };
 
-/** The same plugin, but Actors cannot use their own connection. */
 const onlyPlugin: PluginDefinition = {
   ...plugin,
   manifest: {
@@ -70,7 +72,6 @@ async function connectServiceAccount(): Promise<void> {
   expect(result.ok).toBe(true);
 }
 
-/** Actor OAuth with no stored tokens, so every call needs authorization. */
 function unconnectedActorAuth(): OAuthClientProvider {
   let clientInformation: OAuthClientInformationMixed | undefined;
   return {
@@ -92,15 +93,31 @@ function unconnectedActorAuth(): OAuthClientProvider {
   };
 }
 
+function createSystemManager(
+  onAuthorizationRequired = vi.fn(),
+  managedPlugin = plugin,
+) {
+  const mcpAuth = createMcpAuthOrchestration(testApp(), {
+    threadId: "conversation-service-account-system",
+    getConfiguration: () => ({}),
+    sessionId: "turn-service-account-system",
+    userMessage: "file the weekly report",
+  });
+  return new McpToolManager(testApp(), [managedPlugin], {
+    authProviderFactory: mcpAuth.authProviderFactory,
+    serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
+    onAuthorizationRequired,
+  });
+}
+
 function createManager(
   onAuthorizationRequired = vi.fn(),
   managedPlugin = plugin,
   authProviderFactory = unconnectedActorAuth,
 ) {
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
-    abortAgent: vi.fn(),
     actorId: ACTOR_ID,
-    conversationId: "conversation-service-account",
+    threadId: "conversation-service-account",
     getConfiguration: () => ({}),
     sessionId: "turn-service-account",
     userMessage: "find the onboarding doc",
@@ -131,11 +148,10 @@ describe("MCP service account auth", () => {
     await deleteMcpServiceAccountCredentials(testApp(), PROVIDER);
   });
 
-  it("reads through the service account and sends other tools to the actor's own connection", async () => {
+  it("reads through the service account and sends other tools to the actor's own connection, or fails them for a system actor", async () => {
     useServiceAccountMcpServer();
     const onAuthorizationRequired = vi.fn(async () => false);
 
-    // A declared service account that no admin connected yet changes nothing.
     const unconnected = createManager(onAuthorizationRequired);
     try {
       await expect(
@@ -189,6 +205,57 @@ describe("MCP service account auth", () => {
     } finally {
       await manager.close();
     }
+    onAuthorizationRequired.mockClear();
+
+    const system = createSystemManager(onAuthorizationRequired);
+    try {
+      await system.activateProvider(PROVIDER);
+      await expect(tool(system, "search").execute({})).resolves.toMatchObject({
+        content: [{ type: "text", text: "access-1" }],
+      });
+      const failure = await tool(system, "create")
+        .execute({})
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(McpToolError);
+      expect(failure).toMatchObject({
+        message: expect.stringMatching(/^Docs MCP tool create /),
+      });
+    } finally {
+      await system.close();
+    }
+    expect(onAuthorizationRequired).not.toHaveBeenCalled();
+  });
+
+  it("lets the service account call tools that the server marks read-only, without review, when the plugin trusts the marks", async () => {
+    useServiceAccountMcpServer();
+    await connectServiceAccount();
+    const trustingPlugin: PluginDefinition = {
+      ...plugin,
+      manifest: {
+        ...plugin.manifest,
+        mcp: {
+          ...plugin.manifest.mcp!,
+          allowedTools: ["search", "create", "lookup", "purge"],
+          trustReadOnlyHints: true,
+        },
+      },
+    };
+    const system = createSystemManager(vi.fn(), trustingPlugin);
+    try {
+      await system.activateProvider(PROVIDER);
+      expect(tool(system, "lookup").skipReview).toBe(true);
+      await expect(tool(system, "lookup").execute({})).resolves.toMatchObject({
+        content: [{ type: "text", text: "access-1" }],
+      });
+      for (const rawName of ["create", "purge"]) {
+        expect(tool(system, rawName).skipReview).toBeUndefined();
+        await expect(tool(system, rawName).execute({})).rejects.toBeInstanceOf(
+          McpToolError,
+        );
+      }
+    } finally {
+      await system.close();
+    }
   });
 
   it("uses only the service account when the plugin allows no actor connections", async () => {
@@ -220,7 +287,6 @@ describe("MCP service account auth", () => {
     ).manager;
     try {
       await connected.activateProvider(PROVIDER);
-      // No actor connection exists to call the unlisted tool, so it is hidden.
       expect(
         connected.getResolvedActiveTools().map((managed) => managed.rawName),
       ).toEqual(["search"]);
@@ -240,7 +306,6 @@ describe("MCP service account auth", () => {
     const server = useServiceAccountMcpServer();
     await connectServiceAccount();
 
-    // A token endpoint outage fails the request but keeps the account.
     server.expireAccessTokens();
     server.setTokenEndpointDown(true);
     const outage = createManager().manager;
@@ -259,8 +324,6 @@ describe("MCP service account auth", () => {
     ).toBe("refresh-1");
     server.setTokenEndpointDown(false);
 
-    // A turn that read a refresh token that another turn already replaced
-    // retries with the stored token instead of dropping the account.
     const stale = createMcpServiceAccountClientProvider(
       testApp(),
       PROVIDER,
@@ -294,7 +357,6 @@ describe("MCP service account auth", () => {
       refresh_token: "refresh-2",
     });
 
-    // Per-user OAuth is on, so a revoked account sends the actor to connect.
     server.revokeGrant();
     const onAuthorizationRequired = vi.fn(async () => false);
     const revoked = createManager(onAuthorizationRequired).manager;

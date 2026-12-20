@@ -11,7 +11,6 @@ import {
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
 import { JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE } from "@/deployment";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
@@ -20,7 +19,6 @@ import { createTestApp } from "../fixtures/test-app";
 
 const testApp = useAppContext();
 
-// Each test starts its own local queue server on this port.
 const port = await freeLocalPort();
 
 let server: LocalVercelQueueServer | undefined;
@@ -30,7 +28,6 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** A provider store that a test can make fail a number of times. */
 function createDemoStore() {
   return {
     applied: [] as string[],
@@ -50,7 +47,6 @@ function createDemoStore() {
 
 type DemoStore = ReturnType<typeof createDemoStore>;
 
-/** A plugin whose webhook writes inline and starts a task when that fails. */
 function demoPlugin(store: DemoStore) {
   return defineJuniorPlugin({
     manifest: { name: "demo", displayName: "Demo", description: "Demo" },
@@ -135,11 +131,9 @@ async function waitFor(check: () => boolean, timeoutMs = 20_000) {
 }
 
 describe("plugin tasks that a route starts", () => {
-  /** Start the app with the local Vercel Queues server pushing to its task route. */
   async function startQueuedApp(appContext: AppContext, store: DemoStore) {
     await appContext.state.close();
     const { app } = await createTestApp({
-      conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
       plugins: defineJuniorPlugins([demoPlugin(store)]),
       queue: { apiUrl: `http://127.0.0.1:${port}` },
       waitUntil: createWaitUntilCollector().fn,
@@ -160,25 +154,18 @@ describe("plugin tasks that a route starts", () => {
           pushes.delete(push);
         }
       },
-      // The SDK leases each message for at least 30 seconds. A short lease
-      // keeps the backoff of each retry short in this test.
       maxLeaseSeconds: 1,
       port,
     });
-    // The server starts a message's push before it answers the send.
     const pushesSettled = async () => {
       while (pushes.size > 0) await Promise.allSettled(pushes);
     };
     return { app, pushesSettled };
   }
 
-  /** Record the retry delay that the queue SDK asks for after each failure. */
   function recordRetryDelays(): number[] {
     const delays: number[] = [];
     mswServer.events.on("request:start", async ({ request }) => {
-      // The SDK changes the lease of the failed message to the delay. Other
-      // files in this worker can leave consumers that renew their leases, so
-      // count only requests to this file's queue server.
       if (
         request.method !== "PATCH" ||
         !request.url.includes("/lease/") ||
@@ -202,12 +189,8 @@ describe("plugin tasks that a route starts", () => {
     const store = createDemoStore();
     const { app, pushesSettled } = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
-    // Longer than the 256 characters that Vercel Queues accepts as an
-    // idempotency key.
     const key = `change-1:${"x".repeat(300)}`;
 
-    // Injected fault: the provider store fails the inline write and the
-    // first two task attempts.
     store.failuresLeft = 3;
     await deliverWebhook(app, { key, value: "merged" });
     await waitFor(() => store.applied.length > 0);
@@ -216,8 +199,6 @@ describe("plugin tasks that a route starts", () => {
     expect(store.writes).toBe(4);
     expect(delays).toEqual([30, 60]);
 
-    // A second start for the key does nothing while the queue keeps the
-    // first message.
     store.failuresLeft = 1;
     await deliverWebhook(app, { key, value: "merged" });
     await pushesSettled();
@@ -230,10 +211,8 @@ describe("plugin tasks that a route starts", () => {
     const { app } = await startQueuedApp(testApp(), store);
     const delays = recordRetryDelays();
 
-    // Injected fault: the provider store stays down.
     store.failuresLeft = Number.POSITIVE_INFINITY;
     await deliverWebhook(app, { key: "change-2", value: "closed" });
-    // One inline write, then five task deliveries.
     await waitFor(() => store.writes === 6);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
 
@@ -252,7 +231,6 @@ describe("plugin tasks that a route starts", () => {
       if (delay !== null) sentDelays.push(delay);
     });
 
-    // Injected fault: the provider store fails the inline write.
     store.failuresLeft = 1;
     const sentAt = Date.now();
     await deliverWebhook(app, { delaySeconds: 2, key: "change-3", value: "a" });
@@ -267,7 +245,6 @@ describe("plugin tasks that a route starts", () => {
     const store = createDemoStore();
     const { app } = await startQueuedApp(testApp(), store);
 
-    // Injected fault: the provider store fails the inline write.
     store.failuresLeft = 1;
     await deliverWebhook(app, { key: "change-4", task: "handOff", value: "b" });
     await waitFor(() => store.applied.length > 0);

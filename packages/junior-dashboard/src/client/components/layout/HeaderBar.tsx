@@ -4,15 +4,9 @@ import { Link } from "react-router";
 
 import { PaneCollapsedControls } from "./PaneNav";
 
-/**
- * The bar that heads an Inbox list, the Automations list, and Code: the
- * hidden pane's controls, the way back to the page above, the title, then
- * the page's actions.
- */
 export function HeaderBar(props: {
   actions?: ReactNode;
   back?: { label: string; to: string };
-  /** Shows before the title, such as a Space's tile. */
   icon?: ReactNode;
   title: ReactNode;
 }) {

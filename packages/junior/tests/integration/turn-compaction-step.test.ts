@@ -1,20 +1,24 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contextProvenance } from "@/conversations/provenance";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { contextProvenance } from "@/threads/provenance";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import type { CompactionReplacement } from "@/chat/services/compaction-event";
 import {
-  historyItemFromPiMessage,
-  type HistoryReplacement,
-} from "@/core/history/items";
-import type { CompactionRequest } from "@/core/turn/advance";
+  insertHistoryReplacementRow,
+  readEventCursor,
+} from "@/thread-events/store";
+import { withThreadEventLock } from "@/thread-events/lock";
+import { historyItemFromPiMessage } from "@/core/history/items";
+import { encodeAgentHistoryPayload } from "@/core/history/rows";
+import type { ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { createTurn, supersedeTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import { juniorConversationEvents, juniorTurns } from "@/db/schema";
+import { juniorThreadEvents, juniorTurns } from "@/db/schema";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MAX_ATTEMPTS,
   messageTurnId,
   stepWith,
@@ -28,11 +32,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A core step can replace the history instead of sending its model request:
-// the host's `compactHistory` gives the replacement, and core commits it
-// under the step's lease and History version. The host's choice of when and
-// what to compact is not core's, so these tests give fixed replacements.
-
 let engine: TurnEngine;
 
 beforeEach(async () => {
@@ -45,7 +44,9 @@ afterEach(async () => {
 
 const reply = createAssistantMessage({ type: "text", text: "Done." });
 
-function summary(text: string): HistoryReplacement {
+const replaced = (text: string) => ({ replacement: summary(text) });
+
+function summary(text: string): CompactionReplacement {
   return {
     createdAtMs: Date.now(),
     data: {
@@ -68,7 +69,6 @@ function summary(text: string): HistoryReplacement {
   };
 }
 
-/** A step whose model gives `reply` once, and records each request it gets. */
 function recordingStep(requests: Context[]): Step {
   const step = stepWith(testApp(), [reply]);
   return {
@@ -86,45 +86,43 @@ async function replacementRows() {
   return await engine.fixture.sql
     .db()
     .select()
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, CONVERSATION_ID),
-        eq(juniorConversationEvents.type, "compaction"),
+        eq(juniorThreadEvents.threadId, THREAD_ID),
+        eq(juniorThreadEvents.type, "compaction"),
       ),
     );
 }
 
 describe("a compacted core step", () => {
   it("commits the replacement instead of the request, and the next request sends it with the step's inputs once", async () => {
-    // A saved system message folds into the request's system prompt, and the
-    // replacement drops it.
     const skills = {
       role: "system" as const,
       content: "",
       sections: { skills: "<skills>a</skills>" },
       timestamp: 0,
     };
-    await createSqlConversationEventStore(
-      engine.fixture.sql,
-      testApp().state,
-    ).append(CONVERSATION_ID, [
-      {
-        data: historyItemFromPiMessage(skills, contextProvenance),
-        idempotencyKey: "skills",
-        createdAtMs: Date.now(),
-      },
-    ]);
+    await createSqlThreadEventStore(engine.fixture.sql, testApp().state).append(
+      THREAD_ID,
+      [
+        {
+          data: historyItemFromPiMessage(skills, contextProvenance),
+          idempotencyKey: "skills",
+          createdAtMs: Date.now(),
+        },
+      ],
+    );
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
-    const seen: CompactionRequest[] = [];
+    const seen: ModelCallRequest[] = [];
 
     await engine.wake({
       ...recordingStep(requests),
-      compactHistory: (_turn, request) => {
+      beforeModelCall: (_turn, request) => {
         seen.push(request);
         return Promise.resolve(
-          seen.length === 1 ? summary("Earlier work.") : undefined,
+          seen.length === 1 ? replaced("Earlier work.") : undefined,
         );
       },
     });
@@ -141,8 +139,6 @@ describe("a compacted core step", () => {
       ],
       tools: [],
     });
-    // The first step sent no request. The second sends the replacement,
-    // then the input that the compacted step left unread.
     expect(requests.map((context) => context.messages)).toEqual([
       [userText("Earlier work."), userText("Summarize the deploy.")],
     ]);
@@ -154,7 +150,7 @@ describe("a compacted core step", () => {
     expect(await replacementRows()).toEqual([
       expect.objectContaining({
         turnId: engine.turnId,
-        idempotencyKey: `compaction:${engine.turnId}:0`,
+        idempotencyKey: `history_replacement:${engine.turnId}:0`,
       }),
     ]);
     expect(await engine.readTurn()).toMatchObject({ state: "completed" });
@@ -165,14 +161,13 @@ describe("a compacted core step", () => {
 
     await engine.advance({
       ...stepWith(testApp(), []),
-      compactHistory: async () => {
-        // Another invocation takes the Turn over while the host decides.
+      beforeModelCall: async () => {
         await engine.fixture.sql
           .db()
           .update(juniorTurns)
           .set({ leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1` })
           .where(eq(juniorTurns.id, engine.turnId));
-        return summary("Earlier work.");
+        return replaced("Earlier work.");
       },
     });
 
@@ -190,17 +185,16 @@ describe("a compacted core step", () => {
 
     await engine.advance({
       ...stepWith(testApp(), []),
-      compactHistory: async () => {
+      beforeModelCall: async () => {
         calls += 1;
-        await createSqlConversationEventStore(
+        await createSqlThreadEventStore(
           engine.fixture.sql,
           testApp().state,
-        ).replaceHistory(CONVERSATION_ID, summary("Other summary."));
-        return summary("Earlier work.");
+        ).replaceHistory(THREAD_ID, summary("Other summary."));
+        return replaced("Earlier work.");
       },
     });
 
-    // The conflict used the step's attempt.
     expect(await engine.readTurn()).toMatchObject({
       state: "queued",
       stepSeq: 0,
@@ -210,17 +204,15 @@ describe("a compacted core step", () => {
       expect.objectContaining({ turnId: null }),
     ]);
 
-    // The other replacement has nothing after it, so the step sends its
-    // request on that history.
     await engine.wake({
       ...recordingStep(requests),
-      compactHistory: () => {
+      beforeModelCall: () => {
         calls += 1;
-        return Promise.resolve(summary("Earlier work."));
+        return Promise.resolve(undefined);
       },
     });
 
-    expect(calls).toBe(1);
+    expect(calls).toBe(2);
     expect(requests.map((context) => context.messages)).toEqual([
       [userText("Other summary."), userText("Summarize the deploy.")],
     ]);
@@ -229,7 +221,7 @@ describe("a compacted core step", () => {
   it("ends the Turn as failed when every replacement of the step conflicts", async () => {
     await engine.addTestInput("Summarize the deploy.");
     const requests: Context[] = [];
-    const events = createSqlConversationEventStore(
+    const events = createSqlThreadEventStore(
       engine.fixture.sql,
       testApp().state,
     );
@@ -237,19 +229,13 @@ describe("a compacted core step", () => {
 
     await engine.wake({
       ...recordingStep(requests),
-      compactHistory: async () => {
+      beforeModelCall: async () => {
         calls += 1;
-        // Bounded, so a broken cap ends the test instead of looping.
         if (calls > MAX_ATTEMPTS * 2) {
           return undefined;
         }
-        // Another writer replaces the history and adds an item after it, so
-        // each run of the step compacts again and conflicts again.
-        await events.replaceHistory(
-          CONVERSATION_ID,
-          summary(`Other ${calls}.`),
-        );
-        await events.append(CONVERSATION_ID, [
+        await events.replaceHistory(THREAD_ID, summary(`Other ${calls}.`));
+        await events.append(THREAD_ID, [
           {
             data: historyItemFromPiMessage(
               {
@@ -263,7 +249,7 @@ describe("a compacted core step", () => {
             createdAtMs: Date.now(),
           },
         ]);
-        return summary("Earlier work.");
+        return replaced("Earlier work.");
       },
     });
 
@@ -283,14 +269,13 @@ describe("a compacted core step", () => {
 
     await engine.advance({
       ...stepWith(testApp(), []),
-      // A Turn that supersedes this one arrives while the host compacts.
-      compactHistory: async () => {
+      beforeModelCall: async () => {
         await createTurn(engine.engineCtx, {
-          conversationId: CONVERSATION_ID,
+          threadId: THREAD_ID,
           priority: TURN_PRIORITY.supersede,
         });
         await supersedeTurn(engine.engineCtx, engine.turnId);
-        return summary("Earlier work.");
+        return replaced("Earlier work.");
       },
     });
 
@@ -308,24 +293,70 @@ describe("a compacted core step", () => {
     ).toEqual([engine.turnId]);
   });
 
-  it("does not compact a replacement that has nothing after it", async () => {
+  it("calls the hook again on the new History, with the seq of its replacement", async () => {
     await engine.addTestInput("Summarize the deploy.");
-    let calls = 0;
+    const seen: ModelCallRequest[] = [];
 
     await engine.wake({
       ...stepWith(testApp(), [reply]),
-      compactHistory: () => {
-        calls += 1;
-        // Bounded, so a broken guard ends the test instead of looping.
+      beforeModelCall: (_turn, request) => {
+        seen.push(request);
         return Promise.resolve(
-          calls <= 2 ? summary(`Summary ${calls}.`) : undefined,
+          seen.length === 1 ? replaced("Summary.") : undefined,
         );
       },
     });
 
-    expect(calls).toBe(1);
-    expect(await replacementRows()).toHaveLength(1);
+    const [row] = await replacementRows();
+    expect(seen.map((request) => request.replacementSeq)).toEqual([
+      undefined,
+      row?.seq,
+    ]);
+    expect(seen[1]?.history.map((entry) => entry.seq)).toEqual([row?.seq]);
     expect(await engine.readTurn()).toMatchObject({ state: "completed" });
+  });
+
+  it("reads a stored handoff replacement as the History", async () => {
+    const { executor } = engine.engineCtx;
+    await executor.transaction(() =>
+      withThreadEventLock(executor, THREAD_ID, async () => {
+        const data = {
+          type: "handoff" as const,
+          modelProfile: "handoff",
+          modelId: "test-model",
+          replacementHistory: [
+            {
+              item: historyItemFromPiMessage(
+                {
+                  role: "user",
+                  content: [{ type: "text", text: "Handoff summary." }],
+                  timestamp: 0,
+                },
+                contextProvenance,
+              ),
+            },
+          ],
+        };
+        await insertHistoryReplacementRow(
+          executor,
+          THREAD_ID,
+          await readEventCursor(executor, THREAD_ID),
+          {
+            type: data.type,
+            ...encodeAgentHistoryPayload(data),
+            createdAtMs: 1,
+          },
+        );
+      }),
+    );
+    await engine.addTestInput("Summarize the deploy.");
+    const requests: Context[] = [];
+
+    await engine.wake(recordingStep(requests));
+
+    expect(requests.map((context) => context.messages)).toEqual([
+      [userText("Handoff summary."), userText("Summarize the deploy.")],
+    ]);
   });
 
   it("ends the Turn as failed, with no request, when the host throws TurnFailedError", async () => {
@@ -334,7 +365,7 @@ describe("a compacted core step", () => {
 
     await engine.wake({
       ...recordingStep(requests),
-      compactHistory: () =>
+      beforeModelCall: () =>
         Promise.reject(
           new TurnFailedError("The context is over the input limit", {
             failureCode: "step_failed",

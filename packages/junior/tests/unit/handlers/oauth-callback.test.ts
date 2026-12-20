@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createSlackSource,
-  defineJuniorPlugin,
-} from "@sentry/junior-plugin-api";
+import { createEngineContext } from "@/turn-steps/engine-context";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { mswServer } from "../../msw/server";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
@@ -10,7 +8,6 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const BASE_URL = "https://example.com";
 const waitUntilCallbacks: Array<() => Promise<unknown> | void> = [];
-// The GitHub plugin's account hook. Each test sets the account it returns.
 const resolveOAuthAccount = vi.fn();
 
 const SENTRY_OAUTH_CONFIG = {
@@ -37,7 +34,6 @@ const GITHUB_OAUTH_CONFIG = {
   treatEmptyScopeAsUnreported: true,
 };
 
-// An OAuth provider plugin, as an app installs it from its manifest.
 function oauthPlugin(
   name: string,
   displayName: string,
@@ -61,6 +57,8 @@ import type { AppContext } from "@/app/context-types";
 import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 import { useDatabase } from "../../fixtures/sql";
+import { signInBrowserCookie } from "../../fixtures/oauth-gateway";
+import { useLogRecords } from "../../fixtures/logging";
 import { GET } from "@/handlers/oauth-callback";
 import type { WaitUntilFn } from "@/handlers/types";
 
@@ -72,6 +70,7 @@ const testWaitUntil: WaitUntilFn = (task) => {
 
 let catalog: AppContext["catalog"];
 
+const records = useLogRecords();
 const testApp = useAppContext({
   env: {
     EXAMPLE_CLIENT_ID: "example-client-id",
@@ -96,7 +95,6 @@ const testApp = useAppContext({
       oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
     ],
   },
-  // The catalog reads the manifest above. Hooks come from the registration.
   plugins: [
     defineJuniorPlugin({
       ...oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
@@ -115,8 +113,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function makeRequest(url: string): Request {
-  return new Request(url, { method: "GET" });
+async function makeRequest(url: string): Promise<Request> {
+  const state = new URL(url).searchParams.get("state");
+  return new Request(url, {
+    headers: state
+      ? { cookie: await signInBrowserCookie(testApp(), state) }
+      : {},
+  });
 }
 
 async function putStoredState(key: string, value: unknown): Promise<void> {
@@ -202,12 +205,17 @@ describe("oauth callback handler", () => {
   it("returns styled HTML 404 for unknown provider", async () => {
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/unknown?code=abc&state=xyz",
       ),
       "unknown",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(404);
@@ -219,10 +227,15 @@ describe("oauth callback handler", () => {
   it("returns styled HTML 400 when code or state is missing", async () => {
     const response = await GET(
       testApp(),
-      makeRequest("https://example.com/api/oauth/callback/sentry"),
+      await makeRequest("https://example.com/api/oauth/callback/sentry"),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -234,12 +247,17 @@ describe("oauth callback handler", () => {
   it("returns styled HTML 400 for expired state", async () => {
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=nonexistent",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -256,17 +274,22 @@ describe("oauth callback handler", () => {
     await putStoredState(stateKey, {
       userId: "U123",
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      provider: "github", // mismatch with sentry
+      provider: "github",
     });
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-123",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -291,12 +314,17 @@ describe("oauth callback handler", () => {
 
     await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=auth-code&state=test-state-456",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(await getStoredState(stateKey)).toBeFalsy();
@@ -316,17 +344,17 @@ describe("oauth callback handler", () => {
       expires_in: 3600,
     });
 
+    const request = await makeRequest(
+      "https://example.com/api/oauth/callback/sentry?code=auth-code&state=cold-start",
+    );
     await testApp().state.disconnect();
 
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/sentry?code=auth-code&state=cold-start",
-      ),
-      "sentry",
-      testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
-    );
+    const response = await GET(testApp(), request, "sentry", testWaitUntil, {
+      botName: testApp().config.bot.name,
+      callback: "gateway",
+      catalog,
+      engineCtx: createEngineContext(testApp()),
+    });
 
     expect(response.status).toBe(200);
     expect(await getStoredTokens("U123", "sentry")).toMatchObject({
@@ -343,12 +371,17 @@ describe("oauth callback handler", () => {
     });
     const response = await GET(
       patchConfig(testApp(), { pluginEnv: {} }),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=abc&state=test-state-789",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -375,12 +408,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=exchange-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -405,6 +443,17 @@ describe("oauth callback handler", () => {
     expect(stored.accessToken).toBe("new-access-token");
     expect(stored.refreshToken).toBe("new-refresh-token");
     expect(stored.scope).toBe("event:read org:read project:read team:read");
+    const event = records.find(
+      (record) => record.eventName === "oauth.callback.completed",
+    );
+    expect(event?.attributes).toMatchObject({
+      "app.log.audit": true,
+      "user.id": "U456",
+      "app.actor.id": "U456",
+      "app.credential.provider": "sentry",
+      "app.credential.scope": "event:read org:read project:read team:read",
+    });
+    expect(JSON.stringify(event)).not.toContain("new-access-token");
   });
 
   it("uses basic auth and json body for token exchange without expires_in", async () => {
@@ -422,12 +471,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/example?code=valid-code&state=example-exchange",
       ),
       "example",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -481,15 +535,23 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-exchange",
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("Connected as actor.");
+    expect(body).not.toContain("account is connected.");
     const stored = (await getStoredTokens("U777", "github")) as {
       account?: { id: string; label?: string; url?: string };
       accessToken: string;
@@ -542,12 +604,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/github?code=valid-code&state=github-identity-link-failure",
       ),
       "github",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(200);
@@ -576,12 +643,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=valid-code&state=missing-scope",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -603,12 +675,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=fail-exchange",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -629,12 +706,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?code=bad-code&state=invalid-token-json",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(500);
@@ -654,12 +736,17 @@ describe("oauth callback handler", () => {
 
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=access_denied&state=deny-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -676,12 +763,17 @@ describe("oauth callback handler", () => {
   it("returns styled HTML 400 for provider-returned errors", async () => {
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=server_error&state=some-state",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -693,12 +785,17 @@ describe("oauth callback handler", () => {
   it("escapes HTML in provider error parameter to prevent XSS", async () => {
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cscript%3Ealert(1)%3C/script%3E&state=xss-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
@@ -710,59 +807,22 @@ describe("oauth callback handler", () => {
   it("escapes HTML in error message content to prevent XSS", async () => {
     const response = await GET(
       testApp(),
-      makeRequest(
+      await makeRequest(
         "https://example.com/api/oauth/callback/sentry?error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&state=xss-msg-test",
       ),
       "sentry",
       testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
+      {
+        botName: testApp().config.bot.name,
+        callback: "gateway",
+        catalog,
+        engineCtx: createEngineContext(testApp()),
+      },
     );
 
     expect(response.status).toBe(400);
     const body = await response.text();
     expect(body).not.toContain("<img");
     expect(body).toContain("&lt;img");
-  });
-
-  it("shows resumable-turn status in success page", async () => {
-    const stateKey = "oauth-state:pending-test";
-    await putStoredState(stateKey, {
-      userId: "U111",
-      actor: { platform: "slack", teamId: "T123", userId: "U111" },
-      provider: "sentry",
-      channelId: "C123",
-      source: createSlackSource({
-        teamId: "T123",
-        channelId: "C123",
-        threadTs: "123.789",
-
-        visibility: "private",
-      }),
-      threadTs: "123.789",
-      resumeConversationId: "slack:C123:123.789",
-      resumeSessionId: "turn-123",
-    });
-
-    mockJsonFetch({
-      access_token: "token",
-      refresh_token: "refresh",
-      expires_in: 3600,
-    });
-
-    const response = await GET(
-      testApp(),
-      makeRequest(
-        "https://example.com/api/oauth/callback/sentry?code=code&state=pending-test",
-      ),
-      "sentry",
-      testWaitUntil,
-      { botName: testApp().config.bot.userName, catalog },
-    );
-
-    expect(response.status).toBe(200);
-    const body = await response.text();
-    expect(body).toContain("being processed in Slack");
-    expect(body).toContain("You can close this tab and return to Slack.");
-    expect(body).not.toContain("You can close this tab and return to Junior.");
   });
 });

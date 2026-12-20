@@ -6,7 +6,6 @@ import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { resolveUpgradePluginCatalog } from "./upgrade-plugins";
 import type { MigrationSummary, UpgradeContext } from "../types";
 
-/** Apply SQL schema migrations owned by explicitly enabled plugins. */
 export async function migratePluginsToSql(
   context: UpgradeContext,
   options: {

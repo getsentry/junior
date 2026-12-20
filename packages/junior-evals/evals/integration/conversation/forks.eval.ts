@@ -18,9 +18,6 @@ describe("Quick questions", () => {
     });
 
     const question = await source.quickQuestion(decision, "the launch banner");
-    // Ask what the conversation decided, not the banner's live color: Junior
-    // treats its own earlier replies as leads, not proof of current state, so
-    // it can rightly decline to confirm a live value without a tool check.
     const next = await question.continue(
       webMessage("Which color did we last pick for the launch banner?"),
     );

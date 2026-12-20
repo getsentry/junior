@@ -12,16 +12,10 @@ import { Skeleton } from "./ui/skeleton";
 
 const SKELETON_LINE_WIDTHS = ["w-3/4", "w-full", "w-5/6", "w-2/3", "w-full"];
 
-/** Write a skill name the way people invoke it, such as `$self-update`. */
 export function skillLabel(name: string): string {
   return `$${name}`;
 }
 
-/**
- * Name a skill as `$skill-name` and open its SKILL.md in a drawer on click.
- * Pass children to replace the label, such as "View skill". Set `chip` in
- * skill lists.
- */
 export function SkillLink(props: {
   children?: ReactNode;
   chip?: boolean;
@@ -50,14 +44,12 @@ export function SkillLink(props: {
   );
 }
 
-/** Say where a skill comes from: its plugin, or the app itself. */
 export function skillSource(skill: { pluginProvider?: string }): string {
   return skill.pluginProvider
     ? `From the ${skill.pluginProvider} plugin`
     : "App or local skill";
 }
 
-/** Show a skill's SKILL.md in a side drawer. */
 export function SkillDrawer(props: { name: string; onClose(): void }) {
   const titleId = useId();
   const [view, setView] = useState<MarkdownView>("formatted");

@@ -1,11 +1,6 @@
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 
-/** Thrown when a tool fails due to invalid model/user input, not a system error. */
 export class ToolInputError extends Error {
-  /**
-   * Stable snake_case code for telemetry, such as `workspace_name_exists`. It
-   * must hold no input or message text.
-   */
   readonly reason: string | undefined;
 
   constructor(message: string, options?: { cause?: unknown; reason?: string }) {
@@ -15,7 +10,18 @@ export class ToolInputError extends Error {
   }
 }
 
-/** Whether an error is an expected tool input failure that is not a Sentry exception. */
+const TOOL_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
+
+export function toolErrorReason(error: unknown): string {
+  const reason =
+    isToolInputError(error) && error instanceof Error && "reason" in error
+      ? error.reason
+      : undefined;
+  return typeof reason === "string" && TOOL_ERROR_REASON.test(reason)
+    ? reason
+    : "unspecified";
+}
+
 export function isToolInputError(error: unknown): boolean {
   return (
     error instanceof ToolInputError ||

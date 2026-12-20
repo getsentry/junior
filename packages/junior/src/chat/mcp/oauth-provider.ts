@@ -27,13 +27,12 @@ import {
   type PluginEnvSource,
 } from "@/chat/plugins/plugin-env";
 
-/** The client metadata that Junior registers for one MCP OAuth callback. */
 export function createClientMetadata(
   app: Pick<AppContext, "config">,
   callbackUrl: string,
 ): OAuthClientMetadata {
   return {
-    client_name: `${app.config.bot.userName} MCP Client`,
+    client_name: `${app.config.bot.name} MCP Client`,
     redirect_uris: [callbackUrl],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
@@ -61,10 +60,6 @@ function requireEnv(app: PluginEnvSource, name: string): string {
   return value;
 }
 
-/**
- * Return the OAuth client of one person's MCP login: the pre-registered
- * client, or the client that Junior registered for this callback.
- */
 export async function readMcpClientInformation(
   app: Pick<AppContext, "config" | "sql" | "state">,
   input: {
@@ -143,13 +138,6 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     this.clientMetadata = createClientMetadata(app, callbackUrl);
   }
 
-  /**
-   * Junior's Client ID Metadata Document, for an authorization server that
-   * cannot register clients. A server that can keeps dynamic registration,
-   * so providers that work today keep their client. The SDK reads this
-   * after it saves or restores discovery state, and uses it only when the
-   * server supports metadata documents.
-   */
   get clientMetadataUrl(): string | undefined {
     if (
       this.oauthClient ||
@@ -234,8 +222,6 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   }
 
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
-    // The SDK requests every scope the server advertises. A pre-registered
-    // client may need a narrower scope and provider-specific parameters.
     if (this.oauthClient?.scope) {
       authorizationUrl.searchParams.set("scope", this.oauthClient.scope);
     }
@@ -343,7 +329,6 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     });
   }
 
-  /** Name the stored login, so its refreshes share one lock with others. */
   async mcpLoginOwner(): Promise<McpLoginOwner> {
     const session = await this.getCredentialContext();
     return { provider: session.provider, userId: session.userId };
@@ -379,7 +364,6 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     });
   }
 
-  /** Route shared credential writes through callback-owned freshness control. */
   private async mutateCredentials<T>(mutation: () => Promise<T>): Promise<T> {
     return this.runCredentialMutation
       ? await this.runCredentialMutation(mutation)

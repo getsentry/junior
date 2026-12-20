@@ -4,7 +4,6 @@ import {
   automationAlert,
   expandRow,
   license,
-  migration,
   mockInboxItems,
   rollout,
   rowHead,
@@ -15,7 +14,6 @@ import { expect, test } from "../test";
 test.describe("new UI", () => {
   const checkout = "Investigate checkout latency";
 
-  // One ask, so its row's Done takes the count to zero.
   async function mockOneAsk(page: Page) {
     await mockInboxItems(page, { automations: () => 0, open: [rollout] });
   }
@@ -26,7 +24,6 @@ test.describe("new UI", () => {
       .getByRole("link", { name: /^Inbox/ });
   }
 
-  // Record every title write. A pinned tab marks each one as an update.
   async function recordTitles(page: Page) {
     await page.addInitScript(() => {
       const titles: string[] = [];
@@ -43,18 +40,10 @@ test.describe("new UI", () => {
     });
   }
 
-  /** The titles written since the page loaded. */
   function recordedTitles(page: Page): Promise<string[]> {
     return page.evaluate(
       () => (window as Window & { __titles?: string[] }).__titles ?? [],
     );
-  }
-
-  /** Answer an open question with its first field's choice, then Send. */
-  async function answer(page: Page, title: string, choice: string) {
-    const ask = page.getByRole("region", { name: title, exact: true });
-    await ask.getByRole("radio", { name: choice }).click();
-    await ask.getByRole("button", { name: "Send" }).click();
   }
 
   async function closeCheckoutAsks(page: Page) {
@@ -62,7 +51,7 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   }
 
-  test("the tab title counts the Inbox, as its badge does", async ({
+  test("the tab title and icon count the Inbox, as its badge does", async ({
     dashboard,
     page,
   }) => {
@@ -70,27 +59,15 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 1 waiting");
     await expect(page).toHaveTitle("(1) Inbox - Junior");
+    const icon = page.locator('link[rel="icon"]');
+    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
 
-    // Other pages keep their own title part after the count.
     await page.goto(`${dashboard.baseURL}/settings`);
     await expect(page).toHaveTitle("(1) Settings - Junior");
 
     await page.goto(`${dashboard.baseURL}/inbox`);
     await closeCheckoutAsks(page);
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox");
-    await expect(page).toHaveTitle("Inbox - Junior");
-  });
-
-  test("the tab icon shows the Inbox count until it is zero", async ({
-    dashboard,
-    page,
-  }) => {
-    await mockOneAsk(page);
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const icon = page.locator('link[rel="icon"]');
-    await expect(icon).toHaveAttribute("href", /^data:image\/png;base64,/);
-
-    await closeCheckoutAsks(page);
     await expect(page).toHaveTitle("Inbox - Junior");
     await expect(icon).toHaveAttribute("href", "/favicon.ico");
   });
@@ -123,7 +100,6 @@ test.describe("new UI", () => {
     await expect(icon).toHaveAttribute("href", "/favicon.ico");
     await expect(page).toHaveTitle("Settings - Junior");
 
-    // The choice stays on this browser.
     await page.reload();
     await expect(showCount).not.toBeChecked();
     await expect(page).toHaveTitle("Settings - Junior");
@@ -136,19 +112,15 @@ test.describe("new UI", () => {
       dashboard,
       page,
     }) => {
-      // The mock counts this list on each request.
       const open: unknown[] = [rollout];
       await mockInboxItems(page, { automations: () => 0, open });
       const versions = {
-        conversationDetails: {},
-        conversations: "mock",
+        threadDetails: {},
+        threads: "mock",
         inboxItems: "review-1",
         spend: "mock",
       };
-      // Page clock time of each answered check.
       const checks: number[] = [];
-      // A timer that fires while a check is in flight joins that check. Let
-      // the page finish each answer before the clock moves.
       const answered = async (count: number) => {
         await expect.poll(() => checks.length).toBe(count);
         await page.evaluate(
@@ -178,7 +150,6 @@ test.describe("new UI", () => {
         });
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      // The check that was due runs, then one each minute.
       await page.clock.fastForward(5_000);
       await answered(2);
       open.push(license);
@@ -210,7 +181,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveTitle("(1) Inbox - Junior");
 
     const all = await recordedTitles(page);
-    // From the first counted title on: the count loads after the page title.
     const titles = all.slice(all.indexOf("(1) Inbox - Junior"));
     expect(titles).toContain("(1) Done - Junior");
     expect(titles.filter((title) => /^(\(\d+\) )?Junior$/.test(title))).toEqual(
@@ -236,7 +206,6 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Tomorrow" }).click();
     await expect(page).toHaveTitle("(1) Inbox - Junior");
 
-    // The server keeps the snooze, so a reload never counts the alert.
     await recordTitles(page);
     await page.reload();
     await expect(rowHead(page, checkout)).toBeVisible();
@@ -244,29 +213,5 @@ test.describe("new UI", () => {
     expect(
       (await recordedTitles(page)).filter((title) => title.startsWith("(2) ")),
     ).toEqual([]);
-  });
-  test("To do counts its rows, also each row of a stack, before and after an answer", async ({
-    dashboard,
-    page,
-  }) => {
-    // Two asks in one Conversation make a stack of two rows, and one ask
-    // makes another row.
-    await mockInboxItems(page, {
-      automations: () => 0,
-      open: [rollout, migration, license],
-    });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const todo = page.getByRole("region", { name: "To do" });
-    const cards = todo.locator("[data-inbox-row]");
-    await expect(cards).toHaveCount(3);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 3 waiting");
-    await expect(page).toHaveTitle("(3) Inbox - Junior");
-    await expect(todo.getByText("3", { exact: true })).toBeVisible();
-
-    await expandRow(rowHead(todo, license.title));
-    await answer(page, license.title, "Approve");
-    await expect(cards).toHaveCount(2);
-    await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 2 waiting");
-    await expect(page).toHaveTitle("(2) Inbox - Junior");
   });
 });

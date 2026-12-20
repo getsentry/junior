@@ -5,7 +5,6 @@ import type {
 
 type Outcome = NonNullable<AutomationUpdate["outcomes"]>[number];
 
-/** Describe a retained Destination without guessing a recipient from a private id. */
 export function automationOutcomeLabel(
   outcome: Outcome,
   destination: AutomationListItem["destination"],

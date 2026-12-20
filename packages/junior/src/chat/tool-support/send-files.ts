@@ -3,7 +3,7 @@ import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import { storeAttachments } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { recordAttachmentsDelivered } from "@/conversations/projection";
+import { recordAttachmentsDelivered } from "@/threads/projection";
 import type { JuniorSqlDatabase } from "@/db/db";
 import * as z from "zod";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
@@ -16,12 +16,10 @@ import {
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 
-/** Read and validate a sandbox file before storage or delivery. */
 export type MaterializeFile = (
   input: SandboxFileMaterializationInput,
 ) => Promise<SandboxFileUpload>;
 
-/** Result of `sendFiles`: the stored attachments. */
 export const sendFilesResultSchema = juniorToolOutputSchema.extend({
   deduplicated: z.boolean().optional(),
   attachment_refs: z.array(
@@ -39,7 +37,6 @@ type DeliveredAttachment = {
   id: string;
 };
 
-/** Keep the first delivery identity when a tool call is retried. */
 type CachedSendFiles = {
   delivered: DeliveredAttachment[];
   toolCallId?: string;
@@ -55,7 +52,6 @@ function normalizeFiles(
   }));
 }
 
-/** Include file bytes in idempotency so rewritten paths can be sent again. */
 function fileOperationInput(files: SandboxFileUpload[]) {
   return files.map((file) => ({
     bytes: file.bytes,
@@ -66,20 +62,17 @@ function fileOperationInput(files: SandboxFileUpload[]) {
   }));
 }
 
-/** Conversation storage for sent files. */
 export type FileAttachments = {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   storage: AttachmentStorage;
 };
 
-/** Delivery of sent files to the Location of the Conversation. */
 export type FileDelivery = {
   key: string;
   send: (files: SandboxFileUpload[]) => Promise<void>;
 };
 
-/** Input of `sendFiles`: sandbox files to send. */
 export const sendFilesInputSchema = z.object({
   files: z
     .array(sandboxFileReferenceSchema)
@@ -89,10 +82,6 @@ export const sendFilesInputSchema = z.object({
     ),
 });
 
-/**
- * Store files in the active Conversation and optionally deliver them to its
- * Location. A retried tool call does not store or deliver the files again.
- */
 export async function sendFiles(
   app: Pick<AppContext, "stores">,
   { files }: z.output<typeof sendFilesInputSchema>,
@@ -101,16 +90,28 @@ export async function sendFiles(
   materializeFile: MaterializeFile,
   output: {
     attachments?: FileAttachments | undefined;
-    delivery?: FileDelivery;
+    delivery?: FileDelivery | undefined;
+  },
+): Promise<z.output<typeof sendFilesResultSchema>> {
+  const materializedFiles = await mapBounded(normalizeFiles(files), (file) =>
+    materializeFile(file),
+  );
+  return deliverFiles(app, materializedFiles, options, state, output);
+}
+
+export async function deliverFiles(
+  app: Pick<AppContext, "stores">,
+  materializedFiles: SandboxFileUpload[],
+  options: { toolCallId?: string | undefined },
+  state: ToolState,
+  output: {
+    attachments?: FileAttachments | undefined;
+    delivery?: FileDelivery | undefined;
   },
 ): Promise<z.output<typeof sendFilesResultSchema>> {
   const { attachments, delivery } = output;
-  const filesToSend = normalizeFiles(files);
-  const materializedFiles = await mapBounded(filesToSend, (file) =>
-    materializeFile(file),
-  );
   const operationKey = createOperationKey("sendFiles", {
-    conversation_id: attachments?.conversationId,
+    conversation_id: attachments?.threadId,
     delivery: delivery?.key,
     files: fileOperationInput(materializedFiles),
   });
@@ -119,7 +120,7 @@ export async function sendFiles(
   if (!cached) {
     const stored = attachments
       ? await storeAttachments({
-          conversationId: attachments.conversationId,
+          threadId: attachments.threadId,
           db: attachments.db,
           files: materializedFiles,
           storage: attachments.storage,
@@ -135,7 +136,6 @@ export async function sendFiles(
         bytes: file.bytes,
       };
     });
-    // Cache before recording the event so a retry cannot send files twice.
     cached = {
       delivered,
       ...(options.toolCallId ? { toolCallId: options.toolCallId } : undefined),
@@ -145,7 +145,7 @@ export async function sendFiles(
   if (attachments && cached.delivered.length > 0) {
     await recordAttachmentsDelivered(app, {
       attachments: cached.delivered,
-      conversationId: attachments.conversationId,
+      threadId: attachments.threadId,
       ...(cached.toolCallId ? { toolCallId: cached.toolCallId } : undefined),
     });
   }

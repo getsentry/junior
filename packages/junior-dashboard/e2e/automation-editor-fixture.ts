@@ -5,7 +5,6 @@ import {
 } from "@sentry/junior/api/schema";
 import { automationReport } from "./automation-fixture";
 
-/** Supply exact edit values while the shared fixture owns list and public reads. */
 export async function mockAutomationEditor(
   page: Page,
   kind: "scheduled" | "event",

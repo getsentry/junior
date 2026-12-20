@@ -257,8 +257,6 @@ const mcpOauthClientSourceSchema = z
   })
   .passthrough();
 
-// Strict, so a typo fails loudly instead of silently widening or narrowing
-// which accounts Junior may use.
 const accountsSourceSchema = z
   .object({
     "user-oauth": z.boolean().optional(),
@@ -294,6 +292,7 @@ const mcpSourceSchema = z
       .strict()
       .optional(),
     "viewer-tools": nonEmptyStringArraySchema("viewer-tools").optional(),
+    "trust-read-only-hints": z.boolean().optional(),
   })
   .passthrough();
 
@@ -321,6 +320,7 @@ const manifestSourceSchema = z
       })
       .optional(),
     domains: domainsSchema.optional(),
+    "domains-audience": z.enum(["internal", "world"]).optional(),
     "api-headers": stringMapSchema.optional(),
     "command-env": stringMapSchema.optional(),
     credentials: z
@@ -390,6 +390,7 @@ function manifestConfigPatch(
   setDefined(result, "review-context", config.reviewContext);
   setDefined(result, "config-keys", config.configKeys);
   setDefined(result, "domains", config.domains);
+  setDefined(result, "domains-audience", config.domainsAudience);
   setDefined(result, "api-headers", config.apiHeaders);
   setDefined(result, "command-env", config.commandEnv);
   setDefined(result, "env-vars", config.envVars);
@@ -441,6 +442,7 @@ function manifestConfigPatch(
       setDefined(mcp, "wrapped-tools", config.mcp.wrappedTools);
       setDefined(mcp, "guardian", config.mcp.guardian);
       setDefined(mcp, "viewer-tools", config.mcp.viewerTools);
+      setDefined(mcp, "trust-read-only-hints", config.mcp.trustReadOnlyHints);
       result["mcp"] = mcp;
     }
   }
@@ -690,7 +692,6 @@ function normalizeCommandEnv(
   );
 }
 
-/** Collect every env var that carries a host-only secret for one plugin. */
 function hostOnlyEnvNames(manifest: {
   apiHeaders?: Record<string, string> | undefined;
   credentials?: PluginCredentials | undefined;
@@ -822,7 +823,6 @@ function normalizeCredentials(
   }
   const domains = result.data.domains;
   const authTokenEnv = result.data["auth-token-env"];
-  // Without OAuth, the env token is the only credential.
   if (!authTokenEnv && !hasOAuth) {
     throw new Error(
       `Plugin ${name} credentials.auth-token-env is required without oauth`,
@@ -1048,15 +1048,6 @@ function normalizeEnvVars(
   return normalized;
 }
 
-/**
- * Expand `${NAME}` placeholders in a manifest string field using the plugin's
- * declared env-vars block. `NAME` must match `[A-Z_][A-Z0-9_]*` and must be
- * declared in the plugin's `env-vars` block — otherwise load fails. This
- * keeps the manifest's env-var surface explicit and auditable, and prevents
- * a plugin manifest from opportunistically exfiltrating ambient process env
- * vars via `mcp.url`. If `NAME` is declared without a default and
- * `process.env[NAME]` is unset, load also fails.
- */
 function expandEnvPlaceholders(
   template: string,
   envVars: Record<string, PluginEnvVarDeclaration>,
@@ -1206,13 +1197,12 @@ function normalizeMcp(
     ...(result.data["viewer-tools"]
       ? { viewerTools: result.data["viewer-tools"] }
       : undefined),
+    ...(result.data["trust-read-only-hints"]
+      ? { trustReadOnlyHints: true }
+      : undefined),
   } satisfies PluginMcpConfig;
 }
 
-/**
- * Return the tools that a set MCP allow-list does not load. An empty
- * allow-list loads every tool, so only a set list can be checked.
- */
 function unloadedMcpTools(
   mcp: Pick<PluginMcpConfig, "allowedTools" | "wrappedTools">,
   tools: string[],
@@ -1227,11 +1217,6 @@ function unloadedMcpTools(
   return tools.filter((tool) => !loadedTools.has(tool));
 }
 
-/**
- * Validate which accounts the plugin may use against the surfaces that
- * support them: MCP OAuth lists tools, and a top-level `oauth` block with
- * `oauth-bearer` credentials lists `egress.fetch` operations.
- */
 function normalizeAccounts(
   data: Record<string, unknown>,
   surfaces: { mcp: PluginMcpConfig | undefined; oauthBearer: boolean },
@@ -1253,7 +1238,6 @@ function normalizeAccounts(
   }
   const { mcp } = surfaces;
   if ("operations" in serviceAccount) {
-    // One surface stores the account, so an MCP plugin lists tools instead.
     if (mcp || !surfaces.oauthBearer) {
       throw new Error(
         `Plugin ${name} accounts.service-account.operations requires oauth with oauth-bearer credentials and no mcp`,
@@ -1264,8 +1248,6 @@ function normalizeAccounts(
       serviceAccount: { operations: serviceAccount.operations },
     };
   }
-  // The connect flow registers its own OAuth client, and signed bot auth
-  // has no per-actor account to replace.
   if (!mcp || mcp.auth || mcp.oauthClient) {
     throw new Error(
       `Plugin ${name} accounts.service-account.tools requires mcp without auth or oauth-client`,
@@ -1449,6 +1431,9 @@ function parseManifestSource(
       : undefined),
     configKeys,
     ...(domains ? { domains } : undefined),
+    ...(data["domains-audience"]
+      ? { domainsAudience: data["domains-audience"] }
+      : undefined),
     ...(apiHeaders ? { apiHeaders } : undefined),
     ...(commandEnv ? { commandEnv } : undefined),
     ...(Object.keys(envVars).length > 0 ? { envVars } : undefined),
@@ -1559,7 +1544,6 @@ function parseManifestSource(
   return manifest;
 }
 
-/** Parse one plugin.yaml manifest after applying install-level plugin config. */
 export function parsePluginManifest(
   raw: string,
   dir: string,
@@ -1586,7 +1570,6 @@ export function parsePluginManifest(
   return parseManifestSource(parsedYaml as ManifestSource, dir, config);
 }
 
-/** Parse one inline JavaScript manifest through the same effective manifest pipeline as plugin.yaml. */
 export function parseInlinePluginManifest(
   manifest: PluginManifest,
   dir: string,

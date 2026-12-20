@@ -11,25 +11,19 @@ import { alias } from "drizzle-orm/pg-core";
 import { readUserAvatarUrls } from "@/chat/identities/avatar";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversationParticipants,
+  juniorThreadParticipants,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import { slackPersonPredicate } from "@/db/schema/identities";
 import type { UserSearchResult } from "./schema/user-search";
 
-// More words only narrow the match further.
 const USER_SEARCH_TERMS = 4;
 
-/** The root that the found Users would join, such as a Space's root. */
 export interface UserSearchTarget {
-  rootConversationId: string;
+  rootThreadId: string;
 }
 
-/**
- * Split typed text into lowercase search terms. A leading `@` of a Slack
- * handle is not part of it.
- */
 export function userSearchTerms(query: string): string[] {
   return query
     .toLowerCase()
@@ -39,13 +33,6 @@ export function userSearchTerms(query: string): string[] {
     .slice(0, USER_SEARCH_TERMS);
 }
 
-/**
- * Find Users whose name, Slack name, Slack handle, or primary email holds
- * each word of the query. An exact match of a whole field ranks first, then
- * a field or a word of the name that starts with the query, then any other
- * match. Ties sort by name, then email, then User id, so the order is
- * stable. Users are people: Slack bots and service accounts have none.
- */
 export async function readUserSearchFromSql(
   db: JuniorDatabase,
   args: {
@@ -87,7 +74,6 @@ export async function readUserSearchFromSql(
       userId: juniorUsers.id,
     })
     .from(juniorUsers);
-  // Each User keeps the Slack account that ranks best, if they have one.
   const matches = base
     .leftJoin(slack, slackJoin)
     .where(and(...terms.map((term) => sql`strpos(${document}, ${term}) > 0`)))
@@ -129,20 +115,19 @@ export async function readUserSearchFromSql(
   });
 }
 
-/** SQL: the User is already a Participant of the root. */
 function memberSql(
   db: JuniorDatabase,
   target: UserSearchTarget,
   userId: AnyColumn,
 ): SQL<boolean> {
-  const participants = juniorConversationParticipants;
+  const participants = juniorThreadParticipants;
   return sql<boolean>`${exists(
     db
       .select({ userId: participants.userId })
       .from(participants)
       .where(
         and(
-          eq(participants.rootConversationId, target.rootConversationId),
+          eq(participants.rootThreadId, target.rootThreadId),
           eq(participants.userId, userId),
         ),
       ),

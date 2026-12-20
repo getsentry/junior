@@ -6,7 +6,7 @@ import Foundation
 /// that last until it clears them. The UI tests compile this
 /// file too, so it imports only Foundation.
 public enum LaunchEnvironment: String, CaseIterable, Sendable {
-  /// The MCP server to use for this launch, such as the mock server.
+  /// The Junior to use for this launch, such as the mock server.
   case server = "JUNIOR_SERVER"
   /// The server the app remembers after a sign-in. The app writes it.
   case rememberedServer = "JUNIOR_REMEMBERED_SERVER"
@@ -18,6 +18,9 @@ public enum LaunchEnvironment: String, CaseIterable, Sendable {
   case theme = "JUNIOR_THEME"
   /// Debug builds: start signed in with this access token.
   case accessToken = "JUNIOR_ACCESS_TOKEN"
+  /// A Sentry DSN in place of the build's, so a local run sends events and
+  /// shows the Reply rating thumbs.
+  case sentryDSN = "SENTRY_DSN"
 
   /// The `UserDefaults` key of the saved value. The remembered server keeps
   /// the key that earlier versions saved it under, so an upgrade keeps it.

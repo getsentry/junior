@@ -1,7 +1,3 @@
-/**
- * Replace actual NUL characters that PostgreSQL cannot store in JSONB.
- * Literal `\\u0000` text is preserved because it contains no NUL character.
- */
 export function sanitizePostgresJson<T>(value: T): T {
   if (typeof value === "string") {
     return value.replaceAll("\u0000", " ") as T;

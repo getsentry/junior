@@ -1,0 +1,368 @@
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import type {
+  ThreadDetailReport,
+  ThreadPendingMessagesReport,
+} from "@sentry/junior/api/schema";
+
+import { useDashboardCoreData } from "../api";
+import { useConfirmUnsentAnswers } from "../inbox/UnsentAnswers";
+import { readStoredComposerFiles } from "./ComposerFiles";
+import { ComposerDock } from "./ComposerDock";
+import {
+  ThreadComposer,
+  restoreStoredDraftText,
+  takeStoredDraftText,
+  type ThreadComposerHandle,
+} from "./ThreadComposer";
+import { touchKeyboardMatches } from "./touchKeyboard";
+import type { ArtifactComments } from "@sentry/junior/api/schema";
+import type { ComposerThread } from "./ComposerMention";
+import type { ThreadMailboxMessage } from "./threadOutbox";
+import { PendingAuthorization } from "./ThreadMeta";
+import { PendingMailboxStack } from "./PendingMailboxStack";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
+import { WorkingAgents } from "./WorkingAgents";
+import { queuedTextInDraft, setQueuedTextInDraft } from "./queuedEditText";
+import {
+  useAppendThreadMessage,
+  useCancelThreadPendingMessages,
+  useSteerThreadPendingMessages,
+  useStopThreadTurn,
+} from "./queries";
+import { isMobileLayout } from "../layoutMedia";
+import { getDashboardAgentName } from "../agentName";
+
+export type ReplyFocusRequest = {
+  compose?: boolean | undefined;
+  draftFrom?: string;
+  key: string;
+};
+
+export const ThreadReplyFooter = memo(ReplyFooter);
+
+function ReplyFooter(props: {
+  authors?: ThreadDetailReport["authors"] | undefined;
+  committedMessageIds: readonly string[];
+  threadId: string;
+  focusRequest?: ReplyFocusRequest | undefined;
+  hasChildAgents: boolean;
+  onOpenTask(target: ThreadDrawerTarget): void;
+  conversation?: ComposerThread | undefined;
+  onFocusRequestDone(key: string): void;
+  onPinRequest: () => void;
+  pendingAuthorizations: NonNullable<
+    ThreadPendingMessagesReport["authorizations"]
+  >;
+  pendingGeneratedAtRef: { current: string | undefined };
+  pendingMessages: readonly ThreadMailboxMessage[];
+  placeholder?: string | undefined;
+  ref?: Ref<Pick<ThreadComposerHandle, "appendText" | "focus">>;
+  sendsInline: boolean;
+  stoppable: boolean;
+}) {
+  const appendMessage = useAppendThreadMessage(props.threadId);
+  const unsentAnswers = useConfirmUnsentAnswers();
+  const stopTurn = useStopThreadTurn(props.threadId);
+  const stopTurnRef = useRef(stopTurn);
+  stopTurnRef.current = stopTurn;
+  const cancelPendingMessages = useCancelThreadPendingMessages(props.threadId);
+  const [editTargetInboundMessageId, setEditTargetInboundMessageId] =
+    useState<string>();
+  const [queueActionError, setQueueActionError] = useState<string>();
+  const { confirmSubmit } = unsentAnswers;
+  const editCancelledRef = useRef<Promise<boolean>>(undefined);
+  const beforeSubmit = useCallback(() => {
+    const editCancelled = editCancelledRef.current;
+    if (!editCancelled) return confirmSubmit();
+    return (async () => {
+      if (!(await editCancelled)) return false;
+      return (await confirmSubmit()) ?? true;
+    })();
+  }, [confirmSubmit]);
+  const appendMessageRef = useRef(appendMessage);
+  appendMessageRef.current = appendMessage;
+  const cancelPendingMessagesRef = useRef(cancelPendingMessages);
+  cancelPendingMessagesRef.current = cancelPendingMessages;
+  const onPinRequestRef = useRef(props.onPinRequest);
+  onPinRequestRef.current = props.onPinRequest;
+  const pendingMessageVersion = props.pendingMessages
+    .map((message) =>
+      [
+        message.inboundMessageId,
+        message.messageId,
+        message.clientStatus,
+        message.delivery,
+      ].join(":"),
+    )
+    .join("|");
+  const pendingMessageVersionRef = useRef(pendingMessageVersion);
+  useEffect(() => {
+    if (pendingMessageVersionRef.current === pendingMessageVersion) return;
+    pendingMessageVersionRef.current = pendingMessageVersion;
+    if (!isMobileLayout()) return;
+    onPinRequestRef.current();
+  }, [pendingMessageVersion]);
+  const committedIds = new Set(props.committedMessageIds);
+  const sendInlineRef = useRef(false);
+  sendInlineRef.current =
+    props.sendsInline &&
+    !props.pendingMessages.some(
+      (message) => !committedIds.has(message.messageId),
+    );
+  const onSubmit = useCallback(
+    async (
+      message: string,
+      idempotencyKey: string,
+      files?: File[],
+      artifactComments?: ArtifactComments,
+    ) => {
+      await appendMessageRef.current.mutateAsync({
+        artifactComments,
+        idempotencyKey,
+        inline: sendInlineRef.current,
+        message,
+        files,
+      });
+    },
+    [],
+  );
+  const onRetry = useCallback((message: ThreadMailboxMessage) => {
+    if (
+      !message.idempotencyKey ||
+      (!message.text && !message.files?.length && !message.artifactComments)
+    )
+      return;
+    void appendMessageRef.current.mutateAsync({
+      artifactComments: message.artifactComments,
+      idempotencyKey: message.idempotencyKey,
+      message: message.text ?? "",
+      files: message.files,
+    });
+  }, []);
+  const onSubmitStart = useCallback(() => {
+    if (!cancelPendingMessagesRef.current.isPending) {
+      cancelPendingMessagesRef.current.reset();
+    }
+    if (!stopTurnRef.current.isPending) stopTurnRef.current.reset();
+    setQueueActionError(undefined);
+    onPinRequestRef.current();
+  }, []);
+  const cancellableMessageIds = props.pendingMessages
+    .filter((message) => message.clientStatus === undefined)
+    .map((message) => message.inboundMessageId);
+  const onCancelMessage = useCallback(
+    (message: ThreadMailboxMessage) => {
+      const receivedBefore = props.pendingGeneratedAtRef.current;
+      if (!receivedBefore) return;
+      cancelPendingMessagesRef.current.mutate({
+        inboundMessageIds: [message.inboundMessageId],
+        receivedBefore,
+      });
+    },
+    [props.pendingGeneratedAtRef],
+  );
+  const cancelTargetInboundMessageId =
+    cancelPendingMessages.variables?.inboundMessageIds[0];
+  const cancelError = Boolean(
+    cancelPendingMessages.error &&
+    cancelPendingMessages.variables?.inboundMessageIds.some((id) =>
+      cancellableMessageIds.includes(id),
+    ),
+  );
+
+  const editCancel = useCancelThreadPendingMessages(props.threadId);
+  const editCancelRef = useRef(editCancel);
+  editCancelRef.current = editCancel;
+  const editingRef = useRef(false);
+  const composerRef = useRef<ThreadComposerHandle>(null);
+  useImperativeHandle(props.ref, () => ({
+    appendText: (text) => composerRef.current?.appendText(text),
+    focus: () => composerRef.current?.focus(),
+  }));
+  const { onFocusRequestDone } = props;
+  const focusKey = props.focusRequest?.key;
+  const draftFrom = props.focusRequest?.draftFrom;
+  const compose = props.focusRequest?.compose === true;
+  useEffect(() => {
+    if (!focusKey) return;
+    onFocusRequestDone(focusKey);
+    const text = draftFrom ? takeStoredDraftText(draftFrom) : "";
+    if (text) composerRef.current?.restoreMessage({ text });
+    else if (draftFrom || compose || !touchKeyboardMatches()) {
+      composerRef.current?.focus();
+    }
+  }, [compose, draftFrom, focusKey, onFocusRequestDone]);
+  const viewerEmail = useDashboardCoreData().data?.me.user.email;
+  const onEditMessage = useCallback(
+    async (message: ThreadMailboxMessage) => {
+      const receivedBefore = props.pendingGeneratedAtRef.current;
+      if (!receivedBefore || editingRef.current) return;
+      editingRef.current = true;
+      const threadId = props.threadId;
+      const inboundMessageId = message.inboundMessageId;
+      const text = message.text ?? "";
+      setEditTargetInboundMessageId(inboundMessageId);
+      setQueueActionError(undefined);
+      const textFirst = !message.attachments?.length;
+      let settleEdit = (_cancelled: boolean) => {};
+      if (textFirst) {
+        editCancelledRef.current = new Promise((resolve) => {
+          settleEdit = resolve;
+        });
+      }
+      if (textFirst && !queuedTextInDraft(threadId, inboundMessageId)) {
+        setQueuedTextInDraft(threadId, inboundMessageId, true);
+        composerRef.current?.restoreMessage({ text });
+      }
+      try {
+        const files = await readStoredComposerFiles(
+          threadId,
+          message.attachments,
+        );
+        if (!composerRef.current) return;
+        if (!composerRef.current.canRestoreFiles(files)) {
+          setQueueActionError("Remove some draft files to edit that message.");
+          return;
+        }
+        const result = await editCancelRef.current.mutateAsync({
+          inboundMessageIds: [inboundMessageId],
+          receivedBefore,
+        });
+        const cancelled =
+          result.cancelledInboundMessageIds.includes(inboundMessageId);
+        settleEdit(cancelled);
+        if (textFirst) {
+          setQueuedTextInDraft(threadId, inboundMessageId, false);
+        }
+        if (!cancelled) {
+          setQueueActionError("That message was already read or removed.");
+          return;
+        }
+        if (textFirst) return;
+        if (composerRef.current) {
+          composerRef.current.restoreMessage({ files, text });
+        } else {
+          restoreStoredDraftText(threadId, text);
+        }
+      } catch {
+        setQueueActionError("Could not edit the queued message. Try again.");
+      } finally {
+        settleEdit(false);
+        editCancelledRef.current = undefined;
+        editingRef.current = false;
+        setEditTargetInboundMessageId(undefined);
+      }
+    },
+    [props.threadId, props.pendingGeneratedAtRef],
+  );
+
+  const steerPendingMessages = useSteerThreadPendingMessages(props.threadId);
+  const steerPendingMessagesRef = useRef(steerPendingMessages);
+  steerPendingMessagesRef.current = steerPendingMessages;
+  const onSteerMessage = useCallback((message: ThreadMailboxMessage) => {
+    if (steerPendingMessagesRef.current.isPending) return;
+    setQueueActionError(undefined);
+    const inboundMessageId = message.inboundMessageId;
+    steerPendingMessagesRef.current.mutate(
+      { inboundMessageIds: [inboundMessageId] },
+      {
+        onError: () =>
+          setQueueActionError(
+            "Could not send the queued message now. Try again.",
+          ),
+        onSuccess: (result) => {
+          if (!result.steeredInboundMessageIds.includes(inboundMessageId)) {
+            setQueueActionError(
+              "That message was already read, steered, or removed.",
+            );
+          }
+        },
+      },
+    );
+  }, []);
+  const steerTargetInboundMessageId = steerPendingMessages.isPending
+    ? steerPendingMessages.variables?.inboundMessageIds[0]
+    : undefined;
+
+  const onStop = useCallback(async () => {
+    const result = await stopTurnRef.current.mutateAsync();
+    const restored = result.stoppedMessages.map((message) => message.text);
+    return restored.length ? restored.join("\n") : undefined;
+  }, []);
+
+  const onMailboxLayoutChange = useCallback(() => {
+    if (!isMobileLayout()) return;
+    onPinRequestRef.current();
+  }, []);
+  const onComposerFocus = useCallback(() => {
+    if (!isMobileLayout()) return;
+    onPinRequestRef.current();
+  }, []);
+
+  return (
+    <ComposerDock
+      above={
+        <>
+          <WorkingAgents
+            hasChildAgents={props.hasChildAgents}
+            onOpenTask={props.onOpenTask}
+            threadId={props.threadId}
+          />
+          {props.pendingAuthorizations.map((authorization) => (
+            <PendingAuthorization
+              authorization={authorization}
+              key={authorization.authorizationUrl}
+            />
+          ))}
+          <PendingMailboxStack
+            authors={props.authors}
+            cancelError={cancelError}
+            cancelPending={cancelPendingMessages.isPending}
+            cancelTargetInboundMessageId={cancelTargetInboundMessageId}
+            committedMessageIds={props.committedMessageIds}
+            threadId={props.threadId}
+            editTargetInboundMessageId={editTargetInboundMessageId}
+            messages={props.pendingMessages}
+            onCancelMessage={onCancelMessage}
+            onEditMessage={onEditMessage}
+            onLayoutChange={onMailboxLayoutChange}
+            onRetry={onRetry}
+            onSteerMessage={props.stoppable ? onSteerMessage : undefined}
+            steerTargetInboundMessageId={steerTargetInboundMessageId}
+            viewerEmail={viewerEmail}
+          />
+          {unsentAnswers.dialog}
+        </>
+      }
+    >
+      <ThreadComposer
+        beforeSubmit={beforeSubmit}
+        draftId={props.threadId}
+        error={
+          queueActionError ??
+          (stopTurn.error
+            ? `Could not stop ${getDashboardAgentName()}. Try again.`
+            : undefined)
+        }
+        conversation={props.conversation}
+        ref={composerRef}
+        label="Continue this thread"
+        placeholder={props.placeholder}
+        submitLabel="Send"
+        onFocus={onComposerFocus}
+        onStop={props.stoppable ? onStop : undefined}
+        stopPending={stopTurn.isPending}
+        onSubmitStart={onSubmitStart}
+        onSubmit={onSubmit}
+      />
+    </ComposerDock>
+  );
+}

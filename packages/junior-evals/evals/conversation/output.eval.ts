@@ -6,7 +6,8 @@ import {
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { completedToolCalls, toolCallsOf } from "@junior-evals/fixture/results";
+import { test, type Thread } from "@junior-evals/fixture/test";
 import { mockWebSearchResults } from "@junior-evals/fixture/web";
 
 describe("Output Contract", () => {
@@ -96,11 +97,35 @@ describe("Output Contract", () => {
         ],
       }),
     );
+    expect(toolCallsOf("showHtmlPage", conversation)).toEqual([]);
+  });
+
+  test("when asked for visual options to flip between, show one HTML page", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      slackMention(
+        "Mock up three empty-state designs for our Automations page so I can flip between them and pick one. Mostly layout and copy, nothing fancy.",
+      ),
+    );
+
+    expect(completedToolCalls("showHtmlPage", conversation)).toHaveLength(1);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The reply is short and points to the shown page or gives a recommendation, without describing each design in full.",
+        ],
+        fail: [
+          "Do not paste HTML or a code block of the page into the reply.",
+          "Do not describe each of the three designs in full in the reply.",
+        ],
+      }),
+    );
   });
 });
 
-/** Words that people read in the replies of a call, without code blocks. */
-function proseWordCount(conversation: Conversation): number {
+function proseWordCount(conversation: Thread): number {
   return conversation.replies
     .map((item) => item.text.replace(/```[\s\S]*?```/g, " "))
     .join(" ")
@@ -108,12 +133,7 @@ function proseWordCount(conversation: Conversation): number {
     .filter(Boolean).length;
 }
 
-/**
- * Lines of the replies that start with a bold label: a bullet that opens with
- * bold text, or a line that opens with a bold term and a colon, such as
- * `**Why:**`. A sentence that starts with a bolded term is not a label.
- */
-function boldLabelLines(conversation: Conversation): string[] {
+function boldLabelLines(conversation: Thread): string[] {
   return conversation.replies
     .flatMap((item) => item.text.split("\n"))
     .filter((line) =>
@@ -121,8 +141,6 @@ function boldLabelLines(conversation: Conversation): string[] {
     );
 }
 
-// None of these requests asks for a length. The reply length must come from
-// Junior's defaults, the way a teammate answers in Slack.
 describe("Reply Length", () => {
   test("when asked a simple question, answer in a few sentences", async ({
     run,

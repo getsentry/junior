@@ -1,20 +1,10 @@
-/**
- * Caps runs per Event automation, so a noisy trigger blocks only its own; Event
- * runs skip the consecutive automated-turn limit. A run appends its key to a
- * state list and counts keys in the window up to its first entry. The atomic
- * append orders runs without a lock, and a retry gets the same answer. A listed
- * key is not appended again, so per-scope copies of an Event count once.
- */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 
 const RUN_LIST_PREFIX = "junior:event_automation_runs:v1";
-// Extra entries kept past the cap. A run looks for its own entry, so it must
-// stay in the list while other Events of the same burst append after it.
 const RUN_LIST_BURST_ROOM = 100;
 
-// A reset entry marks a resume or revive. Runs before it do not count.
 const runEntrySchema = z.union([
   z.object({ atMs: z.number().finite(), id: z.string().min(1) }).strict(),
   z.object({ reset: z.literal(true) }).strict(),
@@ -43,7 +33,6 @@ async function appendRunEntry(
   });
 }
 
-// Name the window in the largest whole unit, such as "minute" or "2 hours".
 function describeRunWindow(windowMs: number): string {
   const units: Array<[string, number]> = [
     ["day", 24 * 60 * 60 * 1000],
@@ -60,7 +49,6 @@ function describeRunWindow(windowMs: number): string {
   return `${windowMs} ms`;
 }
 
-/** Reason stored on an Event automation that the run limit blocked. */
 export function eventAutomationRunLimitReason(
   app: Pick<AppContext, "config">,
 ): string {
@@ -71,7 +59,6 @@ export function eventAutomationRunLimitReason(
   );
 }
 
-// True when the key has an entry after the last reset entry.
 function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
@@ -81,13 +68,6 @@ function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
   return false;
 }
 
-/**
- * Count one run of an Event automation, or refuse when its window is full.
- *
- * `runKey` is the dispatch idempotency key, so a provider retry of the same
- * Event does not count again. Two same-moment copies can both append, but
- * they count as one run.
- */
 export async function admitEventAutomationRun(
   app: Pick<AppContext, "config" | "state">,
   args: {
@@ -115,14 +95,10 @@ export async function admitEventAutomationRun(
   }
   const windowStartMs = args.nowMs - app.config.bot.eventAutomationRunWindowMs;
   const { entries, length } = await readEntries();
-  // Only runs after the last reset count. A retry finds its entry there too,
-  // so a resume or revive also clears the answer for an earlier delivery.
   let lastReset = -1;
   for (const [index, entry] of entries.entries()) {
     if ("reset" in entry) lastReset = index;
   }
-  // A full list whose oldest entry is from this window may have dropped runs
-  // from this window. Then the window is full, until a reset entry.
   const oldest = entries[0];
   const full =
     lastReset === -1 &&
@@ -142,18 +118,9 @@ export async function admitEventAutomationRun(
         : "allowed";
     }
   }
-  // More Events than the burst room arrived after this one, so the window is
-  // full.
   return "limited";
 }
 
-/**
- * Forget the runs counted for one Event automation.
- *
- * Resume and revive call this so the automation starts with a new window.
- * Call it before the automation becomes active, so an Event cannot see the
- * old full count and block it again.
- */
 export async function clearEventAutomationRuns(
   app: Pick<AppContext, "config" | "state">,
   automationId: string,

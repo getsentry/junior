@@ -1,16 +1,3 @@
-/**
- * Split bash command text into simple commands.
- *
- * Plugins use this in `beforeToolExecute` to check `bash` tool input. It is a
- * small parser, not a full shell. It reads quotes, backslashes, control
- * operators, comments, redirections, and heredocs. It does not expand
- * variables, aliases, or globs. It does not look inside `sh -c` or `eval`
- * strings. Use it for best-effort steering only, not as a security boundary.
- *
- * Each result is the argv of one simple command. Leading `NAME=value`
- * assignments, redirections, and heredoc bodies are removed. Text inside
- * `$(...)`, backticks, and subshells becomes separate commands.
- */
 export function parseShellCommands(text: string): string[][] {
   const commands: string[][] = [];
   const heredocs: { delimiter: string; stripTabs: boolean }[] = [];
@@ -76,7 +63,6 @@ export function parseShellCommands(text: string): string[][] {
         index = skipHeredocBody(text, index, heredoc);
       }
     } else if (char === "<" || char === ">") {
-      // A leading fd number, such as `2` in `2>&1`, belongs to the redirection.
       if (/^\d+$/.test(word)) {
         word = "";
         inWord = false;
@@ -110,7 +96,6 @@ export function parseShellCommands(text: string): string[][] {
         skipNextWord = true;
       }
     } else if (/[;&|()`]/.test(char)) {
-      // Drop the `$` of `$(`, so `echo $(date)` gives `echo` and `date`.
       if (char === "(" && word.endsWith("$")) {
         word = word.slice(0, -1);
         inWord = word.length > 0;
@@ -130,7 +115,6 @@ export function parseShellCommands(text: string): string[][] {
 const ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', "\\", "$", "`"]);
 
-/** Return the index of the newline that ends the heredoc delimiter line. */
 function skipHeredocBody(
   text: string,
   newlineIndex: number,
@@ -151,4 +135,99 @@ function skipHeredocBody(
     }
   }
   return index;
+}
+
+export interface ShellScript {
+  commands: string[][];
+  loop: boolean;
+}
+
+export function parseShellScript(text: string): ShellScript {
+  const script: ShellScript = { commands: [], loop: false };
+  addShellCommands(script, text);
+  return script;
+}
+
+const SHELL_KEYWORDS = new Set([
+  "!",
+  "{",
+  "}",
+  "do",
+  "done",
+  "elif",
+  "else",
+  "fi",
+  "if",
+  "then",
+  "time",
+  "until",
+  "while",
+]);
+const LOOP_KEYWORDS = new Set(["for", "select", "until", "while"]);
+const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
+const PREFIX_COMMANDS = new Set(["command", "exec", "nohup"]);
+const TIMEOUT_OPTIONS_WITH_VALUE = new Set([
+  "-k",
+  "-s",
+  "--kill-after",
+  "--signal",
+]);
+
+function addShellCommands(script: ShellScript, text: string): void {
+  for (const words of parseShellCommands(text)) {
+    let start = 0;
+    while (start < words.length && SHELL_KEYWORDS.has(words[start]!)) {
+      if (LOOP_KEYWORDS.has(words[start]!)) script.loop = true;
+      start += 1;
+    }
+    const command = unwrapCommand(words.slice(start));
+    const [program] = command;
+    if (program === undefined) continue;
+    if (program === "for" || program === "select") {
+      script.loop = true;
+      continue;
+    }
+    const inner = SHELLS.has(program)
+      ? shellScriptArgument(command)
+      : undefined;
+    if (inner === undefined) {
+      script.commands.push(command);
+    } else {
+      addShellCommands(script, inner);
+    }
+  }
+}
+
+function unwrapCommand(words: string[]): string[] {
+  let command = words;
+  for (;;) {
+    const [program] = command;
+    if (program !== undefined && PREFIX_COMMANDS.has(program)) {
+      command = command.slice(1);
+    } else if (program === "env") {
+      let index = 1;
+      while (
+        command[index]?.startsWith("-") ||
+        ASSIGNMENT_RE.test(command[index] ?? "")
+      ) {
+        index += 1;
+      }
+      command = command.slice(index);
+    } else if (program === "timeout") {
+      let index = 1;
+      while (command[index]?.startsWith("-")) {
+        index += TIMEOUT_OPTIONS_WITH_VALUE.has(command[index]!) ? 2 : 1;
+      }
+      command = command.slice(index + 1);
+    } else {
+      return command;
+    }
+  }
+}
+
+function shellScriptArgument(command: string[]): string | undefined {
+  const flag = command.findIndex(
+    (word, index) => index > 0 && /^-[a-z]*c[a-z]*$/.test(word),
+  );
+  return flag === -1 ? undefined : command[flag + 1];
 }

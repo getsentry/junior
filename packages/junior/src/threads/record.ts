@@ -1,0 +1,164 @@
+import { eq, inArray } from "drizzle-orm";
+import type { Thread } from "@/threads/store";
+import { threadKindOf } from "@/threads/sql/thread-row";
+import { locationFromRow } from "@/threads/sql/location";
+import { parseSessionSource } from "@/chat/source";
+import type { JuniorDatabase } from "@/db/db";
+import {
+  juniorThreads,
+  juniorDestinations,
+  juniorIdentities,
+  juniorUsers,
+} from "@/db/schema";
+import { rootSpaceIdSql } from "@/spaces/tree-space";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import { threadIsActiveSql } from "@/threads/sql/status";
+
+export const threadRecordColumns = () => ({
+  conversation: juniorThreads,
+  turnActive: threadIsActiveSql(juniorThreads),
+  status: threadStatusColumn(juniorThreads),
+  location: juniorDestinations,
+  identityDisplayName: juniorIdentities.displayName,
+  identityEmail: juniorIdentities.email,
+  identityHandle: juniorIdentities.handle,
+  identityProvider: juniorIdentities.provider,
+  identitySubjectId: juniorIdentities.providerSubjectId,
+  identityTenantId: juniorIdentities.providerTenantId,
+  userDisplayName: juniorUsers.displayName,
+  spaceId: rootSpaceIdSql(juniorThreads),
+});
+
+export const threadRecordJoins = {
+  location: eq(juniorDestinations.id, juniorThreads.destinationId),
+  identity: eq(juniorIdentities.id, juniorThreads.actorIdentityId),
+  user: eq(juniorUsers.id, juniorIdentities.userId),
+};
+
+export function selectThreadRecords(db: JuniorDatabase) {
+  return db
+    .select(threadRecordColumns())
+    .from(juniorThreads)
+    .leftJoin(juniorDestinations, threadRecordJoins.location)
+    .leftJoin(juniorIdentities, threadRecordJoins.identity)
+    .leftJoin(juniorUsers, threadRecordJoins.user);
+}
+
+export type ThreadRecordRow = Awaited<
+  ReturnType<ReturnType<typeof selectThreadRecords>["where"]>
+>[number];
+
+export function threadFromRecordRow(row: ThreadRecordRow): Thread {
+  const value = row.conversation;
+  /*
+   * TODO(dcramer): Remove this source_json decode after locationFromRow drops
+   * its legacy SessionSource fallback.
+   */
+  const legacySessionSource =
+    value.sessionSource === null
+      ? undefined
+      : parseSessionSource(value.sessionSource);
+  if (value.sessionSource !== null && !legacySessionSource) {
+    throw new Error("Thread legacy source_json is invalid");
+  }
+  const actorFullName = row.userDisplayName?.trim()
+    ? row.userDisplayName
+    : row.identityDisplayName;
+  const actor =
+    row.identityProvider === "slack"
+      ? {
+          platform: "slack" as const,
+          ...(row.identityEmail ? { email: row.identityEmail } : undefined),
+          ...(actorFullName ? { fullName: actorFullName } : undefined),
+          ...(row.identitySubjectId
+            ? { slackUserId: row.identitySubjectId }
+            : undefined),
+          ...(row.identityHandle
+            ? { slackUserName: row.identityHandle }
+            : undefined),
+          ...(row.identityTenantId
+            ? { teamId: row.identityTenantId }
+            : undefined),
+        }
+      : undefined;
+  const location = locationFromRow(
+    value.location,
+    row.location,
+    legacySessionSource,
+  );
+  return {
+    schemaVersion: 1,
+    threadId: value.threadId,
+    createdAtMs: value.createdAt.getTime(),
+    kind: threadKindOf(value.kind, value.parentThreadId),
+    lastActivityAtMs: value.lastActivityAt.getTime(),
+    updatedAtMs: value.updatedAt.getTime(),
+    execution: value.runId ? { runId: value.runId } : {},
+    ...(value.parentThreadId
+      ? { parentThreadId: value.parentThreadId }
+      : undefined),
+    ...(row.spaceId ? { spaceId: row.spaceId } : undefined),
+    ...(value.archivedAt
+      ? { archivedAtMs: value.archivedAt.getTime() }
+      : undefined),
+    ...(actor ? { actor } : undefined),
+    ...(location ? { location } : undefined),
+    ...(value.channelName ? { channelName: value.channelName } : undefined),
+    ...(value.source ? { source: value.source } : undefined),
+    ...(value.title ? { title: value.title } : undefined),
+    ...(value.summary ? { summary: value.summary } : undefined),
+    ...(value.transcriptPurgedAt
+      ? { transcriptPurgedAtMs: value.transcriptPurgedAt.getTime() }
+      : undefined),
+    ...(value.stoppedAt
+      ? { stoppedAtMs: value.stoppedAt.getTime() }
+      : undefined),
+    ...(value.deliveryPausedAt
+      ? { deliveryPausedAtMs: value.deliveryPausedAt.getTime() }
+      : undefined),
+  };
+}
+
+export type ThreadRecord = {
+  conversation: Thread;
+  durationMs: number;
+  locationId?: string;
+  status: ThreadRecordRow["status"];
+  turnActive: boolean;
+  usage: ThreadRecordRow["conversation"]["usage"];
+  rootThreadId: string | null;
+};
+
+export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
+  return {
+    conversation: threadFromRecordRow(row),
+    durationMs: row.conversation.durationMs,
+    ...(row.location?.visibility === "public"
+      ? { locationId: row.location.id }
+      : undefined),
+    status: row.status,
+    turnActive: row.turnActive,
+    usage: row.conversation.usage,
+    rootThreadId: row.conversation.rootThreadId,
+  };
+}
+
+export async function readThreadRecordFromSql(
+  db: JuniorDatabase,
+  threadId: string,
+): Promise<ThreadRecord | undefined> {
+  return (await readThreadRecordsFromSql(db, [threadId])).get(threadId);
+}
+
+export async function readThreadRecordsFromSql(
+  db: JuniorDatabase,
+  threadIds: readonly string[],
+): Promise<Map<string, ThreadRecord>> {
+  if (threadIds.length === 0) return new Map();
+  const rows = await selectThreadRecords(db).where(
+    inArray(juniorThreads.threadId, [...threadIds]),
+  );
+  return new Map(
+    rows.map((row) => [row.conversation.threadId, threadRecordFromRow(row)]),
+  );
+}

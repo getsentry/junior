@@ -10,6 +10,7 @@ import {
   type DashboardIdentity,
 } from "../../../../api/schema";
 import { Button } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { Input } from "../../../components/ui/input";
 import { Textarea } from "../../../components/ui/textarea";
 import { Checkbox } from "../../../components/ui/checkbox";
@@ -21,13 +22,15 @@ import {
 } from "../../../components/ui/field";
 import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
 import {
-  useConversationStartPosition,
-  type ConversationStartPosition,
-} from "../../../conversations/transcriptReadPosition";
-import { useComposerAutocorrect } from "../../../conversations/composerAutocorrect";
-import { useComposerLiveMarkdown } from "../../../conversations/composerLiveMarkdownSetting";
+  useThreadStartPosition,
+  type ThreadStartPosition,
+} from "../../../threads/transcriptReadPosition";
+import { useComposerAutocorrect } from "../../../threads/composerAutocorrect";
+import { useComposerLiveMarkdown } from "../../../threads/composerLiveMarkdownSetting";
+import { useWorkingAgentsSetting } from "../../../threads/workingAgentsSetting";
 import { useInboxTabCountSetting } from "../../../inbox/inboxTabIcon";
 import { useInboxMagnify } from "../../../inbox/inboxFocus";
+import { useSingleKeyShortcutsSetting } from "../../../singleKeyShortcut";
 import { InlineError } from "../../../components/InlineError";
 import { AnchorHeading } from "../../../components/layout/AnchorHeading";
 import { Card } from "../../../components/layout/Card";
@@ -56,10 +59,6 @@ type SettingsPageProps = {
   identity: DashboardIdentity;
 };
 
-/**
- * Show every Settings section on one page. The pane lists the sections and
- * links to each with its `#anchor`.
- */
 export function SettingsPage({ identity }: SettingsPageProps) {
   return (
     <SettingsPageLayout>
@@ -72,7 +71,6 @@ export function SettingsPage({ identity }: SettingsPageProps) {
   );
 }
 
-/** Let the signed-in user manage their dashboard profile. */
 function GeneralSettings({ identity }: SettingsPageProps) {
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(identity.user.name ?? "");
@@ -131,12 +129,14 @@ function GeneralSettings({ identity }: SettingsPageProps) {
               value={displayName}
             />
             <FieldDescription id="display-name-help">
-              Your display name is shown with your conversations and activity.
+              Your display name is shown with your threads and activity.
             </FieldDescription>
           </Field>
           <div className="mt-5 flex items-center gap-3">
             <Button variant="outline" disabled={!canSave} type="submit">
-              {updateProfile.isPending ? "Saving…" : "Save changes"}
+              <StableLabel labels={["Saving…", "Save changes"]}>
+                {updateProfile.isPending ? "Saving…" : "Save changes"}
+              </StableLabel>
             </Button>
             {updateProfile.isSuccess ? (
               <p className="m-0 text-sm text-emerald-300">Changes saved.</p>
@@ -156,7 +156,6 @@ function GeneralSettings({ identity }: SettingsPageProps) {
   );
 }
 
-/** Group the choices for how the dashboard looks and works. */
 function InterfaceSettings() {
   return (
     <SettingsSection
@@ -169,9 +168,10 @@ function InterfaceSettings() {
         padding="md"
         variant="raised"
       >
-        <ConversationStartSetting />
+        <ThreadStartSetting />
         <TranscriptScrollerSetting frame="row" />
         <MessageBoxSetting />
+        <KeyboardShortcutsSetting />
         <InboxTabCountSetting />
         <InboxMagnifySetting />
       </Card>
@@ -182,7 +182,7 @@ function InterfaceSettings() {
 const startPositionOptions: {
   description: string;
   label: string;
-  value: ConversationStartPosition;
+  value: ThreadStartPosition;
 }[] = [
   {
     description: "Open at the first new message, below a “New” line.",
@@ -196,21 +196,20 @@ const startPositionOptions: {
   },
 ];
 
-/** Let the user choose where a Conversation opens on this browser. */
-function ConversationStartSetting() {
-  const [startPosition, setStartPosition] = useConversationStartPosition();
+function ThreadStartSetting() {
+  const [startPosition, setStartPosition] = useThreadStartPosition();
   return (
     <SettingFrame
       anchor="open-conversations-at"
       frame="row"
-      title="Open conversations at"
+      title="Open threads at"
     >
       <p className="mt-1 mb-4 text-sm text-dashboard-text-muted">
-        {getDashboardAgentName()} keeps your place in each conversation on all
-        your devices.
+        {getDashboardAgentName()} keeps your place in each thread on all your
+        devices.
       </p>
-      <RadioGroup<ConversationStartPosition>
-        aria-label="Open conversations at"
+      <RadioGroup<ThreadStartPosition>
+        aria-label="Open threads at"
         className="grid gap-3"
         onValueChange={setStartPosition}
         value={startPosition}
@@ -237,13 +236,10 @@ function ConversationStartSetting() {
   );
 }
 
-/**
- * Let the user turn on keyboard autocorrect, and turn off live Markdown, in
- * the composer on this browser.
- */
 function MessageBoxSetting() {
   const [autocorrect, setAutocorrect] = useComposerAutocorrect();
   const [liveMarkdown, setLiveMarkdown] = useComposerLiveMarkdown();
+  const [workingAgents, setWorkingAgents] = useWorkingAgentsSetting();
   return (
     <SettingFrame anchor="message-box" frame="row" title="Message box">
       <Field className="mt-4" orientation="horizontal">
@@ -277,11 +273,56 @@ function MessageBoxSetting() {
           </FieldDescription>
         </FieldContent>
       </Field>
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="composer-working-agents-help"
+          checked={workingAgents}
+          id="composer-working-agents"
+          onCheckedChange={setWorkingAgents}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="composer-working-agents">
+            Working agents
+          </FieldLabel>
+          <FieldDescription id="composer-working-agents-help">
+            Show the agents that work now above the message box, and open one
+            from there.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
     </SettingFrame>
   );
 }
 
-/** Let the user hide the Inbox count in this browser's tab. */
+function KeyboardShortcutsSetting() {
+  const [enabled, setEnabled] = useSingleKeyShortcutsSetting();
+  return (
+    <SettingFrame
+      anchor="keyboard-shortcuts"
+      frame="row"
+      title="Keyboard shortcuts"
+    >
+      <Field className="mt-4" orientation="horizontal">
+        <Checkbox
+          aria-describedby="single-key-shortcuts-help"
+          checked={enabled}
+          id="single-key-shortcuts"
+          onCheckedChange={setEnabled}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="single-key-shortcuts">
+            Single-key shortcuts
+          </FieldLabel>
+          <FieldDescription id="single-key-shortcuts-help">
+            Press one letter when you are not typing, such as N for a new
+            thread. Turn this off if you use speech input.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </SettingFrame>
+  );
+}
+
 function InboxTabCountSetting() {
   const [showCount, setShowCount] = useInboxTabCountSetting();
   return (
@@ -306,7 +347,6 @@ function InboxTabCountSetting() {
   );
 }
 
-/** Let the user turn on the Inbox magnify on this browser. */
 function InboxMagnifySetting() {
   const [magnify, setMagnify] = useInboxMagnify();
   return (
@@ -332,10 +372,6 @@ function InboxMagnifySetting() {
   );
 }
 
-/**
- * Let the user save text that changes how the agent replies to them. The
- * server returns 404 when the app does not enable this experiment.
- */
 function CustomizationForm() {
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
@@ -410,7 +446,9 @@ function CustomizationForm() {
         </Field>
         <div className="mt-5 flex items-center gap-3">
           <Button variant="outline" disabled={!canSave} type="submit">
-            {save.isPending ? "Saving…" : "Save customization"}
+            <StableLabel labels={["Saving…", "Save customization"]}>
+              {save.isPending ? "Saving…" : "Save customization"}
+            </StableLabel>
           </Button>
           {save.isSuccess ? (
             <p className="m-0 text-sm text-emerald-300">Changes saved.</p>

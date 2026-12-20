@@ -1,4 +1,3 @@
-// The attachment storage group: where attachments and public artifacts live.
 import * as z from "zod";
 import { toOptionalTrimmed } from "@/chat/optional-string";
 import type { Env } from "@/config/fields";
@@ -9,20 +8,17 @@ const nonEmptyString = z.string().trim().min(1);
 const s3StorageSchema = z.strictObject({
   accessKeyId: nonEmptyString,
   bucket: nonEmptyString,
-  /** Base URL of the S3 API. Objects use path-style URLs under it. */
   endpoint: nonEmptyString,
   region: nonEmptyString.default(DEFAULT_S3_REGION),
   secretAccessKey: nonEmptyString,
 });
 
-/** Object storage for attachments and public artifacts. */
 export const attachmentStorageSchema = z.discriminatedUnion("provider", [
   z.strictObject({ provider: z.literal("vercel-blob") }),
   z.strictObject({ provider: z.literal("s3"), s3: s3StorageSchema }),
   z.strictObject({ provider: z.literal("memory") }),
 ]);
 
-/** Env var that sets each attachment storage field, for error messages. */
 export const attachmentStorageEnvNames: Record<string, string> = {
   attachmentStorage: "JUNIOR_ATTACHMENT_STORAGE_PROVIDER",
   "attachmentStorage.s3.accessKeyId": "JUNIOR_S3_ACCESS_KEY_ID",
@@ -42,7 +38,6 @@ function readS3Setting(env: Env, name: string): string {
   return value;
 }
 
-/** Read the attachment storage group from env. */
 export function readAttachmentStorage(
   env: Env,
 ): z.input<typeof attachmentStorageSchema> | undefined {

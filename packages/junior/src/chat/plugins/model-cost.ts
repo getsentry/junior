@@ -3,19 +3,12 @@ import { pluginModelCostEventNames } from "@sentry/junior-plugin-api";
 import { runBestEffort } from "@/chat/logging";
 import type { PluginModelCostRecorder } from "@/chat/plugins/model";
 
-/** Plugin context that made a model call. It names the cost event. */
 export type PluginModelCostSource = keyof typeof pluginModelCostEventNames;
 
-/**
- * Bind plugin model cost to one Conversation. Each priced call becomes an
- * event in the plugin's namespace, so Conversation cost counts it without
- * the plugin reporting it. A failed write is logged, not thrown, so it
- * cannot discard a model result that already succeeded.
- */
 export function createPluginModelCostRecorder(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     pluginName: string;
     source: PluginModelCostSource;
     toolName?: string;
@@ -26,7 +19,7 @@ export function createPluginModelCostRecorder(
     await runBestEffort(
       async () => {
         await app.stores.events.append(
-          args.conversationId,
+          args.threadId,
           [
             {
               createdAtMs: Date.now(),

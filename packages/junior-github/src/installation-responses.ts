@@ -1,4 +1,3 @@
-/** Parsers for GitHub App installation API responses. */
 import * as z from "zod";
 import { readGrantPermissions } from "./permissions.js";
 
@@ -10,7 +9,6 @@ const installationPermissionsSchema = z.object({
   permissions: z.record(z.string(), z.unknown()),
 });
 
-/** Read the token and its expiry from an installation token response. */
 export function parseInstallationTokenResponse(value: unknown): {
   expiresAtMs: number;
   token: string;
@@ -35,7 +33,6 @@ export function parseInstallationTokenResponse(value: unknown): {
   return { token, expiresAtMs };
 }
 
-/** Read the read permissions that an installation was granted. */
 export function readInstallationPermissions(
   installation: unknown,
 ): Record<string, "read"> {

@@ -4,12 +4,9 @@ import { Link, useLocation } from "react-router";
 
 import { cn } from "../../styles";
 
-// Space between the sticky chrome and the heading. It also clears the card
-// padding above a card heading, which is in rem, so this is in rem too.
 const SCROLL_GAP_REM = 2.5;
 const SCROLL_GAP = `${SCROLL_GAP_REM}rem`;
 
-// Input that means the reader moves the page themselves.
 const READER_INPUT = ["keydown", "pointerdown", "touchstart", "wheel"] as const;
 
 function scrollGapPx(): number {
@@ -17,22 +14,21 @@ function scrollGapPx(): number {
   return SCROLL_GAP_REM * parseFloat(rootFontSize);
 }
 
-/**
- * How far below the viewport top a followed heading lands: under the sticky
- * chrome, plus a gap. The chrome's height changes with the header, page
- * links, and banner, so measure it.
- */
-function anchorScrollMargin(): number {
-  const chrome = document.querySelector("[data-dashboard-chrome]");
-  return (chrome?.getBoundingClientRect().height ?? 0) + scrollGapPx();
+function chromeCoverHeight(): number {
+  const chrome = document
+    .querySelector("[data-dashboard-chrome]")
+    ?.getBoundingClientRect();
+  if (!chrome) return 0;
+  const banner = document
+    .querySelector("[data-dashboard-chrome-banner]")
+    ?.getBoundingClientRect();
+  return Math.max(chrome.height, (banner?.bottom ?? 0) - chrome.top);
 }
 
-/**
- * Track which of `anchors` the reader is in: the last heading that has
- * scrolled up to where a followed link puts it, else the first. A hash that
- * names one marks it at once. At the end of the page, where short sections
- * cannot reach that line, the hash's section wins if it shows, else the last.
- */
+function anchorScrollMargin(): number {
+  return chromeCoverHeight() + scrollGapPx();
+}
+
 export function useCurrentAnchor(
   anchors: readonly string[],
 ): string | undefined {
@@ -45,10 +41,6 @@ export function useCurrentAnchor(
     const target = hash.slice(1);
     let frame = 0;
     let waits = 0;
-    // Until the reader or the heading's own scroll moves the page, the
-    // hash's section stays marked while it shows: `scrollIntoView` runs
-    // after the first frames, and fires no scroll when the heading is
-    // already on screen.
     let followed = list.includes(target);
     const update = () => {
       frame = 0;
@@ -89,8 +81,6 @@ export function useCurrentAnchor(
         setCurrent(next);
         return;
       }
-      // The headings have not mounted yet. Their mount fires no scroll or
-      // resize, so look again on the next frames.
       if (++waits < 60) schedule();
     };
     const schedule = () => {
@@ -100,8 +90,6 @@ export function useCurrentAnchor(
       followed = false;
       schedule();
     };
-    // A new page drops the old page's section; the hash's section shows
-    // at once, else the first one.
     setCurrent(list.includes(target) ? target : undefined);
     schedule();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -112,23 +100,16 @@ export function useCurrentAnchor(
       window.removeEventListener("resize", schedule);
     };
   }, [hash, ids]);
-  // Before the headings mount, the page opens at its first section.
   return ids ? (current ?? anchors[0]) : undefined;
 }
 
-/** Id of the title text, for `aria-labelledby` on the section. */
 export function anchorTitleId(anchor: string): string {
   return `${anchor}-title`;
 }
 
-/**
- * Render a section heading that people can link to with `#anchor`. The page
- * scrolls to the heading when the URL hash names it.
- */
 export function AnchorHeading(props: {
   anchor: string;
   className?: string;
-  /** Name the link when the title is a changing value, such as a total. */
   label?: string;
   title: string;
 }) {
@@ -137,14 +118,9 @@ export function AnchorHeading(props: {
     if (hash !== `#${props.anchor}`) return;
     const heading = document.getElementById(props.anchor);
     if (!heading) return;
-    // Where the heading sat after the last scroll, and the page height then.
     let settled = { height: 0, top: 0 };
     const scroll = () => {
-      // The sticky chrome covers the top of the page. Its height changes with
-      // the header, page links, and banner, so measure it.
-      const chrome = document.querySelector("[data-dashboard-chrome]");
-      const chromeHeight = chrome?.getBoundingClientRect().height ?? 0;
-      heading.style.scrollMarginTop = `calc(${chromeHeight}px + ${SCROLL_GAP})`;
+      heading.style.scrollMarginTop = `calc(${chromeCoverHeight()}px + ${SCROLL_GAP})`;
       heading.scrollIntoView();
       settled = {
         height: document.body.offsetHeight,
@@ -152,14 +128,9 @@ export function AnchorHeading(props: {
       };
     };
     scroll();
-    // Sections above can still load and grow, which pushes the heading down.
-    // Keep it in view until the reader takes over.
     const observer = new ResizeObserver(scroll);
     observer.observe(document.body);
     const stop = () => observer.disconnect();
-    // A scroll at the same page height moved the heading, so the reader
-    // scrolled, for example with the scrollbar. After growth, the observer
-    // scrolls back.
     const onScroll = () => {
       if (document.body.offsetHeight !== settled.height) return;
       if (Math.abs(heading.getBoundingClientRect().top - settled.top) > 1) {
@@ -175,7 +146,6 @@ export function AnchorHeading(props: {
       window.removeEventListener("scroll", onScroll);
       for (const type of READER_INPUT) window.removeEventListener(type, stop);
     };
-    // `key` changes when someone follows the same anchor again.
   }, [hash, key, props.anchor]);
 
   const titleId = anchorTitleId(props.anchor);

@@ -1,10 +1,3 @@
-// Nested drawers, the mobile nav sheet, and the mobile workspace shell all need
-// document scroll locked. Share one refcount so independent save/restore paths
-// cannot leave body.overflow stuck on "hidden" after navigation.
-//
-// iOS Safari can still pan the document under overflow:hidden. Pin html/body to
-// the layout viewport while locked so the fixed conversation shell cannot drift.
-
 type DocumentScrollStyles = {
   bodyHeight: string;
   bodyLeft: string;
@@ -26,7 +19,6 @@ export type BodyScrollLock = {
   release(): void;
 };
 
-/** Build an independent document scroll lock. Production uses the shared default. */
 export function createBodyScrollLock(): BodyScrollLock {
   let lockCount = 0;
   let previousStyles: DocumentScrollStyles | undefined;
@@ -105,12 +97,10 @@ export function createBodyScrollLock(): BodyScrollLock {
 
 const sharedBodyScrollLock = createBodyScrollLock();
 
-/** Lock document scroll. Nested callers share one restore. */
 export function acquireBodyScrollLock(): void {
   sharedBodyScrollLock.acquire();
 }
 
-/** Release one document scroll lock. Restores styles when the last holder exits. */
 export function releaseBodyScrollLock(): void {
   sharedBodyScrollLock.release();
 }

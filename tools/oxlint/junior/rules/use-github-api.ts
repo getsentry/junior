@@ -7,7 +7,6 @@ function memberName(node: ESTree.Node): string | null {
   return node.property.type === "Identifier" ? node.property.name : null;
 }
 
-/** True for `egress.fetch` and `<anything>.egress.fetch`. */
 function isEgressFetch(callee: ESTree.Node): boolean {
   if (callee.type !== "MemberExpression" || memberName(callee) !== "fetch") {
     return false;
@@ -19,10 +18,6 @@ function isEgressFetch(callee: ESTree.Node): boolean {
   );
 }
 
-/**
- * Require GitHub plugin code to call GitHub through `githubApi`, so every
- * request gets the same headers, body parsing, and error text.
- */
 export const useGitHubApiRule = defineRule({
   meta: {
     type: "problem",

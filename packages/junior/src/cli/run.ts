@@ -1,7 +1,8 @@
 export const CLI_USAGE =
-  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
+  "usage: junior init <dir>\n       junior admin list|grant <email>|revoke <email>\n       junior service-account connect|status|disconnect <plugin>\n       junior snapshot create\n       junior check [dir]\n       junior upgrade\n       junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>\n       junior acp [--url <url>]\n       junior acp setup [--device-code]\n       junior acp logout [--url <url>]";
 
 interface CliHandlers {
+  runAcp: (argv: string[]) => Promise<number>;
   runAdmin: (argv: string[]) => Promise<number>;
   runServiceAccount: (argv: string[]) => Promise<number>;
   runChat: (argv: string[]) => Promise<number>;
@@ -23,18 +24,22 @@ const DEFAULT_IO: CliIo = {
   error: console.error,
 };
 
-/** Strip Node's leading argv separator while preserving command-level flags. */
 function normalizeCliArgv(argv: string[]): string[] {
   return argv[0] === "--" ? argv.slice(1) : argv;
 }
 
-/** Dispatch CLI arguments to command handlers and return a process exit code. */
 export async function runCli(
   argv: string[],
   handlers: CliHandlers,
   io: CliIo = DEFAULT_IO,
 ): Promise<number> {
   const [command, subcommand, ...rest] = normalizeCliArgv(argv);
+
+  if (command === "acp") {
+    return await handlers.runAcp(
+      subcommand === undefined ? [] : [subcommand, ...rest],
+    );
+  }
 
   if (command === "chat") {
     return await handlers.runChat(

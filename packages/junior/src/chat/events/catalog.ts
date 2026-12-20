@@ -17,25 +17,16 @@ import {
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/**
- * How core limits one of its own resource types. Limits sit beside the
- * plugin-api resource type, not on it, so plugins cannot set them and API
- * responses never carry them.
- */
 export type EventResourceTypeLimits = {
-  /** False when event automations cannot use the resource type. */
   automation?: false;
 } & (
   | { watch?: undefined }
   | {
-      /** False when watchEvents cannot watch the resource type. */
       watch: false;
-      /** Tells the agent what to use instead of watchEvents. */
       watchUnavailableMessage: string;
     }
 );
 
-/** One source as a plugin or core registers it, before the catalog adds merged filters. */
 export type EventRegistrationInput = Pick<
   PluginEvents,
   | "events"
@@ -44,31 +35,22 @@ export type EventRegistrationInput = Pick<
   | "resourceForUrl"
   | "resourceUrl"
 > & {
-  /** Name people see for the source, such as GitHub. Defaults to the namespace. */
   displayName?: string;
-  /** Core-only limits, by resource type. */
   limits?: Readonly<Record<string, EventResourceTypeLimits>>;
 };
 
 type EventRegistration = EventRegistrationInput & {
-  /** The filters of every resource type, merged once when the catalog is built. */
   anyResourceFields: EventMatchFields;
 };
 
 export type EventCatalog = Readonly<Record<string, EventRegistration>>;
 
-/** A source with nothing enabled, for a namespace that the catalog lacks. */
 const NO_SOURCE: EventTriggerSource = {
   resourceTypes: [],
   events: {},
   anyResourceFields: {},
 };
 
-/**
- * Build one catalog entry. It merges the filters of every resource type here,
- * once, so trigger checks for each event copy and each row do not merge them
- * again.
- */
 export function eventCatalogEntry(
   registration: EventRegistrationInput,
 ): EventRegistration {
@@ -78,21 +60,12 @@ export function eventCatalogEntry(
   };
 }
 
-/** Core-owned event namespace. Not a plugin publisher. */
 export const CORE_EVENT_NAMESPACE = "junior";
 
-/** True when the catalog has any enabled registration. */
 export function hasEventCatalogEntries(catalog: EventCatalog): boolean {
   return Object.keys(catalog).length > 0;
 }
 
-/**
- * Catalog entries that durable event automations may select.
- *
- * Resource types with `automation: false` stay out of create/update schemas
- * and trigger availability. A namespace with no such resource type left is
- * removed.
- */
 export function automationEventCatalog(catalog: EventCatalog): EventCatalog {
   return Object.fromEntries(
     Object.entries(catalog).flatMap(([namespace, registration]) => {
@@ -125,7 +98,6 @@ export function automationEventCatalog(catalog: EventCatalog): EventCatalog {
   );
 }
 
-/** Return why watchEvents cannot watch one resource type, if it cannot. */
 export function eventWatchUnavailable(
   catalog: EventCatalog,
   namespace: string,
@@ -142,7 +114,6 @@ function enumSchema(values: string[], unavailableMessage: string) {
   return z.enum(values as [string, ...string[]]);
 }
 
-/** Build the model-facing namespace enum from enabled event plugins. */
 export function eventNamespaceSchema(catalog: EventCatalog) {
   return enumSchema(
     Object.keys(catalog).sort(),
@@ -150,7 +121,6 @@ export function eventNamespaceSchema(catalog: EventCatalog) {
   );
 }
 
-/** Build the model-facing event enum from enabled plugin registrations. */
 export function registeredEventTypeSchema(catalog: EventCatalog) {
   return enumSchema(
     [
@@ -166,7 +136,6 @@ export function registeredEventTypeSchema(catalog: EventCatalog) {
   );
 }
 
-/** Build the model-facing resource type enum from enabled plugin registrations. */
 export function registeredResourceTypeSchema(catalog: EventCatalog) {
   return enumSchema(
     [
@@ -180,11 +149,6 @@ export function registeredResourceTypeSchema(catalog: EventCatalog) {
   );
 }
 
-/**
- * Return app guidance for one event of a namespace. The source declares it
- * once for the event, so every resource type and a trigger with no resource
- * type get the same guidance.
- */
 export function eventGuidance(
   catalog: EventCatalog,
   namespace: string,
@@ -193,7 +157,6 @@ export function eventGuidance(
   return catalog[namespace]?.events[eventType]?.guidance;
 }
 
-/** Build the match object the tools accept for one resource type. */
 export function registeredEventMatchSchema() {
   return agentEventMatchSchema
     .optional()
@@ -202,16 +165,10 @@ export function registeredEventMatchSchema() {
     );
 }
 
-/** One selection of events and filters, with the source that owns it. */
 type RegisteredEventSelection = EventTriggerSelection & {
   namespace: string;
 };
 
-/**
- * List why a selection cannot work with the enabled plugins. Use it for new
- * selections and for saved triggers, which can go stale after a plugin renames
- * or removes a resource type, event, or filter.
- */
 export function registeredEventTriggerProblems(
   catalog: EventCatalog,
   selection: RegisteredEventSelection,
@@ -224,10 +181,6 @@ export function registeredEventTriggerProblems(
   );
 }
 
-/**
- * Describe a selection with the enabled plugins, for the dashboard and Slack.
- * Its problems are the same as `registeredEventTriggerProblems`.
- */
 export function describeRegisteredEventTrigger(
   catalog: EventCatalog,
   selection: RegisteredEventSelection,
@@ -248,13 +201,6 @@ function uniqueMatchValues(match: EventMatch | undefined) {
   ) as EventMatch;
 }
 
-/**
- * Reject an event automation trigger or a Watch that cannot work, with every
- * problem in one message for the agent. Return its match and exclude as they
- * are saved: each text value in the case that its plugin declares, with no
- * repeated list values. The dashboard clears `inputKeys` so messages name
- * the filters as its plugin declares them.
- */
 export function requireValidEventTrigger(
   catalog: EventCatalog,
   selection: RegisteredEventSelection,
@@ -291,12 +237,6 @@ export function requireValidEventTrigger(
   };
 }
 
-/**
- * Normalize one selector with the convention declared by its plugin.
- *
- * Reject a selector that does not fit its resource type. Resource types can
- * share event types, so only the identifier shows which one a selector names.
- */
 export function requireEventIdentifier(
   catalog: EventCatalog,
   input: { identifier: string; namespace: string; resourceType: string },

@@ -12,7 +12,6 @@ import {
   vimeoClient,
 } from "../tool-support/vimeo-api.js";
 
-/** Replace the file of an existing Vimeo video. */
 export const vimeoReplaceFileTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -24,7 +23,6 @@ export const vimeoReplaceFileTool = definePluginTool({
     "Replace the file of a Vimeo video with a new render from the sandbox. The video keeps its ID, hash, privacy, and embed domains, so links to it need no change. Vimeo processes the new file in the background.",
   describeProposal: (input) =>
     `Replace the file of Vimeo video ${input.video_id} with ${input.path}`,
-  // The new file plays wherever the video already plays.
   guardian: async (input) => ({
     target: `Vimeo video ${input.video_id}`,
     audience: "world",

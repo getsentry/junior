@@ -4,8 +4,8 @@ import {
   downloadPrivateSlackFile,
   getFilePermalink,
   getSlackClient,
-  isConversationScopedChannel,
-  normalizeSlackConversationId,
+  isThreadScopedChannel,
+  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
 import { extractCanvasId } from "@/chat/slack/canvas-references";
@@ -35,18 +35,12 @@ export interface CanvasReadResult {
   byteLength: number;
 }
 
-/**
- * Create a standalone Slack canvas owned by the bot and best-effort grant write
- * access to the active channel. Standalone canvases (`canvases.create`) are not
- * subject to the one-per-channel limit of `conversations.canvases.create`, so
- * the bot can produce multiple canvases in the same channel/thread.
- */
 export async function createCanvas(
   app: Pick<AppContext, "config">,
   input: CanvasCreateInput,
 ): Promise<{ canvasId: string; permalink?: string | undefined }> {
   const client = getSlackClient(app);
-  const normalizedChannelId = normalizeSlackConversationId(input.channelId);
+  const normalizedChannelId = normalizeSlackChannelId(input.channelId);
   const channelPrefix = normalizedChannelId?.slice(0, 1) ?? "none";
   const normalizedContent = normalizeCanvasMarkdown(input.markdown);
 
@@ -84,20 +78,14 @@ export async function createCanvas(
     throw new Error("Slack canvas was created without canvas_id");
   }
 
-  // Standalone canvases are bot-owned and not visible to anyone else until
-  // explicit access is granted. Best-effort grant write access to the active
-  // conversation (C/G/D) so the humans in the channel or DM can actually see
-  // and edit the canvas the bot just produced.
-  if (normalizedChannelId && isConversationScopedChannel(normalizedChannelId)) {
+  if (normalizedChannelId && isThreadScopedChannel(normalizedChannelId)) {
     await grantChannelCanvasAccess(app, result.canvas_id, normalizedChannelId);
   }
 
   let permalink: string | undefined;
   try {
     permalink = await getFilePermalink(app, result.canvas_id);
-  } catch {
-    // Canvas creation succeeded; permalink lookup is best-effort.
-  }
+  } catch {}
 
   return {
     canvasId: result.canvas_id,
@@ -139,7 +127,6 @@ async function grantChannelCanvasAccess(
   }
 }
 
-/** Replace an existing Slack canvas body with the provided markdown. */
 export async function writeCanvasMarkdown(
   app: Pick<AppContext, "config">,
   input: {
@@ -197,12 +184,6 @@ function isCanvasFile(file: NonNullable<FilesInfoResponse["file"]>): boolean {
   );
 }
 
-/**
- * Read a Slack canvas the bot has access to and return its body as Markdown.
- * Slack does not expose a structured canvas-read API, so we fetch file
- * metadata via `files.info` and download the canvas body via the private file
- * URL with the bot token.
- */
 export async function readCanvas(
   app: Pick<AppContext, "config">,
   canvasIdOrUrl: string,

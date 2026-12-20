@@ -1,8 +1,3 @@
-// The state changes of a Turn: claimTurn runs a queued Turn, or takes over a
-// running one whose lease expired. commitStep completes it, queues it again
-// (continue), as releaseTurn does, or makes it wait (see `wait-state.ts`).
-// failTurn fails it. cancelTurns ends an open Turn. completed, failed and
-// cancelled are final. A lease covers one step. `not_before` holds a backoff.
 import { randomUUID } from "node:crypto";
 import type { UserMessage } from "@earendil-works/pi-ai";
 import {
@@ -24,8 +19,8 @@ import {
   agentTurnCostUsd,
   type AgentTurnUsage,
 } from "@/usage";
-import { withConversationEventLock } from "@/conversation-events/lock";
-import { readEventCursor } from "@/conversation-events/store";
+import { withThreadEventLock } from "@/thread-events/lock";
+import { readEventCursor } from "@/thread-events/store";
 import type { HistoryReplacement } from "@/core/history/items";
 import { appendTurnHistory, replaceAgentHistory } from "@/core/history/write";
 import type { EngineContext } from "@/core/engine-context";
@@ -42,6 +37,7 @@ import {
 import type { StepResult } from "@/core/turn/step";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { selectDiscardedUsage } from "@/core/turn/discarded-usage";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { cancelOlderWaits, waitCleared } from "@/core/turn/wait-state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
@@ -54,41 +50,25 @@ import type {
 import { usdToMicroUsd } from "@/db/micro-usd";
 import type { UsageTokens } from "@/usage-schema";
 
-/** A Turn's id and state. */
 export type Turn = { turnId: string; state: TurnState };
 
-/**
- * Turn priorities: a lower number runs first. A Turn that supersedes the
- * running Turn runs before every other queued Turn. A Turn that waited queues
- * behind the Turns that came while it waited, and a claim gives it the normal
- * priority again, so no Turn that queues after the claim supersedes it.
- */
 export const TURN_PRIORITY = { supersede: 0, normal: 1, resumed: 2 } as const;
 
-/** How a Turn ends. Core stores `endReason` and does not read it. */
 export type TurnEnd = {
   state: "completed" | "failed" | "cancelled";
   endReason?: string;
 };
 
-/** The end of a Turn that a newer Turn replaced. */
 export const SUPERSEDED_END = {
   state: "cancelled",
   endReason: "superseded",
 } as const satisfies TurnEnd;
 
-/** The other columns that the commit which ends a Turn sets. */
 type TurnEndColumns = Omit<
   PgUpdateSetSource<typeof juniorTurns>,
   "state" | "endReason" | "endedAt" | "endPublishedAt"
 >;
 
-/**
- * Ends the Turns that `where` matches as `end`, with the other columns of the
- * same commit, and returns their ids. It is the only writer of `ended_at`.
- * `handedBack` names the inputs that the caller returns to wait, which keep
- * their Turn-scoped payload. One statement ends the Turns and clears the rest.
- */
 export async function endTurns(
   { executor }: Pick<EngineContext, "executor">,
   where: SQL | undefined,
@@ -124,12 +104,6 @@ export async function endTurns(
   return rows.map((row) => row.id);
 }
 
-/**
- * Records that the Turn-ended message of each of `turnIds` was sent, and
- * returns the ids that this call recorded. It is the only writer of
- * `end_published_at`. A `resent` message moves the send time of a Turn
- * whose end work is not done, so the sweep waits again before it resends.
- */
 export async function markEndsPublished(
   { executor }: Pick<EngineContext, "executor">,
   turnIds: readonly string[],
@@ -154,10 +128,6 @@ export async function markEndsPublished(
   return rows.map((row) => row.id);
 }
 
-/**
- * Counts one try of an ended Turn's Turn-ended work and returns the count.
- * Undefined when the work finished or the Turn has not ended.
- */
 export async function countEndWorkAttempt(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -177,7 +147,6 @@ export async function countEndWorkAttempt(
   return row?.attempts;
 }
 
-/** Records the Turn's Turn-ended work finished, so the next Turn can start. */
 export async function markEndWorkDone(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -189,39 +158,17 @@ export async function markEndWorkDone(
     .where(and(eq(juniorTurns.id, turnId), isNull(juniorTurns.endHandledAt)));
 }
 
-/**
- * The lease of one invocation on one step of a Turn. A fenced write matches
- * only while the Turn runs under this `lease_epoch`, so a worker that lost its
- * lease changes nothing. A commit also matches only at the claimed
- * `step_seq`, so a second commit of the same step changes nothing.
- */
 export type TurnLease = { turnId: string; leaseEpoch: number };
 
-/** A Turn that one invocation claimed to run its next step. */
 export type ClaimedTurn = TurnLease & {
-  conversationId: string;
+  threadId: string;
   stepSeq: number;
-  /** Claims of this step so far, including this one. */
   attempts: number;
-  /** Wait reasons whose clear queued the Turn again since its last commit. */
   resumedFrom: string[];
-  /**
-   * Since its last commit, a clear or an input that joined the waiting Turn
-   * queued it again.
-   */
   resumed: boolean;
-  /**
-   * The claim took the Turn from a lease that expired, so the try before it
-   * lost its worker and did not release the Turn.
-   */
   tookOverExpiredLease: boolean;
 };
 
-/**
- * The columns that end a step's lease. They add the time since the step's
- * claim to the Turn's active time, so waits and queue time do not count. A
- * Turn with no running step adds nothing.
- */
 export const LEASE_ENDED = {
   leaseOwner: null,
   leaseExpiresAt: null,
@@ -229,20 +176,14 @@ export const LEASE_ENDED = {
   activeMs: sql`${juniorTurns.activeMs} + coalesce((extract(epoch from now() - ${juniorTurns.stepStartedAt}) * 1000)::bigint, 0)`,
 };
 
-// Writers take the Conversation lock before the Turn row, in that order, so
-// they cannot deadlock, and a claim cannot start a Turn while `placeInputs`
-// decides where an input goes. Lease times use the database clock, so hosts
-// agree on expiry.
 function leaseExpiry(leaseMs: number) {
   return sql`now() + ${leaseMs}::integer * interval '1 millisecond'`;
 }
 
-// A time `ms` after now, on the database clock.
 function afterMs(ms: number) {
   return sql`now() + ${Math.ceil(ms)}::bigint * interval '1 millisecond'`;
 }
 
-/** The Turn is not waiting out a retry backoff. */
 export function pastNotBefore() {
   return or(
     isNull(juniorTurns.notBefore),
@@ -258,13 +199,9 @@ function leaseFence(lease: TurnLease) {
   );
 }
 
-/**
- * Inserts a queued Turn. It sends no wake: the caller publishes the Turn
- * after its transaction commits, so a worker can claim it.
- */
 export async function createTurn(
   { executor }: Pick<EngineContext, "executor">,
-  args: { conversationId: string; priority: number },
+  args: { threadId: string; priority: number },
 ): Promise<Turn> {
   const turnId = randomUUID();
   await executor
@@ -274,34 +211,23 @@ export async function createTurn(
   return { turnId, state: "queued" };
 }
 
-/**
- * Why a Turn failed: where it stopped, a short fixed label for why, such as
- * the kind of a failed model request, and the host's reference to the
- * failure.
- */
 export type TurnFailure = {
   failureCode: TurnFailureCode;
   failureReason?: string;
   eventId?: string;
 };
 
-/** A Turn with the facts that `reconcileTurn` needs, and its failure. */
 export type TurnRecord = Turn & {
-  conversationId: string;
+  threadId: string;
   failureCode: TurnFailureCode | null;
   failureReason: string | null;
   failureEventId: string | null;
-  /** For a `model_failed` Turn, the shortened provider message. */
   endReason: string | null;
-  /** When the Turn started running. Null if it never ran. */
   startedAt: Date | null;
-  /** When the Turn ended. Null while it's queued or running. */
   endedAt: Date | null;
-  /** The time that its steps ran, without waits and queue time. */
   activeMs: number;
 };
 
-/** Finds a Turn by id. Undefined when it does not exist. */
 export async function findTurn(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -311,7 +237,7 @@ export async function findTurn(
     .select({
       turnId: juniorTurns.id,
       state: juniorTurns.state,
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       failureCode: juniorTurns.failureCode,
       failureReason: juniorTurns.failureReason,
       failureEventId: juniorTurns.failureEventId,
@@ -325,9 +251,6 @@ export async function findTurn(
   return turn;
 }
 
-// The columns that add `usage` to the Turn's discarded usage, for the fenced
-// update that releases or ends the Turn. Only the lease holder writes them,
-// so it can read and add here instead of in SQL.
 async function discardedUsageUpdate(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
@@ -347,13 +270,9 @@ async function discardedUsageUpdate(
   };
 }
 
-/**
- * Finds the Turn of a Conversation that has not ended: the running Turn, else
- * the next queued Turn by priority and age.
- */
 export async function findOpenTurn(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Turn | undefined> {
   const [turn] = await executor
     .db()
@@ -361,7 +280,7 @@ export async function findOpenTurn(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.state, ["queued", "running"]),
       ),
     )
@@ -370,37 +289,28 @@ export async function findOpenTurn(
   return turn;
 }
 
-/** A Turn that has not ended, with the group key of its inputs. */
 export type OpenTurn = Turn & {
   groupKey: string;
-  /** The Source of its first input. Core passes it to the host's rules. */
   source: TurnSource;
-  /** True once any step of the Turn has been claimed. */
   started: boolean;
-  /** Where a waiting Turn's step stopped, else null. */
   waitKind: TurnWaitKind | null;
-  /** True when its inputs are interrupts or steers, not deferred input. */
   interrupt: boolean;
 };
 
-/**
- * Finds the Turns of a Conversation that can still take inputs, in run order:
- * those that have not ended, less a running Turn that another Turn
- * supersedes. A waiting Turn is in it, so an input of its group can join it.
- */
 export async function findOpenTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<OpenTurn[]> {
-  // Grouping by group key gives one row per Turn, because a database
-  // constraint keeps the inputs of a Turn on one group key.
   const rows = await executor
     .db()
     .select({
       turnId: juniorTurns.id,
       state: juniorTurns.state,
       groupKey: juniorTurnInbox.groupKey,
-      source: sql<TurnSource>`(array_agg(${juniorTurnInbox.source} order by ${juniorTurnInbox.createdAt}))[1]`,
+      source:
+        sql<TurnSource>`(array_agg(${juniorTurnInbox.source} order by ${juniorTurnInbox.createdAt}))[1]`.mapWith(
+          juniorTurnInbox.source,
+        ),
       waitKind: juniorTurns.waitKind,
       interrupt: sql<boolean>`bool_or(${juniorTurnInbox.delivery} <> 'defer')`,
       stepSeq: juniorTurns.stepSeq,
@@ -410,7 +320,7 @@ export async function findOpenTurns(
     .innerJoin(juniorTurnInbox, eq(juniorTurnInbox.turnId, juniorTurns.id))
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.threadId, threadId),
         or(
           inArray(juniorTurns.state, ["queued", "waiting"]),
           and(
@@ -428,8 +338,6 @@ export async function findOpenTurns(
   }));
 }
 
-// A Turn that `supersedeTurn` moved behind another Turn. It ends at its next
-// commit or release instead of queuing again.
 async function isSuperseded(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -442,13 +350,6 @@ async function isSuperseded(
   return rows.length > 0;
 }
 
-/**
- * Makes way for a Turn that supersedes this one. Call it under the
- * Conversation lock. A queued Turn has no step in flight, so it ends now and
- * moves `lease_epoch`. A running Turn moves behind the new Turn, and
- * `commitStep` or `releaseTurn` ends it, so the step's work is kept, unless
- * its last tool calls ask to wait. True when the Turn ended now.
- */
 export async function supersedeTurn(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -468,13 +369,6 @@ export async function supersedeTurn(
   return ended.length > 0;
 }
 
-/**
- * Claims a Turn to run its next step: the Conversation's next queued Turn
- * past its `not_before`, or a running Turn whose lease expired, so a wake
- * after a crash resumes it. Any other Turn gets undefined, so a Conversation
- * runs one Turn at a time, in order. Each claim moves `lease_epoch` and
- * `attempts` under the Conversation lock. Its lease ends `leaseMs` later.
- */
 export async function claimTurn(
   {
     executor,
@@ -511,7 +405,6 @@ export async function claimTurn(
               eq(juniorTurns.state, "queued"),
               pastNotBefore(),
               notExists(turnAhead({ executor })),
-              // So what the end work writes comes before this Turn.
               notExists(endWorkPending({ executor })),
             ),
             and(
@@ -524,7 +417,7 @@ export async function claimTurn(
       .returning({
         turnId: juniorTurns.id,
         leaseEpoch: juniorTurns.leaseEpoch,
-        conversationId: juniorTurns.conversationId,
+        threadId: juniorTurns.threadId,
         stepSeq: juniorTurns.stepSeq,
         attempts: juniorTurns.attempts,
         resumedFrom: sql<
@@ -532,10 +425,8 @@ export async function claimTurn(
         >`coalesce(${juniorTurns.resumedWaitReasons}, '[]'::jsonb)`,
         resumed: sql<boolean>`${juniorTurns.resumedWaitReasons} is not null`,
       });
-  // Under the lock, the state before the claim is the one the claim sees.
-  // Only an expired lease lets a claim take a running Turn.
   const claimed = await executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       const [before] = await executor
         .db()
         .select({ state: juniorTurns.state })
@@ -550,10 +441,6 @@ export async function claimTurn(
   return claimed;
 }
 
-/**
- * Checks without a write that the lease still holds: the Turn runs under the
- * caller's `lease_epoch`. False after a cancel or a takeover.
- */
 export async function holdsLease(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
@@ -566,25 +453,18 @@ export async function holdsLease(
   return rows.length > 0;
 }
 
-/** A step that adds messages to the history and goes on or ends. */
 type CommittableStep = Exclude<
   StepResult,
-  { outcome: "failed" | "failed_after_batch" | "compacted" }
+  { outcome: "failed" | "failed_after_batch" | "history_replaced" }
 >;
 
-/**
- * Commits a step in one transaction: the prompt's new messages and read
- * inputs, the step's messages, `afterReply` and facts, an outbox row per new
- * reply and the `discarded` usage. A continuing Turn queues again. `batch`:
- * a superseded Turn keeps its lease for the tool calls of its reply.
- * Undefined, with no write, on a lost lease.
- */
 export async function commitStep(
   {
     executor,
     recordTurnEnd,
-  }: Pick<EngineContext, "executor" | "recordTurnEnd">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+    recordTurnsChanged,
+  }: Pick<EngineContext, "executor" | "recordTurnEnd" | "recordTurnsChanged">,
+  turn: TurnLease & { threadId: string; stepSeq: number },
   step: CommittableStep,
   prompt: PromptMessage[],
   afterReply: UserMessage[],
@@ -607,14 +487,12 @@ export async function commitStep(
     stepSeq: sql`${juniorTurns.stepSeq} + 1`,
     attempts: 0,
     ...LEASE_ENDED,
-    // A clear holds until a tool batch asks to wait, as any step before it
-    // can run while the clear lands.
     ...("wait" in step ? { clearedWaitReasons: null } : undefined),
     resumedWaitReasons: null,
     updatedAt: sql`now()`,
   };
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       const next = {
         ...nextStep,
         ...(await discardedUsageUpdate({ executor }, turn, discarded)),
@@ -635,7 +513,7 @@ export async function commitStep(
           : undefined;
       const fence = and(
         leaseFence(turn),
-        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.threadId, turn.threadId),
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows =
@@ -656,21 +534,14 @@ export async function commitStep(
                       ...next,
                       state: "waiting",
                       waitReasons: wait.reasons,
-                      // On the database clock, which `waitExpired` compares
-                      // it to. A wait with no end never passes it.
                       waitUntil:
                         wait.untilMs === undefined
                           ? sql`'infinity'::timestamptz`
                           : afterMs(wait.untilMs - Date.now()),
-                      waitKind:
-                        step.outcome === "waiting_before_request"
-                          ? "before_request"
-                          : "tool_call",
+                      waitKind: "tool_call",
                     }
                   : {
                       ...next,
-                      // The invocation keeps the lease to run the batch,
-                      // and the batch's step starts its active time now.
                       ...(outcome === "batch"
                         ? {
                             leaseOwner: sql`${juniorTurns.leaseOwner}`,
@@ -688,7 +559,7 @@ export async function commitStep(
       }
       await appendTurnHistory(
         executor,
-        turn.conversationId,
+        turn.threadId,
         turn.turnId,
         [
           ...promptHistoryEntries(turn, prompt),
@@ -706,20 +577,15 @@ export async function commitStep(
         await recordTurnEnd({ executor }, turn);
       }
       if (wait) {
-        return { cancelled: await cancelOlderWaits({ executor }, turn, wait) };
+        const cancelled = await cancelOlderWaits({ executor }, turn, wait);
+        await recordTurnsChanged({ executor }, turn.threadId);
+        return { cancelled };
       }
-      // A wait that cleared before its commit queues the Turn instead.
       return outcome === "waiting" ? "continue" : outcome;
     }),
   );
 }
 
-/**
- * A completed step ends the Turn, and a waiting step makes it wait, only when
- * the commit reads every unread input. The scheduler can add an input after
- * the step read them, and the Conversation lock keeps more out until the
- * commit ends. A step that missed one continues, so the next step answers it.
- */
 async function commitOutcome(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -732,32 +598,16 @@ async function commitOutcome(
         entry.source === "input" ? entry.inputIds : [],
       ),
     );
-    // A wait before the model request read no input, so its inputs stay
-    // unread for the step after the wait.
-    const readAll =
-      step.outcome === "waiting_before_request" ||
-      (await findUnreadInputs({ executor }, turnId)).every((input) =>
-        read.has(input.inputId),
-      );
-    if (
-      readAll &&
-      // A newer input replaced a superseded Turn, so it ends instead of a
-      // wait before its request. A wait that its last tool calls ask for
-      // still holds, and the newer Turn runs first.
-      (step.outcome !== "waiting_before_request" ||
-        !(await isSuperseded({ executor }, turnId)))
-    ) {
+    const readAll = (await findUnreadInputs({ executor }, turnId)).every(
+      (input) => read.has(input.inputId),
+    );
+    if (readAll) {
       return step.outcome === "completed" ? "completed" : "waiting";
     }
   }
-  // A superseded Turn's unread inputs stay on it and are dropped, so its
-  // final reply is the last answer that it gives. The tool calls of its last
-  // reply still run first, so the next Turn reads their results.
   if (await isSuperseded({ executor }, turnId)) {
     return opensToolBatch(step) ? "batch" : "superseded";
   }
-  // A final reply that missed an input commits with its outbox row, and the
-  // next step answers the input.
   return "continue";
 }
 
@@ -772,31 +622,22 @@ function opensToolBatch(step: CommittableStep): boolean {
   );
 }
 
-function compactionEventKey(turnId: string, stepSeq: number): string {
-  return `compaction:${turnId}:${stepSeq}`;
+function historyReplacementEventKey(turnId: string, stepSeq: number): string {
+  return `history_replacement:${turnId}:${stepSeq}`;
 }
 
-/**
- * Commits a compacted step in one transaction: stores `replacement` when the
- * History version is still `historyVersion`, and queues the Turn's next step.
- * When another replacement came first, it queues the same step again with no
- * write, as a used attempt. A superseded Turn ends instead, as at a commit.
- * Undefined, with no write, when the lease is lost.
- */
-export async function commitCompaction(
+export async function commitHistoryReplacement(
   { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+  turn: TurnLease & { threadId: string; stepSeq: number },
   replacement: HistoryReplacement,
   historyVersion: number,
 ): Promise<"continue" | "requeued" | "superseded" | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, turn.conversationId, async () => {
-      const cursor = await readEventCursor(executor, turn.conversationId);
+    withThreadEventLock(executor, turn.threadId, async () => {
+      const cursor = await readEventCursor(executor, turn.threadId);
       const current = cursor.historyVersion === historyVersion;
       const superseded = await isSuperseded({ executor }, turn.turnId);
       const released = {
-        // A conflict runs the same step again and keeps its attempts, so a
-        // host whose replacements keep conflicting runs out of attempts.
         stepSeq: sql`${juniorTurns.stepSeq} + ${current ? 1 : 0}`,
         attempts: current ? 0 : sql`${juniorTurns.attempts}`,
         ...LEASE_ENDED,
@@ -804,7 +645,7 @@ export async function commitCompaction(
       };
       const fence = and(
         leaseFence(turn),
-        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.threadId, turn.threadId),
         eq(juniorTurns.stepSeq, turn.stepSeq),
       );
       const rows = superseded
@@ -819,11 +660,10 @@ export async function commitCompaction(
         return undefined;
       }
       if (current) {
-        // A superseded Turn keeps the step's work, as `commitStep` does.
-        await replaceAgentHistory(executor, turn.conversationId, cursor, {
+        await replaceAgentHistory(executor, turn.threadId, cursor, {
           replacement,
           turnId: turn.turnId,
-          idempotencyKey: compactionEventKey(turn.turnId, turn.stepSeq),
+          idempotencyKey: historyReplacementEventKey(turn.turnId, turn.stepSeq),
         });
       }
       if (superseded) {
@@ -834,12 +674,6 @@ export async function commitCompaction(
   );
 }
 
-/**
- * Ends a running Turn as failed, with the reason and the failure details.
- * `discarded` is the usage of the model reply that the step drops. False when
- * the lease is lost. The engine calls it through `endFailedTurn`, which also
- * moves the Turn's late inputs, `handedBack`.
- */
 export async function failTurn(
   { executor }: Pick<EngineContext, "executor">,
   lease: TurnLease,
@@ -864,23 +698,16 @@ export async function failTurn(
   return ended.length > 0;
 }
 
-/**
- * Queues a running Turn again after its invocation failed, so a retry can
- * claim the step, at once or `delayMs` later. The failed attempt still
- * counts. A Turn that another Turn supersedes ends instead, like at a commit.
- * `discarded` is the usage of the failed model reply that the retry drops.
- * Returns the Turn's new state, or undefined when the lease is lost.
- */
 export async function releaseTurn(
   { executor }: Pick<EngineContext, "executor">,
-  lease: TurnLease & { conversationId: string },
+  lease: TurnLease & { threadId: string },
   {
     discarded,
     delayMs,
   }: { discarded?: AgentTurnUsage | undefined; delayMs?: number } = {},
 ): Promise<TurnState | undefined> {
   return executor.transaction(() =>
-    withConversationEventLock(executor, lease.conversationId, async () => {
+    withThreadEventLock(executor, lease.threadId, async () => {
       const released = {
         ...(await discardedUsageUpdate({ executor }, lease, discarded)),
         ...LEASE_ENDED,

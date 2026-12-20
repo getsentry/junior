@@ -12,7 +12,7 @@ import {
   fakeModelClient,
 } from "../fixtures/model-stream";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   sendTool,
   signInCallReply,
   startTurnEngine,
@@ -25,11 +25,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Core reports each step's facts and each wake's outcome to the host in
-// neutral terms. The host's names for them are in
-// turn-failure-capture.test.ts.
-
-// A lease whose step reaches its deadline 300 ms after the invocation starts.
 const DEADLINE_LEASE_MS = STEP_DEADLINE_BUFFER_MS + 300;
 const OTHER = "identity:other";
 
@@ -43,7 +38,6 @@ afterEach(async () => {
   await engine.close();
 });
 
-/** A tool like `send` named `name`, which runs alone when `sequential`. */
 function namedTool(name: string, sequential = false): ToolDefinition {
   return sequential
     ? { ...sendTool([]), name, sequential }
@@ -64,7 +58,6 @@ function callsReply(names: string[]) {
 const text = (reply: string) =>
   createAssistantMessage({ type: "text", text: reply });
 
-/** A model request that the deadline cuts off. */
 const cutOff = (): Step => ({
   client: fakeModelClient([
     { type: "text", text: "Too late.", waitFor: "abort" },
@@ -213,7 +206,6 @@ describe("the outcome of a wake", () => {
                 leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
               })
               .where(eq(juniorTurns.id, engine.turnId));
-            // The request runs until the lease check aborts it.
             return waiting.complete(request, signal);
           },
         },
@@ -238,10 +230,8 @@ describe("the outcome of a wake", () => {
       channelId: "C123",
       visibility: "public",
     } as const;
-    // Another person's input waits behind the first Turn, and takes its own
-    // Turn in the same wake once the first Turn fails.
     await appendInput(engine.engineCtx, {
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       actorIdentityId: OTHER,
       groupKey: turnGroupKey(OTHER, source),
       payload: { text: "Something else." },
@@ -253,8 +243,6 @@ describe("the outcome of a wake", () => {
       delivery: "defer",
     });
 
-    // The failed Turn's end work finishes while the wake goes on, so the
-    // later Turn starts in it.
     engine.engineCtx.reportTurnEnded = async (ended) => {
       engine.turnEnds.push(ended);
       await markEndWorkDone(engine.engineCtx, ended.turnId);

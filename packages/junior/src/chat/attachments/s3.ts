@@ -1,17 +1,11 @@
 import { AwsClient } from "aws4fetch";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { rangeHeader, type AttachmentStorage } from "./storage";
 import { mapBounded } from "@/fan-out";
 import type { S3StorageConfig } from "@/config";
 
-// S3 objects that one delete removes at once.
 const S3_DELETE_CONCURRENCY = 8;
 
-/**
- * Path-style object URL. Local S3 servers and AWS S3 both accept it.
- *
- * URL parsing removes `.` and `..` segments, also in `%2e` form. A key with
- * such a segment would address a different object, so reject it.
- */
 function objectUrl(config: S3StorageConfig, key: string): string {
   const endpoint = config.endpoint.replace(/\/+$/, "");
   const segments = key.split("/");
@@ -22,32 +16,21 @@ function objectUrl(config: S3StorageConfig, key: string): string {
   return `${endpoint}/${encodeURIComponent(config.bucket)}/${path}`;
 }
 
-/**
- * Read a small S3 response body to the end so the connection is released.
- *
- * Error and empty bodies are small. `body.cancel()` can hang under the test
- * HTTP interceptor, so read the body instead.
- */
 async function drain(response: Response): Promise<void> {
   await response.arrayBuffer();
 }
 
-/** Throw on a failed S3 response, and release the response body. */
 async function expectOk(response: Response, operation: string): Promise<void> {
   await drain(response);
   if (!response.ok) {
-    // Do not put the key or the S3 error body in the message. Both can
-    // contain user filenames.
     throw new Error(`S3 ${operation} failed with status ${response.status}`);
   }
 }
 
-/** Presigned URL lifetime in whole seconds, at least one. */
 function expiresInSeconds(expiresAtMs: number): string {
   return String(Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000)));
 }
 
-/** Store private conversation attachments in an S3-compatible bucket. */
 export function createS3AttachmentStorage(
   config: S3StorageConfig,
 ): AttachmentStorage {
@@ -57,8 +40,6 @@ export function createS3AttachmentStorage(
     secretAccessKey: config.secretAccessKey,
     service: "s3",
   });
-  // aws4fetch retries with the same body, but a stream can be read only
-  // once. The attachment store retries a write with a fresh body instead.
   const writeClient = new AwsClient({
     accessKeyId: config.accessKeyId,
     region: config.region,
@@ -72,8 +53,6 @@ export function createS3AttachmentStorage(
       const response = await writeClient.fetch(objectUrl(config, input.key), {
         body: input.body,
         headers: {
-          // A single S3 PUT needs the length before the body. A stream
-          // cannot be hashed before it is sent, so the payload is unsigned.
           "content-length": String(input.bytes),
           "content-type": input.contentType,
           "x-amz-content-sha256": "UNSIGNED-PAYLOAD",
@@ -90,11 +69,8 @@ export function createS3AttachmentStorage(
       );
       const browserHeaders = {
         "content-type": input.contentType,
-        // Write the key once. A sent file cannot change after the check.
         "if-none-match": "*",
       };
-      // Sign the size and type headers too. S3 then rejects a PUT of any
-      // other size or type. The browser sends `content-length` itself.
       const signed = await client.sign(url.toString(), {
         aws: { allHeaders: true, signQuery: true },
         headers: { ...browserHeaders, "content-length": String(input.bytes) },
@@ -112,7 +88,6 @@ export function createS3AttachmentStorage(
         "X-Amz-Expires",
         expiresInSeconds(input.expiresAtMs),
       );
-      // Sign only the host, so a fetch with no extra headers is valid.
       const signed = await client.sign(url.toString(), {
         aws: { signQuery: true },
         method: "GET",
@@ -131,7 +106,6 @@ export function createS3AttachmentStorage(
       if (!response.ok) {
         await expectOk(response, "get");
       }
-      // A server that ignores the range sends the whole object with 200.
       if (range && response.status !== 206) {
         await drain(response);
         throw new Error(
@@ -147,7 +121,6 @@ export function createS3AttachmentStorage(
           const response = await client.fetch(objectUrl(config, key), {
             method: "DELETE",
           });
-          // S3 returns 204 for a missing key. Some local servers return 404.
           if (response.status === 404) {
             await drain(response);
             return;

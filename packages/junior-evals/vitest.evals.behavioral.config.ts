@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import DefaultEvalReporter from "vitest-evals/reporter";
 import path from "node:path";
 import { loadJuniorTestEnvFiles } from "../junior/tests/fixtures/env";
+import { artifactsSuite } from "./src/suites/artifacts";
 import { codingSuite } from "./src/suites/coding";
 import { googleSuite } from "./src/suites/google";
 import { memorySuite } from "./src/suites/memory";
@@ -14,8 +15,6 @@ const juniorPackageRoot = path.resolve(__dirname, "../junior");
 const workspaceRoot = path.resolve(__dirname, "../..");
 const evalsPackageRoot = __dirname;
 const pluginApiPackageRoot = path.resolve(__dirname, "../junior-plugin-api");
-// Leave room for harness cleanup and rubric judging after a reply reaches its
-// separate 60-second behavior budget.
 const EVAL_TEST_TIMEOUT_MS = 120_000;
 const evalReportPath = path.resolve(
   evalsPackageRoot,
@@ -29,23 +28,14 @@ loadJuniorTestEnvFiles({
 });
 
 process.env["JUNIOR_SECRET"] = "junior-test-secret";
-// Run agent Turns on Luna at high reasoning to keep eval cost down. Prod
-// defaults to Opus; set AI_MODEL to eval another model. `||=` because
-// apps/example/.env.example sets both to an empty string.
 process.env["AI_MODEL"] ||= "openai/gpt-6-luna";
 process.env["AI_REASONING_LEVEL"] ||= "high";
-// Embed with the model that production configures, so meaning search ranks
-// as it does there.
 process.env["AI_EMBEDDING_MODEL"] ||= "voyage/voyage-4-lite";
 process.env["JUNIOR_BASE_URL"] ??= "https://junior.example.com";
-// The agent test fixture calls the heartbeat route with this secret.
 process.env["JUNIOR_SCHEDULER_SECRET"] ??= "junior-test-scheduler-secret";
-// The agent test fixture mocks Vercel Blob, which stores attachments. Pin the
-// provider so the S3 defaults in apps/example/.env.example do not apply.
 process.env["JUNIOR_ATTACHMENT_STORAGE_PROVIDER"] = "vercel-blob";
 process.env["BLOB_READ_WRITE_TOKEN"] = "vercel_blob_rw_evalstore_secret";
 process.env["JUNIOR_STATE_ADAPTER"] = "redis";
-// The agent test fixture signs GitHub webhooks with this secret.
 process.env["GITHUB_WEBHOOK_SECRET"] ??= "junior-test-github-webhook-secret";
 process.env["JUNIOR_STATE_KEY_PREFIX"] ??=
   `junior:eval-behavioral:${randomUUID()}`;
@@ -66,14 +56,12 @@ const resolve = {
       "src/index.ts",
     ),
   },
-  // Vite 8 resolves tsconfig `paths` natively here:
-  // https://vite.dev/config/shared-options.html#resolve-tsconfigpaths
-  // The aliases above keep workspace package internals on source instead of package dist.
   tsconfigPaths: true,
 };
 
 const projectTest = {
   environment: "node",
+  execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
   provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
@@ -94,24 +82,17 @@ const projectTest = {
   testTimeout: EVAL_TEST_TIMEOUT_MS,
 } satisfies InlineConfig;
 
-// The behavioral directory of the coding suite. See `src/suites/coding.ts`.
+const artifactsSuiteRoot = "evals/artifacts";
 const codingSuiteRoot = "evals/coding";
-// The directory of the Google suite. See `src/suites/google.ts`.
 const googleSuiteRoot = "evals/google";
-// The directory of the memory suite. See `src/suites/memory.ts`.
 const memorySuiteRoot = "evals/memory";
-// The directory of the Sentry suite. See `src/suites/sentry.ts`.
 const sentrySuiteRoot = "evals/sentry";
-// The directory of the skills suite. See `src/suites/skills.ts`.
 const skillsSuiteRoot = "evals/skills";
 
 export default defineConfig({
   resolve,
   test: {
     fileParallelism: false,
-    // Projects do not extend this config, so these global setups run one
-    // time and every project reads what they provide. Roach starts first, so
-    // the eval global setup already uses its proxy (`roach.json`).
     globalSetup: [
       "@sentry/roach/vitest",
       path.resolve(__dirname, "global-setup.ts"),
@@ -125,17 +106,26 @@ export default defineConfig({
         test: {
           ...projectTest,
           name: "behavioral",
-          // Behavioral quality cases. Strict suites have their own configs.
           include: ["evals/**/*.eval.ts"],
           exclude: [
             "evals/guardian/**",
             "evals/integration/**",
+            `${artifactsSuiteRoot}/**`,
             `${codingSuiteRoot}/**`,
             `${googleSuiteRoot}/**`,
             `${memorySuiteRoot}/**`,
             `${sentrySuiteRoot}/**`,
             `${skillsSuiteRoot}/**`,
           ],
+        },
+      },
+      {
+        resolve,
+        test: {
+          ...projectTest,
+          ...artifactsSuite,
+          provide: { ...projectTest.provide, ...artifactsSuite.provide },
+          include: [`${artifactsSuiteRoot}/**/*.eval.ts`],
         },
       },
       {

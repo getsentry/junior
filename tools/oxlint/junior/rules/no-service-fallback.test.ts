@@ -22,8 +22,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
        return args.name ?? fallback;
      }`,
     `export function render({ formatLabel }) { return formatLabel; }`,
-    // A formatter prop with a default formatter of the same module
-    // (ActivityChart.tsx).
     `export function formatCategoryLabel(label) { return label.toUpperCase(); }
      export function Axis(props) {
        const formatLabel = props.formatLabel ?? formatCategoryLabel;
@@ -31,7 +29,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
      }`,
     `function defaultLabel(value) { return String(value); }
      export function label(options) { return options.label || defaultLabel; }`,
-    // A replacer helper of the same module (request-prefix-attributes.ts).
     `function withoutCacheControl(key, value) {
        return key === "cache_control" ? undefined : value;
      }
@@ -39,8 +36,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
        return JSON.stringify(value, replacer);
      }
      export const hash = (value) => hashJson(value);`,
-    // A table, or a subquery over it, that the helper reads columns from
-    // (junior/src/chat/memory/embedding.ts).
     `import { juniorMemoryEmbeddings } from "./schema";
      export function sameModel(embedding, columns = juniorMemoryEmbeddings) {
        return and(
@@ -56,7 +51,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
   ],
   invalid: [
     {
-      // getsentry/junior#3111 review: "whys this an optional dep?"
       code: `import { recordSandboxPolicyDenied } from "./audit";
         export async function deny(input, deps = {}) {
           await (deps.recordPolicyDenied ?? recordSandboxPolicyDenied)(input);
@@ -64,7 +58,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
       errors: fallback,
     },
     {
-      // getsentry/junior#3523 review: an async function of the same module.
       code: `async function recordSandboxAuthRequired(input) {
           await setSignal(input);
         }
@@ -103,7 +96,6 @@ new RuleTester().run("no-service-fallback", noServiceFallbackRule, {
       errors: fallback,
     },
     {
-      // getsentry/junior#3404: a queue service with methods.
       code: `import { conversationWorkQueue } from "./queue";
         export async function enqueue(options, message) {
           const queue = options.conversationWorkQueue ?? conversationWorkQueue;

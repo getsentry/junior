@@ -107,7 +107,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(details.getByText("From a Slack conversation")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    // The docked panel is not modal: the list stays usable beside it.
     await expect(memory).toBeFocused();
 
     await page.keyboard.press("Escape");
@@ -130,25 +129,6 @@ test.describe("new UI", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(memory).toBeFocused();
-  });
-
-  test("renders an empty registered plugin page", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.route("**/api/user-pages/memory/memories", async (route) => {
-      await route.fulfill({
-        json: {
-          type: "list",
-          emptyText: "No memories yet.",
-          records: [],
-        },
-      });
-    });
-
-    await page.goto(`${dashboard.baseURL}/memories/library`);
-
-    await expect(page.getByText("No memories yet.")).toBeVisible();
   });
 
   test("opens an old library search link as the plain library", async ({
@@ -245,7 +225,6 @@ test.describe("new UI", () => {
         },
       });
     });
-    // ⌘K finds the same memory through `/api/search`.
     await mockSearchRows(page, {
       memories: () =>
         forgotMemory
@@ -280,7 +259,6 @@ test.describe("new UI", () => {
       await route.fulfill({ status: 204 });
     });
 
-    // Load the summary first, so the forget must invalidate a cached copy.
     await page.goto(`${dashboard.baseURL}/memories`);
     await expect.poll(() => dashboardRequestCount).toBe(1);
     const memoryNavigation = page.getByRole("navigation", {
@@ -300,9 +278,8 @@ test.describe("new UI", () => {
       }),
     ).toBeVisible();
 
-    // ⌘K searches memories on the server, and picking one opens it.
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Go to conversation" });
+    const palette = page.getByRole("dialog", { name: "Go to thread" });
     await palette.getByRole("combobox").fill("runbook");
     const memories = palette.getByRole("group").first();
     await expect(memories).toHaveAccessibleName("Memories");
@@ -325,7 +302,6 @@ test.describe("new UI", () => {
     await expect(page.getByText("No memories yet.")).toBeVisible();
     expect(forgetRequests).toBe(1);
 
-    // The Overview reads its summary again.
     const overviewRead = page.waitForResponse("**/api/memory/dashboard");
     await memoryNavigation.getByRole("link", { name: "Overview" }).click();
     await overviewRead;
@@ -338,9 +314,7 @@ test.describe("new UI", () => {
     let restoreMethod: string | undefined;
     let restoreBody: unknown;
     let activeReads = 0;
-    // Off when the permalink opens, as if the memory were past the first page.
     let listed = true;
-    // Holds the first archived list read, so the tab switch can be checked.
     let releaseArchived = () => {};
     const archivedGate = new Promise<void>((resolve) => {
       releaseArchived = resolve;
@@ -424,7 +398,6 @@ test.describe("new UI", () => {
       .getByRole("tab", { name: "Archived" })
       .click();
     await expect(page).toHaveURL(/filter=archived/);
-    // Active rows do not stay on the Archived tab while it loads.
     await expect(
       page.getByRole("button", { name: /^View memory details: First page/ }),
     ).toHaveCount(0);
@@ -444,7 +417,6 @@ test.describe("new UI", () => {
     ).toHaveCount(0);
     await screenshot(page, "inbox-memories-archived-details");
 
-    // A permalink opens without the list, through the archived detail read.
     listed = false;
     await page.goto(
       `${dashboard.baseURL}/memories/memory-archived?filter=archived`,

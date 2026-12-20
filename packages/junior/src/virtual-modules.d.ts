@@ -1,4 +1,3 @@
-/** Virtual module injected by juniorNitro() at build time. */
 declare module "#junior/config" {
   import type { PluginCatalogConfig } from "@/chat/plugins/types";
   import type { JuniorDashboardOptions } from "@/app";
@@ -15,6 +14,7 @@ declare module "#junior/config" {
   }
 
   export const botName: string;
+  export const botSlackName: string;
   export const createDashboardApp:
     | ((options: VirtualDashboardOptions) => {
         fetch(request: Request): Promise<Response> | Response;
@@ -27,7 +27,6 @@ declare module "#junior/config" {
   export const pluginRuntimeRegistrations: string[];
 }
 
-/** System prompt table rendered by juniorNitro() at build time. */
 declare module "#junior/system-prompts" {
   import type { SystemPromptTable } from "@/chat/system-prompt-table";
 

@@ -1,10 +1,3 @@
-/**
- * Messages of background compaction jobs.
- *
- * A message names one `compaction_requested` event. The event log holds the
- * request, and the State adapter holds the request snapshot, so the message
- * stays small.
- */
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -17,18 +10,16 @@ import { BACKGROUND_COMPACTION_QUEUE_TOPIC } from "@/chat/queue/topics";
 
 const backgroundCompactionMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     historyVersion: z.number().int().nonnegative(),
     markSeq: z.number().int().nonnegative(),
   })
   .strict();
 
-/** One background compaction job: the request that it prepares a summary for. */
 export type BackgroundCompactionMessage = z.output<
   typeof backgroundCompactionMessageSchema
 >;
 
-/** Sends background compaction jobs. Tests and evals can run them in process. */
 export interface BackgroundCompactionQueue {
   send(message: BackgroundCompactionMessage): Promise<void>;
 }
@@ -38,18 +29,17 @@ const backgroundCompactionSign = {
   schema: backgroundCompactionMessageSchema,
   signatureVersion: "v1" as const,
   parts: (message: BackgroundCompactionMessage) => [
-    message.conversationId,
+    message.threadId,
     String(message.historyVersion),
     String(message.markSeq),
   ],
 };
 
-/** Stable id of one request, for event, snapshot, and delivery dedupe. */
 export function backgroundCompactionId(
   message: BackgroundCompactionMessage,
 ): string {
   const digest = createHash("sha256")
-    .update(message.conversationId)
+    .update(message.threadId)
     .update("\0")
     .update(String(message.historyVersion))
     .update("\0")
@@ -59,7 +49,6 @@ export function backgroundCompactionId(
   return `context-compaction_${digest}`;
 }
 
-/** Check that a recent queue message came from Junior. */
 export function verifyBackgroundCompactionMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
@@ -71,7 +60,6 @@ export function verifyBackgroundCompactionMessage(
   );
 }
 
-/** Create the production background compaction queue on the app queue. */
 export function createVercelBackgroundCompactionQueue(
   app: Pick<AppContext, "config" | "queue">,
 ): BackgroundCompactionQueue {

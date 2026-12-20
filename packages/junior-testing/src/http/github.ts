@@ -1,9 +1,5 @@
 import { interceptTestGitHubChecksHttp } from "./github-checks";
 import { interceptTestGitHubCraftReleaseHttp } from "./github-craft-release";
-import {
-  interceptTestGitHubDraftsHttp,
-  resetTestGitHubDraftFixtures,
-} from "./github-drafts";
 
 const GITHUB_API_HOST = "api.github.com";
 
@@ -26,11 +22,9 @@ let nextIssueNumber = 101;
 const issues = new Map<string, EvalIssue>();
 const textEncoder = new TextEncoder();
 
-/** Reset mutable GitHub HTTP fixture state between test scenarios. */
 export function resetTestGitHubHttpFixtures(): void {
   nextIssueNumber = 101;
   issues.clear();
-  resetTestGitHubDraftFixtures();
 }
 
 function base64(input: string): string {
@@ -49,7 +43,6 @@ function base64Url(input: string): string {
     .replace(/\//g, "_");
 }
 
-// Spreading HeadersInit drops entries from a Headers instance or an array.
 function headersWithContentType(
   init: ResponseInit | undefined,
   contentType: string,
@@ -422,17 +415,9 @@ async function githubResponse(
   );
 }
 
-// Guardian reads a repository's visibility in process before it reviews a
-// GitHub write, so the bare repository route is served here too.
 const ISSUE_ROUTE =
   /^\/repos\/[^/]+\/[^/]+(?:\/issues(?:\/\d+(?:\/comments)?)?)?$/;
 
-/**
- * Serve the issue routes and the repository read to GitHub calls that run in
- * process, such as `github_createIssue`, `github_getIssue`, and Guardian's
- * visibility read. Other routes return undefined, so the caller's
- * unhandled-request rule still applies.
- */
 export async function interceptTestGitHubIssuesHttp(
   request: Request,
   upstreamUrl: URL,
@@ -446,7 +431,6 @@ export async function interceptTestGitHubIssuesHttp(
   return await githubResponse(request, upstreamUrl);
 }
 
-/** Intercept GitHub API traffic for test scenarios without shell command stubs. */
 export async function interceptTestGitHubHttp(input: {
   provider: string;
   request: Request;
@@ -463,11 +447,6 @@ export async function interceptTestGitHubHttp(input: {
     input.upstreamUrl,
   );
   if (craftRelease) return craftRelease;
-  const drafts = await interceptTestGitHubDraftsHttp(
-    input.request,
-    input.upstreamUrl,
-  );
-  if (drafts) return drafts;
   if (input.upstreamUrl.hostname !== GITHUB_API_HOST) return undefined;
   return await githubResponse(input.request, input.upstreamUrl);
 }

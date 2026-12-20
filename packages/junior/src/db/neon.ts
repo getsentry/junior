@@ -27,10 +27,6 @@ type PlainQuery = {
 
 const POOL_MAX = 10;
 
-// The WebSocket reports a failure as an `ErrorEvent`, which is not an
-// `Error`. Its `message` is often empty, and the reason is in `error`. When a
-// socket closes during the handshake, `error` is a `TypeError` with no
-// message, so its name is the only clue.
 function toWebSocketError(error: unknown, failure: string): Error {
   if (error instanceof Error) {
     return error;
@@ -53,8 +49,6 @@ function toWebSocketError(error: unknown, failure: string): Error {
   );
 }
 
-// No query waits on the failed client, so this is a warning and not an
-// exception.
 function warnWebSocketFailure(
   name: "db.pool.client.connect_failed" | "db.pool.client.failed",
   error: unknown,
@@ -68,19 +62,7 @@ function warnWebSocketFailure(
   });
 }
 
-/**
- * Sends a pool query over Neon's SQL-over-HTTP endpoint when no idle
- * WebSocket client is free.
- *
- * pg-pool reuses the newest idle client, so light polling keeps one or two
- * clients warm and the rest idle out. A parallel read batch then opens about
- * eight WebSockets, each with a new Postgres session. An HTTP query reuses the
- * proxy's cached backend connection, so the batch skips that handshake. The
- * warm path stays on WebSocket. `connect()` and transactions are unchanged.
- */
 class OverflowPool extends Pool {
-  // pg-pool takes an idle client one tick after `connect()`, so `idleCount`
-  // still includes clients that queued queries already claimed.
   private pendingAcquires = 0;
   private readonly webSocketOnly = new AsyncLocalStorage<true>();
   private readonly sql;
@@ -95,24 +77,11 @@ class OverflowPool extends Pool {
   }) {
     super({
       connectionString: args.connectionString,
-      // One function instance serves many requests at once, and they share
-      // this pool. A dashboard page load sends about ten requests, and the
-      // conversation list alone can hold three connections for seconds. With
-      // a smaller pool, the other requests wait for a free connection.
       max: POOL_MAX,
-      // Keeps clients that a burst opened warm for the next burst. Idle
-      // clients to the Neon pooler hold no Postgres backend, and neither
-      // Neon's proxy nor its PgBouncer closes them on a timer. The driver
-      // sends no keepalive, so stay under common NAT idle limits (about
-      // 350 s), which drop a silent connection without closing it.
       idleTimeoutMillis: 300_000,
-      // Keeps the client that `reconnectWhenEmpty()` opens. Alone, `min` does
-      // not keep a client open after a burst.
       min: 1,
       statement_timeout: args.statementTimeoutMs,
     });
-    // Neon's `Pool` sets its own `Client` after pg-pool reads
-    // `options.Client`, so the given class replaces it here.
     this.Client = args.Client;
     this.sql = neon(args.connectionString, { fullResults: true });
     this.dispatcher = args.dispatcher;
@@ -120,7 +89,6 @@ class OverflowPool extends Pool {
     this.on("remove", () => this.reconnectWhenEmpty());
   }
 
-  // Loose parameters satisfy every pg `query` overload.
   /* oxlint-disable typescript/no-explicit-any, typescript/no-unsafe-argument, typescript/no-unsafe-assignment -- pg overloads need loose parameters. */
   override query(input: any, values?: any, callback?: any): any {
     const query: PlainQuery | undefined =
@@ -135,8 +103,6 @@ class OverflowPool extends Pool {
     }
     const params: unknown[] = values ?? query.values ?? [];
     /* oxlint-enable typescript/no-explicit-any, typescript/no-unsafe-argument, typescript/no-unsafe-assignment */
-    // An empty pool opens its first client inline, as before, so the warm
-    // path stays on WebSocket.
     if (
       this.webSocketOnly.getStore() ||
       this.idleCount > this.pendingAcquires ||
@@ -148,15 +114,7 @@ class OverflowPool extends Pool {
     return this.queryHttp(query, params);
   }
 
-  // A new WebSocket client costs about as much as an HTTP query on its own,
-  // and much more when a batch opens several at once. So the overflowed query
-  // stays on HTTP, and a new client opens for the next batch. Idle clients
-  // still close on the idle timeout.
   private growInBackground() {
-    // Wait until pg-pool hands over the clients that queued queries claimed,
-    // so `idleCount` is exact. With no idle client and room under `max`,
-    // `connect()` opens a client at once and counts it in `totalCount`, so
-    // checks that follow stay within `max`.
     setImmediate(() => {
       if (this.ending || this.idleCount > 0 || this.totalCount >= POOL_MAX) {
         return;
@@ -165,14 +123,7 @@ class OverflowPool extends Pool {
     });
   }
 
-  // pg-pool `min` keeps a client only when it is released into a pool that
-  // already holds `min` clients or fewer. Its idle timer does not check
-  // `min` again, so clients released while the pool was larger all close.
-  // Open one client when the last one closes. It is released into a pool of
-  // one, so it stays open. A failed connect does not emit `remove`, so it
-  // makes only one attempt.
   private reconnectWhenEmpty() {
-    // After pg-pool serves queued queries, which can open a client.
     setImmediate(() => {
       if (this.ending || this.totalCount > 0) {
         return;
@@ -181,7 +132,6 @@ class OverflowPool extends Pool {
     });
   }
 
-  // The query that needed this client already ran over HTTP.
   private openClient() {
     this.connect((error, client) => {
       if (client) {
@@ -196,7 +146,6 @@ class OverflowPool extends Pool {
     });
   }
 
-  /** Keep every pool query in `callback` on WebSocket. */
   async onWebSocket<T>(callback: () => Promise<T>): Promise<T> {
     return await this.webSocketOnly.run(true, callback);
   }
@@ -208,15 +157,11 @@ class OverflowPool extends Pool {
       client.release();
       return result;
     } catch (error) {
-      // Like pg-pool `query`: drop the client after any query error.
       client.release(error as Error);
       throw error;
     }
   }
 
-  // pg-pool calls this callback in the same step that removes the client from
-  // `idleCount`. A promise would resume later, and queries in between would
-  // count that client twice.
   private acquire(): Promise<PoolClient> {
     this.pendingAcquires++;
     return new Promise((resolve, reject) => {
@@ -235,12 +180,9 @@ class OverflowPool extends Pool {
     const fetchOptions: { dispatcher: Agent; signal?: AbortSignal } = {
       dispatcher: this.dispatcher,
     };
-    // The HTTP endpoint has no per-request statement_timeout. This abort ends
-    // the wait. Neon does not say that it cancels the query.
     if (this.statementTimeoutMs) {
       fetchOptions.signal = AbortSignal.timeout(this.statementTimeoutMs);
     }
-    // Nothing retries this request: it can carry an autocommit write.
     return await Sentry.withScope(async (scope) => {
       scope.setAttributes({ "app.db.transport": "http" });
       return await this.sql.query(query.text, params, {
@@ -253,7 +195,6 @@ class OverflowPool extends Pool {
   }
 }
 
-/** Neon-backed SQL executor with an owned connection pool lifecycle. */
 export type NeonJuniorSqlExecutor = JuniorSqlExecutor;
 
 class NeonExecutor implements NeonJuniorSqlExecutor {
@@ -296,7 +237,6 @@ class NeonExecutor implements NeonJuniorSqlExecutor {
   ): Promise<T[]> {
     const client = await this.pool.connect();
     try {
-      // A named statement uses the extended protocol, which accepts one statement only.
       const result = await client.query<QueryResultRow>({
         name: `junior_isolated_${++this.isolatedQueryId}`,
         text: statement,
@@ -389,11 +329,8 @@ class NeonExecutor implements NeonJuniorSqlExecutor {
         );
         return result.rows[0]?.locked === true;
       });
-      // DDL such as `CREATE INDEX CONCURRENTLY` can outlast an HTTP request,
-      // and only a WebSocket session's statement_timeout cancels it.
       return await this.pool.onWebSocket(callback);
     } finally {
-      // Ending the session releases the lock without replacing a migration error.
       client.release(true);
     }
   }
@@ -408,25 +345,18 @@ class NeonExecutor implements NeonJuniorSqlExecutor {
   }
 }
 
-/** Create the shared Neon-backed Junior SQL executor. */
 export function createNeonJuniorSqlExecutor(args: {
   connectionString: string;
-  /** The pg client class that opens each WebSocket connection. */
   Client: typeof Client;
   onInfo?: ((message: string) => void) | undefined;
   statementTimeoutMs?: number | false;
 }): NeonJuniorSqlExecutor {
   const { onInfo, ...poolArgs } = args;
-  // On HTTP/2, a warm socket carries many overflow queries at once.
   const dispatcher = new Agent({ allowH2: true });
   const pool = new OverflowPool({ ...poolArgs, dispatcher });
-  // An idle client can fail when the server closes it. The pool replaces the
-  // client, so this must not crash.
   pool.on("error", (error: unknown) => {
     warnWebSocketFailure("db.pool.client.failed", error, "idle client failed");
   });
-  // Messages from SQL-over-HTTP queries do not arrive. Migrations run in a
-  // transaction on a WebSocket client, so their messages do.
   if (onInfo) {
     forwardInfoMessages(pool, onInfo);
   }

@@ -44,7 +44,6 @@ async function createServiceAccountApp(): Promise<AppContext> {
           accounts: { serviceAccount: { tools: ["search"] } },
         },
       }),
-      // A REST plugin that only the shared account may use, like Vimeo.
       defineJuniorPlugin({
         manifest: {
           name: "clips",
@@ -111,7 +110,6 @@ async function startSignIn(
   return new URL(authorizationUrl);
 }
 
-/** Return from the provider with an approved sign-in, like a browser. */
 async function finishSignIn(
   app: ReturnType<typeof authenticatedApi>,
   authorization: URL,
@@ -155,7 +153,6 @@ describe("service accounts API", () => {
     const otherAdmin = authenticatedApi(appContext, OTHER_ADMIN);
     const person = authenticatedApi(appContext, PERSON);
 
-    // Whoever signs in picks the account everyone falls back to.
     expect(
       (await person.request(`${BASE_URL}/api/service-accounts`)).status,
     ).toBe(403);
@@ -173,6 +170,7 @@ describe("service accounts API", () => {
         displayName: "Docs",
         userOAuth: true,
         tools: ["search"],
+        readOnlyTools: false,
         operations: [],
         provider: "docs-mcp",
       },
@@ -184,7 +182,6 @@ describe("service accounts API", () => {
       `${BASE_URL}/api/service-accounts/docs-mcp/callback`,
     );
 
-    // Only the admin who started the sign-in can finish it.
     expect((await finishSignIn(otherAdmin, authorization)).status).toBe(400);
     const connected = await finishSignIn(admin, authorization);
     expect(connected.status).toBe(200);
@@ -197,7 +194,6 @@ describe("service accounts API", () => {
       }),
       expect.objectContaining({ connected: false, provider: "clips" }),
     ]);
-    // A sign-in is single use.
     expect((await finishSignIn(admin, authorization)).status).toBe(400);
 
     const disconnected = await admin.request(
@@ -223,7 +219,6 @@ describe("service accounts API", () => {
             authorization: request.headers.get("authorization"),
             body: await request.text(),
           });
-          // Like Vimeo: no refresh token and no expiry.
           return HttpResponse.json({
             access_token: "shared-token",
             token_type: "bearer",
@@ -268,6 +263,7 @@ describe("service accounts API", () => {
       operations: ["clips.upload"],
       provider: "clips",
       tools: [],
+      readOnlyTools: false,
       userOAuth: false,
     });
 
@@ -287,8 +283,6 @@ describe("service accounts API", () => {
 
     expect((await post("clips.upload")).status).toBe(200);
     expect(upstream).toEqual(["Bearer shared-token"]);
-    // An operation the account does not list never gets the token, and the
-    // person is not asked to connect their own account.
     expect((await post("clips.delete")).status).toBe(401);
     expect(upstream).toHaveLength(1);
     expect(handleAuthRequired).toHaveBeenCalledWith(
@@ -307,8 +301,6 @@ describe("service accounts API", () => {
             "grant_type",
           )!;
           grants.push(grant);
-          // The first token expires within the refresh window. The refreshed
-          // token reports no expiry.
           return HttpResponse.json(
             grant === "authorization_code"
               ? {

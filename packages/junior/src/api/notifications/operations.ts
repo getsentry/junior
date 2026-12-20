@@ -1,4 +1,3 @@
-/** Own the operations for the viewer's push notifications. */
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";
@@ -56,7 +55,6 @@ async function readSettings(
   };
 }
 
-/** Read the viewer's notification hours and how many browsers get them. */
 export const getNotificationSettingsOperation = defineOperation({
   name: "getNotificationSettings",
   description:
@@ -68,7 +66,6 @@ export const getNotificationSettingsOperation = defineOperation({
   api: { method: "GET", path: "/api/notifications" },
 });
 
-/** Save the viewer's notification hours. */
 export const saveNotificationScheduleOperation = defineOperation({
   name: "saveNotificationSchedule",
   description: "Save the hours when you get push notifications.",
@@ -88,7 +85,6 @@ export const saveNotificationScheduleOperation = defineOperation({
   api: { method: "PUT", path: "/api/notifications/schedule" },
 });
 
-/** Save a push subscription, so a browser gets the viewer's notifications. */
 export const savePushSubscriptionOperation = defineOperation({
   name: "savePushSubscription",
   description: "Send your push notifications to one more browser.",
@@ -111,7 +107,6 @@ export const savePushSubscriptionOperation = defineOperation({
   api: { method: "POST", path: "/api/notifications/subscriptions" },
 });
 
-/** Delete a browser's push subscription. */
 export const deletePushSubscriptionOperation = defineOperation({
   name: "deletePushSubscription",
   description: "Stop sending your push notifications to one browser.",
@@ -126,10 +121,6 @@ export const deletePushSubscriptionOperation = defineOperation({
   api: { method: "DELETE", path: "/api/notifications/subscriptions" },
 });
 
-/**
- * Send a test notification to each of the viewer's browsers. A test ignores
- * notification hours, so a user can check a device any time.
- */
 export const sendTestNotificationOperation = defineOperation({
   name: "sendTestNotification",
   description: "Send a test push notification to each of your browsers.",
@@ -146,7 +137,7 @@ export const sendTestNotificationOperation = defineOperation({
       payload: {
         body: "Notifications work on this device.",
         tag: "junior-test",
-        title: app.config.bot.userName,
+        title: app.config.bot.name,
         url: getDashboardSettingsLink(app) ?? "/",
       },
       userId: viewer.id,
@@ -156,7 +147,6 @@ export const sendTestNotificationOperation = defineOperation({
   api: { method: "POST", path: "/api/notifications/test" },
 });
 
-/** Every notification operation. */
 export const notificationOperations: readonly SignedInOperation[] = [
   getNotificationSettingsOperation,
   saveNotificationScheduleOperation,

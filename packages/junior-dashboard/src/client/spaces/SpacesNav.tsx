@@ -12,24 +12,24 @@ import {
 import {
   StatusIndicator,
   statusIndicatorState,
-} from "../conversations/StatusIndicator";
-import { paneEntryClass } from "../inbox/PaneDestinations";
+} from "../threads/StatusIndicator";
+import {
+  paneEntryClass,
+  paneSectionHeadingClass,
+} from "../inbox/PaneDestinations";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { useMemberSpacesData } from "./queries";
 import { useSpaceActions } from "./SpaceActions";
 import { spacePath } from "./spaceRoutes";
-import { ConversationIcon } from "../conversations/ConversationIcon";
+import { ThreadIcon } from "../threads/ThreadIcon";
 
-// The dialog opens only after a click, so it loads with the first open
-// instead of with every page.
 const SpaceFormDialog = lazy(() =>
   import("./SpaceFormDialog").then((module) => ({
     default: module.SpaceFormDialog,
   })),
 );
 
-/** One of the viewer's Spaces in the pane. Its context menu acts on it. */
 function SpaceNavRow(props: {
   current: boolean;
   phone?: boolean | undefined;
@@ -48,15 +48,13 @@ function SpaceNavRow(props: {
           aria-current={props.current ? "page" : undefined}
           className={cn(
             paneEntryClass(props.current ? "page" : undefined, props.phone),
-            // The row shows which Space its open menu acts on.
             !props.current && "group-data-popup-open:bg-dashboard-fill-hover",
-            // A long press opens the row menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
           data-row-menu=""
           to={spacePath(space.id)}
         >
-          <ConversationIcon
+          <ThreadIcon
             className="justify-self-center"
             iconId={space.id}
             name={space.name}
@@ -75,14 +73,8 @@ function SpaceNavRow(props: {
   );
 }
 
-/**
- * The pane's Spaces: each Space that the viewer is a member of, one click
- * away, with the state of its Conversations, and a way to create one. A
- * Space's context menu edits, archives, or leaves it.
- */
 export function SpacesNav(props: {
-  /** The Space of the open Conversation, which marks its row. */
-  conversationSpaceId?: string;
+  threadSpaceId?: string;
   phone?: boolean;
   signedIn: boolean;
 }) {
@@ -92,7 +84,7 @@ export function SpacesNav(props: {
   if (!props.signedIn) return null;
   return (
     <>
-      <h2 className="m-0 flex items-center justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted">
+      <h2 className={paneSectionHeadingClass}>
         Spaces
         <button
           aria-label="New Space"
@@ -110,7 +102,7 @@ export function SpacesNav(props: {
             <SpaceNavRow
               current={
                 pathname === spacePath(space.id) ||
-                space.id === props.conversationSpaceId
+                space.id === props.threadSpaceId
               }
               key={space.id}
               phone={props.phone}

@@ -1,56 +1,45 @@
-// The behavior that main gives a core Turn, from its Conversation's kind and
-// its requester's input. The tools, Guardian review and prompt read it.
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { promptPlatform } from "@/chat/agent/prompt";
-import { isPersonSource, turnBehavior } from "@/conversations/kind-behavior";
-import { locationSchema, type Location } from "@/conversations/location";
-import { conversationKindFromRow } from "@/conversations/sql/conversation-row";
+import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
+import { locationSchema, type Location } from "@/threads/location";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 
-/**
- * Reads the Turn's Conversation and the behavior that main gives its kind,
- * for the requester's input. A Turn with no inputs gets a runtime Turn's.
- */
-export async function readTurnConversation(
+export async function readTurnThread(
   { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   requester: { source: Source | undefined },
 ) {
   const [conversation] = await executor
     .db()
     .select({
-      kind: juniorConversations.kind,
-      location: juniorConversations.location,
-      parentConversationId: juniorConversations.parentConversationId,
-      visibility: juniorConversations.visibility,
+      kind: juniorThreads.kind,
+      location: juniorThreads.location,
+      parentThreadId: juniorThreads.parentThreadId,
+      visibility: juniorThreads.visibility,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, turn.conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.threadId, turn.threadId));
   return {
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,
-    parentConversationId: conversation?.parentConversationId ?? undefined,
+    parentThreadId: conversation?.parentThreadId ?? undefined,
     visibility: conversation?.visibility ?? undefined,
     behavior: turnBehavior({
-      kind: conversation ? conversationKindFromRow(conversation) : "thread",
-      hasParent: Boolean(conversation?.parentConversationId),
-      // As on main, only a person's Source is a person's input. The local
-      // CLI's text is an instruction, but its Turn is a runtime Turn's.
+      kind: conversation
+        ? threadKindOf(conversation.kind, conversation.parentThreadId)
+        : "thread",
+      hasParent: Boolean(conversation?.parentThreadId),
       personInput: requester.source ? isPersonSource(requester.source) : false,
     }),
   };
 }
 
-/**
- * Picks the platform of a Turn's system prompt. Main's rule picks it for the
- * modes that keep one system prompt per Conversation. A `conversation` Turn
- * replies to its Location, so its Location picks it.
- */
 export function turnPromptPlatform(
   location: Location | undefined,
   mode: PromptMode,

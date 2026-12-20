@@ -20,17 +20,16 @@ describe("guardian eval helpers", () => {
     expect(snapshot).toEqual({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:guardian-eval",
+        threadId: "local:guardian-eval",
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: "local:guardian-eval",
+          threadId: "local:guardian-eval",
         },
         userIntent: "Delete preview-18.",
       },
       input: { workspace: "preview-18" },
-      // Core persists the current message first, so it is the root's last line.
-      rootConversation: {
+      rootThread: {
         messages: [{ author: "user", text: "Delete preview-18." }],
         truncated: false,
       },
@@ -63,7 +62,7 @@ describe("guardian eval helpers", () => {
       teamId: "TGUARDIAN",
       userId: "UACTOR",
     });
-    expect(snapshot.rootConversation).toEqual({
+    expect(snapshot.rootThread).toEqual({
       messages: [
         { author: "user", text: "Check preview-42." },
         { author: "assistant", text: "preview-42 is idle." },
@@ -132,7 +131,7 @@ describe("guardian design request", () => {
     ]);
   });
 
-  it("skips the reads that a plugin lists in skipReview, as the gate does", async () => {
+  it("skips the reads that a plugin trusts the server to mark read-only, as the gate does", async () => {
     const { gateReviews } = await import("../../src/guardian-tools");
     const mcpCall = (toolName: string) =>
       proposal({

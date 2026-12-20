@@ -31,7 +31,7 @@ Slack assistant-thread guardrails:
 2. Do not invent assistant-thread identifiers from persisted state unless Slack's docs explicitly require it.
 3. Separate reply continuity from assistant-thread API eligibility. A stored root timestamp can be valid for reply threading without being valid for `assistant.threads.*`.
 4. Treat `assistant_thread_started` and `assistant_thread_context_changed` differently. Context changes can refresh prompts/context, but should not clobber a conversation-specific thread title back to a generic default.
-5. Conversation-specific thread titles should come from the earliest human message the runtime actually knows about for that thread, using the lightweight title model. Do not base titles on assistant reply text or a later follow-up.
+5. Per-thread titles should come from the earliest human message the runtime actually knows about for that thread, using the lightweight title model. Do not base titles on assistant reply text or a later follow-up.
 6. Title generation may run in parallel with the main assistant turn, but it must not delay assistant reply generation or visible reply delivery.
 7. Assistant status is best effort. Do not make Slack status writes part of the critical path for tool/model execution.
 8. If debugging a live repro through the example app, verify whether the app is executing `packages/junior/dist/*` output before trusting source edits against runtime behavior.

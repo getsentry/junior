@@ -1,17 +1,8 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
-// Upload completed Vitest artifacts, not live runtime state. Each suite has one
-// run across all shards. Keep CI gates and artifact storage independent.
 const API_URL = "https://evals.sentry.dev";
-const SUITES = [
-  "behavioral",
-  // The agent Guardian arm of the Guardian evals.
-  "guardian-agent",
-  "classifiers",
-];
-// Sentry Evals stores each request's scenarios in one transaction, so a failed
-// batch stores none of them. Vercel rejects request bodies over 4.5 MB.
+const SUITES = ["behavioral", "guardian-agent", "classifiers"];
 const BATCH_SCENARIOS = 25;
 const BATCH_BYTES = 1_000_000;
 const UPLOAD_CONCURRENCY = 4;
@@ -26,7 +17,6 @@ function scenarioFile(filename) {
   return normalized.slice(index + marker.length);
 }
 
-/** Map the Vitest assertion and its vitest-evals metadata to the API schema. */
 function scenarioResult(file, assertion) {
   const run = assertion.meta?.harness?.run;
   const evaluation = assertion.meta?.eval;
@@ -44,7 +34,6 @@ function scenarioResult(file, assertion) {
     output: run
       ? {
           result: run.output ?? evaluation?.output ?? null,
-          // Session metadata includes runtime logs. Send only the transcript.
           session: { events: run.session.events },
         }
       : (evaluation?.output ?? null),
@@ -92,12 +81,10 @@ function scenarioResult(file, assertion) {
           cost_usd: metadata?.costUsd,
         }
       : null,
-    // Sentry Evals links the case to this conversation's spans in Sentry.
-    conversation_id: run?.artifacts?.conversationId ?? null,
+    conversation_id: run?.artifacts?.threadId ?? null,
   };
 }
 
-/** Exclude intentional skips. Report file setup failures as separate errors. */
 function scenariosFromReport(report) {
   if (!Array.isArray(report.testResults)) {
     throw new Error("Expected a Vitest JSON report with testResults");
@@ -132,7 +119,6 @@ function scenariosFromReport(report) {
   });
 }
 
-/** Use PR head metadata instead of the merge commit checked out by Actions. */
 async function sourceFromEnvironment(env) {
   const event = env.GITHUB_EVENT_PATH
     ? JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"))
@@ -159,7 +145,6 @@ async function sourceFromEnvironment(env) {
   };
 }
 
-/** Bound network waits and never retry creation: the API has no idempotency key. */
 async function post(endpoint, body, apiKey) {
   const response = await fetch(`${API_URL}${endpoint}`, {
     method: "POST",
@@ -172,7 +157,6 @@ async function post(endpoint, body, apiKey) {
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) {
-    // Do not print server bodies: they can echo credentials or result content.
     throw new Error(
       `Sentry Evals POST ${endpoint} failed (HTTP ${response.status})`,
     );
@@ -180,7 +164,6 @@ async function post(endpoint, body, apiKey) {
   return response.json();
 }
 
-/** Group scenarios in order. A scenario over the byte cap goes alone. */
 function batchScenarios(scenarios) {
   const batches = [];
   let batch = [];
@@ -202,7 +185,6 @@ function batchScenarios(scenarios) {
   return batches;
 }
 
-/** Upload batches with bounded concurrency. Start no batch after a failure. */
 async function uploadScenarios(runId, scenarios, apiKey) {
   const batches = batchScenarios(scenarios);
   let next = 0;
@@ -216,7 +198,6 @@ async function uploadScenarios(runId, scenarios, apiKey) {
           { run_id: runId, scenarios: batch },
           apiKey,
         );
-        // The server ignores names that it does not know, so check the count.
         if (
           result.id !== runId ||
           result.reported !== batch.length ||
@@ -232,7 +213,6 @@ async function uploadScenarios(runId, scenarios, apiKey) {
       }
     }
   }
-  // Wait for in-flight batches, so none is still running when this fails.
   const results = await Promise.allSettled(
     Array.from(
       { length: Math.min(UPLOAD_CONCURRENCY, batches.length) },
@@ -243,7 +223,6 @@ async function uploadScenarios(runId, scenarios, apiKey) {
   if (rejected) throw rejected.reason;
 }
 
-/** Publish one suite from all its JSON artifacts. Missing keys opt out safely. */
 export async function reportEvals(suite, files, env = process.env) {
   if (!SUITES.includes(suite) || files.length === 0) {
     throw new Error(
@@ -302,7 +281,6 @@ export async function reportEvals(suite, files, env = process.env) {
     );
   }
 
-  // Re-running this command creates a new run.
   await uploadScenarios(run.id, scenarios, apiKey);
   console.log(`Uploaded ${scenarios.length} scenarios to ${url}`);
   return url;

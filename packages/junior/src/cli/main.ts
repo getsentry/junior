@@ -4,7 +4,6 @@ import { formatCliFailure } from "./failure";
 import { runCli } from "./run";
 import type { JuniorPluginSet } from "../plugins";
 
-// bin/junior.mjs loads this module and formats its own failures with this.
 export { formatCliFailure } from "./failure";
 
 const SENTRY_FLUSH_TIMEOUT_MS = 2_000;
@@ -51,6 +50,11 @@ async function runChat(
   return await mod.runChat(argv, undefined, { pluginSet });
 }
 
+async function runAcp(argv: string[]): Promise<number> {
+  const mod = await import("./acp");
+  return await mod.runAcp(argv, process.env);
+}
+
 async function runAdmin(argv: string[]): Promise<number> {
   const mod = await import("./admin");
   return await mod.runAdmin(argv, process.env);
@@ -71,24 +75,20 @@ function topLevelCommand(argv: string[]): string | undefined {
   return normalized[0];
 }
 
-/** Run the packaged CLI entrypoint with plugin command bootstrap enabled. */
 export async function runMain(
   argv: string[],
   options: { instrument?: boolean } = {},
 ): Promise<void> {
-  // Stdout carries command output. Send info and debug logs to stderr.
   console.info = console.error;
   console.debug = console.error;
-  loadCliEnvFiles();
+  const command = topLevelCommand(argv);
+  if (command !== "acp") loadCliEnvFiles();
   const instrument = options.instrument ?? true;
   if (instrument) {
     await initSentry();
   }
-  const command = topLevelCommand(argv);
-  // `admin` only needs core SQL, so it skips app plugin loading like `init`
-  // does.
   const cliPluginsModule =
-    command && command !== "init" && command !== "admin"
+    command && command !== "init" && command !== "admin" && command !== "acp"
       ? await import("./plugins")
       : undefined;
   const pluginSet = cliPluginsModule
@@ -99,6 +99,7 @@ export async function runMain(
       ? await cliPluginsModule.loadCliPluginCommands(pluginSet)
       : undefined;
   const exitCode = await runCli(argv, {
+    runAcp,
     runAdmin,
     runServiceAccount: async (serviceAccountArgv) =>
       await runServiceAccount(serviceAccountArgv, pluginSet),

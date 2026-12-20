@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
-import { getConversationWorkState } from "@/chat/task-execution/store";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
@@ -12,17 +11,18 @@ import {
   queueSlackApiError,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import {
-  createConversationWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
-  deferred,
-} from "../../fixtures/conversation-work";
+import {} from "../../fixtures/thread-work";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
 import { useAppContext } from "../../fixtures/app-context";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
+import { turnInputs } from "../../fixtures/turn-inputs";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const SIGNING_SECRET = "test-signing-secret";
 const BOT_USER_ID = "U0BOT";
@@ -91,7 +91,6 @@ describe("Slack webhook: App Home events", () => {
     const client = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
-    const queue = createConversationWorkQueueTestAdapter();
     const slackAdapter = createSlackAdapter();
     const waitUntil = client.waitUntil();
 
@@ -109,14 +108,12 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
       },
     });
 
     expect(response.status).toBe(200);
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await turnInputs(testApp())).toEqual([]);
     expect(waitUntil.pendingCount()).toBe(1);
     await waitUntil.flush();
     expect(slackApiOutbox.homeViews()).toHaveLength(1);
@@ -128,13 +125,9 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
-    const finishQueueSend = deferred();
-    let responseSettled = false;
-    const queueSendEntered = queue.holdNextSendUntil(finishQueueSend.promise);
     const slackAdapter = createSlackAdapter();
 
-    const responsePromise = handleSlackWebhook({
+    const response = await handleSlackWebhook({
       request: client.event({
         team_id: "T123",
         type: "event_callback",
@@ -151,37 +144,23 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
       },
-    }).then((response) => {
-      responseSettled = true;
-      return response;
     });
 
-    await queueSendEntered;
-    expect(responseSettled).toBe(false);
-    expect(queue.queuedMessages()).toEqual([
-      {
-        schemaVersion: 2,
-        conversationId: "slack:C123:1712345.0001",
-      },
-    ]);
+    expect(response.status).toBe(200);
+    expect(
+      (await turnInputs(testApp())).map((input) => input.threadId),
+    ).toEqual(["slack:C123:1712345.0001"]);
     expect(waitUntil.pendingCount()).toBe(0);
-
-    finishQueueSend.resolve();
-    await expect(responsePromise).resolves.toMatchObject({ status: 200 });
   });
 
-  // Classic bot messages have no user: https://docs.slack.dev/reference/events/message/bot_message/
   it("drops classic bot messages without a verified author, even with a block mention", async () => {
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
     const slackAdapter = createSlackAdapter();
 
     const response = await handleSlackWebhook({
@@ -214,21 +193,13 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
       },
     });
 
     expect(response.status).toBe(200);
     expect(waitUntil.pendingCount()).toBe(0);
-    expect(queue.queuedMessages()).toEqual([]);
-    expect(
-      await getConversationWorkState({
-        conversationId: "slack:C123:1712345.0002",
-        state,
-      }),
-    ).toBeUndefined();
+    expect(await turnInputs(testApp())).toEqual([]);
     expect(slackApiOutbox.messages()).toEqual([]);
     expect(slackApiOutbox.reactions()).toEqual([]);
   });
@@ -278,8 +249,6 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: createSlackAdapter,
-        queue: createConversationWorkQueueTestAdapter(),
-        runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
       },
@@ -349,8 +318,6 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: createSlackAdapter,
-        queue: createConversationWorkQueueTestAdapter(),
-        runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
       },
@@ -379,7 +346,6 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
     const workspaceTeamIds: Array<string | undefined> = [];
     const deleteToken = vi.fn(async () => {
       workspaceTeamIds.push(getWorkspaceTeamId());
@@ -397,15 +363,13 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
       },
     });
 
     expect(response.status).toBe(200);
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await turnInputs(testApp())).toEqual([]);
     expect(waitUntil.pendingCount()).toBe(1);
     await waitUntil.flush();
     expect(deleteToken).toHaveBeenCalledWith("U123", "notion");
@@ -419,7 +383,6 @@ describe("Slack webhook: App Home events", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
     const deleteToken = vi.fn(async () => {});
     const userTokenStore = createTokenStore({ delete: deleteToken });
     const slackAdapter = createSlackAdapter();
@@ -439,15 +402,13 @@ describe("Slack webhook: App Home events", () => {
       services: {
         app: testApp(),
         getSlackAdapter: () => slackAdapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
         state,
         getUserTokenStore: () => userTokenStore,
       },
     });
 
     expect(response.status).toBe(200);
-    expect(queue.sentRecords()).toEqual([]);
+    expect(await turnInputs(testApp())).toEqual([]);
     expect(waitUntil.pendingCount()).toBe(1);
     await waitUntil.flush();
     expect(deleteToken).not.toHaveBeenCalled();

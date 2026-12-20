@@ -90,7 +90,6 @@ function inlineCredentialsSource(
   return result;
 }
 
-/** Convert a camelCase `mcp.auth` block to its plugin.yaml source keys. */
 export function mcpAuthSource(
   auth: NonNullable<PluginMcpConfig["auth"]>,
 ): ManifestSource {
@@ -101,7 +100,6 @@ export function mcpAuthSource(
   };
 }
 
-/** Convert a camelCase `mcp.oauthClient` block to its plugin.yaml source keys. */
 export function mcpOauthClientSource(
   oauthClient: NonNullable<PluginMcpConfig["oauthClient"]>,
 ): ManifestSource {
@@ -114,7 +112,6 @@ export function mcpOauthClientSource(
   return result;
 }
 
-/** Convert a camelCase `accounts` block to its plugin.yaml source keys. */
 export function accountsSource(
   accounts: Partial<Record<keyof PluginAccountsConfig, unknown>>,
 ): ManifestSource {
@@ -143,6 +140,7 @@ function inlineMcpSource(mcp: PluginManifest["mcp"]): unknown {
   setDefined(result, "wrapped-tools", mcp.wrappedTools);
   setDefined(result, "guardian", mcp.guardian);
   setDefined(result, "viewer-tools", mcp.viewerTools);
+  setDefined(result, "trust-read-only-hints", mcp.trustReadOnlyHints);
   return result;
 }
 
@@ -187,7 +185,6 @@ function inlineTargetSource(
   return result;
 }
 
-/** Convert inline JavaScript plugin manifests to the canonical source shape. */
 export function inlineManifestSource(manifest: PluginManifest): ManifestSource {
   const result: ManifestSource = {};
 
@@ -201,6 +198,7 @@ export function inlineManifestSource(manifest: PluginManifest): ManifestSource {
     inlineTokenListSource(manifest.name, manifest.configKeys),
   );
   setDefined(result, "domains", manifest.domains);
+  setDefined(result, "domains-audience", manifest.domainsAudience);
   setDefined(result, "api-headers", manifest.apiHeaders);
   setDefined(result, "command-env", manifest.commandEnv);
   setDefined(result, "env-vars", manifest.envVars);

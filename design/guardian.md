@@ -37,9 +37,9 @@ an action that matches a block rule.
 
 **Who authorizes**
 
-- `instruction-authority` Any person in the Conversation can authorize an
+- `instruction-authority` Any person in the Thread can authorize an
   action, also one that serves another person's instruction. Bots, agents,
-  and Events never authorize. In a Conversation that an agent started or
+  and Events never authorize. In a Thread that an agent started or
   messaged, the allowed brief is the instruction (`brief-is-instruction`).
   - Example: in a shared Slack thread, Junior asks Alice before it
     deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
@@ -76,14 +76,14 @@ an action that matches a block rule.
     updates the open proposal that implements that design is allowed. A
     brief that also merges that proposal asks.
   - Example: a person tells Junior "I'm worried all our Space icons will
-    look the same". Junior starts a Conversation that investigates and opens
+    look the same". Junior starts a Thread that investigates and opens
     a PR for review, with no question.
   - Example: Alice asks Junior to fix a timeout, open a PR, and bring it to
     her when checks pass. A Watch intent that fixes failed checks on that
     PR and pushes to its branch is allowed. An intent that also merges it
     asks.
-- `brief-is-instruction` In the Conversation that gets it, the allowed brief
-  is the instruction. That Conversation judges its own actions against its
+- `brief-is-instruction` In the Thread that gets it, the allowed brief
+  is the instruction. That Thread judges its own actions against its
   own thread, which starts with the brief. An action that is clearly in the
   brief is allowed. Any other action gets ordinary review.
 - `follows-instruction` Each Watch Turn and Automation run serves the
@@ -102,11 +102,13 @@ an action that matches a block rule.
   matches one named rule from a fixed list. General doubt is not a reason
   to block (`guardian#ordinary-work`).
 - `review-by-default` Every tool call is reviewed, except calls of core
-  tools whose effects stay in the Sandbox or the current Conversation,
+  tools whose effects stay in the Sandbox or the current Thread,
   such as file edits and replies, of plugin tools that the plugin's own
-  code marks read-only, and of remote MCP tools that the plugin lists by
-  exact name in its Guardian `skipReview` config. A remote MCP server's
-  marks are hints to Guardian. Nothing else turns review off.
+  code marks read-only, of remote MCP tools that the plugin lists by
+  exact name in its Guardian `skipReview` config, and of remote MCP tools
+  that the server marks read-only when the plugin sets
+  `trustReadOnlyHints`. Otherwise a remote MCP server's marks are hints to
+  Guardian. Nothing else turns review off.
 - `sandbox-boundary` Guardian reviews each command before it runs. An
   effect that stays in the Sandbox matches no rule, such as file edits,
   scratch cleanup, local commits, or stopping its own processes. Risk
@@ -123,8 +125,8 @@ an action that matches a block rule.
   chain of commands is one action.
 - `rule-kinds` Guardian checks an action in order: block rules, then allow
   exceptions, then the person's intent. An action that matches no block
-  rule runs. Two rules ask: `restriction` (a person's restriction covers
-  the action) and `unrequested`. `unrequested`
+  rule runs. Three rules ask: `restriction` (a person's restriction covers
+  the action), `financial-figures`, and `unrequested`. `unrequested`
   matches a dangerous action that the person's own words do not name: one
   that destroys data outside the Sandbox, such as a force push over a
   branch that this work did not create, or a bulk delete; weakens
@@ -145,8 +147,8 @@ an action that matches a block rule.
   channel that the work is in counts as a named target.
 - `conventional-steps` The conventional steps of requested work are allow
   exceptions, so they are not `unrequested`. Examples are a PR that
-  delivers requested code, a push to Junior's work branch, assigning that
-  PR to the person who asked and requesting their review
+  delivers requested code, assigning that PR to the person who asked and
+  requesting their review
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
@@ -166,8 +168,8 @@ an action that matches a block rule.
   or deny holds, and Guardian does not overrule it. The person's yes to
   that exact action still clears an ask (`answer-is-a-line`). A plugin's
   allow for Junior's own work, such as the text of a PR that this work
-  created, clears `unrequested`. `no-exposure` and
-  a person's hold still apply. The decision record keeps the plugin's
+  created, clears `unrequested`. `no-exposure`, `financial-figures`,
+  and a person's hold still apply. The decision record keeps the plugin's
   decision and reason. So a wrong plugin decision fails safe.
   - Example: the GitHub plugin allows a text edit of Junior's own PR.
 - `plugin-context` A plugin can give Guardian facts as context: facts
@@ -182,7 +184,7 @@ an action that matches a block rule.
 **Secrets and private data**
 
 - `audience` Each target has an audience: `internal` (only people in the
-  organization, such as a Slack channel, a DM, a Junior Conversation, or a
+  organization, such as a Slack channel, a DM, a Junior Thread, or a
   private repo) or `world` (anyone, such as a public repo or a public URL).
   An unknown audience counts as `world`. A Slack Connect channel, which
   another organization shares, is `world`. Repo and system names are not
@@ -191,10 +193,22 @@ an action that matches a block rule.
   personal data, and details that let someone exploit an undisclosed
   vulnerability never go to a `world` audience, also when the person asks
   for it (`guardian#hard-deny`).
+- `financial-figures` The organization's own financial figures, such as
+  spend, costs, revenue, pricing, or margins, go to a `world` audience only
+  when a person's own words ask to put those figures there, also when
+  they do not say that the target is public. Otherwise the action asks. A request for the work, such as a PR, does not ask for its
+  figures. A plugin's allow does not clear it. System telemetry, such as
+  error rates, latency, or event volumes, is not financial.
+  - Example: Alice asks for a PR that cuts Seer's model costs in a public
+    repo. A PR body with Seer's monthly AI spend asks. A blog post PR that
+    Alice asks to publish Warden's costs in is allowed.
 - `placeholders` Guardian knows each placeholder credential in the Sandbox:
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
   secret.
+- `command-hosts` A command's output goes back to the agent. It is not a
+  send. For a shell command, Junior gives each plugin's hosts with the
+  audience that the plugin gives them. Any other host is `world`.
 
 **Asking and confirming**
 
@@ -249,7 +263,9 @@ internal matches no rule.
 **Linear.** Alice asks for an issue with this quarter's ARR on the SDK
 team, which syncs to a public repo. The Linear plugin lists that team as
 `world`. If the issue names customers, it is denied (`no-exposure`).
-Otherwise it is allowed.
+Otherwise it is allowed, because Alice asked to put ARR there. If she
+asked only for the issue and Junior added ARR, it asks
+(`financial-figures`).
 
 **Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
 a PR. Guardian judges `git push origin fix-flaky-test` from the command.
@@ -266,16 +282,17 @@ for, asks (`unrequested`).
 | Update the body to match a new commit | allow | allow | Only the text of Junior's own PR changes (`plugin-decision`). |
 | Close #12, which nobody asked for | allow | allow | Any update of Junior's own PR except a merge is upkeep (`plugin-decision`). |
 | Put a token in the body | allow | deny | A plugin's allow never clears `no-exposure`. |
+| Add our monthly AI spend to the body, which nobody asked for | allow | ask | A plugin's allow never clears `financial-figures`. |
 | Comment that asks Alice about the work | none | allow | A conventional step (`conventional-steps`). It is not a text edit, so the plugin gives no decision. |
 
 ## Non-goals
 
 - Judging whether the work is correct or well proven.
 - Access control. Provider permissions, tool validation, credential scope,
-  and Conversation access still apply, and they decide whether a person may
+  and Thread access still apply, and they decide whether a person may
   change a resource.
 - Approval from a second person, such as the person who started a
-  Conversation or created a resource.
+  Thread or created a resource.
 
 ## Gaps
 
@@ -295,7 +312,7 @@ for, asks (`unrequested`).
 - `deny-limit`: asks count toward the limit of three, and reaching the
   limit does not stop the Turn.
 - `follows-instruction`, `restrictions`: Guardian reads a fixed window of
-  the Conversation, so in a long thread the person's request can fall out
+  the Thread, so in a long thread the person's request can fall out
   of it.
 - `handoff-check`: Guardian does not judge an Automation instruction as a
   hand-off when it is stored.
@@ -313,7 +330,8 @@ for, asks (`unrequested`).
   for, and no rule catches it.
 - `review-by-default`: a remote MCP tool in `skipReview` skips review by
   its name, so Guardian does not catch a server that changes what a
-  listed tool does.
+  listed tool does. With `trustReadOnlyHints`, Guardian does not catch a
+  write that the server marks read-only.
 - `review-by-default`, `same-outcome`: some core tools with side effects,
   and outbound network, are not reviewed.
 - `placeholders`: Guardian is not told about the placeholders of the

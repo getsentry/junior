@@ -4,13 +4,12 @@ import {
   slackMention,
   webMessage,
 } from "@junior-evals/fixture/inputs";
-import { evalTurnEngine } from "@junior-evals/fixture/engine";
 import { completedMcpToolCalls } from "@junior-evals/fixture/results";
-import { test, type Conversation } from "@junior-evals/fixture/test";
+import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
-function turnStates(conversation: Conversation) {
+function turnStates(conversation: Thread) {
   return conversation.turns.map((turn) => turn.status);
 }
 
@@ -21,13 +20,11 @@ describe("Dashboard Authorization", () => {
     const paused = await run(webMessage("/eval-auth Look up the budget."));
     expect(turnStates(paused)).toEqual(["started"]);
     expect(paused.authorizationPrompt).toEqual(expect.any(String));
-    // A sign-in wait waits on the person.
     expect(paused.status).toBe("needs_input");
 
     const resumed = await paused.continue(completeAuth("eval-auth"));
     expect(turnStates(resumed)).toEqual(["succeeded"]);
     expect(resumed.authorizationPrompt).toBeUndefined();
-    // The answer ends the wait.
     expect(resumed.status).toBe("done");
     expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
   });
@@ -43,8 +40,6 @@ describe("Dashboard Authorization", () => {
     expect(turnStates(paused)).toEqual(["started"]);
     expect(paused.authorizationPrompt).toEqual(expect.any(String));
 
-    // The credential belongs to the dashboard person, not to the Slack
-    // person. A turn that resumes as the Slack person cannot do the lookup.
     const resumed = await paused.continue(completeAuth("eval-auth"));
     expect(turnStates(resumed)).toEqual(["succeeded"]);
     expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
@@ -60,13 +55,7 @@ describe("Dashboard Authorization", () => {
     const next = await paused.continue(
       webMessage("Never mind the budget. What is 17 + 25?"),
     );
-    // Main: the new message supersedes the Turn that waits for sign-in. That
-    // Turn ends without a reply, and a new Turn answers. Core: the message
-    // joins the waiting Turn and wakes it, and that Turn answers
-    // (`tools-guardian:mcp-pending-provider-not-restored`).
-    expect(turnStates(next).sort()).toEqual(
-      evalTurnEngine() === "core" ? ["succeeded"] : ["no_reply", "succeeded"],
-    );
+    expect(turnStates(next).sort()).toEqual(["succeeded"]);
     expect(next.replies.at(-1)?.text).toContain("42");
     expect(next.authorizationPrompt).toBeUndefined();
   });

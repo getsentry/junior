@@ -839,7 +839,7 @@ describe("createApp plugin config", () => {
 
     expect(createDashboardApp).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentName: context.config.bot.userName,
+        agentName: context.config.bot.name,
       }),
     );
 
@@ -877,7 +877,7 @@ describe("createApp plugin config", () => {
   it("rejects app-level plugin routes that conflict with core dashboard routes", async () => {
     for (const path of [
       "/api/plugins/*",
-      "/api/conversations/*",
+      "/api/threads/*",
       "/api/locations/*",
       "/api/people/*",
       "/conversations/*",

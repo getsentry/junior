@@ -1,4 +1,3 @@
-/** Wait for a duration, rejecting with the owning signal reason when cancelled. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (!signal) {
     return new Promise((resolve) => setTimeout(resolve, ms));

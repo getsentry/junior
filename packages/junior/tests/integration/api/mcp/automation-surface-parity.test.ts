@@ -1,14 +1,8 @@
-/**
- * An Automation capability on one model-facing surface exists on the other
- * too ("the same work through the dashboard API, the MCP server, and the
- * agent tools" in `design/automations.md`). The API and MCP share each
- * operation, so this compares the MCP tools with the agent tools.
- */
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { JuniorApp } from "@/app";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
@@ -19,11 +13,6 @@ import {
   withMcpClient,
 } from "../../../fixtures/mcp-http";
 
-/**
- * Tools on one surface only, and why. Add an entry only when the other
- * surface offers the same work another way, or when the gap is in
- * `design/automations.md`.
- */
 const MCP_ONLY: Record<string, string> = {
   getAutomation: "searchAutomations takes an automation ID.",
   setAutomationLifecycle: "updateAutomation sets `status`.",
@@ -31,7 +20,6 @@ const MCP_ONLY: Record<string, string> = {
 const AGENT_ONLY: Record<string, string> = {};
 
 async function mcpAutomationTools({ app }: JuniorApp): Promise<string[]> {
-  // An empty scope asks for every scope.
   const token = await connectMcpClient(app, MCP_TEST_VIEWER, "");
   const { tools } = await withMcpClient(app, token, (client) =>
     client.listTools(),
@@ -52,7 +40,7 @@ function agentAutomationTools({ context: app }: JuniorApp): string[] {
     {},
     {
       app,
-      conversationId: "slack:C123:1700000000.100000",
+      threadId: "slack:C123:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       egress: { fetch: async () => new Response("ok") },
       source,

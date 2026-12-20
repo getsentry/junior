@@ -1,57 +1,40 @@
-// What a core Turn's end leaves to do for the sign-ins it asked for and
-// that were never completed, such as after its wait expired, a stop, or a
-// newer Turn's wait of the same person. Main posts nothing for these ends
-// (`chat/task-execution/turn-cancel.ts`, `supersede-turns.ts`,
-// `abandonReplacedPendingAuth`), so this posts nothing either.
 import {
+  deleteLegacyWebAuthorization,
   deleteWebAuthorization,
   getWebAuthorization,
-} from "@/conversations/web-authorization";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
+} from "@/threads/web-authorization";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import type { AuthorizationKind } from "@/threads/history";
 import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
-import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";
 
-/**
- * After a core Turn ended with a sign-in request still open: closes the web
- * sign-in prompt of each person who asked, unless the prompt now holds
- * another Turn's link, and moves a cancelled Turn's Conversation off
- * `needs_input` when no sign-in wait is left.
- */
 export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,
-  { conversationId, turnId }: TurnEndedMessage,
+  { threadId, turnId }: TurnEndedMessage,
 ): Promise<void> {
-  const turn = await findTurn(ctx, turnId);
-  if (!turn) return;
-  const users = await openRequestUsers(ctx, conversationId, turnId);
-  if (users.size === 0) return;
-  await mapBounded([...users], (actorId) =>
-    closeWebPrompt(ctx, { actorId, conversationId, turnId }),
+  const requests = await openRequests(ctx, threadId, turnId);
+  if (requests.size === 0) return;
+  await mapBounded([...requests.values()], (request) =>
+    closeWebPrompt(ctx, { ...request, threadId, turnId }),
   );
-  if (turn.state === "cancelled") {
-    // A cancelled Turn's end sets no status. Without it, a wait that ended
-    // with no sign-in would show `needs_input` until the next event.
-    await setConversationStatus(ctx.executor.db(), [conversationId], {
-      status: "idle",
-      replaces: "needs_input",
-      endedTurnId: turnId,
-    });
-  }
 }
 
-// The people with a request of this Turn that no completion came after.
-async function openRequestUsers(
+type OpenRequest = {
+  actorId: string;
+  kind: AuthorizationKind;
+  provider: string;
+};
+
+async function openRequests(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
-): Promise<Set<string>> {
-  const store = createSqlConversationEventStore(executor, state);
+): Promise<Map<string, OpenRequest>> {
+  const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
-    store.loadEventsOfType(conversationId, "authorization_requested"),
-    store.loadEventsOfType(conversationId, "authorization_completed"),
+    store.loadEventsOfType(threadId, "authorization_requested"),
+    store.loadEventsOfType(threadId, "authorization_completed"),
   ]);
   const completedAt = new Map<string, number>();
   for (const { data, seq } of completed) {
@@ -59,33 +42,31 @@ async function openRequestUsers(
       completedAt.set(data.authorizationId, seq);
     }
   }
-  const users = new Set<string>();
+  const requests = new Map<string, OpenRequest>();
   for (const { data, seq } of requested) {
     if (
       data.type === "authorization_requested" &&
       data.turnId === turnId &&
       (completedAt.get(data.authorizationId) ?? -1) < seq
     ) {
-      users.add(data.actorId);
+      requests.set(`${data.actorId}:${data.kind}:${data.provider}`, {
+        actorId: data.actorId,
+        kind: data.kind,
+        provider: data.provider,
+      });
     }
   }
-  return users;
+  return requests;
 }
 
-// The prompt is one per person and holds their newest link. A newer Turn of
-// theirs may have replaced it before it parks, also before a redelivered end
-// of this Turn, so the prompt closes only while it holds this Turn's link.
-// The newer Turn's own end closes its prompt.
 async function closeWebPrompt(
   ctx: Pick<HostEngineContext, "state">,
-  args: {
-    actorId: string;
-    conversationId: string;
-    turnId: string;
-  },
+  args: OpenRequest & { threadId: string; turnId: string },
 ): Promise<void> {
   const prompt = await getWebAuthorization(ctx, args);
-  if (!prompt) return;
-  if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(ctx, args);
+  if (prompt && (!prompt.turnId || prompt.turnId === args.turnId)) {
+    await deleteWebAuthorization(ctx, args);
+  } else {
+    await deleteLegacyWebAuthorization(ctx, args);
+  }
 }

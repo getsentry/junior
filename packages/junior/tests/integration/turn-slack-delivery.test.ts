@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiError,
@@ -11,9 +11,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// The deployment's Delivery of core Turn replies, against the fake Slack API.
-
-const CONVERSATION_ID = "slack:C123:1700000000.000100";
+const THREAD_ID = "slack:C123:1700000000.000100";
 const SLACK_DESTINATION = {
   platform: "slack",
   teamId: "T123",
@@ -27,8 +25,6 @@ function delivery() {
   });
 }
 
-// The Turn of each reply; it has no inputs, so its replies have no
-// attribution.
 const TURN_ID = "turn-1";
 
 describe("deployment Delivery", () => {
@@ -42,7 +38,7 @@ describe("deployment Delivery", () => {
 
   it("posts a reply to its Slack thread", async () => {
     const sent = await delivery().send({
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,
@@ -58,7 +54,6 @@ describe("deployment Delivery", () => {
       }),
     ]);
     expect(posts[0]?.params["text"]).toContain("Three.");
-    // A reply in an existing thread starts no thread.
     expect(sent).toEqual({ providerMessageId: expect.any(String) });
   });
 
@@ -67,7 +62,7 @@ describe("deployment Delivery", () => {
 
     await expect(
       delivery().send({
-        conversationId: CONVERSATION_ID,
+        threadId: THREAD_ID,
         destination: SLACK_DESTINATION,
         text: "Three.",
         turnId: TURN_ID,
@@ -79,7 +74,7 @@ describe("deployment Delivery", () => {
     queueSlackApiError("chat.postMessage", { error: "channel_not_found" });
 
     const send = delivery().send({
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       text: "Three.",
       turnId: TURN_ID,
@@ -92,8 +87,8 @@ describe("deployment Delivery", () => {
   it("fails a reply to a Destination that has no sender", async () => {
     await expect(
       delivery().send({
-        conversationId: "local:1",
-        destination: { platform: "local", conversationId: "local:1" },
+        threadId: "local:1",
+        destination: { platform: "local", threadId: "local:1" },
         text: "Three.",
         turnId: TURN_ID,
       }),

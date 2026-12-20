@@ -1,25 +1,27 @@
+import ChangelogFormat
 import Foundation
 
 /// The TestFlight lanes' changelog steps (`fastlane/Fastfile`), run in a git
 /// checkout with its history and tags:
 ///
 ///     swift run junior-changelog beta <CHANGELOG.md> <result.json>
-///     swift run junior-changelog promote <external-notes.txt> <external-version> <build-notes.txt> <notes.txt>
+///     swift run junior-changelog promote <external-version> <build-notes.txt> <notes.txt>
 ///
 /// An iOS entry is a commit that changes `apps/ios`, whatever its scope.
 ///
 /// `beta` lists the iOS entries since the latest release tag. It keeps only
 /// the released iOS entries in CHANGELOG.md, adds the new ones as an
 /// Upcoming section, and writes
-/// `{"version", "channel", "commit", "notes"}` to `result.json`.
+/// `{"version", "channel", "commit", "notes"}` to `result.json`. The notes
+/// are the Upcoming section as the app's changelog shows it.
 ///
 /// `promote` writes the notes for a build that goes to the external group:
-/// the iOS entries from the commit in the group's newest build's notes to the
-/// commit in this build's notes. Without the group's commit, they start at the
-/// release tag of that build's version, which was the latest release tag when
-/// it was built. Without that tag (`<external-version>` is empty when the
-/// group has no other build), they start at the latest release tag before
-/// this build.
+/// what the app's What's New shows a tester who updates from
+/// `<external-version>`, the version of the group's newest other build. It
+/// reads the changelog that the build bundles, so the notes list the same
+/// versions, categories, and entries, without a `Commit` line. Without an
+/// external version (the group has no other build), they list the Upcoming
+/// section only. A build whose notes have no `Commit` line keeps its notes.
 @main
 struct JuniorChangelog {
   struct Result: Encodable {
@@ -33,14 +35,12 @@ struct JuniorChangelog {
     let arguments = Array(CommandLine.arguments.dropFirst())
     switch (arguments.first, arguments.count) {
     case ("beta", 3): try beta(changelogPath: arguments[1], resultPath: arguments[2])
-    case ("promote", 5):
-      try promote(
-        externalNotesPath: arguments[1], externalVersion: arguments[2], buildNotesPath: arguments[3],
-        notesPath: arguments[4])
+    case ("promote", 4):
+      try promote(externalVersion: arguments[1], buildNotesPath: arguments[2], notesPath: arguments[3])
     default:
       let usage = """
         usage: junior-changelog beta <CHANGELOG.md> <result.json>
-               junior-changelog promote <external-notes.txt> <external-version> <build-notes.txt> <notes.txt>
+               junior-changelog promote <external-version> <build-notes.txt> <notes.txt>
 
         """
       FileHandle.standardError.write(Data(usage.utf8))
@@ -52,32 +52,39 @@ struct JuniorChangelog {
     let release = try releaseTag(at: "HEAD")
     let head = try git("rev-parse", "--short", "HEAD")
     let channel = try git("rev-parse", "HEAD") == git("rev-parse", "\(release)^{commit}") ? "rc" : "beta"
-    let commits = try iosCommits(from: release, to: "HEAD")
-    let pullRequests = pullRequestNumbers(subjects: try iosSubjects("HEAD"))
-
     let changelogURL = URL(fileURLWithPath: changelogPath)
-    let released = try keepingIOSEntries(String(contentsOf: changelogURL, encoding: .utf8), pullRequests: pullRequests)
-    try changelog(released, upcoming: commits).write(to: changelogURL, atomically: true, encoding: .utf8)
-    let notes = betaNotes(commits: commits, since: release, commit: head)
+    let bundled = try bundledChangelog(String(contentsOf: changelogURL, encoding: .utf8), release: release, at: "HEAD")
+    try bundled.write(to: changelogURL, atomically: true, encoding: .utf8)
+    let upcoming = ChangelogParser.parse(from: bundled).filter { $0.version == upcomingRelease }
+    let notes = testerNotes(releases: upcoming, since: release, commit: head)
     try JSONEncoder().encode(Result(version: release, channel: channel, commit: head, notes: notes))
       .write(to: URL(fileURLWithPath: resultPath))
   }
 
-  static func promote(externalNotesPath: String, externalVersion: String, buildNotesPath: String, notesPath: String)
-    throws
-  {
-    guard let build = betaCommit(notes: try String(contentsOfFile: buildNotesPath, encoding: .utf8)) else {
-      fail("The build's notes do not end with a `Commit <sha>` line.")
+  static func promote(externalVersion: String, buildNotesPath: String, notesPath: String) throws {
+    let buildNotes = try String(contentsOfFile: buildNotesPath, encoding: .utf8)
+    guard let build = betaCommit(notes: buildNotes) else {
+      // Notes without a commit were written for External Testers already,
+      // by an earlier promotion that stopped after it set them, or by hand.
+      FileHandle.standardError.write(Data("The build's notes have no `Commit <sha>` line. Keeping them.\n".utf8))
+      return try buildNotes.write(toFile: notesPath, atomically: true, encoding: .utf8)
     }
     guard known(build) else { fail("git does not know the build's commit \(build). Fetch it first.") }
-    // A build of a deleted branch has a commit that git does not know.
-    let external = betaCommit(notes: try String(contentsOfFile: externalNotesPath, encoding: .utf8))
-      .flatMap { known($0) ? $0 : nil }
-    let externalRelease = externalVersion.isEmpty || !known("refs/tags/\(externalVersion)") ? nil : externalVersion
-    let (start, since) = try promotionStart(
-      externalCommit: external, externalRelease: externalRelease, fallback: releaseTag(at: build))
-    let notes = betaNotes(commits: try iosCommits(from: start, to: build), since: since, commit: build)
-    try notes.write(toFile: notesPath, atomically: true, encoding: .utf8)
+    let release = try releaseTag(at: build)
+    let bundled = try bundledChangelog(git("show", "\(build):CHANGELOG.md"), release: release, at: build)
+    let since = externalVersion.isEmpty ? release : externalVersion
+    let releases = ChangelogParser.whatsNew(in: ChangelogParser.parse(from: bundled), since: since, upTo: release)
+    try testerNotes(releases: releases, since: since, commit: nil)
+      .write(toFile: notesPath, atomically: true, encoding: .utf8)
+  }
+
+  /// Craft's `markdown` as a beta of `commit` bundles it: the released
+  /// entries of iOS pull requests, and the iOS entries since `release` as an
+  /// Upcoming section.
+  static func bundledChangelog(_ markdown: String, release: String, at commit: String) throws -> String {
+    let pullRequests = pullRequestNumbers(subjects: try iosSubjects(commit))
+    return changelog(
+      keepingIOSEntries(markdown, pullRequests: pullRequests), upcoming: try iosCommits(from: release, to: commit))
   }
 
   /// The latest release tag that `commit` contains.

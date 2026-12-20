@@ -6,11 +6,6 @@ import {
 } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
 
-/**
- * Create the cache scoped to one plugin. `onStale` gets the time that a
- * `staleIfError` entry served after its TTL was stored. `reads` shares the
- * reads of one request, such as a page of cards.
- */
 export function createPluginCache(
   app: Pick<AppContext, "config" | "state">,
   plugin: string,
@@ -21,8 +16,6 @@ export function createPluginCache(
     const state = app.state;
     return createCache(state, `plugin:${plugin}`, {
       ...(onStale ? { onStale } : undefined),
-      // Without a request's reads, each call reads its keys in one round
-      // trip of its own.
       reads: reads ?? createBatchedReads(state),
     });
   };

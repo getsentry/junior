@@ -1,7 +1,3 @@
-/**
- * Authorization for the agent test fixture. The fixture acts as the browser
- * of the person who got an authorization link.
- */
 import type { AppContext } from "@/app/context";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import {
@@ -11,23 +7,23 @@ import {
 } from "@/chat/mcp/auth-store";
 import type { RequestApp } from "./slack";
 
-/**
- * Open an authorization link that Junior gave the person. The mocked provider
- * redirects to the OAuth or MCP OAuth callback route of the app.
- */
 export async function completeAuthorization(args: {
   app: RequestApp;
-  /** The link from the dashboard prompt or from a private Slack message. */
   link: string | undefined;
   provider: string;
-  /** The person who got the link: a Slack user or a dashboard actor. */
   userId: string;
 }): Promise<void> {
   const { link } = args;
   if (!link) {
     throw new Error(`The agent gave ${args.userId} no authorization link`);
   }
-  const approval = await fetch(link, { redirect: "manual" });
+  const opened = await args.app.request(link);
+  const providerUrl = opened.headers.get("location");
+  const cookie = opened.headers.get("set-cookie")?.split(";")[0];
+  if (!providerUrl || !cookie) {
+    throw new Error(`The sign-in link returned ${opened.status}`);
+  }
+  const approval = await fetch(providerUrl, { redirect: "manual" });
   const location = approval.headers.get("location");
   if (!location) {
     throw new Error(`The authorization link returned ${approval.status}`);
@@ -40,6 +36,7 @@ export async function completeAuthorization(args: {
   }
   const response = await args.app.request(
     `${callback.pathname}${callback.search}`,
+    { headers: { cookie } },
   );
   if (response.status !== 200) {
     throw new Error(
@@ -48,20 +45,12 @@ export async function completeAuthorization(args: {
   }
 }
 
-/**
- * Remove the credentials and the authorization attempts of the people of a
- * test, for each provider of the app. They are in the state store, which
- * tests share. A turn stores an attempt when it asks for authorization, so a
- * person who never completes it leaves data too.
- */
 export async function forgetAuthorizations(
   appContext: AppContext,
   userIds: string[],
 ): Promise<void> {
   const app = appContext;
   const tokens = createUserTokenStore(app);
-  // The eval app has few providers and a test has few people, so delete
-  // all of their data at once.
   await Promise.all(
     app.catalog
       .getProviders()

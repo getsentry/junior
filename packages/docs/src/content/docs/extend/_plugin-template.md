@@ -25,7 +25,7 @@ pnpm add @sentry/junior @sentry/junior-example
 Plugins that ship only a `plugin.yaml` manifest are registered as bare package-name strings:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@sentry/junior-example"]);
 ```
@@ -33,7 +33,7 @@ export const plugins = defineJuniorPlugins(["@sentry/junior-example"]);
 Some plugins need runtime hooks. These hooks can register tools, process sessions, or run Git actions. Such plugins use a JavaScript factory that returns a `defineJuniorPlugin(...)` registration. Register them with an explicit factory call:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { examplePlugin } from "@sentry/junior-example";
 
 export const plugins = defineJuniorPlugins([examplePlugin()]);
@@ -47,28 +47,28 @@ Do not register a factory-based plugin as a bare package-name string. A bare str
 
 ## Config
 
-Use this section for every configurable plugin. Put all conversation config,
+Use this section for every configurable plugin. Put all Thread config,
 plugin factory options, and deployment environment variables here instead of
 splitting them across setup sections.
 
 Start with the ways readers can define values:
 
-- Conversation config: ask Junior to set `<plugin>.<key>` in a Slack channel or Space
-- Install-wide conversation defaults: `createApp({ configDefaults: { "<plugin>.<key>": "<value>" } })`
+- Thread config: ask Junior to set `<plugin>.<key>` in a Slack channel or Space
+- Install-wide Thread defaults: `createApp({ configDefaults: { "<plugin>.<key>": "<value>" } })`
 - Plugin options: pass values to `<plugin>Plugin({ ... })` in `plugins.ts`
 - Environment variables: set them in the deployment environment, then redeploy
 
 Only list definition methods the plugin supports. Organize options under these
 subheadings, omitting groups that do not apply:
 
-- **Conversation defaults** for registered `<plugin>.<key>` values
+- **Thread defaults** for registered `<plugin>.<key>` values
 - **Plugin options** passed to a plugin factory in `plugins.ts`
 - **Environment variables** read from the deployment environment
 
 Within each group, use one collapsed disclosure per option so the section stays
 easy to scan on desktop and mobile:
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>example.project</code></summary>

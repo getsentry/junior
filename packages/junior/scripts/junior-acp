@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+package_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+exec "$package_dir/../../node_modules/.bin/tsx" \
+  --tsconfig "$package_dir/tsconfig.json" \
+  "$package_dir/scripts/acp-bridge.ts" "$@"

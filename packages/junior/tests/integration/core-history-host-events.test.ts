@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { withConversationEventLock } from "@/conversation-events/lock";
+import { withThreadEventLock } from "@/thread-events/lock";
 import { appendHostEvents, type HostEvent } from "@/core/history/write";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
 import { createTurnHarness } from "../fixtures/turn-harness";
 
@@ -24,8 +24,8 @@ describe("appendHostEvents", () => {
     const { executor } = harness.engineCtx;
     const append = async () =>
       await executor.transaction(() =>
-        withConversationEventLock(executor, harness.conversationId, () =>
-          appendHostEvents(executor, harness.conversationId, turnId, [NOTE]),
+        withThreadEventLock(executor, harness.threadId, () =>
+          appendHostEvents(executor, harness.threadId, turnId, [NOTE]),
         ),
       );
 
@@ -34,12 +34,12 @@ describe("appendHostEvents", () => {
 
     const rows = await executor
       .db()
-      .select({ payload: juniorConversationEvents.payload })
-      .from(juniorConversationEvents)
+      .select({ payload: juniorThreadEvents.payload })
+      .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorConversationEvents.conversationId, harness.conversationId),
-          eq(juniorConversationEvents.idempotencyKey, NOTE.idempotencyKey),
+          eq(juniorThreadEvents.threadId, harness.threadId),
+          eq(juniorThreadEvents.idempotencyKey, NOTE.idempotencyKey),
         ),
       );
     expect(rows).toEqual([{ payload: NOTE.payload }]);

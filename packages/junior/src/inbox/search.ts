@@ -45,22 +45,11 @@ import {
 } from "./subject-joins";
 import { codeChangeSubjectKinds } from "./subject-links";
 
-/** An Inbox item that matches a search. */
 export type InboxItemSearchMatch = Pick<
   typeof juniorInboxItems.$inferSelect,
   "id" | "status"
 > & { title: string };
 
-/**
- * Find the items of the viewer's own Inbox, open and closed, as the Inbox
- * shows them. A word of the item's body or of its subject's title starts
- * with each word of the query, or the subject's title is close to the query
- * despite a typo. A question item matches on its question's title and body.
- * The subject of another item is a code change, a To-do, or an Automation.
- * Open items come first, each group best match first. Reads the GIN search
- * indexes of Inbox items, questions, To-dos, and Automations, their trigram
- * indexes, and `junior_code_changes_search_idx`.
- */
 export async function searchInboxItemsForUser(
   app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
@@ -69,13 +58,11 @@ export async function searchInboxItemsForUser(
 ): Promise<InboxItemSearchMatch[]> {
   const db = app.sql.db();
   const items = juniorInboxItems;
-  // Search finds closed items too.
   const statuses = ["open", "done", "dismissed"] as const;
   const visible = and(
     inboxItemVisibleTo(inboxItemReaderForUser(viewer), statuses),
     inboxItemForUser(viewer.id, statuses),
   );
-  // The newest matches, before any is ranked.
   const ownMatches = joinInboxItemOwner(
     db.select({ id: items.id }).from(items).$dynamic(),
   )
@@ -100,8 +87,6 @@ export async function searchInboxItemsForUser(
     )
     .orderBy(desc(items.updatedAt), desc(items.id))
     .limit(SEARCH_RANK_WINDOW);
-  // An item stores no copy of its To-do's or Automation's title, so their
-  // indexes find it.
   const todoMatches = joinInboxItemOwner(
     db
       .select({ id: items.id })
@@ -138,9 +123,6 @@ export async function searchInboxItemsForUser(
     )
     .orderBy(desc(items.updatedAt), desc(items.id))
     .limit(SEARCH_RANK_WINDOW);
-  // Each code change kind searches its objects through the code change
-  // index, so a pull request title finds its item, and the item stores no
-  // copy of the title.
   const kinds = codeChangeSubjectKinds(app.plugins);
   const subjectMatches = joinInboxItemOwner(
     db
@@ -175,10 +157,7 @@ export async function searchInboxItemsForUser(
   const todo = alias(juniorTodos, "inbox_item_todo");
   const automation = alias(juniorAutomations, "inbox_item_automation");
   const head = juniorInboxItemHeads;
-  // A question item has no text of its own, so its question's text counts.
   const document = sql`coalesce(${questionSearchDocument(question)}, ${inboxItemSearchDocument(item)})`;
-  // An item has at most one of these subjects. An Automation's text is
-  // never null, so it counts only when the item's subject is one.
   const ofAutomation = (text: SQL) =>
     sql`case when ${automation.id} is not null then ${text} end`;
   const subjectDocument = sql`coalesce(${codeChangeSearchDocument(change)}, ${todoSearchDocument(todo)}, ${ofAutomation(automationSearchDocument(automation))})`;
@@ -214,7 +193,6 @@ export async function searchInboxItemsForUser(
   const ranked = rankSearchMatches(
     scoredSearchMatches(rows, {
       fuzzy: (row) => (row.fuzzyMatched ? Number(row.fuzzy) : undefined),
-      // The better of the item's own text and its subject's title.
       lexical: (row) => {
         const own = row.lexicalMatched ? Number(row.lexical) : undefined;
         const subject = row.changeMatched

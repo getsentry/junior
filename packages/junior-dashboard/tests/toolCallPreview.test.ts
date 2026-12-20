@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toolCallPreview } from "../src/client/conversations/toolCallPreview";
+import { toolCallPreview } from "../src/client/threads/toolCallPreview";
 
 describe("toolCallPreview", () => {
   it("normalizes generic tool arguments", () => {

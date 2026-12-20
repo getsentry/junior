@@ -14,25 +14,15 @@ const PhoneSheetBand = lazy(() =>
   })),
 );
 
-/**
- * Own an anchored popover's state and dismissal. A phone shows it as a
- * modal sheet, so a tap on the dimmed page only closes it.
- */
 export function Popover(props: PopoverPrimitive.Root.Props) {
   const mobile = useMobileLayout();
   return <PopoverPrimitive.Root {...props} modal={mobile || props.modal} />;
 }
 
-/** Open a popover from the owning control. */
 export function PopoverTrigger(props: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-/**
- * Position popover content within the viewport and share its themed surface.
- * A phone shows it as a sheet on the bottom edge, above the keyboard while
- * it is open.
- */
 export function PopoverContent({
   className,
   align = "center",
@@ -40,8 +30,6 @@ export function PopoverContent({
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, "align" | "side">) {
-  // A popover can hold a field, such as a comment or a search, so a phone
-  // keeps it above the keyboard.
   const mobile = useMobileLayout();
   const [bandStyle, setBandStyle] = useState<CSSProperties>();
   return (
@@ -72,7 +60,6 @@ export function PopoverContent({
   );
 }
 
-/** Name a popover through its visible heading. */
 export function PopoverTitle({
   className,
   ...props
@@ -85,7 +72,6 @@ export function PopoverTitle({
   );
 }
 
-/** Explain a popover without duplicating its heading. */
 export function PopoverDescription({
   className,
   ...props

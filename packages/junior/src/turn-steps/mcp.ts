@@ -1,12 +1,7 @@
-// The MCP providers of one step of a core Turn: main's `McpToolManager` and
-// auth, which restore the providers that the requester connected earlier and
-// record the ones that the step connects. A person's Turn that can wait gets
-// main's sign-in link for a provider that needs one (`mcp-sign-in.ts`). Any
-// other Turn fails with main's error for a Turn that cannot start that flow.
 import {
   loadConnectedMcpProviders,
   recordMcpProviderConnected,
-} from "@/conversations/projection";
+} from "@/threads/projection";
 import {
   credentialAuditAttributes,
   credentialAuditSource,
@@ -14,6 +9,7 @@ import {
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import { mapBounded } from "@/fan-out";
 import { logWarn } from "@/chat/logging";
+import { McpAuthorizationRequiredError } from "@/chat/mcp/client";
 import {
   getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
@@ -21,11 +17,10 @@ import {
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
-import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import {
   createMcpAuthOrchestration,
-  type McpAuthorizationPauseError,
+  type McpSignInPause,
 } from "@/chat/services/mcp-auth-orchestration";
 import {
   toActiveMcpCatalogSummaries,
@@ -33,68 +28,45 @@ import {
 } from "@/chat/tool-support/skill/mcp-tool-summary";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
-import { compat__staleMcpSignInProvider } from "./compat__stale-mcp-sign-in";
-import { providersAwaitingSignIn, type McpSignIn } from "./mcp-sign-in";
+import type { McpSignIn } from "./mcp-sign-in";
 import type { TurnRequester } from "./requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
-/** The MCP providers of one step. */
 export type TurnMcp = {
   manager: McpToolManager;
-  /**
-   * Activates the providers that the requester connected earlier, as main
-   * does at Turn start, and returns the active catalogs for the prompt.
-   */
   restore(): Promise<ActiveMcpCatalogSummary[]>;
-  /**
-   * The provider that restore asked the person to sign in to, which the
-   * step must wait for before its model request, as main pauses before its
-   * prompt.
-   */
-  restoreSignIn(): string | undefined;
-  /**
-   * The sign-in that the step asked the person for, if a call to `provider`
-   * asked for it or found it pending.
-   */
   pendingSignIn(
     provider: string,
-  ): { pause: McpAuthorizationPauseError; waiter: SignInWaiter } | undefined;
-  /** Records the providers that the step connected, then closes them. */
+  ): { pause: McpSignInPause; waiter: SignInWaiter } | undefined;
   close(): Promise<void>;
 };
 
-/** Opens main's MCP providers for one step of `turn`, for its requester. */
 export function openTurnMcp(
   deps: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   { inputs, requester, credentialContext }: TurnRequester,
   {
     pluginHooks,
-    conversationPrivacy,
+    threadPrivacy,
     signIn,
   }: {
     pluginHooks: Pick<PluginHookRunner, "beforeMcpTool" | "afterMcpTool">;
-    conversationPrivacy: ConversationPrivacy | undefined;
+    threadPrivacy: ThreadPrivacy | undefined;
     signIn: McpSignIn | undefined;
   },
 ): TurnMcp {
   const { app } = deps;
-  const { conversationId } = turn;
+  const { threadId } = turn;
   const credentialSubjectId = credentialUserSubjectId(credentialContext);
   const mcpAuth = createMcpAuthOrchestration(app, {
-    // The call that asked for a sign-in waits from its result instead.
-    abortAgent: () => {},
-    conversationId,
+    threadId,
     sessionId: turn.turnId,
     actorId: credentialSubjectId,
     source: requester.source,
     userMessage: requestText(inputs),
     getConfiguration: () => ({}),
-    interactiveAuthEnabled: signIn !== undefined,
     ...signIn?.input,
   });
-  let restoreSignIn: string | undefined;
-  const signInProviders = new Set<string>();
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -102,22 +74,16 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: async (provider, _error, context) => {
-      const handled = await mcpAuth.onAuthorizationRequired(provider, context);
-      if (handled) signInProviders.add(provider);
-      return handled;
-    },
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
     beforeToolCall: (input) =>
-      pluginHooks.beforeMcpTool({ ...input, conversationId }),
-    onToolSuccess: (input) =>
-      pluginHooks.afterMcpTool({ ...input, conversationId }),
+      pluginHooks.beforeMcpTool({ ...input, threadId }),
+    onToolSuccess: (input) => pluginHooks.afterMcpTool({ ...input, threadId }),
   });
-  // Only durable when the connection has an owner, as on main: restore reads
-  // the connections of this credential subject only.
   const recordConnected = async (provider: string) => {
     if (!credentialSubjectId) return;
     await recordMcpProviderConnected(app, {
-      conversationId,
+      threadId,
       provider,
       credentialSubjectId,
     });
@@ -127,48 +93,37 @@ export function openTurnMcp(
     async restore() {
       const connected = credentialSubjectId
         ? await loadConnectedMcpProviders(app, {
-            conversationId,
+            threadId,
             credentialSubjectId,
           })
         : [];
-      const [awaiting, stale] = connected.length
-        ? await Promise.all([
-            providersAwaitingSignIn(deps, turn),
-            compat__staleMcpSignInProvider(deps, turn, inputs),
-          ])
-        : [new Set<string>(), undefined];
-      /* oxlint-disable no-await-in-loop -- Main restores providers in order. */
-      for (const provider of connected) {
-        if (awaiting.has(provider) || provider === stale) continue;
+      const needsSignIn: ActiveMcpCatalogSummary[] = [];
+      await mapBounded(connected, async (provider) => {
         try {
-          if (await manager.activateProvider(provider)) {
+          if (
+            await manager.activateProvider(provider, undefined, {
+              signIn: false,
+            })
+          ) {
             await recordConnected(provider);
           }
         } catch (error) {
-          // As on main, a provider that lost its service account stays off.
-          // So does one that needs a sign-in, in a Turn that cannot wait.
-          if (
-            !(error instanceof McpServiceAccountRequiredError) &&
-            !(error instanceof AuthorizationFlowDisabledError)
-          ) {
+          if (error instanceof McpAuthorizationRequiredError) {
+            await mcpAuth.discardSignIn(provider);
+            needsSignIn.push({ provider, needs_sign_in: true });
+          } else if (!(error instanceof McpServiceAccountRequiredError)) {
             throw error;
           }
         }
-        // Main stops at the first provider that needs a sign-in.
-        if (mcpAuth.getPendingPause()) {
-          restoreSignIn = provider;
-          break;
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
-      return toActiveMcpCatalogSummaries(manager.getActiveToolCatalog());
+      });
+      return [
+        ...toActiveMcpCatalogSummaries(manager.getActiveToolCatalog()),
+        ...needsSignIn,
+      ].sort((left, right) => left.provider.localeCompare(right.provider));
     },
-    restoreSignIn: () => restoreSignIn,
     pendingSignIn(provider) {
-      const pause = mcpAuth.getPendingPause();
-      return pause && signIn && signInProviders.has(provider)
-        ? { pause, waiter: signIn.waiter }
-        : undefined;
+      const pause = mcpAuth.getPendingPause(provider);
+      return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;
     },
     async close() {
       try {
@@ -179,7 +134,7 @@ export function openTurnMcp(
             ...getMcpProviderErrorAttributes(closeError),
             "exception.message": getMcpAwareTelemetryMessage(
               closeError,
-              conversationPrivacy,
+              threadPrivacy,
             ),
           });
         });

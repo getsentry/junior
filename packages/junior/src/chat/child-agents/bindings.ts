@@ -1,24 +1,23 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, isNotNull } from "drizzle-orm";
-import { juniorAgentBindings, juniorConversations } from "@/db/schema";
+import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { agentBindingSchema, type AgentBinding } from "./types";
 
 function bindingFromRow(
   row: typeof juniorAgentBindings.$inferSelect,
 ): AgentBinding {
   return agentBindingSchema.parse({
-    childConversationId: row.childConversationId,
+    childThreadId: row.childThreadId,
     name: row.name,
-    parentConversationId: row.parentConversationId,
+    parentThreadId: row.parentThreadId,
   });
 }
 
-/** Read one named child binding in its parent-agent scope. */
 export async function getAgentBinding(
   app: Pick<AppContext, "sql">,
   args: {
     name: string;
-    parentConversationId: string;
+    parentThreadId: string;
   },
 ): Promise<AgentBinding | undefined> {
   const rows = await app.sql
@@ -27,42 +26,38 @@ export async function getAgentBinding(
     .from(juniorAgentBindings)
     .where(
       and(
-        eq(juniorAgentBindings.parentConversationId, args.parentConversationId),
+        eq(juniorAgentBindings.parentThreadId, args.parentThreadId),
         eq(juniorAgentBindings.name, args.name),
       ),
     );
   return rows[0] ? bindingFromRow(rows[0]) : undefined;
 }
 
-/**
- * Find a direct child agent of one parent by name or child Conversation id.
- * Each child agent stores its agent config.
- */
-export async function findChildAgentConversationId(
+export async function findChildAgentThreadId(
   app: Pick<AppContext, "sql">,
   args: {
-    parentConversationId: string;
+    parentThreadId: string;
     target: string;
   },
 ): Promise<string | undefined> {
   const binding = await getAgentBinding(app, {
     name: args.target,
-    parentConversationId: args.parentConversationId,
+    parentThreadId: args.parentThreadId,
   });
   if (binding) {
-    return binding.childConversationId;
+    return binding.childThreadId;
   }
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ threadId: juniorThreads.threadId })
+    .from(juniorThreads)
     .where(
       and(
-        eq(juniorConversations.parentConversationId, args.parentConversationId),
-        eq(juniorConversations.conversationId, args.target),
-        isNotNull(juniorConversations.agentConfig),
+        eq(juniorThreads.parentThreadId, args.parentThreadId),
+        eq(juniorThreads.threadId, args.target),
+        isNotNull(juniorThreads.agentConfig),
       ),
     )
     .limit(1);
-  return rows[0]?.conversationId;
+  return rows[0]?.threadId;
 }

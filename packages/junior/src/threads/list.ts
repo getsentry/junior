@@ -1,0 +1,786 @@
+import type { User } from "@sentry/junior-plugin-api";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  not,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
+import { listedThread } from "@/threads/sql/listed";
+import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
+import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRootThread } from "@/threads/kind-behavior";
+import {
+  juniorThreadAnnotations,
+  juniorThreadParticipants,
+  juniorThreads,
+  juniorDestinations,
+  juniorIdentities,
+  juniorInboxItems,
+  juniorUsers,
+} from "@/db/schema";
+import { inboxItemNeedsInput } from "@/inbox/access";
+import { inboxItemOwnedByThread } from "@/inbox/owner";
+import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
+import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { threadSummaryFromStoredThread } from "./summary";
+import { threadAccessFromRows, readThreadAccessRows } from "./access";
+import { threadPinnedForUser, readMemberParticipants } from "./membership";
+import {
+  threadFromRecordRow,
+  threadRecordColumns,
+  threadRecordJoins,
+} from "./record";
+import { threadIsActiveSql } from "@/threads/sql/status";
+import { nestFeedThreads, readFeedThreadRecords } from "./threads";
+import {
+  THREAD_FEED_WAITING_LIMIT,
+  type ThreadFeed,
+  type ThreadFeedInclude,
+} from "./schema/feed";
+import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
+import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
+import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { readLiveAnnotationsById } from "@/api/objects/live-annotations";
+import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
+import { listThreadWork } from "@/chat/plugins/unfinished-work";
+import { readThreadTrees } from "@/threads/sql/thread-tree";
+import { lastMessageAtSql } from "@/threads/sql/last-message";
+import { isThreadPriority } from "./priority";
+import { readSpaceRefs } from "@/spaces/threads";
+import { readLastUserMessageAtByThread } from "./user-message-activity";
+import {
+  latestMessageSeqQuery,
+  readThreadActivityPreviews,
+} from "./activity-preview";
+import { threadSearchVector } from "@/threads/metadata/store";
+import { annotationUrls, feedLinksSql, pickFeedLinks } from "./feed-links";
+import {
+  annotationMatches,
+  resolveAnnotationFilter,
+  treeHasMatchingAnnotation,
+} from "@/threads/sql/annotation-filter";
+import type { InboxItemSubject } from "@/inbox/subjects";
+import { feedMediaSql } from "./feed-media";
+import { readFirstHumanMessageTexts } from "./first-message";
+import { readThreadTreeStates, rollUpNeedsPerson } from "./tree-state";
+import { attachActivityPreviewMentions } from "./mentions";
+import { threadSlackTenantId } from "@/threads/sql/event-actor";
+import { readThreadParticipants } from "./participants";
+import {
+  decodeThreadFeedCursor,
+  encodeThreadFeedCursor,
+  type ThreadFeedCursor,
+} from "./feed-cursor";
+import { isPublicThread } from "@/threads/sql/privacy";
+import {
+  threadCodeRepositoryFilter,
+  threadFeedMembershipFilter,
+  threadSpaceFilter,
+  type ThreadFeedMembership,
+  feedMember,
+} from "./feed-filters";
+
+const THREAD_FEED_LIMIT = 50;
+
+function recentNeedsPerson(db: JuniorDatabase): SQL | undefined {
+  return and(
+    rollUpNeedsPerson(db, juniorThreads.threadId),
+    sql<boolean>`${juniorThreads.lastActivityAt} > now() - interval '7 days'`,
+  );
+}
+
+async function threadRows(
+  db: JuniorDatabase,
+  {
+    codeRepository,
+    threadIds,
+    cursor,
+    filter,
+    include = [],
+    includePrivateMatches = false,
+    limit,
+    pinnedForUserId,
+    query,
+    querySubjects = [],
+    space,
+    status,
+    needsPerson = false,
+  }: {
+    codeRepository?: { id: string; viewerUserId?: string };
+    threadIds?: string[];
+    cursor?: ThreadFeedCursor;
+    filter: ThreadFeedMembership | undefined;
+    include?: readonly ThreadFeedInclude[];
+    includePrivateMatches?: boolean;
+    limit?: number;
+    pinnedForUserId?: { pinned: boolean; userId: string };
+    query?: string | undefined;
+    querySubjects?: readonly InboxItemSubject[];
+    space?: { id: string; viewerUserId?: string };
+    status: "active" | "archived" | "all";
+    needsPerson?: boolean;
+  },
+) {
+  const feedRows = and(
+    space
+      ? threadSpaceFilter(space.id, status, space.viewerUserId)
+      : and(
+          query && filter
+            ? or(listedThread(), isSpaceRoot(juniorThreads))
+            : listedThread(),
+          threadFeedMembershipFilter(status, filter),
+        ),
+    threadIds ? inArray(juniorThreads.threadId, threadIds) : undefined,
+    needsPerson ? recentNeedsPerson(db) : undefined,
+    pinnedForUserId
+      ? pinnedForUserId.pinned
+        ? threadPinnedForUser(pinnedForUserId.userId)
+        : not(threadPinnedForUser(pinnedForUserId.userId))
+      : undefined,
+    cursor
+      ? sql<boolean>`(${juniorThreads.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorThreads.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorThreads.threadId} > ${cursor.threadId}))`
+      : undefined,
+    codeRepository
+      ? threadCodeRepositoryFilter(
+          codeRepository.id,
+          codeRepository.viewerUserId,
+        )
+      : undefined,
+  );
+  const rows = db
+    .select({
+      ...threadRecordColumns(),
+      activityCursor: sql<string>`to_char(${juniorThreads.lastActivityAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      lastMessageAt:
+        sql<Date | null>`coalesce(${juniorThreads.lastMessageAt}, ${lastMessageAtSql(db)})`.mapWith(
+          juniorThreads.lastMessageAt,
+        ),
+      links: include.includes("links") ? feedLinksSql(db) : sql<null>`null`,
+      media: include.includes("media") ? feedMediaSql(db) : sql<null>`null`,
+    })
+    .from(juniorThreads)
+    .leftJoin(juniorDestinations, threadRecordJoins.location)
+    .leftJoin(juniorIdentities, threadRecordJoins.identity)
+    .leftJoin(juniorUsers, threadRecordJoins.user)
+    .where(
+      and(
+        feedRows,
+        query
+          ? searchMatch(db, feedRows, {
+              includePrivate: includePrivateMatches,
+              query,
+              spaceFeed: space !== undefined,
+              subjects: querySubjects,
+            })
+          : undefined,
+      ),
+    )
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId))
+    .$dynamic();
+  return limit === undefined ? rows : rows.limit(limit);
+}
+
+function searchMatch(
+  db: JuniorDatabase,
+  feedRows: SQL | undefined,
+  {
+    includePrivate,
+    query,
+    spaceFeed,
+    subjects,
+  }: {
+    includePrivate: boolean;
+    query: string;
+    spaceFeed: boolean;
+    subjects: readonly InboxItemSubject[];
+  },
+): SQL {
+  const checkedRows = db
+    .select({ threadId: juniorThreads.threadId })
+    .from(juniorThreads)
+    .where(
+      and(
+        feedRows,
+        or(
+          sql<boolean>`strpos(lower(coalesce(${juniorThreads.title}, '')), ${query}) > 0`,
+          annotationMatch(db, { includePrivate, query, spaceFeed, subjects }),
+        ),
+      ),
+    );
+  const wordRows = db
+    .select({ threadId: juniorThreads.threadId })
+    .from(juniorThreads)
+    .where(
+      and(
+        includePrivate ? undefined : isPublicThread(juniorThreads),
+        sql<boolean>`${threadSearchVector} @@ websearch_to_tsquery('english', ${query})`,
+      ),
+    );
+  return inArray(juniorThreads.threadId, checkedRows.unionAll(wordRows));
+}
+
+function annotationMatch(
+  db: JuniorDatabase,
+  {
+    includePrivate,
+    query,
+    spaceFeed,
+    subjects,
+  }: {
+    includePrivate: boolean;
+    query: string;
+    spaceFeed: boolean;
+    subjects: readonly InboxItemSubject[];
+  },
+) {
+  const text = sql`lower(concat_ws(' ', ${juniorThreadAnnotations.key}, ${juniorThreadAnnotations.title}))`;
+  const matches = or(
+    sql<boolean>`strpos(${text}, ${query}) > 0`,
+    sql<boolean>`lower(${juniorThreadAnnotations.url}) = ${query}`,
+    subjects.length > 0
+      ? annotationMatches({ references: [], subjects })
+      : undefined,
+  )!;
+  return and(
+    includePrivate ? undefined : isPublicThread(juniorThreads),
+    spaceFeed
+      ? sql<boolean>`${juniorThreads.threadId} IN ${threadAncestorsOrSelf(
+          sql`${db
+            .select({
+              threadId: juniorThreadAnnotations.threadId,
+            })
+            .from(juniorThreadAnnotations)
+            .where(matches)}`,
+        )}`
+      : treeHasMatchingAnnotation(juniorThreads.threadId, matches),
+  );
+}
+
+function shownActivityMinute(active: SQLWrapper, lastActivityAt: SQLWrapper) {
+  return sql`case
+    when not ${active}
+    then date_trunc('minute', ${lastActivityAt})
+  end`;
+}
+
+const feedTree = alias(juniorThreads, "feed_tree");
+const feedAnnotated = alias(juniorThreads, "feed_annotated");
+
+export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
+  const pin = juniorThreadParticipants;
+  const threadId = juniorThreads.threadId;
+  const ownedItemsVersion = (thread: AnyPgColumn) =>
+    sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
+      inboxItemOwnedByThread(thread),
+      inboxItemNeedsInput(),
+    )})`;
+  const rowState = (row: typeof juniorThreads) =>
+    sql`case
+      when ${threadIsActiveSql(row)}
+      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.threadId)})
+      else ${row.detailVersion}::text
+    end`;
+  const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootThreadId}, ${threadId})`;
+  const child = sql`${feedTree.threadId} <> ${threadId}`;
+  const active = threadIsActiveSql(feedTree);
+  const tree = db
+    .select({
+      version: sql<string>`concat_ws(':',
+        count(*),
+        sum(${feedTree.detailVersion}) filter (where ${child} and not ${active}),
+        count(*) filter (where ${child} and ${active}),
+        md5(string_agg(${ownedItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
+          where ${child} and ${active}
+        )),
+        count(*) filter (where ${child} and ${active} and ${feedTree.archivedAt} is not null),
+        md5(string_agg(${feedTree.title}, ',' order by ${feedTree.threadId}) filter (
+          where ${child} and ${active} and ${feedTree.kind} = 'thread'
+        )),
+        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.threadId}) filter (
+          where ${child} and ${active}
+        ))
+      )`,
+    })
+    .from(feedTree)
+    .where(
+      or(
+        eq(feedTree.threadId, threadId),
+        eq(feedTree.rootThreadId, feedRowTreeRoot),
+      ),
+    );
+  const annotations = db
+    .select({
+      version: sql<string>`concat_ws(':', count(*), max(${juniorThreadAnnotations.updatedAt}))`,
+    })
+    .from(juniorThreadAnnotations)
+    .innerJoin(
+      feedAnnotated,
+      eq(feedAnnotated.threadId, juniorThreadAnnotations.threadId),
+    )
+    .where(eq(feedAnnotated.rootThreadId, feedRowTreeRoot));
+  const page = db
+    .select({
+      threadId,
+      channelName: juniorThreads.channelName,
+      lastActivityAt: juniorThreads.lastActivityAt,
+      pinnedAt: pin.pinnedAt,
+      pinPosition: pin.pinPosition,
+      state: rowState(juniorThreads).as("state"),
+      title: juniorThreads.title,
+      activity: shownActivityMinute(
+        threadIsActiveSql(juniorThreads),
+        juniorThreads.lastActivityAt,
+      ).as("activity"),
+      assistantSeq:
+        sql<number>`(${latestMessageSeqQuery(db, "assistant", threadId)})`.as(
+          "assistant_seq",
+        ),
+      userSeq: sql<number>`(${latestMessageSeqQuery(db, "user", threadId)})`.as(
+        "user_seq",
+      ),
+      threads: sql<string>`(${tree})`.as("threads"),
+      annotations: sql<string>`(${annotations})`.as("annotations"),
+    })
+    .from(juniorThreads)
+    .leftJoin(pin, and(eq(pin.rootThreadId, threadId), eq(pin.userId, userId)))
+    .where(
+      and(
+        listedThread(),
+        threadFeedMembershipFilter("active", { kind: "viewer", userId }),
+      ),
+    )
+    .orderBy(
+      desc(isNotNull(pin.pinnedAt)),
+      desc(juniorThreads.lastActivityAt),
+      asc(threadId),
+    )
+    .limit(THREAD_FEED_LIMIT)
+    .as("feed_page");
+  const needsPerson = db
+    .select({
+      ids: sql<string>`string_agg(${threadId}, ',' order by ${threadId})`,
+    })
+    .from(juniorThreads)
+    .where(
+      and(
+        listedThread(),
+        threadFeedMembershipFilter("active", { kind: "viewer", userId }),
+        recentNeedsPerson(db),
+      ),
+    );
+  const byRow = (...values: SQLWrapper[]) =>
+    sql`string_agg(concat_ws('@', ${page.threadId}, ${sql.join(values, sql`, `)}), ',' order by ${page.threadId})`;
+  const inputs = {
+    order: sql`string_agg(${page.threadId}, ',' order by ${page.pinnedAt} is not null desc, ${page.lastActivityAt} desc, ${page.threadId})`,
+    pin: byRow(page.pinnedAt, page.pinPosition),
+    title: byRow(page.title, page.channelName),
+    status: byRow(page.state),
+    activity: byRow(page.activity),
+    messages: byRow(page.assistantSeq, page.userSeq),
+    threads: byRow(page.threads),
+    annotations: byRow(page.annotations),
+    needsPerson: sql`(${needsPerson})`,
+  };
+  return db
+    .select({
+      version: sql<string>`concat_ws(' ', ${sql.join(
+        Object.entries(inputs).map(
+          ([name, input]) =>
+            sql`${`${name}:`}::text || left(md5(coalesce(${input}, '')), 8)`,
+        ),
+        sql`, `,
+      )})`,
+    })
+    .from(page);
+}
+
+function threadFeedFilter(options: {
+  actorEmail?: string;
+  viewer?: User;
+}): ThreadFeedMembership | undefined {
+  if (options.viewer) {
+    return {
+      kind: "viewer",
+      userId: options.viewer.id,
+    };
+  }
+  if (options.actorEmail) {
+    return {
+      kind: "actorEmail",
+      email: options.actorEmail,
+    };
+  }
+  return undefined;
+}
+
+export async function readThreadFeedFromSql(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+  >,
+  options: {
+    actorEmail?: string;
+    codeRepositoryId?: string;
+    cursor?: string | undefined;
+    include?: readonly ThreadFeedInclude[];
+    limit?: number;
+    onWaitingRows?: (count: number) => void;
+    q?: string | undefined;
+    spaceId?: string | undefined;
+    status?: "active" | "archived";
+    viewer?: User;
+  } = {},
+): Promise<ThreadFeed> {
+  const nowMs = Date.now();
+  const db = app.sql.db();
+  const filter =
+    options.codeRepositoryId || options.spaceId
+      ? undefined
+      : threadFeedFilter(options);
+  const query = options.q?.trim().toLowerCase() || undefined;
+  const querySubjects = query
+    ? (await resolveAnnotationFilter(db, query, app.plugins)).subjects
+    : [];
+  const status: "active" | "archived" | "all" =
+    query || options.codeRepositoryId ? "all" : (options.status ?? "active");
+  const cursor = options.cursor
+    ? decodeThreadFeedCursor(options.cursor)
+    : undefined;
+  const limit = options.limit ?? THREAD_FEED_LIMIT;
+  const pinsFirst = filter?.kind === "viewer" && status === "active";
+  const include = options.include ?? [];
+  const feedQuery = {
+    ...(options.codeRepositoryId
+      ? {
+          codeRepository: {
+            id: options.codeRepositoryId,
+            ...(options.viewer
+              ? { viewerUserId: options.viewer.id }
+              : undefined),
+          },
+        }
+      : undefined),
+    ...(options.spaceId
+      ? {
+          space: {
+            id: options.spaceId,
+            ...(options.viewer
+              ? { viewerUserId: options.viewer.id }
+              : undefined),
+          },
+        }
+      : undefined),
+    filter,
+    include,
+    includePrivateMatches: filter?.kind === "viewer",
+    query,
+    querySubjects,
+    status,
+  };
+  const firstPage = pinsFirst && !cursor;
+  const [pinnedRows, pageRows, waitingRows] = await Promise.all([
+    firstPage
+      ? threadRows(db, {
+          ...feedQuery,
+          pinnedForUserId: { pinned: true, userId: filter.userId },
+        })
+      : [],
+    threadRows(db, {
+      ...feedQuery,
+      ...(cursor ? { cursor } : undefined),
+      limit: limit + 1,
+      ...(pinsFirst
+        ? { pinnedForUserId: { pinned: false, userId: filter.userId } }
+        : undefined),
+    }),
+    firstPage
+      ? threadRows(db, {
+          filter,
+          include,
+          includePrivateMatches: true,
+          limit: limit + THREAD_FEED_WAITING_LIMIT + 1,
+          pinnedForUserId: { pinned: false, userId: filter.userId },
+          status: "active",
+          needsPerson: true,
+        })
+      : [],
+  ]);
+  const page = pageRows.slice(0, limit);
+  const lastRow = pageRows.length > limit ? page.at(-1) : undefined;
+  const rows = [...pinnedRows, ...page];
+  let waitingRowsTruncated = false;
+  if (firstPage) {
+    const loaded = new Set(rows.map((row) => row.conversation.threadId));
+    const outsidePage = waitingRows.filter(
+      (row) => !loaded.has(row.conversation.threadId),
+    );
+    waitingRowsTruncated = outsidePage.length > THREAD_FEED_WAITING_LIMIT;
+    const waiting = outsidePage.slice(0, THREAD_FEED_WAITING_LIMIT);
+    options.onWaitingRows?.(waiting.length);
+    rows.push(...waiting);
+  }
+  const threads = rows.map((row) => threadFromRecordRow(row));
+  const threadIds = threads.map((thread) => thread.threadId);
+  const rootThreadIds = [
+    ...new Set(threads.map((thread) => thread.rootThreadId ?? thread.threadId)),
+  ];
+  const threadTrees = readThreadTrees(db, threadIds);
+  const [
+    accessRows,
+    tree,
+    participantsByRoot,
+    annotationsByThread,
+    auxiliaryCostsByRoot,
+    metricsByRoot,
+    participantsByThread,
+    teamDomainByTeamId,
+    { work: threadWork, lastUserMessageAt: lastUserMessageAtByThread },
+    activityPreviewByThread,
+    automationTitleByThread,
+    firstHumanMessageTextByThread,
+    treeStateByThread,
+    threadRecords,
+    spaceRefs,
+  ] = await Promise.all([
+    readThreadAccessRows(db, threadIds),
+    threadTrees,
+    readMemberParticipants(
+      db,
+      rootThreadIds,
+      options.viewer
+        ? { userId: options.viewer.id }
+        : filter
+          ? feedMember(filter)
+          : undefined,
+    ),
+    listThreadAnnotationsById(db, threadIds),
+    readThreadAuxiliaryCostsFromSql(app, db, threadIds),
+    readThreadTreeMetricsFromSql(db, threadIds),
+    readThreadParticipants(db, threadIds),
+    resolveSlackTeamDomains(
+      app,
+      threads.flatMap((thread) =>
+        thread.location?.provider === "slack" ? [thread.location.teamId] : [],
+      ),
+    ),
+    threadTrees
+      .then((tree) => listThreadWork(app, threadIds, tree))
+      .then(async (work) => ({
+        work,
+        lastUserMessageAt: await readLastUserMessageAtByThread(
+          db,
+          work.assignedIds.filter((threadId) => work.finishedAtById[threadId]),
+        ),
+      })),
+    readThreadActivityPreviews(db, threadIds),
+    readAutomationTitlesByThreadId(app, threads),
+    readFirstHumanMessageTexts(db, threads),
+    readThreadTreeStates(app, db, threadIds),
+    readFeedThreadRecords(
+      app,
+      db,
+      threads
+        .filter(
+          (thread) =>
+            thread.archivedAtMs === undefined && !isSpaceRootThread(thread),
+        )
+        .map(({ threadId }) => threadId),
+    ),
+    readSpaceRefs(
+      db,
+      threads.flatMap(({ spaceId }) => (spaceId ? [spaceId] : [])),
+    ),
+  ]);
+  const accessByThread = threadAccessFromRows(
+    accessRows,
+    options.viewer ? new Set(participantsByRoot.keys()) : new Set(),
+  );
+  const tenantByThread = new Map(
+    rows.flatMap((row) => {
+      const tenantId = threadSlackTenantId({
+        provider: row.location?.provider,
+        providerTenantId: row.location?.providerTenantId,
+        sessionSource: row.conversation.sessionSource,
+      });
+      return tenantId ? [[row.conversation.threadId, tenantId]] : [];
+    }),
+  );
+  const visibleAnnotationsByThread = new Map(
+    threadIds.map((threadId) => [
+      threadId,
+      accessByThread.get(threadId)?.canViewPrivateContent
+        ? (annotationsByThread.get(threadId) ?? [])
+        : [],
+    ]),
+  );
+  const [visibleActivityPreviews, sidebarAnnotationsByThread] =
+    await Promise.all([
+      attachActivityPreviewMentions(
+        app,
+        app.sql,
+        new Map(
+          [...activityPreviewByThread].filter(
+            ([threadId]) => accessByThread.get(threadId)?.canViewPrivateContent,
+          ),
+        ),
+        tenantByThread,
+      ),
+      readLiveAnnotationsById(
+        app,
+        options.viewer,
+        visibleAnnotationsByThread,
+      ).then((live) => listThreadSidebarAnnotations(app, threadIds, live)),
+    ]);
+  const threadsByRoot = nestFeedThreads(threadRecords, tree, accessByThread);
+  const assignedWork = new Set(threadWork.assignedIds);
+  const unfinishedWork = new Set(threadWork.unfinishedIds);
+  return {
+    threads: threads.map((thread, index) => {
+      const row = rows[index]!;
+      const access = accessByThread.get(thread.threadId);
+      const metrics = metricsByRoot.get(thread.threadId);
+      const auxiliaryCosts = auxiliaryCostsByRoot.get(thread.threadId);
+      const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
+      const summary = threadSummaryFromStoredThread({
+        ...(filter ? participantsByRoot.get(thread.threadId) : undefined),
+        status: row.status,
+        turnActive: row.turnActive,
+        automationTitle: automationTitleByThread.get(thread.threadId),
+        conversation: thread,
+        access,
+        space:
+          thread.spaceId && access?.canViewPrivateContent
+            ? (spaceRefs.get(thread.spaceId) ?? null)
+            : null,
+        auxiliaryCosts: auxiliaryCosts?.total,
+        ...(childAgentTotals ? { childAgentTotals } : undefined),
+        durationMs: metrics?.durationMs ?? row.conversation.durationMs,
+        firstHumanMessageText: firstHumanMessageTextByThread.get(
+          thread.threadId,
+        ),
+        teamDomainByTeamId,
+        ...(row.location?.visibility === "public"
+          ? { locationId: row.location.id }
+          : undefined),
+        usage: metrics?.usage ?? row.conversation.usage ?? undefined,
+      });
+      const work = {
+        ...(assignedWork.has(thread.threadId)
+          ? { assignedWork: true as const }
+          : undefined),
+        ...(threadWork.finishedAtById[thread.threadId]
+          ? {
+              finishedWorkAt: threadWork.finishedAtById[thread.threadId],
+            }
+          : undefined),
+        ...(unfinishedWork.has(thread.threadId)
+          ? { unfinishedWork: true as const }
+          : undefined),
+      };
+      const activityPreview = visibleActivityPreviews.get(thread.threadId);
+      const participants = access?.canViewPrivateContent
+        ? participantsByThread.get(thread.threadId)
+        : undefined;
+      const threads = threadsByRoot.get(thread.threadId);
+      const media = access?.canViewPrivateContent ? row.media : null;
+      const links =
+        access?.canViewPrivateContent && row.links
+          ? pickFeedLinks(
+              app,
+              thread.threadId,
+              row.links,
+              annotationUrls(visibleAnnotationsByThread.get(thread.threadId)),
+            )
+          : [];
+      const lastMessageAt = row.lastMessageAt?.toISOString();
+      const treeRead = treeStateByThread.get(thread.threadId);
+      return {
+        ...summary,
+        ...work,
+        ...treeRead,
+        ...(pinsFirst ? { joined: true } : undefined),
+        ...(lastMessageAt ? { lastMessageAt } : undefined),
+        ...(threads ? { threads: threads.threads } : undefined),
+        ...(threads?.omittedThreadCount
+          ? { omittedThreadCount: threads.omittedThreadCount }
+          : undefined),
+        ...(participants && participants.length > 0
+          ? { participants }
+          : undefined),
+        ...(activityPreview ? { activityPreview } : undefined),
+        ...(media?.length ? { media } : undefined),
+        ...(links.length > 0 ? { links } : undefined),
+        ...(sidebarAnnotationsByThread[thread.threadId]
+          ? {
+              sidebarAnnotations: sidebarAnnotationsByThread[thread.threadId],
+            }
+          : undefined),
+        isPriority: isThreadPriority(
+          {
+            lastSeenAt: summary.lastSeenAt,
+            lastUserMessageAt: lastUserMessageAtByThread.get(thread.threadId),
+            ...work,
+          },
+          nowMs,
+        ),
+      };
+    }),
+    generatedAt: new Date(nowMs).toISOString(),
+    ...(lastRow
+      ? {
+          nextCursor: encodeThreadFeedCursor({
+            at: lastRow.activityCursor,
+            threadId: lastRow.conversation.threadId,
+          }),
+        }
+      : undefined),
+    source: "conversation_index",
+    ...(waitingRowsTruncated
+      ? { waitingRowsTruncated: true as const }
+      : undefined),
+  };
+}
+
+export async function readThreadFeed(
+  app: Pick<
+    AppContext,
+    | "catalog"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+  >,
+  options: {
+    actorEmail?: string;
+    codeRepositoryId?: string;
+    cursor?: string;
+    include?: readonly ThreadFeedInclude[];
+    onWaitingRows?: (count: number) => void;
+    q?: string | undefined;
+    spaceId?: string | undefined;
+    status?: "active" | "archived";
+    viewer?: User;
+  } = {},
+): Promise<ThreadFeed> {
+  return readThreadFeedFromSql(app, options);
+}

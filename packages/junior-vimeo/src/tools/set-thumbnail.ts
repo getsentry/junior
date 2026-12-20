@@ -17,7 +17,6 @@ const pictureSchema = z.object({
   base_link: z.string().nullish(),
 });
 
-/** Set a Vimeo video's thumbnail from a sandbox image. */
 export const vimeoSetThumbnailTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -29,7 +28,6 @@ export const vimeoSetThumbnailTool = definePluginTool({
     "Set the poster thumbnail of a Vimeo video from a JPEG or PNG in the sandbox. The new image replaces the active thumbnail.",
   describeProposal: (input) =>
     `Set the thumbnail of Vimeo video ${input.video_id} from ${input.path}`,
-  // The poster shows wherever the video plays.
   guardian: async (input) => ({
     target: `Vimeo video ${input.video_id}`,
     audience: "world",
@@ -56,7 +54,6 @@ export const vimeoSetThumbnailTool = definePluginTool({
     const picture = pictureSchema.parse(
       await client.api("POST", `/videos/${input.video_id}/pictures`),
     );
-    // The picture link is a one-time upload URL that needs no token.
     const init: RequestInit = {
       method: "PUT",
       headers: { "Content-Type": imageType(bytes)! },

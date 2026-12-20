@@ -20,15 +20,6 @@ function deriveChannelType(
   return undefined;
 }
 
-/**
- * Raw Slack Events API wrapper fixture for transport-level webhook tests.
- * Keep author-team fields absent, as in Slack's message and mention examples.
- * Docs:
- * - https://docs.slack.dev/apis/events-api/
- * - https://docs.slack.dev/reference/events/app_mention/
- * - https://docs.slack.dev/reference/events/message/
- * - https://docs.slack.dev/reference/events/assistant_thread_started/
- */
 export function slackEventsApiEnvelope(
   input: {
     eventType?: "app_mention" | "message";

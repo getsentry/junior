@@ -8,7 +8,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:operator:current";
+const THREAD_ID = "local:operator:current";
 
 async function runSql(
   app: AppContext,
@@ -26,9 +26,9 @@ describe("operator SQL tool", () => {
     const configured = patchConfig(testApp(), {
       experimental: { ...SUITE_EXPERIMENTAL, "operator-tools": true },
     });
-    await configured.stores.conversations.recordActivity({
-      conversationId: CONVERSATION_ID,
-      destination: { platform: "local", conversationId: CONVERSATION_ID },
+    await configured.stores.threads.recordActivity({
+      threadId: THREAD_ID,
+      destination: { platform: "local", threadId: THREAD_ID },
       nowMs: 1_000,
       source: "local",
       title: "Before",
@@ -37,8 +37,8 @@ describe("operator SQL tool", () => {
 
     const updated = await runSql(configured, {
       statement:
-        "UPDATE junior_conversations SET title = $1 WHERE conversation_id = $2 RETURNING title",
-      params: ["After", CONVERSATION_ID],
+        "UPDATE junior_threads SET title = $1 WHERE thread_id = $2 RETURNING title",
+      params: ["After", THREAD_ID],
     });
     expect(updated).toMatchObject({
       row_count: 1,
@@ -63,7 +63,7 @@ describe("operator SQL tool", () => {
     await expect(mistake).rejects.toThrow("SQL error 42P01");
 
     const statementList = runSql(configured, {
-      statement: "UPDATE junior_conversations SET title = 'Twice'; SELECT 1",
+      statement: "UPDATE junior_threads SET title = 'Twice'; SELECT 1",
     });
     await expect(statementList).rejects.toThrow("SQL error 42601");
 
@@ -75,8 +75,8 @@ describe("operator SQL tool", () => {
     );
     expect(session?.name).not.toBe("operator_leak");
     const [conversation] = await configured.sql.query<{ title: string }>(
-      "SELECT title FROM junior_conversations WHERE conversation_id = $1",
-      [CONVERSATION_ID],
+      "SELECT title FROM junior_threads WHERE thread_id = $1",
+      [THREAD_ID],
     );
     expect(conversation?.title).toBe("After");
   });

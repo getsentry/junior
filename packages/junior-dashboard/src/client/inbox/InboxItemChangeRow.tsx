@@ -9,7 +9,7 @@ import { use, useState, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   inboxItemQuestion,
-  type ConversationQuestion,
+  type ThreadQuestion,
   type InboxItemChangeRecord,
   userInputQuestionText,
 } from "@sentry/junior/api/schema";
@@ -20,12 +20,12 @@ import {
   openQuestionItem,
   questionWaits,
   useAskedQuestion,
-} from "../conversations/conversationQuestions";
+} from "../threads/threadQuestions";
 import {
   TranscriptShowQuestion,
   useAnswerInView,
   useAnswerLinked,
-} from "../conversations/TranscriptAnswerLinks";
+} from "../threads/TranscriptAnswerLinks";
 import { PersonReference } from "../components/PersonReference";
 import { DisplayText } from "../display-text/DisplayText";
 import { useMobileLayout } from "../layoutMedia";
@@ -43,7 +43,6 @@ import {
   inboxItemTitleText,
 } from "./inboxItemFormat";
 
-// The verb stays muted. The title is the link, so it reads apart from it.
 const QUOTE_TITLE_CLASS =
   "min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium text-dashboard-text underline decoration-dashboard-border-heavy underline-offset-2 hover:decoration-current focus-visible:outline-dashboard-focus";
 
@@ -53,15 +52,10 @@ const CHANGE_VERBS = {
   taken: "Took",
 } as const satisfies Record<InboxItemChangeRecord["kind"], string>;
 
-/**
- * Show what a question asked, and its answer, when the reader hovers or
- * focuses its title. A transcript record names the question only by its
- * title.
- */
 function QuestionPreview(props: {
   children: ReactNode;
-  conversationId: string;
-  question: ConversationQuestion;
+  threadId: string;
+  question: ThreadQuestion;
   trigger: ReactElement;
 }) {
   const { answer } = props.question;
@@ -71,12 +65,10 @@ function QuestionPreview(props: {
       className="grid gap-3 p-4 font-sans text-sm text-dashboard-text"
       content={
         <>
-          {/* A quote line can truncate the title, so the card repeats it. */}
           <p className="m-0 break-words text-base font-semibold leading-snug">
             <InboxItemTitle item={props.question} links />
           </p>
-          {/* A notice has no question: its text is the ask. */}
-          <InboxItemObjects conversationId={props.conversationId}>
+          <InboxItemObjects threadId={props.threadId}>
             <DisplayText
               mentions={props.question.mentions}
               text={
@@ -96,28 +88,21 @@ function QuestionPreview(props: {
   );
 }
 
-// The change reads as the person's reply to a question, and an answer stands
-// out in a bubble. A line in the avatar column links an answer to its "Asked"
-// record. The quote line always shows: hiding it while the record is in view
-// changed the row height, and the rows below it moved.
 function ChangeRow(props: {
-  conversationId: string;
-  question: ConversationQuestion;
+  threadId: string;
+  question: ThreadQuestion;
   record: InboxItemChangeRecord;
 }) {
   const { question, record } = props;
   const itemId = record.reviewItemId;
   const showQuestion = use(TranscriptShowQuestion);
   const verb = CHANGE_VERBS[record.kind];
-  // An answer is final, so the question's answer is this message's answer.
   const form = inboxItemQuestion(question.request);
   const rows =
     record.kind === "submitted" && form && question.answer
       ? answerRows(form, question.answer)
       : [];
   const askLinked = useAnswerLinked(itemId);
-  // The page can show a question that has a row here, or load the history
-  // around the Turn that asked it. Otherwise it opens on the Inbox.
   const scrollsToQuestion =
     showQuestion !== undefined && (askLinked || question.turnId !== undefined);
   return (
@@ -128,7 +113,7 @@ function ChangeRow(props: {
       <p className="m-0 flex min-w-0 items-center gap-1.5 border-l-2 border-dashboard-border-emphasis pl-2 text-sm text-dashboard-text-muted">
         <span className="shrink-0">{verb}</span>
         <QuestionPreview
-          conversationId={props.conversationId}
+          threadId={props.threadId}
           question={question}
           trigger={
             showQuestion && scrollsToQuestion ? (
@@ -156,7 +141,6 @@ function ChangeRow(props: {
         >
           {rows.map((row) => (
             <div key={row.label}>
-              {/* One answer needs no label: a quote or the question names it. */}
               <dt
                 className={
                   rows.length > 1
@@ -177,45 +161,33 @@ function ChangeRow(props: {
   );
 }
 
-/**
- * Show the Inbox item change that a message records as one row: what the
- * message did and the question it did it to. The row shows the change from
- * the message, not the question's current state, so a take stays a take
- * after a later answer. Shows `fallback` when the question is not loaded
- * or the viewer cannot read it.
- */
 export function InboxItemChangeRow(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   record: InboxItemChangeRecord;
 }) {
   const { question, unavailable } = useAskedQuestion(
-    props.conversationId,
+    props.threadId,
     props.record.reviewItemId,
   );
   if (unavailable) return props.fallback;
-  // The row replaces the text, so wait for the question before showing it.
   if (!question) return null;
   return (
     <ChangeRow
-      conversationId={props.conversationId}
+      threadId={props.threadId}
       question={question}
       record={props.record}
     />
   );
 }
 
-/**
- * Name the Inbox item change that a queued message records, on one line.
- * Shows `fallback` until the question loads or when it is not available.
- */
 export function InboxItemChangeLabel(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   record: InboxItemChangeRecord;
 }) {
   const { question } = useAskedQuestion(
-    props.conversationId,
+    props.threadId,
     props.record.reviewItemId,
   );
   if (!question) return props.fallback;
@@ -233,19 +205,12 @@ type AskStatus = {
   icon: LucideIcon;
   iconClassName: string;
   label?: ReactNode;
-  /** The answer, while the reader cannot see its answer row. */
   answer?: string;
   waiting?: boolean;
 };
 
-/**
- * Say where a question stands, from the question only: it waits for an
- * answer, it has one, or it closed without one. A question waits on anyone
- * until it closes; whether the viewer may answer is the actions route's
- * call.
- */
 function askStatus(
-  question: ConversationQuestion,
+  question: ThreadQuestion,
   waiting: boolean,
   answerShown: boolean,
 ): AskStatus {
@@ -280,37 +245,21 @@ function askStatus(
       label: "Closed",
     };
   }
-  // An open notice asks nothing, so it needs no status.
   return { icon: Info, iconClassName: "text-dashboard-text-muted" };
 }
 
-/**
- * Show the question that a tool call added as a card in the transcript. An
- * open question stands out and shows its form, so the reader answers in
- * place. On a phone, a tap on it opens a sheet. Shows `fallback` when the
- * viewer cannot read the question.
- */
 export function InboxItemAskRow(props: {
-  conversationId: string;
+  threadId: string;
   fallback: ReactNode;
   itemId: string;
 }) {
   const { itemId } = props;
-  const { question, unavailable } = useAskedQuestion(
-    props.conversationId,
-    itemId,
-  );
-  // The record repeats the answer only while its answer row is out of view.
+  const { question, unavailable } = useAskedQuestion(props.threadId, itemId);
   const answerShown = useAnswerInView(itemId);
   const waiting = question ? questionWaits(question) : false;
-  // The questions pill shows while a card is not in full view.
   const inViewRef = useQuestionInViewRef(itemId, waiting);
-  // A phone keeps the record to its lines. A tap opens a waiting question
-  // in a sheet, where its form has the room it needs.
   const mobile = useMobileLayout();
   const [sheet, setSheet] = useState(false);
-  // A desktop shows the form in place, so a resize past a phone's width
-  // closes the sheet. An answer elsewhere closes it too.
   if (sheet && !(mobile && waiting)) setSheet(false);
   if (unavailable) return props.fallback;
   if (!question) return null;
@@ -319,18 +268,15 @@ export function InboxItemAskRow(props: {
   const Icon = status.icon;
   const item = waiting
     ? openQuestionItem(question, {
-        conversationId: props.conversationId,
+        threadId: props.threadId,
         itemId,
       })
     : undefined;
   return (
-    // The transcript marks the card for a moment when the reader goes to it.
     <section
       aria-label={`${verb} ${inboxItemTitleText(question)}`}
       className={cn(
         "relative grid w-full min-w-0 gap-3 rounded-lg border px-3 py-2.5 font-sans text-sm transition-shadow duration-300 motion-reduce:transition-none data-highlighted:ring-2 data-highlighted:ring-violet-300/50",
-        // A card with a form spans the transcript. A closed record is as
-        // narrow as the other object rows.
         !(waiting && !mobile) && "max-w-[37.5rem]",
         status.waiting
           ? "border-violet-400/40 bg-violet-500/[0.07]"
@@ -353,10 +299,6 @@ export function InboxItemAskRow(props: {
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {mobile && item ? (
-            // The button covers the whole record, so a tap anywhere on it
-            // opens the sheet.
-            // The title truncates in its own span: a clipped button would
-            // clip its cover too.
             <button
               aria-haspopup="dialog"
               className="flex min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-dashboard-text underline decoration-dashboard-border-heavy underline-offset-2 after:absolute after:inset-0 after:rounded-[inherit] hover:decoration-current focus-visible:outline-dashboard-focus"
@@ -369,7 +311,7 @@ export function InboxItemAskRow(props: {
             </button>
           ) : (
             <QuestionPreview
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               question={question}
               trigger={
                 <Link
@@ -412,10 +354,6 @@ export function InboxItemAskRow(props: {
           ) : null}
         </div>
       </div>
-      {/* The Turn's message is right above this card, so it shows only in
-          the phone sheet, which covers the transcript. */}
-      {/* The card reads the question, not the viewer's snooze of its
-          item, so it has no Snooze. */}
       {item && !mobile ? <InboxItemActions item={item} snooze={false} /> : null}
       {item && sheet && mobile ? (
         <InboxItemSheet

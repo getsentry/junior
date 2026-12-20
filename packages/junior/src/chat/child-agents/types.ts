@@ -3,7 +3,7 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { StoredConversationStatus } from "@/conversations/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/sql/stored-status";
 import { CHILD_AGENT_RESULTS } from "./results";
 
 const exactStringSchema = z
@@ -13,34 +13,29 @@ const exactStringSchema = z
 
 export const agentNameSchema = exactStringSchema.max(64);
 
-/**
- * Kind of a child agent, stored as its Conversation kind. A Thread is a
- * child that people can message; a Task is one that only its parent messages.
- */
 export const CHILD_AGENT_KINDS = ["thread", "task"] as const;
 export type ChildAgentKind = (typeof CHILD_AGENT_KINDS)[number];
 
-/** `messageAgent` target for the parent of a child agent. */
 export const PARENT_AGENT_TARGET = "parent";
 
 export const agentBindingSchema = z
   .object({
-    childConversationId: exactStringSchema,
+    childThreadId: exactStringSchema,
     name: agentNameSchema,
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
   })
   .strict();
 
-/** Input of one `startAgent` call that starts a child agent. */
 export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
+    actorIdentityId: exactStringSchema.optional(),
     agentName: agentNameSchema.optional(),
     credentialContext: credentialContextSchema.optional(),
     idempotencyKey: exactStringSchema,
     input: exactStringSchema,
     kind: z.enum(CHILD_AGENT_KINDS).default("task"),
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
     parentToolCallId: exactStringSchema,
     agentType: agentTypeSchema.optional(),
     fork: z.literal(true).optional(),
@@ -50,30 +45,24 @@ export const spawnChildAgentInputSchema = z
   .strict();
 
 export type AgentBinding = z.output<typeof agentBindingSchema>;
-/** The child agent that sent one reply or message to its parent. */
 export type ChildAgentSender = {
   agentName?: string;
-  childConversationId: string;
-  parentConversationId: string;
-  /** The parent is a root, so its Turn can end with `noReply`. */
+  childThreadId: string;
+  parentThreadId: string;
   parentIsRoot?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
 
-/** Current state of one child agent, read from its Turns and mailbox. */
 export type ChildAgent = {
   agentName?: string;
-  /** Set while the child Conversation is archived. */
   archivedAtMs?: number;
-  childConversationId: string;
+  childThreadId: string;
   kind: ChildAgentKind;
-  /** How the newest Turn that finished without a stop ended. */
   lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
-  /** It has open work that will answer its parent. */
   running: boolean;
-  status: StoredConversationStatus;
-  /** Short title of the latest task that the parent gave the child. */
+  status: StoredThreadStatus;
   title?: string;
   updatedAtMs: number;
+  workingSinceMs?: number;
 };

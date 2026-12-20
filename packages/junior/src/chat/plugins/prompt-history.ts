@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PromptHistory } from "@sentry/junior-plugin-api";
-import type { ConversationEvent } from "@/conversations/history";
-import { eventFromRow } from "@/conversations/sql/history";
+import type { ThreadEvent } from "@/threads/history";
+import { eventFromRow } from "@/threads/sql/history";
 import { withSpan } from "@/chat/logging";
 import { loadHistoryBaseRowsOfTypes } from "@/core/history/base";
 import {
@@ -9,43 +9,31 @@ import {
   isHistoryReplacementType,
 } from "@/core/history/items";
 
-/**
- * Load one plugin's prompt contexts in the model history that the next
- * prompt replays. Turn contexts of older History versions are no longer in
- * the model's context. A fork's History base adds the contexts that it
- * inherits, until the fork's first History replacement.
- *
- * Span `plugin.prompt_history.load` times the read.
- * `app.prompt_history.row.count` counts the Turn context rows read, for
- * every plugin, and `app.prompt_history.context.count` counts the contexts
- * returned to this plugin.
- */
 export async function loadPluginPromptHistory(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     pluginName: string;
   },
 ): Promise<PromptHistory> {
   return await withSpan(
     "plugin.prompt_history.load",
     "plugin.prompt_history.load",
-    { conversationId: args.conversationId },
+    { threadId: args.threadId },
     async (setSpanAttributes) => {
       const eventStore = app.stores.events;
       const [replacement, current] = await Promise.all([
-        // Retired handoff rows also start a History version.
-        eventStore.loadLatestEventOfTypes(args.conversationId, [
+        eventStore.loadLatestEventOfTypes(args.threadId, [
           "compaction",
           "handoff",
         ]),
-        eventStore.loadCurrentEventsOfTypes(args.conversationId, [
+        eventStore.loadCurrentEventsOfTypes(args.threadId, [
           "turn_context",
           "history_base",
         ]),
       ]);
       const base = current.find((event) => event.data.type === "history_base");
-      const inherited: ConversationEvent[] =
+      const inherited: ThreadEvent[] =
         base?.data.type === "history_base"
           ? (
               await loadHistoryBaseRowsOfTypes(app.sql, base.data, [
@@ -54,8 +42,6 @@ export async function loadPluginPromptHistory(
               ])
             ).map(eventFromRow)
           : [];
-      // A base is only in a fork's first History version, so the inherited
-      // replacement starts the history only when the fork has none.
       const started =
         replacement ??
         inherited

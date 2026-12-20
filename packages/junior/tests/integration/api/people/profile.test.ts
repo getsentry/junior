@@ -4,22 +4,19 @@ import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { eq } from "drizzle-orm";
 import { readPeopleListFromSql } from "@/people/list.query";
 import { readPeopleProfileFromSql } from "@/people/profile.query";
-import { readConversationDetail } from "@/conversations/detail";
+import { readThreadDetail } from "@/threads/detail";
 import { actorProfileReportSchema, apiErrorSchema } from "@/api/schema";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import {
-  createConversationId,
-  recordWebConversationActivity,
-} from "@/conversations/web-input";
-import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
 } from "../../../fixtures/sql";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
@@ -31,6 +28,7 @@ import {
   turnActorIdentityId,
 } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -65,14 +63,14 @@ describe("people profile API", () => {
   test("derives child participation and visibility from its root", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const rootConversationId = "slack:G-private:root";
-    const childConversationId = "slack:C-public:child";
-    const ownerChildConversationId = "slack:C-public:owner-child";
+    const rootThreadId = "slack:G-private:root";
+    const childThreadId = "slack:C-public:child";
+    const ownerChildThreadId = "slack:C-public:owner-child";
 
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: rootConversationId,
+        threadId: rootThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -88,7 +86,7 @@ describe("people profile API", () => {
         visibility: "private",
       });
       await store.recordActivity({
-        conversationId: childConversationId,
+        threadId: childThreadId,
         actor: {
           email: "child@example.com",
           platform: "slack",
@@ -104,7 +102,7 @@ describe("people profile API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: ownerChildConversationId,
+        threadId: ownerChildThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -121,41 +119,37 @@ describe("people profile API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootConversationId,
-          rootConversationId,
+          parentThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorConversations.conversationId, childConversationId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       await fixture.sql
         .db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootConversationId,
-          rootConversationId,
+          parentThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
-        .where(
-          eq(juniorConversations.conversationId, ownerChildConversationId),
-        );
-      // Each Turn records its own Actor. The child participant's Turn is
-      // theirs, not the root owner's.
+        .where(eq(juniorThreads.threadId, ownerChildThreadId));
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
-      for (const [conversationId, actor, durationMs, totalTokens] of [
-        [rootConversationId, owner, 300, 3],
-        [childConversationId, child, 700, 7],
-        [ownerChildConversationId, owner, 500, 5],
+      for (const [threadId, actor, durationMs, totalTokens] of [
+        [rootThreadId, owner, 300, 3],
+        [childThreadId, child, 700, 7],
+        [ownerChildThreadId, owner, 500, 5],
       ] as const) {
         const nowMs = Date.now();
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          threadId,
           createdAtMs: nowMs,
-          execution: { runId: `${conversationId}:turn`, status: "idle" },
+          runId: `${threadId}:turn`,
           lastActivityAtMs: nowMs,
           metrics: { durationMs, usage: { totalTokens } },
           updatedAtMs: nowMs,
@@ -170,42 +164,41 @@ describe("people profile API", () => {
           viewer: await signedInViewer(testApp(), "owner@example.com"),
         },
       );
-      expect(rootReport.recentConversations).toHaveLength(2);
-      expect(rootReport.recentConversations).toEqual(
+      expect(rootReport.recentThreads).toHaveLength(2);
+      expect(rootReport.recentThreads).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            conversationId: rootConversationId,
+            threadId: rootThreadId,
             cumulativeDurationMs: 1_500,
             cumulativeUsage: { totalTokens: 15 },
           }),
           expect.objectContaining({
-            conversationId: ownerChildConversationId,
+            threadId: ownerChildThreadId,
             cumulativeDurationMs: 500,
             cumulativeUsage: { totalTokens: 5 },
           }),
         ]),
       );
-      // Turns in a child count toward its root Conversation, once.
       expect(rootReport).toMatchObject({
         locations: expect.arrayContaining([
           expect.objectContaining({ durationMs: 800, tokens: 8 }),
         ]),
         surfaces: [
           expect.objectContaining({
-            conversations: 1,
+            threads: 1,
             durationMs: 800,
             tokens: 8,
           }),
         ],
         totals: {
-          conversations: 1,
+          threads: 1,
           durationMs: 800,
           tokens: 8,
         },
       });
       expect(rootReport.activityDays).toContainEqual(
         expect.objectContaining({
-          conversations: 1,
+          threads: 1,
           durationMs: 800,
           tokens: 8,
         }),
@@ -216,7 +209,7 @@ describe("people profile API", () => {
           (person) => person.actor.email === "owner@example.com",
         ),
       ).toMatchObject({
-        windows: { 90: { conversations: 1, durationMs: 800 } },
+        windows: { 90: { threads: 1, durationMs: 800 } },
       });
 
       const report = await readPeopleProfileFromSql(
@@ -228,31 +221,27 @@ describe("people profile API", () => {
         },
       );
 
-      expect(report.recentConversations).toEqual([
+      expect(report.recentThreads).toEqual([
         expect.objectContaining({
-          conversationId: childConversationId,
+          threadId: childThreadId,
           displayTitle: "Child participant title",
           isParticipant: true,
         }),
       ]);
       expect(report.totals).toMatchObject({
-        conversations: 1,
+        threads: 1,
         durationMs: 700,
         tokens: 7,
       });
-      expect(report.recentConversations[0]).not.toHaveProperty("locationId");
-      const detail = await readConversationDetail(
-        testApp(),
-        childConversationId,
-        {
-          viewer: await signedInViewer(testApp(), "owner@example.com"),
-        },
-      );
-      expect(detail).toMatchObject(report.recentConversations[0] ?? {});
+      expect(report.recentThreads[0]).not.toHaveProperty("locationId");
+      const detail = await readThreadDetail(testApp(), childThreadId, {
+        viewer: await signedInViewer(testApp(), "owner@example.com"),
+      });
+      expect(detail).toMatchObject(report.recentThreads[0] ?? {});
 
-      const malformedConversationId = "slack:C-public:malformed-root";
+      const malformedThreadId = "slack:C-public:malformed-root";
       await store.recordActivity({
-        conversationId: malformedConversationId,
+        threadId: malformedThreadId,
         actor: {
           email: "malformed@example.com",
           platform: "slack",
@@ -269,13 +258,13 @@ describe("people profile API", () => {
       });
       await fixture.sql
         .db()
-        .update(juniorConversations)
-        .set({ rootConversationId })
-        .where(eq(juniorConversations.conversationId, malformedConversationId));
+        .update(juniorThreads)
+        .set({ rootThreadId })
+        .where(eq(juniorThreads.threadId, malformedThreadId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
-        conversationId: malformedConversationId,
+        threadId: malformedThreadId,
         runId: "malformed-turn",
       });
 
@@ -285,10 +274,10 @@ describe("people profile API", () => {
         "malformed@example.com",
         { viewer: await signedInViewer(testApp(), "owner@example.com") },
       );
-      expect(malformed.recentConversations).toEqual([
+      expect(malformed.recentThreads).toEqual([
         expect.objectContaining({
-          conversationId: malformedConversationId,
-          displayTitle: "Private Conversation",
+          threadId: malformedThreadId,
+          displayTitle: "Private Thread",
           isParticipant: false,
         }),
       ]);
@@ -319,23 +308,23 @@ describe("people profile API", () => {
         totals: {
           active: 1,
           activeDays: 2,
-          conversations: 2,
+          threads: 2,
           durationMs: 1_500,
           failed: 1,
           tokens: 150,
         },
         locations: [
           expect.objectContaining({
-            conversations: 1,
+            threads: 1,
             durationMs: 1_000,
             label: "#proj-alpha",
             tokens: 100,
           }),
           expect.objectContaining({
-            conversations: 1,
+            threads: 1,
             durationMs: 500,
             failed: 1,
-            label: "Private Conversation",
+            label: "Private Thread",
             tokens: 50,
           }),
         ],
@@ -344,26 +333,27 @@ describe("people profile API", () => {
       expect(
         report.activityDays.find((day) => day.date === "2026-06-12"),
       ).toMatchObject({
-        conversations: 1,
+        threads: 1,
         costUsd: 0.17,
         durationMs: 500,
         failed: 1,
         tokens: 50,
       });
-      expect(
-        report.recentConversations.map((item) => item.conversationId),
-      ).toEqual(["slack:C4:456", "slack:C1:123"]);
-      expect(report.recentConversations.map((item) => item.status)).toEqual([
+      expect(report.recentThreads.map((item) => item.threadId)).toEqual([
+        "slack:C4:456",
+        "slack:C1:123",
+      ]);
+      expect(report.recentThreads.map((item) => item.status)).toEqual([
         "failed",
         "working",
       ]);
-      expect(report.recentConversations[0]).toMatchObject({
-        channelName: "Private Conversation",
+      expect(report.recentThreads[0]).toMatchObject({
+        channelName: "Private Thread",
         channelNameRedacted: true,
-        displayTitle: "Private Conversation",
+        displayTitle: "Private Thread",
       });
-      expect(report.recentConversations[1]).toMatchObject({
-        conversationId: "slack:C1:123",
+      expect(report.recentThreads[1]).toMatchObject({
+        threadId: "slack:C1:123",
         locationId: expect.any(String),
       });
 
@@ -377,7 +367,7 @@ describe("people profile API", () => {
           email: "untrusted@example.com",
         },
         totals: {
-          conversations: 0,
+          threads: 0,
         },
       });
 
@@ -391,7 +381,7 @@ describe("people profile API", () => {
           email: "",
         },
         totals: {
-          conversations: 0,
+          threads: 0,
         },
       });
 
@@ -407,7 +397,7 @@ describe("people profile API", () => {
           fullName: "Named Later",
         },
         totals: {
-          conversations: 2,
+          threads: 2,
         },
       });
     } finally {
@@ -430,26 +420,26 @@ describe("people profile API", () => {
         platform: "web",
         userId: "web@example.com",
       } as const;
-      const webConversationId = createConversationId({
+      const webThreadId = createThreadId({
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
-      await recordWebConversationActivity(testApp(), {
+      await recordWebThreadActivity(testApp(), {
         actor: webActor,
-        conversationId: webConversationId,
-        conversationStore: store,
+        threadId: webThreadId,
+        threadStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId: await resolveActorIdentityId(
           testApp(),
           fixture.sql,
           webActor,
         ),
-        conversationId: webConversationId,
+        threadId: webThreadId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
-        execution: { runId: "web-turn", status: "idle" },
+        runId: "web-turn",
         lastActivityAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         metrics: { durationMs: 0 },
         updatedAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
@@ -460,13 +450,13 @@ describe("people profile API", () => {
         testApp().sql.db(),
         "web@example.com",
       );
-      expect(report.totals.conversations).toBe(1);
+      expect(report.totals.threads).toBe(1);
       expect(report.actor).toEqual({
         email: "web@example.com",
         fullName: "Web Example",
       });
       expect(report.surfaces.map((item) => item.label)).toEqual(["API"]);
-      expect(report.recentConversations[0]?.actorIdentity).toEqual({
+      expect(report.recentThreads[0]?.actorIdentity).toEqual({
         email: "web@example.com",
         fullName: "Web Example",
       });
@@ -490,7 +480,7 @@ describe("people profile API", () => {
       await migrateSchema(fixture.sql);
       const nowMs = Date.parse("2026-06-15T11:00:00.000Z");
       await store.recordActivity({
-        conversationId: "slack:C1:seed",
+        threadId: "slack:C1:seed",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -514,10 +504,10 @@ describe("people profile API", () => {
       expect(identity).toBeDefined();
 
       const now = new Date(nowMs);
-      const conversations = Array.from({ length: 5_000 }, (_, index) =>
-        buildJuniorSqlConversation({
+      const threads = Array.from({ length: 5_000 }, (_, index) =>
+        buildJuniorSqlThread({
           actorIdentityId: identity?.id,
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destination: null,
           destinationId: null,
           createdAt: now,
@@ -525,8 +515,7 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      // Each Conversation has one Turn by the same Actor.
-      const metrics = conversations.flatMap(({ conversationId }) =>
+      const metrics = threads.flatMap(({ threadId }) =>
         (
           [
             ["duration_ms", 2],
@@ -534,29 +523,27 @@ describe("people profile API", () => {
           ] as const
         ).map(([metric, value]) => ({
           actorIdentityId: identity?.id,
-          conversationId,
+          threadId,
           metric,
           occurredAt: now,
-          runId: `${conversationId}:turn`,
+          runId: `${threadId}:turn`,
           updatedAt: now,
           value,
         })),
       );
-      for (let offset = 0; offset < conversations.length; offset += 500) {
+      for (let offset = 0; offset < threads.length; offset += 500) {
         await fixture.sql
           .db()
-          .insert(juniorConversations)
-          .values(conversations.slice(offset, offset + 500));
+          .insert(juniorThreads)
+          .values(threads.slice(offset, offset + 500));
       }
       for (let offset = 0; offset < metrics.length; offset += 1_000) {
         await fixture.sql
           .db()
-          .insert(juniorConversationMetrics)
+          .insert(juniorThreadMetrics)
           .values(metrics.slice(offset, offset + 1_000));
       }
 
-      // Other people, so a plan that groups by every user in the table costs
-      // its active-days subquery once for each of them.
       await fixture.sql
         .db()
         .insert(juniorUsers)
@@ -571,8 +558,6 @@ describe("people profile API", () => {
         );
       await fixture.sql.query("analyze");
 
-      // The seed Conversation has no Turn, so it does not count.
-      // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
         () =>
           readPeopleProfileFromSql(
@@ -583,15 +568,15 @@ describe("people profile API", () => {
         { statements: 10, serialRounds: 2 },
       );
       expect(report.totals).toMatchObject({
-        conversations: 5_000,
+        threads: 5_000,
         durationMs: 10_000,
         tokens: 15_000,
       });
-      expect(report.recentConversations).toHaveLength(25);
+      expect(report.recentThreads).toHaveLength(25);
       expect(
         report.activityDays.find((day) => day.date === "2026-06-15"),
       ).toMatchObject({
-        conversations: 5_000,
+        threads: 5_000,
         durationMs: 10_000,
         tokens: 15_000,
       });
@@ -603,7 +588,7 @@ describe("people profile API", () => {
           }),
           windows: expect.objectContaining({
             90: expect.objectContaining({
-              conversations: 5_000,
+              threads: 5_000,
               durationMs: 10_000,
             }),
           }),

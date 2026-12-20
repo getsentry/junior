@@ -9,7 +9,6 @@ import {
   DialogTitle,
 } from "@dashboard/components/ui/dialog";
 
-/** Own keyboard selection for a searchable list of commands. */
 function Command({
   className,
   ...props
@@ -26,11 +25,6 @@ function Command({
   );
 }
 
-/**
- * Show a `Command` in a dialog near the top of the page. Small screens let the
- * list fill the dialog, so every row fits without a hidden scroll. A phone
- * shows a tall sheet, with its close button at the end of the search field.
- */
 function CommandDialog({
   children,
   className,
@@ -39,14 +33,13 @@ function CommandDialog({
 }: Omit<ComponentProps<typeof Dialog>, "children"> & {
   children: ReactNode;
   className?: string;
-  /** Accessible dialog name. It is not shown. */
   title: string;
 }) {
   return (
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          "flex max-w-xl flex-col gap-0 overflow-hidden p-0 sm:top-[15vh] sm:translate-y-0",
+          "flex max-w-xl flex-col gap-0 overflow-hidden p-0",
           "max-md:flex-1 max-md:[&_[data-slot=command-input-wrapper]]:pr-12",
           className,
         )}
@@ -59,7 +52,6 @@ function CommandDialog({
   );
 }
 
-/** Search field for a `Command`. Extra content, such as a key hint, goes at the end. */
 function CommandInput({
   children,
   className,
@@ -87,7 +79,6 @@ function CommandInput({
   );
 }
 
-/** Scroll the `Command` results. */
 function CommandList({
   className,
   ...props
@@ -104,7 +95,6 @@ function CommandList({
   );
 }
 
-/** Show when the `Command` has no results. */
 function CommandEmpty({
   className,
   ...props
@@ -121,7 +111,6 @@ function CommandEmpty({
   );
 }
 
-/** Group `Command` results under a heading. */
 function CommandGroup({
   className,
   ...props
@@ -138,7 +127,6 @@ function CommandGroup({
   );
 }
 
-/** One selectable `Command` result. Its icons stay muted. */
 function CommandItem({
   className,
   ...props

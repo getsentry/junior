@@ -1,0 +1,21 @@
+import * as z from "zod";
+import { defineOperation, writeAnnotations } from "@/api/operation";
+import { cancelThreadWatchForViewer } from "../watches";
+import { threadIdInput } from "./inputs";
+
+export const cancelThreadWatchOperation = defineOperation({
+  name: "cancelThreadWatch",
+  description: "Stop one watch of one of your conversations.",
+  input: z.object({ ...threadIdInput, watchId: z.string().min(1) }).strict(),
+  output: z.object({}).strict(),
+  annotations: { ...writeAnnotations, destructiveHint: true },
+  run: async (viewer, { threadId, watchId }, services) => {
+    await cancelThreadWatchForViewer(services.app, viewer, threadId, watchId);
+    return {};
+  },
+  api: {
+    method: "DELETE",
+    path: "/api/threads/:threadId/watches/:watchId",
+    status: 204,
+  },
+});

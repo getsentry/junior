@@ -1,18 +1,17 @@
-/** SQL reporting adapter for usage stored on assistant history events. */
 import type { AppContext } from "@/app/context-types";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
-import { legacyNotCopiedByFork } from "@/conversations/fork";
+import { legacyNotCopiedByFork } from "@/threads/fork";
 import {
   readSubtreeEventWatermarks,
   seqRangeJoin,
   type SeqRange,
-} from "@/conversations/sql/event-watermarks";
-import type { ConversationSubtreeMembers } from "@/conversations/sql/subtree";
+} from "@/threads/sql/event-watermarks";
+import type { ThreadSubtreeMembers } from "@/threads/sql/subtree";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   agentTurnUsageSchema,
   hasAgentTurnUsage,
@@ -20,10 +19,7 @@ import {
   type AgentTurnUsage,
 } from "@/usage";
 
-// Read the payload fields once per row. Each `payload->...` detoasts the whole
-// payload again, an assistant payload holds the full reply content, and this
-// query has dozens of usage expressions per row.
-const assistantCall = sql`jsonb_to_record(${juniorConversationEvents.payload})
+const assistantCall = sql`jsonb_to_record(${juniorThreadEvents.payload})
   as assistant_call(provider jsonb, model jsonb, usage jsonb)`;
 const provider = sql`assistant_call.provider`;
 const model = sql`assistant_call.model`;
@@ -84,8 +80,6 @@ function definedNumber(value: number | null): number | undefined {
   return value === null ? undefined : value;
 }
 
-// Raw SQL sums of one model. Each field is a plain sum over assistant calls,
-// so the sums of two seq ranges add field by field.
 const modelUsageSumsSchema = z.object({
   inputTokens: z.number().nullable(),
   outputTokens: z.number().nullable(),
@@ -144,16 +138,10 @@ function usageFromRow(row: ModelUsageSums): AgentTurnUsage | undefined {
     : undefined;
 }
 
-/** Sum assistant calls by Conversation and model id within each seq range. */
 async function sumModelUsage(
   executor: JuniorSqlDatabase,
   ranges: readonly SeqRange[],
-): Promise<
-  Array<ModelUsageSums & { conversationId: string; modelId: string }>
-> {
-  // Prefer the model field when it already carries a vendor prefix, so usage
-  // keys match configured model ids (openai/gpt-5.6-sol), not the transport
-  // provider concatenated onto that id (vercel-ai-gateway/openai/gpt-5.6-sol).
+): Promise<Array<ModelUsageSums & { threadId: string; modelId: string }>> {
   const modelText = sql`(${model} #>> '{}')`;
   const modelId = sql<string>`case
     when position('/' in coalesce(${modelText}, '')) > 0
@@ -167,7 +155,7 @@ async function sumModelUsage(
   return await executor
     .db()
     .select({
-      conversationId: juniorConversationEvents.conversationId,
+      threadId: juniorThreadEvents.threadId,
       modelId,
       inputTokens: summed(inputTokens),
       outputTokens: summed(outputTokens),
@@ -188,13 +176,12 @@ async function sumModelUsage(
       costCacheWrite: summedCost(nonnegativeNumber(cost, "cacheWrite")),
       costTotal: summedCost(nonnegativeNumber(cost, "total")),
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .innerJoin(...seqRangeJoin(ranges))
     .crossJoinLateral(assistantCall)
     .where(
       and(
-        eq(juniorConversationEvents.type, "assistant_message"),
-        // Copied fork history is model context, not another model call.
+        eq(juniorThreadEvents.type, "assistant_message"),
         legacyNotCopiedByFork(),
         legacyNotInheritedByForkChild(),
         sql`jsonb_typeof(${provider}) = 'string'`,
@@ -203,24 +190,19 @@ async function sumModelUsage(
         sql`coalesce(${modelText}, '') <> ''`,
       ),
     )
-    .groupBy(juniorConversationEvents.conversationId, modelId);
+    .groupBy(juniorThreadEvents.threadId, modelId);
 }
 
-// One entry per Conversation, not per subtree, with its own watermark. A
-// root and its child agents then reuse the same entries.
 const modelUsageCacheSchema = z.object({
   seq: z.number().int(),
   originMs: z.number(),
   models: z.record(z.string(), modelUsageSumsSchema),
 });
 type ModelUsageCache = z.infer<typeof modelUsageCacheSchema>;
-// A read writes an entry only when its events changed. A miss after this TTL
-// costs one full recompute, which is cheap for a Conversation that is idle.
 const MODEL_USAGE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-// v2 holds one Conversation. v1 held a whole subtree.
-function modelUsageCacheKey(conversationId: string): string {
-  return `conversation-model-usage:v2:${conversationId}`;
+function modelUsageCacheKey(threadId: string): string {
+  return `conversation-model-usage:v2:${threadId}`;
 }
 
 function addSums(
@@ -230,7 +212,6 @@ function addSums(
 ): number | null {
   if (left === null) return right;
   if (right === null) return left;
-  // Match the round(..., 12) of a full recompute.
   return COST_FIELDS.has(field)
     ? Number((left + right).toFixed(12))
     : left + right;
@@ -257,30 +238,20 @@ function mergeModels(
   }
 }
 
-/**
- * Sum real assistant calls, not replays, by model for a Conversation and its
- * children. Each Conversation's cache watermark (last seq, `originMs`) limits a
- * read to later events. Counted rows never change: appends commit under the
- * event lock, and a fork commits its copies with its note. A purge resets the
- * watermark. Racing reads each write a correct entry, so the last one wins.
- */
-export async function readConversationModelUsageFromSql(
+export async function readThreadModelUsageFromSql(
   app: Pick<AppContext, "config" | "state">,
   executor: JuniorSqlDatabase,
-  subtree: ConversationSubtreeMembers,
+  subtree: ThreadSubtreeMembers,
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
     await readSubtreeEventWatermarks(executor.db(), subtree)
-  ).flatMap(({ conversationId, seq, originMs }) =>
-    seq === null || originMs === null
-      ? []
-      : [{ conversationId, seq, originMs }],
+  ).flatMap(({ threadId, seq, originMs }) =>
+    seq === null || originMs === null ? [] : [{ threadId, seq, originMs }],
   );
   const state = app.state;
-  // One batched read for the whole subtree, not one per Conversation.
   const cachedValues = await getStateValues(
     state,
-    watermarks.map(({ conversationId }) => modelUsageCacheKey(conversationId)),
+    watermarks.map(({ threadId }) => modelUsageCacheKey(threadId)),
   );
   const entries = watermarks.map((watermark, index) => {
     const cached = modelUsageCacheSchema.safeParse(cachedValues[index]).data;
@@ -296,7 +267,7 @@ export async function readConversationModelUsageFromSql(
     watermark.seq > (base?.seq ?? -1)
       ? [
           {
-            conversationId: watermark.conversationId,
+            threadId: watermark.threadId,
             fromSeq: base?.seq ?? -1,
             toSeq: watermark.seq,
           },
@@ -308,20 +279,20 @@ export async function readConversationModelUsageFromSql(
   const models: ModelUsageCache["models"] = {};
   const writes: Array<{ key: string; value: ModelUsageCache }> = [];
   for (const { base, watermark } of entries) {
-    const { conversationId, seq, originMs } = watermark;
+    const { threadId, seq, originMs } = watermark;
     if (base && base.seq === seq) {
       mergeModels(models, base.models);
       continue;
     }
     const entryModels = { ...base?.models };
-    for (const { conversationId: deltaId, modelId, ...sums } of deltas) {
-      if (deltaId === conversationId) {
+    for (const { threadId: deltaId, modelId, ...sums } of deltas) {
+      if (deltaId === threadId) {
         entryModels[modelId] = mergeSums(entryModels[modelId], sums);
       }
     }
     mergeModels(models, entryModels);
     writes.push({
-      key: modelUsageCacheKey(conversationId),
+      key: modelUsageCacheKey(threadId),
       value: { seq, originMs, models: entryModels },
     });
   }

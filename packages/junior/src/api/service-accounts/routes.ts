@@ -18,14 +18,6 @@ import { validateRequest } from "../validation";
 import { requireAdmin } from "../viewer";
 import { requirePlugin } from "./operations";
 
-/**
- * Public URL of the OAuth callback for one plugin's service account.
- *
- * It uses the request origin unless a base URL is configured, so the
- * provider sends the Admin back to the dashboard session that started it.
- * The Vercel URL is not used here: it can name another host than the one
- * the Admin signed in on.
- */
 function callbackUrl(
   app: Pick<AppContext, "config">,
   request: Request,
@@ -51,18 +43,12 @@ function callbackPage(
   });
 }
 
-/** Where the API mounts these routes. */
 export const SERVICE_ACCOUNTS_API_PATH = "/api/service-accounts";
 
-/**
- * Create admin-only routes for plugin service accounts. Sign-in reads the
- * request origin and answers with HTML, so it is not an operation. The
- * callback accepts only a sign-in that the same Admin started.
- */
 export function createServiceAccountRoutes(
   services: OperationServices,
 ): Hono<JuniorApiEnv> {
-  const botName = services.app.config.bot.userName;
+  const botName = services.app.config.bot.name;
   const app = new Hono<JuniorApiEnv>();
 
   app.post(

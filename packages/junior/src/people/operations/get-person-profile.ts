@@ -2,7 +2,6 @@ import { defineOperation, readAnnotations } from "@/api/operation";
 import { actorProfileReportSchema, personParamsSchema } from "../schema/person";
 import { readPeopleProfileFromSql } from "../profile.query";
 
-/** Read one person's profile. */
 export const getPersonProfileOperation = defineOperation({
   name: "getPersonProfile",
   description: "Read the profile of one person.",

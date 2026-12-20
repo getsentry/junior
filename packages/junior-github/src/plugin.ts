@@ -1,8 +1,3 @@
-/**
- * GitHub plugin runtime boundary.
- *
- * This module composes GitHub hooks, events, and credentials.
- */
 import { githubGuardianContext } from "./guardian-context.js";
 import { githubAccountLinks } from "./account-links.js";
 import {
@@ -11,7 +6,11 @@ import {
   githubInboxSubjectKinds,
 } from "./inbox-subjects.js";
 import { githubIssueLinks, githubPullRequestLinks } from "./issue-links.js";
-import { linkedGitHubLogin } from "./tool-support/attribution.js";
+import {
+  linkedGitHubLogin,
+  requesterPerson,
+  resolveGitHubRequester,
+} from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 import {
   defineJuniorPlugin,
@@ -25,8 +24,11 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import {
+  GITHUB_COMMIT_CHECKS_TASK,
+  githubCommitChecksTask,
+} from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
-import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
 import { resumeGitHubConflictFixes } from "./merge-conflict-checks/resume.js";
 import { reconcileGitHubPullRequests } from "./pull-request-outcomes/reconcile.js";
@@ -40,13 +42,15 @@ import { gitHubResourceUrl, gitHubUrlResource } from "./events/resource-url.js";
 import {
   loadGitHubObjectNames,
   loadPullRequest,
+  loadPullRequestConflictHistories,
   loadPullRequestConflictHistory,
+  loadPullRequestStacks,
   loadPullRequestLifecycles,
   loadRepositoryFullNames,
   loadPullRequestCommitPages,
   loadPullRequestCards,
   loadPullRequestHeadFacts,
-  searchOpenPullRequestMergeability,
+  loadPullRequestMergeabilities,
   loadRepositoryRole,
   markPullRequestFeedbackReviewing,
 } from "./webhooks/installation-requests.js";
@@ -114,7 +118,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -122,10 +126,11 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_REDIRECT, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -148,67 +153,31 @@ import {
 } from "./credential-support.js";
 import { installationResponses } from "./installation-http-cache.js";
 
-// A failed check suite reports incidents that are open or ended in the last
-// hour. Older incidents rarely explain a suite that just finished.
 const CHECK_SUITE_INCIDENT_WINDOW_MS = 60 * 60 * 1000;
-// A Conversation opens pull requests in few repositories.
 
-/** Configure the built-in GitHub plugin manifest and hooks. */
 export interface GitHubPluginOptions {
-  /**
-   * Extra OAuth `scope` values to request during GitHub App user authorization.
-   *
-   * GitHub App user tokens report empty scopes, so Junior treats this as a
-   * local reauthorization contract only. Effective access still comes from the
-   * app permissions, installation repositories, and requesting user's access.
-   */
   additionalUserScopes?: string[];
 
-  /**
-   * GitHub App permissions Junior should downscope to read for
-   * installation-read tokens.
-   *
-   * Keys may use GitHub permission names with underscores or hyphens.
-   * Installation-write tokens inherit the App installation's complete
-   * permission envelope. GitHub remains the source of truth for whether a
-   * permission exists.
-   */
   appPermissions?: GitHubAppPermissions;
 
-  /** Environment variable containing the GitHub App id. */
   appIdEnv?: string;
 
-  /** Opt-ins for GitHub plugin behavior that is still being tested. */
   experimental?: GitHubPluginExperiments;
 
-  /** Environment variable containing Junior's Git committer email. */
   botEmailEnv?: string;
 
-  /** Environment variable containing Junior's Git committer name. */
   botNameEnv?: string;
 
-  /** Environment variable containing the GitHub App OAuth client id. */
   clientIdEnv?: string;
 
-  /** Environment variable containing the GitHub App OAuth client secret. */
   clientSecretEnv?: string;
 
-  /** Environment variable containing the GitHub App installation id. */
   installationIdEnv?: string;
-  /** Environment variable containing the GitHub App private key. */
   privateKeyEnv?: string;
-  /** App-configured pull request event behavior. */
   pullRequestEvents?: GitHubPullRequestEventOptions;
-  /**
-   * GitHub logins whose comments and reviews Junior trusts without a linked
-   * account, such as review bots like `cursor[bot]`. Logins compare without
-   * case. GitHub can give a deleted account's login to a new account, so list
-   * only logins that cannot be reused, such as GitHub App bots.
-   */
   trustedAuthors?: readonly string[];
 }
 
-/** Register GitHub runtime hooks for repository workflows. */
 export function githubPlugin(
   options: GitHubPluginOptions = {},
 ): PluginRegistration {
@@ -252,6 +221,10 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
+        botEmail: () => readEnv(botEmailEnv),
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_PULL_REQUEST_ACTION_SYNC_TASK]: githubPullRequestActionSyncTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -263,10 +236,20 @@ export function githubPlugin(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
           ),
+        loadConflictHistory: async (ref) =>
+          await loadPullRequestConflictHistory(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
+          ),
         loadHeadFacts: async (refs) =>
           await loadPullRequestHeadFacts(
             { appIdEnv, installationIdEnv, privateKeyEnv },
             refs,
+          ),
+        loadStacks: async (ref) =>
+          await loadPullRequestStacks(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            ref,
           ),
       }),
       [GITHUB_PULL_REQUEST_REQUESTER_BACKFILL_TASK]:
@@ -337,8 +320,6 @@ export function githubPlugin(
         "GitHub deployment, issue, pull request, release, and repository workflows via GitHub App",
       configKeys: ["org", "repo"],
       domains: ["api.github.com", "github.com", "uploads.github.com"],
-      // Git sends no credential, so a request without one gets the GitHub
-      // credential. `gh` sends the placeholder in `GITHUB_TOKEN`.
       toolsSendNoCredential: true,
       envVars: {
         [appIdEnv]: {},
@@ -354,8 +335,6 @@ export function githubPlugin(
         clientSecretEnv,
         authorizeEndpoint: "https://github.com/login/oauth/authorize",
         tokenEndpoint: "https://github.com/login/oauth/access_token",
-        // GitHub App user-to-server tokens always return scope: "" regardless
-        // of what was requested; treat empty response scope as unreported.
         treatEmptyScopeAsUnreported: true,
         ...(userScope ? { scope: userScope } : undefined),
       },
@@ -382,8 +361,8 @@ export function githubPlugin(
     },
     hooks: {
       guardian: { context: githubGuardianContext },
-      async conversationTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+      async threadTitleContext(ctx) {
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,
@@ -401,7 +380,6 @@ export function githubPlugin(
                 },
               } as const
             )[reference.kind];
-            // Read through host egress so policy, grants, and audit apply.
             const response = await githubApi(ctx.egress, {
               operation,
               path: `${repoPath(reference)}/${collection}/${encodeURIComponent(reference.id)}`,
@@ -416,16 +394,14 @@ export function githubPlugin(
           },
         });
       },
-      conversationSidebar(ctx) {
+      threadSidebar(ctx) {
         return {
-          annotationsByConversationId: Object.fromEntries(
-            ctx.conversationIds.flatMap((conversationId) => {
+          annotationsByThreadId: Object.fromEntries(
+            ctx.threadIds.flatMap((threadId) => {
               const annotations = githubSidebarAnnotations(
-                ctx.annotationsByConversationId[conversationId] ?? [],
+                ctx.annotationsByThreadId[threadId] ?? [],
               );
-              return annotations.length > 0
-                ? [[conversationId, annotations]]
-                : [];
+              return annotations.length > 0 ? [[threadId, annotations]] : [];
             }),
           ),
         };
@@ -444,21 +420,16 @@ export function githubPlugin(
         }
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
-        // The item belongs to the Conversation that opened the pull request,
-        // and the opener's row holds the pull request's id. The code index
-        // holds its current name, also after a rename.
         const opened = await wasGitHubPullRequestOpenedIn(db, {
-          conversationId: ctx.conversationId,
+          threadId: ctx.threadId,
           pullRequestId,
         });
         const [change] = opened
           ? await ctx.codeChanges.list({ providerIds: [pullRequestId] })
           : [];
         if (!change) {
-          // Core closed the item already. The Resume starts no fix, so the
-          // next conflict check asks again.
           ctx.log.warn("GitHub merge conflict Resume found no pull request", {
-            conversationId: ctx.conversationId,
+            threadId: ctx.threadId,
             pullRequestId,
           });
           return;
@@ -470,6 +441,9 @@ export function githubPlugin(
           itemId: ctx.itemId,
           loadPullRequest: async (pullRequest) =>
             await loadPullRequest(installationEnv, pullRequest),
+          loadStacks: async (pullRequest) =>
+            await loadPullRequestStacks(installationEnv, pullRequest),
+          log: ctx.log,
           nowMs: ctx.nowMs,
           pullRequestId,
           ref: {
@@ -484,35 +458,34 @@ export function githubPlugin(
       },
       async heartbeat(ctx) {
         const db = gitHubDbSchema.parse(ctx.db);
-        const installationEnv = { appIdEnv, installationIdEnv, privateKeyEnv };
+        const installationEnv = {
+          appIdEnv,
+          installationIdEnv,
+          privateKeyEnv,
+          tokens: new Map(),
+        };
         await runGitHubConflictChecks({
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
-          conversationChanges: ctx.conversationChanges,
+          threadChanges: ctx.threadChanges,
           db,
           events: ctx.events,
-          loadHistory: async (ref) =>
-            await loadPullRequestConflictHistory(installationEnv, ref),
+          loadHistories: async (refs) =>
+            await loadPullRequestConflictHistories(installationEnv, refs),
+          loadStacks: async (ref) =>
+            await loadPullRequestStacks(installationEnv, ref),
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
-          search: async (input) => {
-            const login = botLoginFromEmail(requireEnv(botEmailEnv));
-            if (!login) {
-              throw new Error(`${botEmailEnv} is not a GitHub bot address`);
-            }
-            return await searchOpenPullRequestMergeability(installationEnv, {
-              ...input,
-              author: `app/${login.replace(/\[bot\]$/, "")}`,
-            });
-          },
+          loadPullRequests: async (refs) =>
+            await loadPullRequestMergeabilities(installationEnv, refs),
           state: ctx.state,
         });
         await reconcileGitHubPullRequests({
           botEmail: readEnv(botEmailEnv),
           cache: ctx.cache,
           codeChanges: ctx.codeChanges,
-          conversationChanges: ctx.conversationChanges,
+          threadChanges: ctx.threadChanges,
           db,
           events: ctx.events,
           loadCommitPages: async (target) =>
@@ -544,10 +517,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(
-          ctx.codeChanges,
-          ctx.conversationIds,
-        );
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {
@@ -577,7 +547,7 @@ export function githubPlugin(
                 ),
               }),
             codeChanges: ctx.codeChanges,
-            conversationChanges: ctx.conversationChanges,
+            threadChanges: ctx.threadChanges,
             db: gitHubDbSchema.parse(ctx.db),
             installationId: () => readEnv(installationIdEnv),
             loadGitHubIncidents: async () =>
@@ -594,13 +564,13 @@ export function githubPlugin(
               ),
             findLinkedIdentityIds: async (logins) =>
               await ctx.users.findLinkedIdentityIds(logins),
-            loadPullRequest: async (pullRequest) =>
-              await loadPullRequest(installationEnv, pullRequest),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
                 pullRequest,
               ),
+            loadPullRequestStacks: async (pullRequest) =>
+              await loadPullRequestStacks(installationEnv, pullRequest),
             loadPullRequestCommitPages: async (pullRequest) =>
               await loadPullRequestCommitPages(installationEnv, pullRequest),
             log: ctx.log,
@@ -619,6 +589,7 @@ export function githubPlugin(
       },
       tools() {
         return createGitHubTools(
+          { appIdEnv, installationIdEnv, privateKeyEnv },
           readEnv(botEmailEnv),
           gitHubPullRequestSubscription(
             options.pullRequestEvents?.subscribeAfterCreate,
@@ -633,15 +604,32 @@ export function githubPlugin(
           return;
         }
         const command = ctx.tool.input["command"];
-        const commandRedirect =
-          typeof command === "string"
-            ? (await githubCloneCommandRedirect(command, ctx)) ||
-              gitHooksPathOverrideRedirect(command)
-            : undefined;
-        if (commandRedirect) {
-          ctx.decision.redirect(commandRedirect);
+        if (typeof command !== "string") {
           return;
         }
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
+        if (waitReason) {
+          ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
+          return;
+        }
+        const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
+        if (cloneRedirect) {
+          ctx.decision.redirect(cloneRedirect, {
+            reason: "github_clone_in_bash",
+          });
+          return;
+        }
+        const hooksPathRedirect = gitHooksPathOverrideRedirect(command);
+        if (hooksPathRedirect) {
+          ctx.decision.redirect(hooksPathRedirect, {
+            reason: "git_hooks_path_override",
+          });
+        }
+      },
+      async commandEnv(ctx) {
         const botName = requireEnv(botNameEnv);
         const botEmail = requireEnv(botEmailEnv);
         ctx.env.set("GIT_AUTHOR_NAME", botName);
@@ -651,18 +639,10 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_NAME", botName);
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
-        let currentUser;
-        if (ctx.actor) {
-          try {
-            currentUser = (await ctx.users.resolveActor())?.user;
-          } catch {
-            currentUser = undefined;
-          }
-        }
         const actorTrailers = additionalActorCoauthorTrailers({
-          actors: [...(ctx.actor ? [ctx.actor] : []), ...(ctx.actors ?? [])],
+          actors: ctx.actors ?? [],
           botEmail,
-          currentUser,
+          owner: requesterPerson(await resolveGitHubRequester(ctx)),
         });
         ctx.env.set(
           "JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS",
@@ -697,8 +677,6 @@ export function githubPlugin(
       async resolveOAuthAccount(ctx) {
         const [account, verifiedEmails] = await Promise.all([
           resolveUserAccount(ctx.tokens),
-          // Verified emails only help link the account. An email lookup
-          // failure must not block the connection.
           listVerifiedUserEmails(ctx.tokens).catch((error: unknown) => {
             ctx.log.warn("github.oauth_account.emails_lookup.failed", {
               "exception.message":

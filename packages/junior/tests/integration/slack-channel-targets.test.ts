@@ -6,12 +6,12 @@ import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { conversationsInfoOk } from "../fixtures/slack/factories/api";
+import { threadsInfoOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -20,15 +20,14 @@ const testApp = useAppContext();
 const NO_EVENTS: EventCatalog = {};
 
 const context: AutomationToolContext = {
-  conversationId: "slack:TDELIVERY:CHOME",
+  threadId: "slack:TDELIVERY:CHOME",
   destination: { platform: "slack", teamId: "TDELIVERY", channelId: "CHOME" },
   titleModelId: "test-fast-model",
   users: { resolveActor: async () => undefined },
 };
 
-/** Slack's answer for a channel that another organization shares. */
 function queueSharedChannel(channelId: string, name: string) {
-  const body = conversationsInfoOk({ channelId, name, isMember: true });
+  const body = threadsInfoOk({ channelId, name, isMember: true });
   queueSlackApiResponse("conversations.info", {
     body: { ...body, channel: { ...body.channel, is_ext_shared: true } },
   });
@@ -67,7 +66,7 @@ describe("Slack channel targets", () => {
     } as never);
 
     expect(described?.target).toEqual({
-      ref: "this Conversation's Slack channel #partner-room",
+      ref: "this Thread's Slack channel #partner-room",
       audience: "world",
     });
   });
@@ -97,7 +96,7 @@ describe("Slack channel targets", () => {
       channelId: "CHOME",
     };
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+      body: threadsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     await expect(
       storedAutomationDeliveryTarget(testApp(), {
@@ -111,7 +110,7 @@ describe("Slack channel targets", () => {
     });
 
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
+      body: threadsInfoOk({ channelId: "CHOME", name: "eng-billing" }),
     });
     queueSharedChannel("CEXT", "acme-shared");
     const shared = await storedAutomationDeliveryTarget(testApp(), {
@@ -131,7 +130,7 @@ describe("Slack channel targets", () => {
   it("gives no facts for a run that a person did not start", async () => {
     const tool = createAgentOperationTool(runAutomationNowOperation, {
       app: testApp(),
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       destination: context.destination,
       source: createSlackSource({
         teamId: "TDELIVERY",
@@ -155,7 +154,7 @@ describe("Slack channel targets", () => {
       teamId: "TDELIVERY",
     } as never);
     queueSlackApiResponse("conversations.info", {
-      body: conversationsInfoOk({ channelId: "CENG", name: "eng" }),
+      body: threadsInfoOk({ channelId: "CENG", name: "eng" }),
     });
     await expect(tool.guardian?.({ channel_id: "<#CENG>" })).resolves.toEqual({
       target: { ref: "Slack channel #eng", audience: "internal" },

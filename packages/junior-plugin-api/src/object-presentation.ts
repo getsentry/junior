@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** Native object types. `task` is the stored name for a Ticket. */
 export const objectTypeSchema = z.enum([
   "task",
   "code_change",
@@ -29,7 +28,7 @@ const objectTypeLabels = {
   automation: "Automation",
   deployment: "Deployment",
   calendar_event: "Calendar event",
-  conversation: "Conversation",
+  conversation: "Thread",
   person: "Person",
   document: "Document",
   message: "Message",
@@ -77,13 +76,11 @@ export type ObjectTone =
   | "info"
   | "accent";
 
-/** Resolve identity and state without replacing the type icon with a warning. */
 export function objectPresentation(object: {
   objectType: ObjectType;
   status?: string | undefined;
   facts?: { type: string; state?: string; enabled?: boolean } | undefined;
 }): { icon: ObjectIconName; tone: ObjectTone; label: string } {
-  // Saved deployment cards used Item before Deployment became a native type.
   const type =
     object.objectType === "item" && object.facts?.type === "deployment"
       ? "deployment"
@@ -138,8 +135,6 @@ export function objectPresentation(object: {
     if (status === "error" || status === "failed") tone = "danger";
     if (status === "building" || status === "in_progress") tone = "info";
   } else if (type === "monitor") {
-    // The provider's status names the state, such as "Down" or "Missed".
-    // The tone follows the shared state, not that word.
     const state = object.facts?.state;
     if (state === "ok") tone = "success";
     if (state === "failing") tone = "danger";
@@ -154,7 +149,6 @@ export function objectPresentation(object: {
   return { icon, tone, label: objectTypeLabels[type] };
 }
 
-/** Public, versioned asset path shared by Slack delivery and the web host. */
 export function objectIconPath(icon: ObjectIconName): string {
   return `/_junior/dashboard/object-icons/v1/${icon}.png`;
 }

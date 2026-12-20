@@ -12,7 +12,6 @@ import {
 } from "@/chat/services/subscribed-reply-router-policy";
 import type { AppContext } from "@/app/context-types";
 
-/** Why the subscribed-thread router chose to reply or stay silent. */
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
   ExplicitMention: "explicit_mention",
@@ -20,7 +19,7 @@ export const SubscribedReplyReason = {
   DirectedToOtherParty: "directed_to_other_party",
   EmptyMessage: "empty_message",
   Classifier: "llm_classifier",
-  SideConversation: "side_conversation",
+  SideThread: "side_conversation",
   LowConfidence: "low_confidence",
   ClassifierError: "classifier_error",
   PassiveDisabled: "passive_disabled",
@@ -32,11 +31,11 @@ export type SubscribedReplyReason =
 export interface SubscribedDecisionInput {
   rawText: string;
   text: string;
-  conversationContext?: string | undefined;
+  threadContext?: string | undefined;
   hasAttachments?: boolean;
   isExplicitMention?: boolean;
   context: {
-    conversationId: string;
+    threadId: string;
     slackThreadId?: string | undefined;
     actorId?: string | undefined;
     channelId?: string | undefined;
@@ -78,11 +77,8 @@ const LEADING_SLACK_MENTION_RE = /^\s*<@([A-Z0-9]+)(?:\|([^>]+))?>[\s,:-]*/i;
 const LEADING_NAMED_MENTION_RE = /^\s*@([a-z0-9._-]+)\b[\s,:-]*/i;
 const TRANSCRIPT_MESSAGE_LINE_RE =
   /^\[(assistant|user)\]\s+([^:]+):\s+([\s\S]+)$/i;
-/** `!stop` may appear anywhere in the message. */
 const BANG_STOP_RE = /(?:^|\s)!stop(?=\s|$|[.!?,;:])/i;
-/** Drop a leading `@jr` / mention before matching bare `stop`. */
 const LEADING_ADDRESS_RE = /^(?:(?:<@[^>]+>|@[\w.-]+)\s*[,:\-–—]?\s*)+/i;
-/** Whole message is only `stop` after any leading address. */
 const BARE_STOP_RE = /^stop(?:\s*[.!…]+)?$/i;
 const ACKNOWLEDGMENT_ONLY_RE =
   /^(?:thanks(?: you)?|thank you|thx|ty|got it|sounds good|sgtm|lgtm|ok(?:ay)?|cool|nice|perfect|awesome|great|makes sense|understood|roger|yep|yup|kk|on it|will do)(?:[.!]+)?$/i;
@@ -154,10 +150,6 @@ function isBareStop(rawText: string, text: string): boolean {
   });
 }
 
-/**
- * Return a stop decision only when the message is not addressed to another party.
- * Deferred batches must call this on each body, not on joined text.
- */
 export function getSlackThreadStopDecision(args: {
   botUserName: string;
   rawText: string;
@@ -220,14 +212,14 @@ function truncateEvidenceText(text: string, maxTokens: number): string {
 }
 
 function parseTranscriptMessages(
-  conversationContext: string | undefined,
+  threadContext: string | undefined,
 ): TranscriptMessage[] {
-  if (!conversationContext) {
+  if (!threadContext) {
     return [];
   }
 
   const messages: TranscriptMessage[] = [];
-  const lines = conversationContext
+  const lines = threadContext
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
@@ -253,9 +245,8 @@ function parseTranscriptMessages(
   return messages;
 }
 
-/** Project Guardian-style bounded user/assistant evidence for reply routing. */
 function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
-  const transcriptMessages = parseTranscriptMessages(input.conversationContext);
+  const transcriptMessages = parseTranscriptMessages(input.threadContext);
   const candidates = transcriptMessages.map((message) => {
     const text = truncateEvidenceText(message.text, MAX_MESSAGE_ENTRY_TOKENS);
     return {
@@ -396,7 +387,6 @@ function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
     .join("\n");
 }
 
-/** Fast heuristic check before the LLM classifier — skips messages directed at another party. */
 export function getSubscribedReplyPreflightDecision(args: {
   botUserName: string;
   rawText: string;
@@ -426,7 +416,6 @@ export function getSubscribedReplyPreflightDecision(args: {
   };
 }
 
-/** Decide whether to reply to a message in a subscribed thread using a decision model. */
 export async function decideSubscribedSlackThreadReply(
   app: Pick<AppContext, "config">,
   args: {
@@ -483,7 +472,6 @@ export async function decideSubscribedSlackThreadReply(
     };
   }
 
-  // Non-mention replies stay off unless passive-routing is enabled.
   if (!isExperimentalFeatureEnabled(app, "passive-routing")) {
     return {
       shouldReply: false,
@@ -495,7 +483,7 @@ export async function decideSubscribedSlackThreadReply(
   if (!args.input.hasAttachments && isAcknowledgmentOnly(text)) {
     return {
       shouldReply: false,
-      reason: SubscribedReplyReason.SideConversation,
+      reason: SubscribedReplyReason.SideThread,
       reasonDetail: "acknowledgment",
     };
   }
@@ -524,14 +512,13 @@ export async function decideSubscribedSlackThreadReply(
       questions: buildSubscribedReplyRouterQuestions(args.botUserName),
       metadata: {
         modelId: args.modelId,
-        conversationId: args.input.context.conversationId,
-        threadId: args.input.context.slackThreadId ?? "",
+        threadId: args.input.context.threadId,
+        slackThreadId: args.input.context.slackThreadId ?? "",
         channelId: args.input.context.channelId ?? "",
         actorId: args.input.context.actorId ?? "",
         runId: args.input.context.runId ?? "",
       },
       operation: "passive_reply_route",
-      // `passive_reply_routed` stores the cost.
       cost: { owner: "caller" },
     });
     return {
@@ -564,13 +551,12 @@ function routeDecisionResult(answer: {
   if (!isSubscribedReplyRoute(route)) {
     throw new Error(`Decision model returned unknown route: ${route}`);
   }
-  // A provider without probabilities still returns its most likely choice.
   const probability = answer.probabilities?.[route] ?? 1;
   const detail = `${route} p=${probability.toFixed(2)}`;
   if (route === "stay_quiet") {
     return {
       shouldReply: false,
-      reason: SubscribedReplyReason.SideConversation,
+      reason: SubscribedReplyReason.SideThread,
       reasonDetail: detail,
     };
   }

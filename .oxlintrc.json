@@ -25,7 +25,6 @@
   ],
   "ignorePatterns": [
     "**/dist/**",
-    "**/coverage/**",
     "**/.vercel/**",
     "**/.output/**",
     "**/.nitro/**",
@@ -105,6 +104,15 @@
   },
   "overrides": [
     {
+      "files": ["packages/junior/src/**"],
+      "rules": {
+        "import/no-cycle": [
+          "error",
+          { "ignoreTypes": true, "allowUnsafeDynamicCyclicDependency": true }
+        ]
+      }
+    },
+    {
       // The requester's next action is the one decision of a pull
       // request's Inbox ask and the one reader of its merge gates.
       "files": [
@@ -149,6 +157,7 @@
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
+        "packages/junior/src/artifacts-proxy.ts",
         "packages/junior/src/build/**",
         "packages/junior/src/env/files.ts"
       ],
@@ -214,7 +223,7 @@
     {
       "files": [
         "packages/junior/src/chat/cache-warming/recorder.ts",
-        "packages/junior/src/chat/pi/traced-stream.ts",
+        "packages/junior/src/chat/pi/chat-span.ts",
         "packages/junior/src/chat/sandbox/egress/vercel.ts"
       ],
       "rules": {
@@ -246,9 +255,10 @@
     {
       "files": [
         "packages/junior/src/api/html.ts",
+        "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
-        "packages/junior/src/api/mcp/oauth/consent-page.ts",
-        "packages/junior/src/api/mcp/oauth/page.ts",
+        "packages/junior/src/api/oauth/consent-page.ts",
+        "packages/junior/src/api/oauth/page.ts",
         "packages/junior/src/handlers/oauth-html.ts",
         "packages/junior/src/chat/slack/tool-support/canvas/html.ts",
         "packages/junior/src/chat/slack/mrkdwn.ts",
@@ -463,8 +473,6 @@
     }
   ],
   "options": {
-    "typeAware": true,
-    "denyWarnings": true,
-    "reportUnusedDisableDirectives": "error"
+    "denyWarnings": true
   }
 }

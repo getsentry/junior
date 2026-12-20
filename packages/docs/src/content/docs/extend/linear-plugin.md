@@ -22,7 +22,7 @@ pnpm add @sentry/junior @sentry/junior-linear
 ```
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { linearPlugin } from "@sentry/junior-linear";
 
 export const plugins = defineJuniorPlugins([linearPlugin()]);
@@ -38,7 +38,7 @@ Register `linearPlugin()` so Junior loads the webhook route.
 - Junior sends the authorization link privately, then resumes the same thread automatically after the user authorizes.
 - Webhooks use a separate Linear webhook secret. They do not use the user's MCP OAuth grant.
 
-Junior uses Linear's hosted MCP tools for reads and writes. When an issue is created through that path, Junior links it to the current conversation.
+Junior uses Linear's hosted MCP tools for reads and writes. When an issue is created through that path, Junior links it to the current Thread.
 
 Each issue and comment that Junior creates ends with a `via` line. It names the person or automation that asked for it, and links to the Junior session when the dashboard is enabled. Edits keep the text that the issue or comment already has.
 
@@ -60,12 +60,14 @@ OAuth. Scheduled automations can do the same.
 If the dashboard is not available, run `junior service-account connect linear`
 on a machine with a browser and the deployment `REDIS_URL`.
 
-The service account can use Linear's read tools, such as `get_issue`,
-`list_issues`, and `list_teams`, and also `save_issue` and `save_comment`.
-For any other write, such as projects, documents, or deletes, Junior asks the
-person to connect their own Linear account. After they connect, Junior uses
-their account for all Linear tools. Issues and comments that the service
-account saves show that account as their author.
+The service account can use each tool that Linear marks read-only. It can
+also use the issue and comment writes: `save_issue`, `save_comment`,
+`CreateIssue`, `UpdateIssue`, and `PostComment`. Linear's MCP server serves an
+older and a newer set of tool names, and Junior supports both. For any other write, such as
+projects, documents, or deletes, Junior asks the person to connect their own
+Linear account. After they connect, Junior uses their account for all Linear
+tools. Issues and comments that the service account saves show that account as
+their author.
 
 To remove the account, click **Disconnect** on the Admin page, or run
 `junior service-account disconnect linear`. If Linear revokes the grant,
@@ -103,15 +105,17 @@ export const plugins = defineJuniorPlugins([
 ```
 
 Action review reads the team of each issue or comment write from its input.
-A write to a listed team counts as public. A write to another team counts as
-internal. A write whose input names no team, such as an issue UUID, counts as
-public.
+The input can name a team key, an issue identifier such as `SDK-12`, or the
+UUID of an issue or team. For a UUID, Junior uses the team that a Linear
+result showed for it in the last 30 minutes. A write to a listed team counts
+as public. A write to another team counts as internal. A write whose team
+Junior cannot find counts as public.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over conversation defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over Thread defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>linear.team</code></summary>
@@ -128,7 +132,7 @@ Default owning team for issue creation when a request does not name one.
 <details class="plugin-config">
 <summary><code>linear.project</code></summary>
 
-Default project for issue creation when a request does not name one. Use it only when the conversation is genuinely centered on one project.
+Default project for issue creation when a request does not name one. Use it only when the Thread is genuinely centered on one project.
 
 - **Define:** ask Junior to set `linear.project`
 - **Install-wide default:** `configDefaults["linear.project"]`
@@ -155,7 +159,7 @@ Webhook signing secret used to verify Linear issue webhooks.
 - Look up Linear issues, teams, projects, and related workflow state.
 - Create a new Linear issue from Slack thread context.
 - Update issue fields such as state, assignee, title, or description.
-- Add comments that preserve relevant code, Sentry, or reproduction links already present in the conversation.
+- Add comments that preserve relevant code, Sentry, or reproduction links already present in the Thread.
 - Create temporary watches or durable event automations for new Linear issues when webhooks are enabled.
 
 ## Set up issue webhooks

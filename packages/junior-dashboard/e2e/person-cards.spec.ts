@@ -3,18 +3,10 @@ import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 import { mockObjectLinks } from "./mock-reports";
 
-// A mock Conversation where the viewer wrote, answered a question, and
-// Junior mentions Avery Chen as `<@U789>`.
-const CONVERSATION_ID = "internal:question-qa";
+const THREAD_ID = "internal:question-qa";
 
-async function openConversation(page: Page, baseURL: string) {
-  await page.goto(
-    `${baseURL}/conversations/${encodeURIComponent(CONVERSATION_ID)}`,
-  );
-  // The transcript shows its messages before the rows of its Inbox items,
-  // and each row that shows moves the messages. A card trigger that moves
-  // away from a still pointer does not open. The answered question's row
-  // shows last, so hover only after it shows.
+async function openThread(page: Page, baseURL: string) {
+  await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   await expect(
     page.getByRole("region", { name: "Asked Pick the canary region" }),
   ).toContainText("Answered by");
@@ -24,7 +16,6 @@ function personCard(page: Page, name: string) {
   return page.getByRole("dialog", { name });
 }
 
-/** Count the person card reads that the page sends. */
 function countCardReads(page: Page) {
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -40,7 +31,7 @@ test("a message header name opens the person card", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const name = page
     .getByRole("article")
     .getByRole("link", { name: "Dashboard User", exact: true })
@@ -50,21 +41,17 @@ test("a message header name opens the person card", async ({
   await name.hover();
   const card = personCard(page, "Dashboard User");
   await expect(card).toBeVisible();
-  // It is the person object card that a link to the People page shows.
   await expect(
     card.getByRole("link", { name: /^Open person/ }),
   ).toHaveAttribute("href", /\/people\/dev%40example\.com$/);
   await expect(card).toContainText("dev@example.com");
   await expect(card).toContainText("@dev-example");
-  // The pull requests the person merged come first, then their activity.
   const shipped = card.getByRole("region", { name: "Recently shipped" });
   await expect(shipped.getByRole("link").first()).toHaveAttribute(
     "href",
     /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/,
   );
-  // Each one names its repository and number, and when it merged.
   await expect(shipped).toContainText(/\S+\/\S+#\d+ · merged /);
-  // And its size.
   await expect(
     shipped.getByRole("listitem").filter({ hasText: "Pin Node 22 in CI" }),
   ).toContainText("2 lines added, 2 removed, 1 file changed");
@@ -84,7 +71,6 @@ test("a message header name opens the person card", async ({
     names.indexOf("Recent activity"),
   );
 
-  // A keyboard reader opens it with focus and closes it with Escape.
   await page.mouse.move(0, 0);
   await expect(card).toBeHidden();
   await name.focus();
@@ -100,7 +86,6 @@ test("a merged change with no size shows no size separator", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  // The live cards of the merged changes have no size.
   await page.route("**/api/objects?*", async (route) => {
     const body = await mockObjectLinks(route);
     for (const item of body.objects) {
@@ -113,7 +98,7 @@ test("a merged change with no size shows no size separator", async ({
     }
     await route.fulfill({ json: body });
   });
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   await page
     .getByRole("article")
     .getByRole("link", { name: "Dashboard User", exact: true })
@@ -134,14 +119,13 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const message = page
     .getByRole("article")
     .filter({ hasText: "The canary is running in us-east-1." });
   await expect(message).not.toContainText("U789");
   const mention = message.getByRole("link", { name: "@Avery Chen" });
   await expect(mention).toBeVisible();
-  // Avery has no photo, so the mark before the name is the initial.
   await expect(mention.locator("xpath=..")).toContainText("A@Avery Chen");
 
   await mention.hover();
@@ -152,13 +136,10 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
   ).toHaveAttribute("href", /\/people\/avery%40sentry\.io$/);
   await expect(card).toContainText("avery@sentry.io");
 
-  // The photo mark is part of the link, so it opens the card too.
   await page.mouse.move(0, 0);
   await expect(card).toBeHidden();
   await mention.locator('[aria-hidden="true"]').first().hover();
   await expect(card).toBeVisible();
-  // Avery's one Conversation is a private one the viewer is not in: it
-  // sets "Last active", but it does not show.
   const activity = card.getByRole("region", { name: "Recent activity" });
   await expect(activity).toContainText("Last active");
   await expect(activity.getByRole("link")).toHaveCount(0);
@@ -167,10 +148,9 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
 test("a person card loads only when it opens", async ({ dashboard, page }) => {
   await page.setViewportSize(desktop);
   const reads = countCardReads(page);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const mention = page.getByRole("link", { name: "@Avery Chen" }).first();
   await expect(mention).toBeVisible();
-  // Every reference shows, and no card is read yet.
   await expect(
     page.getByRole("link", { name: "Dashboard User", exact: true }).first(),
   ).toBeVisible();
@@ -185,7 +165,6 @@ test("a person card loads only when it opens", async ({ dashboard, page }) => {
   expect(reads).toHaveLength(1);
   expect(reads[0]).toContain("/api/people/avery%40sentry.io/card");
 
-  // Opening it again reads nothing new.
   await page.mouse.move(0, 0);
   await expect(personCard(page, "Avery Chen")).toBeHidden();
   await mention.hover();
@@ -205,7 +184,7 @@ test("a person card says when its activity fails to load", async ({
       body: JSON.stringify({ error: "Card failed." }),
     }),
   );
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   await page.getByRole("link", { name: "@Avery Chen" }).first().hover();
   const card = personCard(page, "Avery Chen");
   await expect(card.getByText("Could not load recent activity.")).toBeVisible();
@@ -219,8 +198,7 @@ test("a raw Slack id in an Inbox item question shows the person", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
-  // The question preview shows the item's text with its mentions resolved.
+  await openThread(page, dashboard.baseURL);
   await page
     .getByRole("region", { name: "Asked Pick the canary region" })
     .getByRole("link", { name: "Pick the canary region" })
@@ -229,8 +207,6 @@ test("a raw Slack id in an Inbox item question shows the person", async ({
   await expect(question).toBeVisible();
   await expect(question).toContainText("@Avery Chen owns the rollback.");
   await expect(question).not.toContainText("U789");
-  // Inside the preview, the mention only links: a card inside another card
-  // would close when the pointer leaves the outer one.
   const mention = question.getByRole("link", { name: "@Avery Chen" });
   await expect(mention).toHaveAttribute("href", "/people/avery%40sentry.io");
   await expect(mention).not.toHaveAttribute("aria-haspopup", "dialog");
@@ -241,14 +217,13 @@ test("the answer line names the person who answered", async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
-  await openConversation(page, dashboard.baseURL);
+  await openThread(page, dashboard.baseURL);
   const ask = page.getByRole("region", {
     name: "Asked Pick the canary region",
   });
   const answeredBy = ask.getByRole("link", { name: "Dashboard User" });
   await expect(ask).toContainText("Answered by");
   await answeredBy.hover();
-  // The card's activity comes from its read.
   await expect(personCard(page, "Dashboard User")).toContainText("Last active");
 });
 
@@ -260,12 +235,11 @@ test.describe("on a touch screen", () => {
   });
 
   test("a tap opens the person card", async ({ dashboard, page }) => {
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     const mention = page.getByRole("link", { name: "@Avery Chen" }).first();
     await mention.tap();
     const card = personCard(page, "Avery Chen");
     await expect(card).toBeVisible();
-    // The first tap shows the card and stays on the page.
     await expect(page).toHaveURL(/\/conversations\//);
   });
 });
@@ -273,7 +247,7 @@ test.describe("on a touch screen", () => {
 test("person references in a transcript", async ({ dashboard, page }) => {
   for (const view of [desktop, mobile]) {
     await page.setViewportSize(view);
-    await openConversation(page, dashboard.baseURL);
+    await openThread(page, dashboard.baseURL);
     const message = page
       .getByRole("article")
       .filter({ hasText: "The canary is running in us-east-1." });
@@ -288,8 +262,6 @@ test("person references in a transcript", async ({ dashboard, page }) => {
       lightTheme: true,
       view: view.name,
     });
-    // Close crops of a mention and an "Answered by" line, to check that
-    // each photo sits on the middle of its line.
     await screenshot(page, "person-mention-line", {
       lightTheme: true,
       target: message.locator("p").filter({ hasText: "can roll it back" }),
@@ -300,7 +272,6 @@ test("person references in a transcript", async ({ dashboard, page }) => {
       target: ask,
       view: view.name,
     });
-    // The viewer's own card has Conversations they may read.
     await page
       .getByRole("article")
       .getByRole("link", { name: "Dashboard User", exact: true })

@@ -10,6 +10,7 @@ import {
 import { del, fetchDashboardJson, post } from "../../http";
 import { getDashboardAgentName } from "../../agentName";
 import { Button } from "../../components/ui/button";
+import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
 import { Card } from "../../components/layout/Card";
 import { SettingsSection } from "./SettingsPageLayout";
@@ -23,14 +24,12 @@ function connectionPath(provider: string): string {
   return `/api/connections/${encodeURIComponent(provider)}`;
 }
 
-/** Connect and disconnect the viewer's plugin accounts. */
 export function ConnectionsSettings() {
   const queryClient = useQueryClient();
   const connectionsQuery = useQuery({
     queryKey: connectionsQueryKey,
     queryFn: ({ signal }) =>
       fetchDashboardJson(connectionListSchema, "/api/connections", signal),
-    // OAuth finishes in another tab. Refresh when the viewer returns.
     refetchOnWindowFocus: true,
     retry: false,
   });
@@ -38,8 +37,6 @@ export function ConnectionsSettings() {
     mutationFn: (input: { provider: string; popup: Window | null }) =>
       post(startConnectionResponseSchema, connectionPath(input.provider), {}),
     onSuccess: ({ authorizationUrl }, { popup }) => {
-      // A blocked popup returns null, so use this tab. A tab the viewer
-      // closed means they cancelled; keep them on the dashboard.
       if (!popup) {
         window.location.assign(authorizationUrl);
         return;
@@ -99,7 +96,7 @@ export function ConnectionsSettings() {
       description={
         <>
           Connect an account so {getDashboardAgentName()} can act as you in
-          conversations you start here.
+          threads you start here.
         </>
       }
       title="Identities"
@@ -162,9 +159,11 @@ export function ConnectionsSettings() {
                       }}
                       variant="destructive"
                     >
-                      {pendingProvider === connection.provider
-                        ? "Disconnecting…"
-                        : "Disconnect"}
+                      <StableLabel labels={["Disconnecting…", "Disconnect"]}>
+                        {pendingProvider === connection.provider
+                          ? "Disconnecting…"
+                          : "Disconnect"}
+                      </StableLabel>
                     </Button>
                   ) : (
                     <Button
@@ -174,8 +173,6 @@ export function ConnectionsSettings() {
                       disabled={busy}
                       onClick={() => {
                         disconnectMutation.reset();
-                        // Open the tab during the click so popup blockers
-                        // allow it, then point it at the provider.
                         const popup = window.open("about:blank", "_blank");
                         connectMutation.mutate({
                           provider: connection.provider,
@@ -183,9 +180,11 @@ export function ConnectionsSettings() {
                         });
                       }}
                     >
-                      {pendingProvider === connection.provider
-                        ? "Connecting…"
-                        : "Connect"}
+                      <StableLabel labels={["Connecting…", "Connect"]}>
+                        {pendingProvider === connection.provider
+                          ? "Connecting…"
+                          : "Connect"}
+                      </StableLabel>
                     </Button>
                   )}
                 </li>

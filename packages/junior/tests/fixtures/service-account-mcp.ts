@@ -2,18 +2,12 @@ import { http, HttpResponse } from "msw";
 import { mswServer } from "../msw/server";
 
 const ORIGIN = "https://service-account-mcp.example.test";
-/** URL of the fake MCP server that supports a service account. */
 export const SERVICE_ACCOUNT_MCP_URL = `${ORIGIN}/mcp`;
 const MCP_URL = SERVICE_ACCOUNT_MCP_URL;
 const PROVIDER = "docs-mcp";
-/** Code that the fake provider accepts at its token endpoint. */
 export const SERVICE_ACCOUNT_MCP_CODE = "service-account-code";
 const AUTHORIZATION_CODE = SERVICE_ACCOUNT_MCP_CODE;
 
-/**
- * Serve an MCP server with dynamic client registration and rotating refresh
- * tokens. Each tool call returns the access token that it received.
- */
 export function useServiceAccountMcpServer() {
   const accessTokens = new Set<string>();
   const refreshTokens = new Set<string>();
@@ -64,8 +58,16 @@ export function useServiceAccountMcpServer() {
             }
           : message.method === "tools/list"
             ? {
-                tools: ["search", "create"].map((name) => ({
-                  name,
+                tools: [
+                  { name: "search" },
+                  { name: "create" },
+                  { name: "lookup", annotations: { readOnlyHint: true } },
+                  {
+                    name: "purge",
+                    annotations: { readOnlyHint: true, destructiveHint: true },
+                  },
+                ].map((tool) => ({
+                  ...tool,
                   inputSchema: { type: "object", properties: {} },
                 })),
               }
@@ -118,7 +120,6 @@ export function useServiceAccountMcpServer() {
 
   return {
     expireAccessTokens: () => accessTokens.clear(),
-    /** Make the token endpoint fail like a short outage. */
     setTokenEndpointDown: (down: boolean) => {
       tokenEndpointDown = down;
     },

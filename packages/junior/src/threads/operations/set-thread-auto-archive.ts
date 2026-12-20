@@ -1,0 +1,23 @@
+import { defineOperation, writeAnnotations } from "@/api/operation";
+import { threadAutoArchiveSchema } from "../schema/archive";
+import { setThreadAutoArchive } from "../auto-archive";
+import { threadIdInput } from "./inputs";
+
+export const setThreadAutoArchiveOperation = defineOperation({
+  name: "setThreadAutoArchive",
+  description:
+    "Turn auto-archive on or off for one of your conversations. This overrides your default for that conversation only.",
+  input: threadAutoArchiveSchema.extend(threadIdInput),
+  output: threadAutoArchiveSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { autoArchive, threadId }, services) =>
+    setThreadAutoArchive(services.app, viewer, threadId, autoArchive),
+  api: {
+    method: "PATCH",
+    path: "/api/threads/:threadId/auto-archive",
+  },
+  mcp: {
+    title: "Set conversation auto-archive",
+    scope: "conversations:manage",
+  },
+});

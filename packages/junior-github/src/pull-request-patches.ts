@@ -1,24 +1,7 @@
-/**
- * Patches that read the merge state, check counts, and review state of a
- * pull request soon after a push, check, or review event, and write only
- * those fields into its cache entry, or its whole card when it has none.
- *
- * GitHub computes mergeability shortly after a push, so a webhook often
- * says `mergeable: null`, and check events carry no counts. The entry then
- * shows both as `pending` until a patch reads them. A patch is a plugin
- * task that starts 5 s after its event, so the wait survives the end of
- * the webhook request. Events for one head commit inside one 5 s window
- * share one task. A patch names its pull request by the repository and
- * number of its cache key, and reads like the cards of a page
- * (`pull-request-prefetch.ts`).
- */
 import type {
-  EventPublisher,
   PluginCache,
-  PluginLogger,
   PluginStartedTaskContext,
   PluginStartedTaskDefinition,
-  PluginState,
   PluginTaskStarter,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -30,11 +13,18 @@ import {
   isOlderGitHubObject,
   storeGitHubPullRequestFields,
 } from "./object-cache.js";
+import { gitHubDbSchema } from "./db/database.js";
 import { GITHUB_INBOX_SUBJECTS } from "./inbox-subjects.js";
+import { gitHubTaskWindow } from "./task-windows.js";
+import { checkGitHubConflict } from "./merge-conflict-checks/heartbeat.js";
 import {
   markGitHubConflict,
   publishGitHubConflictResolved,
 } from "./merge-conflict-checks/resolved.js";
+import type {
+  GitHubPullRequestRef,
+  LoadGitHubPullRequestStacks,
+} from "./webhooks/merge-conflict.js";
 import {
   aliasedPullRequests,
   githubApprovers,
@@ -51,59 +41,54 @@ import {
 
 export const GITHUB_PULL_REQUEST_PATCH_TASK = "patchPullRequest";
 
-// Time from an event to its patch, and the window of events that share it.
-const PATCH_DELAY_SECONDS = 5;
-
 const payloadSchema = z
   .object({
-    /** Cache entry `pulls:owner/repo#N`. */
     key: z.string().min(1),
-    /** Head commit of the event. */
-    sha: z.string().min(1),
+    sha: z.string().min(1).optional(),
+    juniorPushedAtMs: z.number().int().positive().optional(),
   })
   .strict();
 
-/**
- * The patch read is not final yet: GitHub still computes the merge state,
- * or a webhook came after the read. The queue delivers the task again.
- */
+interface PatchLoaders {
+  loadCards: (refs: PullRequestRef[]) => Promise<unknown>;
+  loadConflictHistory: (ref: GitHubPullRequestRef) => Promise<unknown>;
+  loadHeadFacts: (refs: PullRequestRef[]) => Promise<unknown>;
+  loadStacks: LoadGitHubPullRequestStacks;
+}
+
 class GitHubPullRequestPatchPendingError extends Error {
-  constructor(key: string, sha: string) {
-    super(`GitHub pull request ${key} at ${sha} has no final read yet`);
+  constructor(key: string, sha: string | undefined) {
+    super(
+      `GitHub pull request ${key} at ${sha ?? "head"} has no final read yet`,
+    );
     this.name = "GitHubPullRequestPatchPendingError";
   }
 }
 
-/**
- * Start the patch of the pull request in cache entry `key`. A second event
- * for the same head commit in the same 5 s window does nothing, so a burst
- * makes one query. A later event starts a new patch with its own retries,
- * because each event can start a new computation.
- */
 export async function startGitHubPullRequestPatch(args: {
+  juniorPushedAtMs?: number;
   key: string;
   nowMs: number;
-  sha: string;
+  sha: string | undefined;
   tasks: PluginTaskStarter;
 }): Promise<void> {
-  const window = Math.floor(args.nowMs / (PATCH_DELAY_SECONDS * 1000));
+  const { juniorPushedAtMs } = args;
   await args.tasks.start({
-    delaySeconds: PATCH_DELAY_SECONDS,
-    key: `${args.key}:${args.sha}:${window}`,
+    ...gitHubTaskWindow(
+      `${args.key}:${args.sha ?? ""}${juniorPushedAtMs ? ":push" : ""}`,
+      args.nowMs,
+    ),
     name: GITHUB_PULL_REQUEST_PATCH_TASK,
-    payload: { key: args.key, sha: args.sha },
+    payload: {
+      key: args.key,
+      ...(args.sha && { sha: args.sha }),
+      ...(juniorPushedAtMs && { juniorPushedAtMs }),
+    },
   });
 }
 
 type HeadFactsNode = z.output<typeof pullRequestHeadFactsNodeSchema>;
 
-// Write the read fields, only over an entry of the same head commit that
-// is not newer than the read. Return `again` to read again: GitHub still
-// computes the merge state, or a webhook came after the read and its
-// fields still wait. Return `expire` when the read is of another head
-// commit than the entry, as for a dropped patch. On the last delivery, a
-// merge state that GitHub still computes stays pending only briefly, so
-// the next read asks GitHub. `written` says whether the read was current.
 async function writeHeadFacts(
   cache: PluginCache,
   key: string,
@@ -137,7 +122,6 @@ async function writeHeadFacts(
       ...current,
       approved_by: githubApprovers(node),
       checks: githubCheckCounts(node.commits),
-      // A check event leaves a known merge state as it is.
       mergeable: mergeable ?? current.mergeable,
       requested_reviewers: githubRequestedReviewers(node),
       review: githubPullRequestReview(node),
@@ -153,18 +137,19 @@ async function writeHeadFacts(
   return { changed, outcome, written };
 }
 
-// A patch reads the merge state that a push or a new base changes, so it
-// also marks a conflict and publishes its fix
-// (`merge-conflict-checks/resolved.ts`). A failure is logged, and the mark
-// waits for the next read.
+type PatchContext = PluginStartedTaskContext<z.output<typeof payloadSchema>>;
+
+interface ConflictFields {
+  baseBranch: string | undefined;
+  url: string | undefined;
+}
+
 async function observeMergeState(
-  args: {
-    events: Pick<EventPublisher, "publish">;
-    log: PluginLogger;
-    state: PluginState;
-  },
+  ctx: PatchContext,
+  loaders: PatchLoaders,
   ref: PullRequestRef,
-  node: HeadFactsNode,
+  node: Pick<HeadFactsNode, "headRefOid" | "mergeable">,
+  fields: ConflictFields,
 ): Promise<void> {
   const mergeable = githubMergeable(node.mergeable);
   const pullRequest = {
@@ -173,17 +158,40 @@ async function observeMergeState(
   };
   try {
     if (mergeable === false) {
-      await markGitHubConflict(args.state, pullRequest);
+      await markGitHubConflict(ctx.state, pullRequest);
+      if (fields.baseBranch) {
+        await checkGitHubConflict(
+          {
+            codeChanges: ctx.codeChanges,
+            db: gitHubDbSchema.parse(ctx.db),
+            events: ctx.events,
+            inboxItems: ctx.inboxItems,
+            loadHistory: loaders.loadConflictHistory,
+            loadStacks: loaders.loadStacks,
+            log: ctx.log,
+            now: new Date(),
+          },
+          {
+            conflict: {
+              baseBranch: fields.baseBranch,
+              headSha: node.headRefOid,
+              ...(fields.url && { url: fields.url }),
+            },
+            pushedAtMs: ctx.payload.juniorPushedAtMs,
+            ref: pullRequest,
+          },
+        );
+      }
     } else if (mergeable === true) {
       await publishGitHubConflictResolved({
-        events: args.events,
+        events: ctx.events,
         headSha: node.headRefOid,
         ref: pullRequest,
-        state: args.state,
+        state: ctx.state,
       });
     }
   } catch (error) {
-    args.log.error(
+    ctx.log.error(
       "GitHub merge conflict mark failed",
       { number: ref.number, repository: pullRequest.repositoryFullName },
       error,
@@ -191,8 +199,6 @@ async function observeMergeState(
   }
 }
 
-// A dropped patch leaves its pending fields fresh only briefly, so the
-// next read loads the entry from GitHub. The stale copy stays for errors.
 async function expirePending(cache: PluginCache, key: string): Promise<void> {
   await cache.update<GitHubPullRequestFields | null>(key, (current) =>
     current?.checks === "pending" || current?.mergeable === "pending"
@@ -201,16 +207,14 @@ async function expirePending(cache: PluginCache, key: string): Promise<void> {
   );
 }
 
-// The entry is gone, such as after its TTL, so the patch stores the whole
-// card. A failure throws, and the queue delivers the task again.
 async function storeCard(
-  ctx: PluginStartedTaskContext<z.output<typeof payloadSchema>>,
+  ctx: PatchContext,
   ref: PullRequestRef,
-  loadCards: (refs: PullRequestRef[]) => Promise<unknown>,
+  loaders: PatchLoaders,
 ): Promise<void> {
   const startedAtMs = Date.now();
   const [node] = aliasedPullRequests(
-    await loadCards([ref]),
+    await loaders.loadCards([ref]),
     1,
     pullRequestCardNodeSchema,
   );
@@ -221,8 +225,12 @@ async function storeCard(
     githubPullRequestFieldsFromNode(node),
     startedAtMs,
   );
-  // A newer entry rejects a stale read, whose merge state must not mark.
-  if (stored && node.state === "OPEN") await observeMergeState(ctx, ref, node);
+  if (stored && node.state === "OPEN") {
+    await observeMergeState(ctx, loaders, ref, node, {
+      baseBranch: node.baseRefName,
+      url: node.url,
+    });
+  }
   if (node.databaseId && changed) {
     await ctx.annotations.objectChanged({
       id: String(node.databaseId),
@@ -231,19 +239,9 @@ async function storeCard(
   }
 }
 
-/**
- * Read the merge state, checks, and review state of one pull request into
- * its entry, or its whole card when it has none. While the read is not
- * final, the task throws, and the queue delivers it again with backoff. On
- * the last delivery, a merge state that GitHub still computes stays pending
- * only briefly, so the next read asks GitHub. A pull request missing from
- * the answer, of another head commit, or whose query fails on the last
- * delivery, leaves its pending fields fresh only briefly too.
- */
-export function githubPullRequestPatchTask(loaders: {
-  loadCards: (refs: PullRequestRef[]) => Promise<unknown>;
-  loadHeadFacts: (refs: PullRequestRef[]) => Promise<unknown>;
-}): PluginStartedTaskDefinition<typeof payloadSchema> {
+export function githubPullRequestPatchTask(
+  loaders: PatchLoaders,
+): PluginStartedTaskDefinition<typeof payloadSchema> {
   return {
     payload: payloadSchema,
     async run(ctx) {
@@ -255,12 +253,10 @@ export function githubPullRequestPatchTask(loaders: {
         stale: true,
       });
       if (cached === undefined) {
-        await storeCard(ctx, ref, loaders.loadCards);
+        await storeCard(ctx, ref, loaders);
         return;
       }
-      // A push since this task started has its own task, which owns the
-      // entry now.
-      if (cached && cached.head?.sha !== sha) return;
+      if (cached && sha && cached.head?.sha !== sha) return;
       const startedAtMs = Date.now();
       let node: HeadFactsNode | undefined;
       try {
@@ -276,15 +272,15 @@ export function githubPullRequestPatchTask(loaders: {
       const write = node
         ? await writeHeadFacts(ctx.cache, key, node, ctx.lastDelivery)
         : undefined;
-      // A read that the entry rejects is stale: a newer push or webhook
-      // came after it, so its merge state must not mark or publish.
       if (node && write?.written) {
-        // A review webhook during the read makes its decision stale.
         await clearGitHubReviewAfterRead(ctx.cache, key, {
           review: githubPullRequestReview(node),
           startedAtMs,
         });
-        await observeMergeState(ctx, ref, node);
+        await observeMergeState(ctx, loaders, ref, node, {
+          baseBranch: cached?.base?.ref,
+          url: cached?.html_url,
+        });
       }
       if (node?.databaseId && write?.changed) {
         await ctx.annotations.objectChanged({
