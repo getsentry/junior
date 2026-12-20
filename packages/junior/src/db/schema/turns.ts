@@ -20,7 +20,7 @@ export type TurnFailureCode =
   | "attempts_exhausted"
   | "model_failed";
 
-export type TurnWaitKind = "before_request" | "tool_call";
+export type TurnWaitKind = "tool_call";
 
 export type TurnState =
   | "queued"

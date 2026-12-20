@@ -24,25 +24,19 @@ import {
   formatProviderLabel,
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
-import {
-  AuthorizationFlowDisabledError,
-  AuthorizationPauseError,
-} from "@/chat/services/auth-pause";
+import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/chat/services/auth-pause-response";
 
-export class McpAuthorizationPauseError extends AuthorizationPauseError {
-  constructor(
-    provider: string,
-    providerDisplayName: string,
-    disposition: "link_already_sent" | "link_sent",
-    requestText?: string,
-  ) {
-    super("mcp", provider, providerDisplayName, disposition, requestText);
-  }
-}
+export type McpSignInPause = {
+  provider: string;
+  providerLabel: string;
+  reused: boolean;
+  linkExpiresAtMs: number;
+  requestText: string;
+};
 
 export type CoreMcpTurn = CoreTurnLink & {
   reusableLink(
@@ -77,14 +71,14 @@ export interface McpAuthOrchestration {
     context?: McpAuthorizationContext,
   ) => Promise<boolean>;
   discardSignIn: (provider: string) => Promise<void>;
-  getPendingPause: (provider: string) => McpAuthorizationPauseError | undefined;
+  getPendingPause: (provider: string) => McpSignInPause | undefined;
 }
 
 export function createMcpAuthOrchestration(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
-  const pendingPauses = new Map<string, McpAuthorizationPauseError>();
+  const pendingPauses = new Map<string, McpSignInPause>();
   const signIns = new Map<string, Promise<boolean>>();
   const authSessionIdsByProvider = new Map<string, string>();
   const botAuthProviders = new Set<string>();
@@ -201,6 +195,7 @@ export function createMcpAuthOrchestration(
         {
           authorization: input.authorization,
           channelId: authSession.channelId,
+          kind: "mcp",
           provider,
           state: authSession.authSessionId,
           threadTs: authSession.threadTs,
@@ -214,6 +209,8 @@ export function createMcpAuthOrchestration(
         );
       }
     }
+    const linkExpiresAtMs =
+      reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS;
     await recordAuthorizationRequested(app, {
       threadId,
       kind: "mcp",
@@ -223,20 +220,17 @@ export function createMcpAuthOrchestration(
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
-        expiresAtMs:
-          reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS,
+        expiresAtMs: linkExpiresAtMs,
         authSessionId: activeAuthSessionId,
       },
     });
-    pendingPauses.set(
+    pendingPauses.set(provider, {
       provider,
-      new McpAuthorizationPauseError(
-        provider,
-        providerLabel,
-        reused ? "link_already_sent" : "link_sent",
-        describeAuthorizationReason(context) ?? input.userMessage,
-      ),
-    );
+      providerLabel,
+      reused: reused !== undefined,
+      linkExpiresAtMs,
+      requestText: describeAuthorizationReason(context) ?? input.userMessage,
+    });
     return true;
   };
 

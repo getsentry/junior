@@ -652,7 +652,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
@@ -672,7 +672,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [sendTool([])],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       }),
@@ -722,7 +722,7 @@ describe("core Turn background summary request", () => {
       tools: {
         definitions: [readTool],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       },

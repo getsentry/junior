@@ -638,7 +638,7 @@ describe("advanceTurn with a test step", () => {
       return Promise.resolve({
         definitions: [sendTool(executed)],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {
           closed += 1;
@@ -668,7 +668,7 @@ describe("advanceTurn with a test step", () => {
       Promise.resolve({
         definitions: [sendTool(executed)],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: (messages: Array<{ role: string }>) => {
           const last = messages.at(-1)?.role;
           seen.push(last);

@@ -61,7 +61,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
         { method: "GET" },
       )
     ).json(),
-  ).authorization;
+  ).authorizations?.[0];
 }
 
 async function waitingWebThread(fixture: Fixture) {
@@ -198,7 +198,7 @@ describe("a new message during a sign-in wait", { timeout: 60_000 }, () => {
                 { method: "GET" },
               )
             ).json(),
-          ).authorization;
+          ).authorizations?.[0];
         expect(await readAuthorization()).toBeTruthy();
         await fixture.webMessage({ text: DROP, threadId: id });
         await fixture.drain();

@@ -133,11 +133,9 @@ export async function createSignInHarness(
     tools: async (turn) => {
       const deps = { executor: app.sql, app };
       const requester = await findTurnRequester(deps, turn);
-      const gated = createAuthGate(
-        deps,
-        turn,
-        requester,
-      )(tool(requester), "sandbox");
+      const gated = createAuthGate(deps, turn, requester, {
+        pendingSignIn: () => undefined,
+      })(tool(requester), "sandbox");
       return {
         definitions: [
           {
@@ -150,7 +148,7 @@ export async function createSignInHarness(
           },
         ],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       };
@@ -227,6 +225,8 @@ export function createSignInHelpers(
           await getWebAuthorization(app(), {
             actorId: webActorId,
             threadId: current().threadId,
+            kind: "plugin",
+            provider: PROVIDER,
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
@@ -291,6 +291,8 @@ export function createSignInHelpers(
     return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
       threadId: current().threadId,
+      kind: "plugin",
+      provider: PROVIDER,
     });
   }
 

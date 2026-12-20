@@ -6,6 +6,7 @@ describe("searchMcpTools", () => {
   function buildManager() {
     return {
       activateProvider: vi.fn(async () => true),
+      isAuthorizationPending: () => false,
       getAvailableProviderCatalog: vi.fn(() => [
         {
           provider: "demo",

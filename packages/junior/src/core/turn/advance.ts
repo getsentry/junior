@@ -433,8 +433,7 @@ async function runClaimedStep(
               history: messages,
               request: () =>
                 traceSection("prompt_assembly", async () => {
-                  const wait = await stepTools.waitBeforeRequest(signal);
-                  if (wait) return { wait };
+                  await stepTools.beforeRequest(signal);
                   const assembled = await assemblePrompt(
                     await prompt(claim),
                     { turn: claim, history: messages, inputs: unread },
@@ -532,8 +531,7 @@ async function runClaimedStep(
     }
     case "continue":
     case "completed":
-    case "waiting":
-    case "waiting_before_request": {
+    case "waiting": {
       const committed = await commitStep(
         ctx,
         claim,

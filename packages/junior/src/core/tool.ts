@@ -13,7 +13,6 @@ import type { AgentHistoryEntry } from "@/core/history/read";
 import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { TurnFailure } from "@/core/turn/state";
-import type { TurnWait } from "@/core/turn/step";
 
 export type ToolsWake = {
   startSeq: number;
@@ -53,7 +52,7 @@ export type StepTools = {
     messages: Message[],
     signal: AbortSignal,
   ): Promise<SilentEndContinuation[]>;
-  waitBeforeRequest(signal: AbortSignal): Promise<TurnWait | undefined>;
+  beforeRequest(signal: AbortSignal): Promise<void>;
   afterReply(messages: Message[], signal: AbortSignal): Promise<UserMessage[]>;
   close(): void | Promise<void>;
 };

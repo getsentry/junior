@@ -538,10 +538,7 @@ export async function commitStep(
                         wait.untilMs === undefined
                           ? sql`'infinity'::timestamptz`
                           : afterMs(wait.untilMs - Date.now()),
-                      waitKind:
-                        step.outcome === "waiting_before_request"
-                          ? "before_request"
-                          : "tool_call",
+                      waitKind: "tool_call",
                     }
                   : {
                       ...next,
@@ -601,16 +598,10 @@ async function commitOutcome(
         entry.source === "input" ? entry.inputIds : [],
       ),
     );
-    const readAll =
-      step.outcome === "waiting_before_request" ||
-      (await findUnreadInputs({ executor }, turnId)).every((input) =>
-        read.has(input.inputId),
-      );
-    if (
-      readAll &&
-      (step.outcome !== "waiting_before_request" ||
-        !(await isSuperseded({ executor }, turnId)))
-    ) {
+    const readAll = (await findUnreadInputs({ executor }, turnId)).every(
+      (input) => read.has(input.inputId),
+    );
+    if (readAll) {
       return step.outcome === "completed" ? "completed" : "waiting";
     }
   }
