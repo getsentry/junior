@@ -1,18 +1,15 @@
 import { asc, inArray } from "drizzle-orm";
-import * as z from "zod";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import { heldInputMessageMeta } from "@/threads/held-input";
 import { juniorTurnInbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "./input-payload";
-import { compat__personMessageId } from "./compat__message-id";
 import type { HostEngineContext } from "./engine-context";
-
-const heldMessageMetaSchema = z.record(z.string(), z.unknown());
+import type { HoldReason } from "./held-input-notes";
+import { inputMessageEvent } from "./input-message";
 
 export async function writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
-  inputIds: readonly string[],
+  { inputIds, reason }: { inputIds: readonly string[]; reason: HoldReason },
 ): Promise<void> {
   if (inputIds.length === 0) {
     return;
@@ -36,22 +33,12 @@ export async function writeHeldInputs(
   await createSqlThreadEventStore(executor, state).append(
     threadId,
     rows.map((row) => {
-      const messageId = compat__personMessageId(row);
-      const payload = turnInputPayloadSchema.parse(row.payload);
-      const meta = heldMessageMetaSchema.parse(payload.compat__heldMessageMeta);
-      const authorIdentityId = payload.compat__message
-        ? payload.compat__message.authorIdentityId
-        : row.actorIdentityId;
+      const event = inputMessageEvent(row, false);
       return {
-        idempotencyKey: `message:${messageId}`,
-        createdAtMs: row.sentAt.getTime(),
+        ...event,
         data: {
-          type: "message" as const,
-          messageId,
-          role: "user" as const,
-          text: normalizeThreadText(payload.text),
-          ...(authorIdentityId ? { authorIdentityId } : undefined),
-          ...(Object.keys(meta).length > 0 ? { meta } : undefined),
+          ...event.data,
+          meta: heldInputMessageMeta(event.data.meta, reason),
         },
       };
     }),

@@ -25,6 +25,10 @@ import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
 import {
+  takenInputMessages,
+  writeInputMessages,
+} from "@/core/turn/input-messages";
+import {
   startsTurn,
   writeTurnStarted,
   type TurnStartFacts,
@@ -419,11 +423,9 @@ export async function takeUnreadInputs(
   {
     inputIds,
     startFacts,
-    recordInputMessages,
   }: {
     inputIds: ReadonlySet<string>;
     startFacts?: TurnStartFacts | undefined;
-    recordInputMessages?: (unread: UnreadInput[]) => Promise<void>;
   },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
@@ -433,19 +435,20 @@ export async function takeUnreadInputs(
       }
       const waiting = await findUnreadInputs({ executor }, claim.turnId);
       const unread = waiting.filter((input) => inputIds.has(input.inputId));
-      const starts =
-        startFacts !== undefined &&
+      const first =
         unread.length > 0 &&
         (await startsTurn({ executor }, claim.turnId, waiting));
       await markInputsAttempted(
         { executor },
         unread.map((input) => input.inputId),
       );
-      if (unread.length > 0) {
-        await recordInputMessages?.(unread);
-      }
-      if (starts) {
-        await writeTurnStarted({ executor }, claim, unread, startFacts);
+      const messages = takenInputMessages(
+        unread,
+        startFacts?.legacyInputMessages ?? new Map(),
+      );
+      await writeInputMessages({ executor }, claim.threadId, messages, first);
+      if (startFacts !== undefined && first) {
+        await writeTurnStarted({ executor }, claim, messages, startFacts);
       }
       return unread;
     }),

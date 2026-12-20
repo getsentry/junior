@@ -89,10 +89,6 @@ export type AdvanceTurnOptions = {
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<TurnStartFacts>;
-  recordInputMessages?: (
-    turn: ClaimedTurn,
-    inputs: UnreadInput[],
-  ) => Promise<void>;
   afterInputsTaken?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
@@ -249,13 +245,9 @@ export async function runNextStep(
           waiting.length > 0
             ? await options.beforeInputsTaken?.(claim, waiting)
             : undefined;
-        const { recordInputMessages } = options;
         const unread = await takeUnreadInputs({ executor }, claim, {
           inputIds: new Set(waiting.map((input) => input.inputId)),
           startFacts,
-          ...(recordInputMessages && {
-            recordInputMessages: (taken) => recordInputMessages(claim, taken),
-          }),
         });
         if (!unread) {
           return "lease_lost";

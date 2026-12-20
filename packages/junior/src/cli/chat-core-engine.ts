@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { INPUT_MESSAGE_PAYLOAD_FIELD } from "@/core/turn/input-messages";
+import { inputMessageOf } from "@/turn-steps/input-message";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -260,7 +262,15 @@ export async function startCoreChatSession(
         ...input,
         actorIdentityId: SYSTEM_IDENTITY_ID,
         groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
-        payload: { text: message, actor: LOCAL_ACTOR },
+        payload: {
+          text: message,
+          actor: LOCAL_ACTOR,
+          [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessageOf({
+            facts: { text: message, actor: LOCAL_ACTOR },
+            source,
+            visible: { authorIdentityId: SYSTEM_IDENTITY_ID },
+          }),
+        },
         sentAt: new Date(),
         source,
         destination,

@@ -12,10 +12,7 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import { isNoticeMessageId } from "@/delivery/turn-notices";
 import { findFailedUnreadInputs } from "@/core/turn/inbox";
-import {
-  compat__isPersonMessageId,
-  compat__personMessageId,
-} from "./compat__message-id";
+import { inputMessageId, isPersonMessageId } from "./input-message";
 import { readsFirstTurnInputs } from "./requester";
 
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
@@ -36,9 +33,7 @@ async function loadThreadContext(
     threadId: turn.threadId,
   });
   const failed = new Set(
-    (await findFailedUnreadInputs(deps, turn.threadId)).map(
-      compat__personMessageId,
-    ),
+    (await findFailedUnreadInputs(deps, turn.threadId)).map(inputMessageId),
   );
   thread.messages = thread.messages.map((message) =>
     failed.has(message.id)
@@ -60,8 +55,7 @@ async function loadThreadContext(
       .map((message) => message.id)
       .filter(
         (id) =>
-          (compat__isPersonMessageId(id) && !failed.has(id)) ||
-          isNoticeMessageId(id),
+          (isPersonMessageId(id) && !failed.has(id)) || isNoticeMessageId(id),
       ),
     hasHistory: history.length > 0,
     turnId: turn.turnId,

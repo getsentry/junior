@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
+import type { InputMessage } from "@/core/turn/input-messages";
 import {
   juniorThreadEvents,
   juniorThreadParticipants,
   juniorThreads,
+  juniorTurnInbox,
 } from "@/db/schema";
 import { persistThreadMessageWindow } from "@/threads/messages";
 import {
@@ -106,6 +108,91 @@ describe("Turn rows", { timeout: 30_000 }, () => {
         events[input]!.payload["messageId"],
       ]);
       expect(events.indexOf(started[0]!)).toBeGreaterThan(input);
+    });
+
+    it("writes the Message of an input saved before the deploy with only the old payload fields", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("All green.", "All green.");
+      const db = testApp().sql.db();
+      const userMessage = async (threadId: string) => {
+        const events = await fixture.events(threadId);
+        const message = events.find(
+          (event) =>
+            event.type === "message" && event.payload["role"] === "user",
+        );
+        return {
+          payload: { ...message?.payload, messageId: undefined },
+          started: ofType(events, "turn_started").map(
+            (event) => event.payload["inputMessageIds"],
+          ),
+          messageId: message?.payload["messageId"],
+        };
+      };
+
+      const current = await fixture.webMessage({ text: "Check the deploy." });
+      await fixture.drain();
+      const legacy = await fixture.webMessage({ text: "Check the deploy." });
+      const [input] = await db
+        .select({ id: juniorTurnInbox.id, payload: juniorTurnInbox.payload })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.threadId, legacy));
+      const { message, ...payload } = input!.payload as Record<
+        string,
+        unknown
+      > & { message: InputMessage };
+      await db
+        .update(juniorTurnInbox)
+        .set({
+          payload: {
+            ...payload,
+            compat__messageId: message.messageId,
+            compat__message: {
+              authorIdentityId: message.authorIdentityId,
+              meta: message.meta,
+            },
+          },
+        })
+        .where(eq(juniorTurnInbox.id, input!.id));
+      await fixture.drain();
+
+      const expected = await userMessage(current);
+      const actual = await userMessage(legacy);
+      expect(actual.messageId).toBe(message.messageId);
+      expect(actual.payload).toEqual(expected.payload);
+      expect(actual.started).toEqual([[message.messageId]]);
+    });
+
+    it("moves a Thread's activity when an input is saved, before a Turn takes it", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("All green.", "Still green.");
+      const db = testApp().sql.db();
+      const lastActivityAt = async (threadId: string) =>
+        (
+          await db
+            .select({ at: juniorThreads.lastActivityAt })
+            .from(juniorThreads)
+            .where(eq(juniorThreads.threadId, threadId))
+        )[0]!.at;
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      const threadId = fixture.threadId(THREAD_TS);
+      const before = await lastActivityAt(threadId);
+      await fixture.advanceTime(60);
+      await fixture.mention({
+        text: "check again",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      const userMessages = ofType(await fixture.events(threadId), "message")
+        .filter((event) => event.payload["role"] === "user")
+        .map((event) => event.payload["text"]);
+
+      expect(userMessages).toEqual(["check the deploy"]);
+      expect((await lastActivityAt(threadId)).getTime()).toBeGreaterThan(
+        before.getTime(),
+      );
+      await fixture.drain();
     });
 
     it("records the participants of a crashed take when the step retries", async () => {

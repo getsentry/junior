@@ -7,6 +7,10 @@ import * as z from "zod";
 import { artifactCommentsSchema } from "@/artifacts/comments";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
+import {
+  INPUT_MESSAGE_PAYLOAD_FIELD,
+  inputMessageSchema,
+} from "@/core/turn/input-messages";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { automationSkillNameSchema } from "@/automations/task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
@@ -97,6 +101,7 @@ export const turnInputPayloadSchema = z
       })
       .strict()
       .optional(),
+    [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessageSchema.optional(),
     compat__message: z
       .object({
         authorIdentityId: z.string().min(1).optional(),

@@ -12,8 +12,6 @@ import {
   bindMessageAuthorIdentityId,
   markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
-import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
@@ -89,19 +87,4 @@ export function compat__dispatchMessage(
       text: dispatch.input,
     }),
   );
-}
-
-export function compat__parentMessage(
-  parentThreadId: string,
-  text: string,
-): CompatVisibleMessage {
-  const requestText = text.trim();
-  return {
-    authorIdentityId: SYSTEM_IDENTITY_ID,
-    meta: {
-      author: parentMessageAuthor(parentThreadId),
-      explicitMention: true,
-      ...(requestText ? { requestText } : undefined),
-    },
-  };
 }

@@ -5,31 +5,75 @@ import {
 } from "@/threads/sql/detail-version";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { recordInputParticipants } from "@/threads/sql/history";
+import { projectInputMessages } from "@/threads/sql/input-messages";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import { turnStartedKey, type TurnStartFacts } from "@/core/turn/started";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { inputSource } from "./input-source";
-import { compat__personMessageId } from "./compat__message-id";
+import {
+  readInputMessage,
+  type InputMessage,
+} from "@/core/turn/input-messages";
+import { mapBounded } from "@/fan-out";
+import type { HostEngineContext } from "./engine-context";
+import {
+  inputMessageId,
+  legacyInputMessage,
+  withMessageAuthor,
+} from "./input-message";
 import { readsFirstTurnInputs } from "./requester";
 
 export async function turnStartFacts(
-  { executor }: Pick<EngineContext, "executor">,
-  turn: Pick<ClaimedTurn, "turnId">,
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: readonly UnreadInput[],
 ): Promise<TurnStartFacts> {
-  const destination = await findTurnDestination({ executor }, turn.turnId);
+  const [destination, legacyInputMessages] = await Promise.all([
+    findTurnDestination({ executor }, turn.turnId),
+    legacyInputMessagesOf({ executor, state }, turn.threadId, inputs),
+  ]);
   return {
     surface: destination?.["platform"] === "slack" ? "slack" : "api",
-    messageIds: new Map(
-      inputs.map((input) => [input.inputId, compat__personMessageId(input)]),
-    ),
-    laterMessageIds: new Set(
+    laterInputIds: new Set(
       inputs
         .filter((input) => inputSource(input.source).kind !== "slack")
-        .map(compat__personMessageId),
+        .map((input) => input.inputId),
     ),
+    legacyInputMessages,
   };
+}
+
+async function legacyInputMessagesOf(
+  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
+  threadId: string,
+  inputs: readonly UnreadInput[],
+): Promise<Map<string, InputMessage>> {
+  const legacy = inputs.filter((input) => !readInputMessage(input.payload));
+  return new Map(
+    await mapBounded(
+      legacy,
+      async (input) =>
+        [
+          input.inputId,
+          await withMessageAuthor({ state }, executor, {
+            threadId,
+            message: legacyInputMessage(input),
+            nowMs: input.sentAt.getTime(),
+          }),
+        ] as const,
+    ),
+  );
+}
+
+export async function projectTakenInputMessages(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: Pick<ClaimedTurn, "threadId">,
+  inputs: readonly UnreadInput[],
+): Promise<void> {
+  await executor.transaction(() =>
+    projectInputMessages(executor, turn.threadId, inputs.map(inputMessageId)),
+  );
 }
 
 export async function recordTurnStarters(
@@ -58,7 +102,7 @@ export async function recordTurnStarters(
     await recordInputParticipants(
       executor,
       turn.threadId,
-      inputs.map(compat__personMessageId),
+      inputs.map(inputMessageId),
       started.createdAt,
     );
     await setChildActor({ executor }, turn.threadId, inputs[0]);
