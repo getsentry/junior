@@ -21,7 +21,10 @@ import {
   searchCatalogTools,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
-import { rerankSearchCandidates } from "@/chat/tool-support/catalog-search-rerank";
+import {
+  renderRerankPrompt,
+  rerankSearchCandidates,
+} from "@/chat/tool-support/catalog-search-rerank";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
@@ -65,6 +68,16 @@ type PoolCase = z.output<typeof poolCaseSchema>;
 type ExtraTool = z.output<typeof extraToolSchema>;
 
 type Ranker = (query: string) => Promise<string[]>;
+
+interface CallStats {
+  ms: number[];
+  costUsd: number[];
+  promptTokens: number[];
+}
+
+function emptyCallStats(): CallStats {
+  return { ms: [], costUsd: [], promptTokens: [] };
+}
 
 const THREAD_ID = "local:eval:pool-recall";
 const CANDIDATE_COUNT = 20;
@@ -324,16 +337,23 @@ function crossEncoderRanker(
   app: AppContext,
   entries: PoolEntry[],
   base: Ranker,
+  stats: CallStats,
 ): Ranker {
   const hintById = new Map(entries.map(({ id, hint }) => [id, hint]));
-  const reranker = createPluginReranker(app.config, "memory");
+  const reranker = createPluginReranker(app.config, "memory", {
+    onCost: async ({ costUsd }) => {
+      stats.costUsd.push(costUsd);
+    },
+  });
   return async (query) => {
     const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
     if (candidates.length === 0) return [];
+    const startedAt = performance.now();
     const { scores } = await reranker.rerank({
       query,
       documents: candidates.map((id) => hintById.get(id)!),
     });
+    stats.ms.push(performance.now() - startedAt);
     return candidates
       .map((id, index) => ({ id, score: scores[index]! }))
       .sort((left, right) => right.score - left.score)
@@ -345,23 +365,33 @@ function toolSearchRerankRanker(
   app: AppContext,
   entries: PoolEntry[],
   base: Ranker,
+  stats: CallStats,
 ): Ranker {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   return async (query) => {
     const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
     if (candidates.length === 0) return [];
+    const rerankCandidates = candidates.map((id) => ({
+      name: id,
+      description: summarizeModelVisibleDescription(
+        byId.get(id)!.definition.description,
+      ),
+    }));
+    stats.promptTokens.push(
+      estimateModelTextTokens(
+        renderRerankPrompt(query, rerankCandidates),
+        app.config.bot.fastModelId,
+      ),
+    );
+    const startedAt = performance.now();
     const picked =
       (await rerankSearchCandidates(app, {
         cost: { owner: "none" },
         modelId: app.config.bot.fastModelId,
         query,
-        candidates: candidates.map((id) => ({
-          name: id,
-          description: summarizeModelVisibleDescription(
-            byId.get(id)!.definition.description,
-          ),
-        })),
+        candidates: rerankCandidates,
       })) ?? [];
+    stats.ms.push(performance.now() - startedAt);
     return [...picked, ...candidates.filter((id) => !picked.includes(id))];
   };
 }
@@ -376,25 +406,47 @@ function hasGatewayCredential(): boolean {
 async function buildRankers(
   app: AppContext,
   entries: PoolEntry[],
-): Promise<Record<string, Ranker>> {
+): Promise<{
+  rankers: Record<string, Ranker>;
+  callStats: Record<string, CallStats>;
+}> {
   const bm25 = bm25Ranker(entries);
-  if (!hasGatewayCredential()) return { bm25 };
+  if (!hasGatewayCredential()) return { rankers: { bm25 }, callStats: {} };
   const embeddings = await embeddingRanker(app, entries);
   const bases: Record<string, Ranker> = {
     bm25,
     embeddings,
     "bm25+embeddings (RRF)": fusedRanker(bm25, embeddings),
   };
-  return Object.fromEntries(
+  const llmLabel = `searchTools rerank (${app.config.bot.fastModelId})`;
+  const crossEncoderLabel = `memory rerank (${app.config.bot.rerankingModelId})`;
+  const callStats = {
+    [llmLabel]: emptyCallStats(),
+    [crossEncoderLabel]: emptyCallStats(),
+  };
+  const rankers = Object.fromEntries(
     Object.entries(bases).flatMap(([name, base]) => [
       [name, base],
       [
-        `${name} + searchTools rerank`,
-        toolSearchRerankRanker(app, entries, base),
+        `${name} + ${llmLabel}`,
+        toolSearchRerankRanker(app, entries, base, callStats[llmLabel]!),
       ],
-      [`${name} + memory rerank`, crossEncoderRanker(app, entries, base)],
+      [
+        `${name} + ${crossEncoderLabel}`,
+        crossEncoderRanker(app, entries, base, callStats[crossEncoderLabel]!),
+      ],
     ]),
   );
+  return { rankers, callStats };
+}
+
+function quantile(values: number[], q: number): number {
+  const sorted = [...values].sort((left, right) => left - right);
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+}
+
+function mean(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 function derivedCases(entries: PoolEntry[]): PoolCase[] {
@@ -490,7 +542,7 @@ initSentry();
 const casesPath = path.resolve(args.cases);
 const { app, entries, alwaysOn } = await buildPool();
 const poolIds = new Set(entries.map(({ id }) => id));
-const rankers = await buildRankers(app, entries);
+const { rankers, callStats } = await buildRankers(app, entries);
 const evalCases = z
   .array(poolCaseSchema)
   .parse(JSON.parse(await readFile(casesPath, "utf8")))
@@ -623,4 +675,19 @@ const sharedNames = [...entriesByName.values()]
   .filter((ids) => ids.length > 1)
   .map((ids) => ids.join(" = "));
 console.log(`\nNames shared across kinds: ${sharedNames.join("; ") || "none"}`);
+
+for (const [label, stats] of Object.entries(callStats)) {
+  if (stats.ms.length === 0) continue;
+  const cost =
+    stats.costUsd.length > 0
+      ? `, gateway cost per call $${mean(stats.costUsd).toFixed(6)}`
+      : "";
+  const tokens =
+    stats.promptTokens.length > 0
+      ? `, prompt ${Math.round(mean(stats.promptTokens))} tokens on average`
+      : "";
+  console.log(
+    `${label}: ${stats.ms.length} calls, p50 ${Math.round(quantile(stats.ms, 0.5))} ms, p95 ${Math.round(quantile(stats.ms, 0.95))} ms${cost}${tokens}`,
+  );
+}
 process.exit(0);
