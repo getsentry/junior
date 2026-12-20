@@ -197,7 +197,7 @@ async function attachPendingMentions(
   );
 }
 
-async function findViewerWebAuthorizations(
+export async function findViewerWebAuthorizations(
   app: Pick<AppContext, "state">,
   threadId: string,
   viewer: User,

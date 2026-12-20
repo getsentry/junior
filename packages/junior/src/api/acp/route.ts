@@ -815,7 +815,7 @@ export function createAcpHttpHandler(
             });
           };
         }
-        if (authenticated) stream.userId = authenticated.id;
+        if (authenticated) stream.user = authenticated;
         return await openAcpSse(stream);
       }
 

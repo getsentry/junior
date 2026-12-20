@@ -1,9 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
 type PromptTurn =
-  | { kind: "turn"; turnId: string }
+  | { kind: "turn"; turnId: string; waitsForSignIn: boolean }
   | { kind: "cancelled" }
   | { kind: "waiting" };
 
@@ -18,6 +19,7 @@ export async function promptTurn(
       droppedAt: juniorTurnInbox.droppedAt,
       turnState: juniorTurns.state,
       turnStartedAt: juniorTurns.startedAt,
+      turnWaitReasons: juniorTurns.waitReasons,
     })
     .from(juniorTurnInbox)
     .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
@@ -34,7 +36,15 @@ export async function promptTurn(
     return { kind: "cancelled" };
   }
   if (input.turnId) {
-    return { kind: "turn", turnId: input.turnId };
+    return {
+      kind: "turn",
+      turnId: input.turnId,
+      waitsForSignIn:
+        input.turnState === "waiting" &&
+        (input.turnWaitReasons ?? []).some((reason) =>
+          reason.startsWith(AUTH_WAIT_REASON_PREFIX),
+        ),
+    };
   }
   return input.droppedAt ? { kind: "cancelled" } : { kind: "waiting" };
 }

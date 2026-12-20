@@ -6,6 +6,9 @@ import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
+import { createAcpConnection } from "@/api/acp/connection-state";
+import { createAcpThreads } from "@/api/acp/threads";
+import { completeAcpRequest, openAcpSse } from "@/api/acp/transport";
 import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
@@ -314,6 +317,67 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(webPrompt()).resolves.toBeDefined();
     await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
+  });
+
+  it("streams the link of a person on ACP while the Turn waits for their sign-in", async () => {
+    await startHarness();
+    await setModelReplies([bashCallReply()]);
+    const sent = await sendFromWeb("List my issues.");
+    await harness.runUntilIdle();
+    const link = (await webPrompt())!;
+
+    const state = testApp().state;
+    const threads = createAcpThreads(testApp(), {
+      sql: testApp().sql,
+      coreTurns: harness.engineCtx,
+      eventStore: testApp().stores.events,
+      state,
+    });
+    const { connectionId, credentialHash } = await createAcpConnection(
+      state,
+      new Request("https://junior.test/api/acp"),
+    );
+    await completeAcpRequest({
+      connectionId,
+      receipt: {
+        outputs: [
+          {
+            afterSeq: 0,
+            kind: "prompt",
+            messageId: sent.idempotencyKey,
+            requestId: "prompt",
+            turnId: sent.turnId,
+          },
+        ],
+        sessionId: harness.threadId,
+      },
+      requestKey: "acp-sign-in",
+      state,
+    });
+    const response = await openAcpSse({
+      conversations: threads,
+      credentialHash,
+      requestSignal: new AbortController().signal,
+      route: { connectionId, sessionId: harness.threadId },
+      state,
+      user: {
+        email: "web-user-1@example.com",
+        id: WEB_ACTOR.userId,
+        identities: [],
+      },
+    });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let streamed = "";
+    while (!streamed.includes(link.authorizationUrl)) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error("ACP stream ended before the link");
+      streamed += decoder.decode(chunk.value, { stream: true });
+    }
+    await reader.cancel();
+
+    expect(streamed).toContain(`${link.label}: ${link.authorizationUrl}`);
+    expect(streamed).not.toContain('"stopReason"');
   });
 
   it("closes the web prompt when the person stops the waiting Turn", async () => {

@@ -12,7 +12,9 @@ import { stopThread } from "@/threads/stop";
 import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { findViewerWebAuthorizations } from "@/threads/pending-messages";
 import type { ThreadStore } from "@/threads/store";
+import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
@@ -42,6 +44,7 @@ type TurnTerminal =
 type TurnPage = {
   cursor: number;
   messages: ThreadMessage[];
+  signInLinks?: WebAuthorizationCard[];
   terminal?: TurnTerminal;
 };
 
@@ -64,6 +67,7 @@ export type AcpThreads = {
     threadId: string;
     messageId: string;
     turnId: string;
+    user?: User | undefined;
   }): Promise<TurnPage>;
 };
 
@@ -211,7 +215,7 @@ export function createAcpThreads(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, threadId, messageId }) {
+    async readTurn({ afterCursor, threadId, messageId, user }) {
       const turn = await promptTurn(options.coreTurns, {
         threadId,
         messageId,
@@ -267,6 +271,10 @@ export function createAcpThreads(
       }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;
+      if (turn.waitsForSignIn && user && messages.length === 0 && !terminal) {
+        const links = await findViewerWebAuthorizations(app, threadId, user);
+        if (links.length > 0) turnPage.signInLinks = links;
+      }
       return turnPage;
     },
   };

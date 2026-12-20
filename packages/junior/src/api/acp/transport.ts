@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
+import type { User } from "@sentry/junior-plugin-api";
 import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
@@ -513,11 +514,13 @@ async function streamPrompt(args: {
   sessionId: string;
   signal: AbortSignal;
   state: AcpState;
+  user?: User | undefined;
 }): Promise<boolean> {
   let cursor = args.afterSeq;
   let idleDelayMs = EVENT_POLL_INTERVAL_MS;
   let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
+  const sentSignInUrls = new Set<string>();
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
@@ -533,9 +536,17 @@ async function streamPrompt(args: {
       threadId: args.sessionId,
       messageId: args.output.messageId,
       turnId: args.output.turnId,
+      user: args.user,
     });
     cursor = page.cursor;
-    if (page.messages.length === 0 && !page.terminal) {
+    const signInLinks = (page.signInLinks ?? []).filter(
+      (link) => !sentSignInUrls.has(link.authorizationUrl),
+    );
+    if (
+      page.messages.length === 0 &&
+      !page.terminal &&
+      signInLinks.length === 0
+    ) {
       await sleep(idleDelayMs, args.signal);
       idleDelayMs = nextIdleDelay(idleDelayMs);
       continue;
@@ -555,6 +566,28 @@ async function streamPrompt(args: {
               sessionUpdate: "agent_message_chunk",
               content: { type: "text", text: message.text },
               messageId: message.id,
+            },
+          },
+        }))
+      ) {
+        return false;
+      }
+    }
+    for (const link of signInLinks) {
+      sentSignInUrls.add(link.authorizationUrl);
+      if (
+        !(await args.emit({
+          jsonrpc: "2.0",
+          method: acp.methods.client.session.update,
+          params: {
+            sessionId: args.sessionId,
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: {
+                type: "text",
+                text: `${link.label}: ${link.authorizationUrl}\n\n${link.completionText}`,
+              },
+              messageId: `${args.output.turnId}:sign-in:${link.authorizationUrl}`,
             },
           },
         }))
@@ -613,7 +646,7 @@ export async function openAcpSse(args: {
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): Promise<Response> {
   const route = acpStreamRouteSchema.parse(args.route);
   const lock = await takeOverStreamLock(args.state, streamLockKey(route));
@@ -639,7 +672,7 @@ function createSseBody(args: {
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): ReadableStream<Uint8Array> {
   const abort = new AbortController();
   let cleaned = false;
@@ -654,7 +687,7 @@ function createSseBody(args: {
     connectionId: args.route.connectionId,
   };
   if (args.route.sessionId) correlation.threadId = args.route.sessionId;
-  if (args.userId) correlation.userId = args.userId;
+  if (args.user) correlation.userId = args.user.id;
   const cleanup = async (): Promise<void> => {
     if (cleaned) return;
     cleaned = true;
@@ -861,6 +894,7 @@ function createSseBody(args: {
                       sessionId,
                       signal: abort.signal,
                       state: args.state,
+                      user: args.user,
                     });
             }
             if (!delivered || abort.signal.aborted) return;
