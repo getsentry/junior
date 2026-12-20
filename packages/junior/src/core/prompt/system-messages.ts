@@ -29,7 +29,7 @@ function withLeadingText(systemPrompt: string, leading: string): string {
     .join("\n\n");
 }
 
-export function foldLeadingSystemMessages<M extends Pick<Message, "role">>(
+export function foldCurrentSystemMessage<M extends Pick<Message, "role">>(
   systemPrompt: string,
   history: M[],
 ): { systemPrompt: string; messages: M[] } {
@@ -37,10 +37,10 @@ export function foldLeadingSystemMessages<M extends Pick<Message, "role">>(
     (message) => message.role === "assistant",
   );
   const end = firstAssistant === -1 ? history.length : firstAssistant;
-  const leading = getCurrentSystemMessage(history.slice(0, end));
+  const current = getCurrentSystemMessage(history);
   return {
-    systemPrompt: leading
-      ? withLeadingText(systemPrompt, getSystemMessageText(leading))
+    systemPrompt: current
+      ? withLeadingText(systemPrompt, getSystemMessageText(current))
       : systemPrompt,
     messages: history.filter(
       (message, index) => index >= end || message.role !== "system",
