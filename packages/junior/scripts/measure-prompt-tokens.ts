@@ -9,7 +9,7 @@ import { CAPABILITY_SECTION_TAG } from "@/chat/turn-context-tag";
 const GATEWAY_ORIGIN = "https://ai-gateway.vercel.sh";
 const PROMPT = "Reply with ok.";
 const CORE_HEADINGS = new Map([
-  ["# Identity", "Identity"],
+  ["# This Thread", "This Thread"],
   ["# Personality", "Personality"],
   ["# World", "World"],
 ]);

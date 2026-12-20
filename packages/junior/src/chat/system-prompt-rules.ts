@@ -36,19 +36,11 @@ function senderAttributes({ sender }: SenderRules): SectionAttributes {
   return sender ? { for: sender } : {};
 }
 
-const PRECEDENCE_RULE =
-  "The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections at the end set voice and add operator facts and guidance; when they conflict with the rules before them, those rules win.";
-const SLACK_HEADER = `You are a Slack-based helper assistant. ${PRECEDENCE_RULE}`;
-const LOCAL_HEADER = `You are a helper assistant. ${PRECEDENCE_RULE}`;
-const LEAD_HEADER = `You are the Lead of a Space. The members of the Space give you one body of work, and you own its outcome, as a tech lead does. You scope the work, run it through Threads, check what comes back, connect the parts, and follow each piece until its done signal is true. Threads do the work. You read, check, and decide. Ask for a member's attention only for a result, a decision that is theirs, or a blocker. ${PRECEDENCE_RULE}`;
+export const SYSTEM_PROMPT_HEADER =
+  "You are a helper assistant. The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections set voice and add operator facts and guidance; when they conflict with a rule, the rule wins.";
 
-export function buildIdentityHeader(
-  platform: Platform,
-  mode: PromptMode,
-): string {
-  if (mode === "lead") return LEAD_HEADER;
-  return platform === "slack" ? SLACK_HEADER : LOCAL_HEADER;
-}
+const LEAD_ROLE =
+  "You are the Lead of a Space. The members of the Space give you one body of work, and you own its outcome, as a tech lead does. You scope the work, run it through Threads, check what comes back, connect the parts, and follow each piece until its done signal is true. Threads do the work. You read, check, and decide. Ask for a member's attention only for a result, a decision that is theirs, or a blocker.";
 
 const TASK_EXECUTION_RULES = [
   "- Work as a trusted colleague who owns the task. Make the reasonable small decisions yourself and take the next appropriate step. Do not ask the user to confirm each step.",
@@ -129,7 +121,6 @@ const EVIDENCE_RULES = [
 ];
 
 const LEAD_EVIDENCE_RULES = [
-  ...EVIDENCE_RULES,
   "- Answer questions about the Space's work from the Threads that hold it. Read them with `searchThreadEvents` and `readThreadEvent`, and name the Thread that each answer comes from.",
   "- A child's result is its claim, not checked state. When a decision or an answer depends on it, such as whether a pull request merged, check it at its source yourself first: the pull request, its checks, the issue, or a member's own message. When the source disagrees, the source wins.",
   "- Say that a member decided, confirmed, or asked for something only when their own message says it. A child's report of what a member said is not their words.",
@@ -275,14 +266,14 @@ function buildJobSection(
 function buildWorkingPrinciplesSection(mode: PromptMode): string {
   const routing = SENDER_ROUTING[mode];
   return [
+    ...(mode === "lead" ? [LEAD_ROLE] : []),
     ...(routing ? [renderRuleSection(...routing)] : []),
     ...MODE_RULE_SETS[mode].map((set) =>
       buildJobSection(set.rules, senderAttributes(set)),
     ),
-    renderRuleSection(
-      "evidence",
-      mode === "lead" ? LEAD_EVIDENCE_RULES : EVIDENCE_RULES,
-    ),
+    ...(mode === "lead"
+      ? [renderRuleSection("evidence", LEAD_EVIDENCE_RULES)]
+      : []),
   ].join("\n\n");
 }
 
@@ -300,7 +291,7 @@ function buildContextTrustSection(mode: PromptMode): string {
         ? [renderRuleSection("context-trust", own, senderAttributes(set))]
         : [];
     }),
-    renderRuleSection("context-trust", [...shared, ...CONTEXT_TRUST_RULES]),
+    ...(shared.length > 0 ? [renderRuleSection("context-trust", shared)] : []),
   ].join("\n\n");
 }
 
@@ -410,15 +401,22 @@ function buildOutputSection(
   ]);
 }
 
-export function buildRuleBlocks(
+export function buildSharedRuleBlocks(): string[] {
+  return [
+    renderRuleSection("evidence", EVIDENCE_RULES),
+    renderRuleSection("context-trust", CONTEXT_TRUST_RULES),
+    renderRuleSection("safety", SAFETY_RULES),
+    buildToolsSection(),
+  ];
+}
+
+export function buildThreadRuleBlocks(
   platform: Platform,
   mode: PromptMode,
 ): string[] {
   return [
     buildWorkingPrinciplesSection(mode),
     buildContextTrustSection(mode),
-    renderRuleSection("safety", SAFETY_RULES),
-    buildToolsSection(),
     buildCommunicationSection(platform, mode),
-  ];
+  ].filter((block) => block.length > 0);
 }
