@@ -806,6 +806,48 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await setup.approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
+
+    it("posts the sign-in notice when the worker was lost after the link went out and before the notice", async () => {
+      let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
+      let slow = false;
+      const slowStep = defineJuniorPlugin({
+        manifest: {
+          name: "slow-step",
+          displayName: "Slow step",
+          description: "Spends two minutes of the step before the MCP search",
+        },
+        hooks: {
+          beforeToolExecute: async ({ tool }) => {
+            if (tool.name !== "searchMcpTools" || slow) return;
+            slow = true;
+            await fixture.passTimeInStep(120);
+          },
+        },
+      });
+      const setup = await budgetFixture([budgetPlugin, slowStep]);
+      fixture = setup.fixture;
+      const { links, approveLatest } = setup;
+      fixture.model.reply(searchBudget, searchBudget, searchBudget, DONE);
+      fixture.loseWorkerAfterEvent("authorization_requested");
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+
+      await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS - 120);
+      await fixture.heartbeat();
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(
+        fixture
+          .slackPosts(THREAD_TS)
+          .filter((text) => text.includes("I need access to your Eval Auth")),
+      ).toHaveLength(1);
+      await approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
   });
 
   describe("tools-guardian:mcp-auth-per-person", () => {

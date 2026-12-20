@@ -197,11 +197,13 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       const target = {
         actorId: String(requested!.payload["actorId"]),
         threadId,
+        turnId: String(requested!.payload["turnId"]),
+        kind: "mcp" as const,
         provider: EVAL_MCP_AUTH_PROVIDER,
       };
       const card = await getWebAuthorization(fixture, target);
       await deleteWebAuthorization(fixture, target);
-      const { provider: _, ...mainCard } = card!;
+      const { kind: _kind, provider: _provider, ...mainCard } = card!;
       await fixture.state.set(
         `junior:web_authorization:v1:${threadId}:${target.actorId}`,
         JSON.stringify(mainCard),
@@ -225,15 +227,17 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       );
     });
 
-    it("shows a dashboard card for each pending sign-in, and keeps the other card after one approval", async () => {
+    it("shows a dashboard card for each pending sign-in until its own link expires, and keeps the other card after one approval", async () => {
       vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
       vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
       const fixture = await createEngineFixture({
         plugins: [budgetPlugin, evalOAuthPlugin],
       });
-      fixture.model.reply(searchAndList, searchAndList, "Done.");
+      fixture.model.reply(searchBudget, searchAndList, searchAndList, "Done.");
 
       const threadId = await fixture.webMessage({ text: ASK });
+      await fixture.drain();
+      await fixture.webMessage({ text: "Also the issues.", threadId });
       await fixture.drain();
 
       const cards = await webCards(fixture, threadId);
@@ -244,10 +248,19 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       const mcpCard = cards.find(({ label }) => label.includes("Eval Auth"))!;
       const pluginCard = cards.find(({ label }) => label.includes("OAuth"))!;
 
+      await fixture.advanceTime(601);
+      expect(await webCards(fixture, threadId)).toEqual([mcpCard]);
+
       await fixture.approve(mcpCard.authorizationUrl);
       await fixture.drain();
 
-      expect(await webCards(fixture, threadId)).toEqual([pluginCard]);
+      const [nextPluginCard] = await webCards(fixture, threadId);
+      expect(nextPluginCard).toEqual({
+        ...pluginCard,
+        authorizationUrl: expect.not.stringMatching(
+          pluginCard.authorizationUrl,
+        ),
+      });
       expect(await fixture.turns(threadId)).toEqual([
         {
           state: "waiting",
@@ -255,7 +268,7 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
         },
       ]);
 
-      await fixture.approve(pluginCard.authorizationUrl);
+      await fixture.approve(nextPluginCard!.authorizationUrl);
       await fixture.drain();
 
       expect(await webCards(fixture, threadId)).toEqual([]);

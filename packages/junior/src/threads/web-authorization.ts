@@ -6,20 +6,28 @@ import type {
   OAuthAuthorizationRequest,
 } from "@/chat/oauth-authorization";
 import { mapBounded } from "@/fan-out";
+import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
+import {
+  authorizationKindSchema,
+  type AuthorizationKind,
+} from "@/threads/history";
 import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 const MAX_PENDING_PROVIDERS = 20;
+const PROVIDERS_TTL_MS = MCP_AUTH_SESSION_TTL_MS;
 
 type WebAuthorizationTarget = {
   actorId: string;
   threadId: string;
+  kind: AuthorizationKind;
   provider: string;
 };
 
 const webAuthorizationSchema = z.object({
   actorId: z.string(),
   threadId: z.string(),
+  kind: authorizationKindSchema,
   provider: z.string(),
   turnId: z.string().optional(),
   authorizationUrl: z.string(),
@@ -36,6 +44,7 @@ export type WebAuthorizationCard = Pick<
 >;
 
 const legacyWebAuthorizationSchema = webAuthorizationSchema.omit({
+  kind: true,
   provider: true,
   expiresInMs: true,
 });
@@ -51,10 +60,16 @@ function providersKey(threadId: string, actorId: string): string {
 function authorizationKey({
   threadId,
   actorId,
+  kind,
   provider,
 }: WebAuthorizationTarget): string {
-  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}:provider:${provider}`;
+  return `${WEB_AUTHORIZATION_PREFIX}:${threadId}:${actorId}:provider:${kind}:${provider}`;
 }
+
+const providerEntrySchema = z.object({
+  kind: authorizationKindSchema,
+  provider: z.string(),
+});
 
 export function createWebAuthorization(
   app: { state: StateAdapter },
@@ -63,17 +78,25 @@ export function createWebAuthorization(
   return {
     callback: "gateway",
     createState: async () => randomUUID(),
-    deliver: async (request: OAuthAuthorizationRequest, { provider }) => {
-      const state: WebAuthorizationState = { ...request, ...args, provider };
+    deliver: async (request: OAuthAuthorizationRequest, { kind, provider }) => {
+      const state: WebAuthorizationState = {
+        ...request,
+        ...args,
+        kind,
+        provider,
+      };
       await app.state.set(
-        authorizationKey({ ...args, provider }),
+        authorizationKey({ ...args, kind, provider }),
         JSON.stringify(state),
         request.expiresInMs,
       );
       await app.state.appendToList(
         providersKey(args.threadId, args.actorId),
-        provider,
-        { maxLength: MAX_PENDING_PROVIDERS, ttlMs: request.expiresInMs },
+        JSON.stringify({ kind, provider }),
+        {
+          maxLength: MAX_PENDING_PROVIDERS,
+          ttlMs: Math.max(request.expiresInMs, PROVIDERS_TTL_MS),
+        },
       );
     },
   };
@@ -95,6 +118,7 @@ export async function getWebAuthorization(
   return parsed &&
     parsed.actorId === target.actorId &&
     parsed.threadId === target.threadId &&
+    parsed.kind === target.kind &&
     parsed.provider === target.provider
     ? parsed
     : undefined;
@@ -122,28 +146,40 @@ async function readLegacyWebAuthorization(
 
 export async function deleteLegacyWebAuthorization(
   app: { state: StateAdapter },
-  args: { actorId: string; threadId: string; turnId?: string },
+  args: { actorId: string; threadId: string; turnId: string },
 ): Promise<void> {
-  if (args.turnId) {
-    const legacy = await readLegacyWebAuthorization(app, args);
-    if (legacy?.turnId && legacy.turnId !== args.turnId) return;
-  }
+  const legacy = await readLegacyWebAuthorization(app, args);
+  if (!legacy || (legacy.turnId && legacy.turnId !== args.turnId)) return;
   await app.state.delete(legacyAuthorizationKey(args.threadId, args.actorId));
+}
+
+function parseProviderEntry(
+  value: unknown,
+): z.output<typeof providerEntrySchema> | undefined {
+  if (typeof value !== "string") return undefined;
+  try {
+    return providerEntrySchema.safeParse(JSON.parse(value)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function listWebAuthorizations(
   app: { state: StateAdapter },
   args: { actorId: string; threadId: string },
 ): Promise<WebAuthorizationCard[]> {
-  const providers = new Set(
-    (await app.state.getList(providersKey(args.threadId, args.actorId))).filter(
-      (provider): provider is string => typeof provider === "string",
-    ),
+  const entries = new Map(
+    (
+      await app.state.getList(providersKey(args.threadId, args.actorId))
+    ).flatMap((value) => {
+      const entry = parseProviderEntry(value);
+      return entry ? [[`${entry.kind}:${entry.provider}`, entry] as const] : [];
+    }),
   );
   const [legacy, authorizations] = await Promise.all([
     readLegacyWebAuthorization(app, args),
-    mapBounded([...providers], (provider) =>
-      getWebAuthorization(app, { ...args, provider }),
+    mapBounded([...entries.values()], (entry) =>
+      getWebAuthorization(app, { ...args, ...entry }),
     ),
   ]);
   return [legacy, ...authorizations].flatMap((authorization) =>
@@ -161,7 +197,7 @@ export async function listWebAuthorizations(
 
 export async function deleteWebAuthorization(
   app: { state: StateAdapter },
-  target: WebAuthorizationTarget,
+  target: WebAuthorizationTarget & { turnId: string },
 ): Promise<void> {
   await Promise.all([
     app.state.delete(authorizationKey(target)),

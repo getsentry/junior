@@ -439,6 +439,23 @@ export async function createEngineFixture({
     advanceTime,
     heartbeat,
     loseWorker: lostWorkers.loseWorker,
+    passTimeInStep: async (seconds: number) => {
+      installTestClock().set(Date.now() + seconds * 1000);
+      await moveCoreTimesBack(deployed.context, seconds);
+    },
+    loseWorkerAfterEvent: (type: string) => {
+      const events = deployed.context.stores.events;
+      const append = events.append.bind(events);
+      let lost = false;
+      events.append = async (threadId, rows, options) => {
+        const appended = await append(threadId, rows, options);
+        if (!lost && rows.some((row) => row.data.type === type)) {
+          lost = true;
+          await lostWorkers.loseWorker();
+        }
+        return appended;
+      };
+    },
     loseNextReplySend: lostReplies.loseNextReplySend,
     turnOffCacheWarming: () => {
       deployed.context.config.cacheWarmingEnabled = false;

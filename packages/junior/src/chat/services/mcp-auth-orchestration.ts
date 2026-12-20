@@ -34,6 +34,7 @@ export type McpSignInPause = {
   provider: string;
   providerLabel: string;
   reused: boolean;
+  linkExpiresAtMs: number;
   requestText: string;
 };
 
@@ -194,6 +195,7 @@ export function createMcpAuthOrchestration(
         {
           authorization: input.authorization,
           channelId: authSession.channelId,
+          kind: "mcp",
           provider,
           state: authSession.authSessionId,
           threadTs: authSession.threadTs,
@@ -207,6 +209,8 @@ export function createMcpAuthOrchestration(
         );
       }
     }
+    const linkExpiresAtMs =
+      reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS;
     await recordAuthorizationRequested(app, {
       threadId,
       kind: "mcp",
@@ -216,8 +220,7 @@ export function createMcpAuthOrchestration(
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
-        expiresAtMs:
-          reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS,
+        expiresAtMs: linkExpiresAtMs,
         authSessionId: activeAuthSessionId,
       },
     });
@@ -225,6 +228,7 @@ export function createMcpAuthOrchestration(
       provider,
       providerLabel,
       reused: reused !== undefined,
+      linkExpiresAtMs,
       requestText: describeAuthorizationReason(context) ?? input.userMessage,
     });
     return true;

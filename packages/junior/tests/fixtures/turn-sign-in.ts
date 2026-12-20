@@ -225,6 +225,7 @@ export function createSignInHelpers(
           await getWebAuthorization(app(), {
             actorId: webActorId,
             threadId: current().threadId,
+            kind: "plugin",
             provider: PROVIDER,
           })
         )?.authorizationUrl
@@ -290,6 +291,7 @@ export function createSignInHelpers(
     return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
       threadId: current().threadId,
+      kind: "plugin",
       provider: PROVIDER,
     });
   }

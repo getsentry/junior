@@ -176,26 +176,28 @@ export function createAuthGate(
   plugin?: string,
 ) => ToolDefinition {
   const { requester } = turnRequester;
-  const links = new Map<string, Promise<{ reused: boolean } | string>>();
+  const links = new Map<string, Promise<SentLink | string>>();
   const notices = new Map<string, Promise<void>>();
   const mcpWait = async (
     { pause, waiter }: McpPendingSignIn,
     details: ToolResult["details"],
   ): Promise<ToolResult> => {
     const reason = signInWaitReason("mcp", pause.provider, waiter.userId);
-    if (!pause.reused) {
-      let notice = notices.get(reason);
-      if (!notice) {
-        notice = recordAuthPauseNotice(deps, turn, {
-          actor: waiter.actor,
+    let notice = notices.get(reason);
+    if (!notice) {
+      notice = recordAuthPauseNotice(deps, turn, {
+        actor: waiter.actor,
+        link: {
+          kind: "mcp",
           provider: pause.provider,
-          providerLabel: pause.providerLabel,
-          request: pause.requestText,
-        });
-        notices.set(reason, notice);
-      }
-      await notice;
+          expiresAtMs: pause.linkExpiresAtMs,
+        },
+        providerLabel: pause.providerLabel,
+        request: pause.requestText,
+      });
+      notices.set(reason, notice);
     }
+    await notice;
     return callWaitResult({
       providerLabel: pause.providerLabel,
       reused: pause.reused,
@@ -253,10 +255,14 @@ export function createAuthGate(
       if (!link) {
         link = sendLink(deps, turn, { ...waiter, ...target }).then(
           async (sent) => {
-            if (typeof sent !== "string" && !sent.reused) {
+            if (typeof sent !== "string") {
               await recordAuthPauseNotice(deps, turn, {
                 actor: waiter.actor,
-                provider: target.provider,
+                link: {
+                  kind: "plugin",
+                  provider: target.provider,
+                  expiresAtMs: sent.expiresAtMs,
+                },
                 providerLabel,
                 request: requestText([requester]),
               });
@@ -312,7 +318,7 @@ async function recordAuthPauseNotice(
   turn: ClaimedTurn,
   args: {
     actor: UserActor;
-    provider: string;
+    link: { kind: AuthorizationKind; provider: string; expiresAtMs: number };
     providerLabel: string;
     request: string;
   },
@@ -337,8 +343,7 @@ async function recordAuthPauseNotice(
         botName: app.config.bot.name,
         threadId: turn.threadId,
         turnId: turn.turnId,
-        stepSeq: turn.stepSeq,
-        provider: args.provider,
+        link: args.link,
         text,
       },
     );
@@ -367,11 +372,13 @@ async function waitsForSignIn(
 
 type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
+type SentLink = { reused: boolean; expiresAtMs: number };
+
 async function sendLink(
   deps: SignInDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
-): Promise<{ reused: boolean } | string> {
+): Promise<SentLink | string> {
   const id = authorizationId({
     kind: "plugin",
     provider,
@@ -421,7 +428,7 @@ async function sendLink(
       expiresAtMs,
     },
   });
-  return { reused };
+  return { reused, expiresAtMs };
 }
 
 export async function reusableLink(

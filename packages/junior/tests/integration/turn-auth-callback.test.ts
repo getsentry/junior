@@ -130,6 +130,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
         threadId: harness.threadId,
+        kind: "plugin",
         provider: PROVIDER,
       }),
     ).resolves.toBeUndefined();
@@ -271,6 +272,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: other,
         threadId: harness.threadId,
+        kind: "plugin",
         provider: PROVIDER,
       }),
     ).resolves.toBeDefined();
@@ -407,6 +409,7 @@ describe("the sign-in callback of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: ACTOR.userId,
         threadId: harness.threadId,
+        kind: "plugin",
         provider: PROVIDER,
       }),
     ).resolves.toBeUndefined();

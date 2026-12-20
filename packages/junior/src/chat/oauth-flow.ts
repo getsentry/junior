@@ -187,6 +187,7 @@ export async function deliverOAuthAuthorization(
   input: {
     authorization?: OAuthAuthorization | undefined;
     channelId?: string | undefined;
+    kind: "mcp" | "plugin";
     provider: string;
     state: string;
     threadTs?: string | undefined;
@@ -207,7 +208,10 @@ export async function deliverOAuthAuthorization(
           }),
         };
   if (input.authorization) {
-    await input.authorization.deliver(request, { provider: input.provider });
+    await input.authorization.deliver(request, {
+      kind: input.kind,
+      provider: input.provider,
+    });
     return "in_context";
   }
   return await deliverPrivateMessage(app, {
@@ -314,6 +318,7 @@ export async function startOAuthFlow(
     delivery: await deliverOAuthAuthorization(app, authorizationRequest, {
       authorization: input.authorization,
       channelId: input.channelId,
+      kind: "plugin",
       provider,
       state,
       threadTs: input.threadTs,

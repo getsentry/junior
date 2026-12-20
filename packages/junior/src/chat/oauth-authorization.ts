@@ -12,7 +12,7 @@ export interface OAuthAuthorization {
   createState: () => Promise<string>;
   deliver: (
     request: OAuthAuthorizationRequest,
-    target: { provider: string },
+    target: { kind: "mcp" | "plugin"; provider: string },
   ) => void | Promise<void>;
 }
 
