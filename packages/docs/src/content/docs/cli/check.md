@@ -84,7 +84,7 @@ When the app root contains `skill-findability.json`, the command also checks tha
 
 For each request, the command searches the deployment's skills, catalog tools, and MCP providers with the same search as `searchTools`. It fails when the skill is not in the top 3 results. It also fails when a listed skill does not exist or the model cannot load it. Without the file, the check does not run.
 
-The check loads the app config and the plugins from `plugins.ts`, so it needs the same environment as `junior chat`. Tools whose plugins need credentials that are not set are not in the search. The check is deterministic and calls no model.
+The check builds the tools from the plugins in `plugins.ts`, so the app config must load: set `JUNIOR_ENCRYPTION_KEYS` and `DATABASE_URL`. The check opens no database connection and decrypts nothing, so a test key and a placeholder URL such as `postgresql://ci:ci@localhost/ci` work in CI. Tools whose plugins need credentials that are not set are not in the search. The check is deterministic and calls no model.
 
 ## Example output
 
