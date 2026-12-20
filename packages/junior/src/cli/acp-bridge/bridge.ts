@@ -87,11 +87,7 @@ const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
   requestId: jsonRpcIdSchema,
 });
-const sessionElicitationSchema = z.looseObject({
-  elicitationId: z.string(),
-  sessionId: z.string(),
-});
-const elicitationCompleteSchema = z.object({ elicitationId: z.string() });
+const elicitationIdSchema = z.object({ elicitationId: z.string() });
 const initializeResponseSchema = z.union([
   z.object({ result: objectSchema }),
   z.object({
@@ -413,54 +409,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     });
   }
 
-  function handleElicitation(target: Remote, message: acp.AnyRequest): void {
-    const request = urlElicitationSchema.safeParse(message.params);
-    const forward = (
-      client: Client,
-      elicitationId: string,
-      forwarded: acp.AnyRequest,
-      requestId?: acp.JsonRpcId,
-    ) => {
-      elicitationOwners.set(elicitationId, {
-        answered: false,
-        client,
-        message,
-        ...(requestId === undefined ? undefined : { requestId }),
-        target,
-      });
-      client.send(forwarded);
-      if (request.success) options.log(signInLogLine(request.data));
-    };
-    const forwarded = forwardedElicitationSchema.safeParse(message.params);
-    if (forwarded.success) {
-      const { elicitationId, requestId } = forwarded.data;
-      const entry = pending.get(requestId);
-      if (!entry || entry.remote !== target) return;
-      const candidates = Array.isArray(entry.origin)
-        ? entry.origin
-        : [entry.origin];
-      const attached = candidates.filter(({ client }) => clients.has(client));
-      if (!attached.length) return;
-      const owner = attached.find(({ client }) => client.handlesUrlElicitation);
-      if (owner) {
-        forward(
-          owner.client,
-          elicitationId,
-          { ...message, params: { ...forwarded.data, requestId: owner.id } },
-          requestId,
-        );
-        return;
-      }
-    } else {
-      const scoped = sessionElicitationSchema.safeParse(message.params);
-      if (!scoped.success) return;
-      const owner = sessionOwners.get(scoped.data.sessionId);
-      if (!owner) return;
-      if (owner.handlesUrlElicitation) {
-        forward(owner, scoped.data.elicitationId, message);
-        return;
-      }
-    }
+  function signInInBrowser(target: Remote, message: acp.AnyRequest): void {
     void (async () => {
       try {
         await options.signIn(urlElicitationSchema.parse(message.params));
@@ -470,6 +419,61 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         return { action: "decline" } satisfies acp.CreateElicitationResponse;
       }
     })().then((result) => answerServerRequest(target, message.id, { result }));
+  }
+
+  function handleSessionElicitation(
+    target: Remote,
+    message: acp.AnyRequest,
+  ): void {
+    const parsed = elicitationIdSchema.safeParse(message.params);
+    const owner = ownerOf(message);
+    if (!parsed.success || !owner) return;
+    if (!owner.handlesUrlElicitation) {
+      signInInBrowser(target, message);
+      return;
+    }
+    elicitationOwners.set(parsed.data.elicitationId, {
+      answered: false,
+      client: owner,
+      message,
+      target,
+    });
+    owner.send(message);
+    const request = urlElicitationSchema.safeParse(message.params);
+    if (request.success) options.log(signInLogLine(request.data));
+  }
+
+  function handleElicitation(target: Remote, message: acp.AnyRequest): void {
+    const parsed = forwardedElicitationSchema.safeParse(message.params);
+    if (!parsed.success) {
+      handleSessionElicitation(target, message);
+      return;
+    }
+    const entry = pending.get(parsed.data.requestId);
+    if (!entry || entry.remote !== target) return;
+    const candidates = Array.isArray(entry.origin)
+      ? entry.origin
+      : [entry.origin];
+    const attached = candidates.filter(({ client }) => clients.has(client));
+    if (!attached.length) return;
+    const owner = attached.find(({ client }) => client.handlesUrlElicitation);
+    if (owner) {
+      elicitationOwners.set(parsed.data.elicitationId, {
+        answered: false,
+        client: owner.client,
+        message,
+        requestId: parsed.data.requestId,
+        target,
+      });
+      owner.client.send({
+        ...message,
+        params: { ...parsed.data, requestId: owner.id },
+      });
+      const request = urlElicitationSchema.safeParse(message.params);
+      if (request.success) options.log(signInLogLine(request.data));
+      return;
+    }
+    signInInBrowser(target, message);
   }
 
   function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
@@ -498,7 +502,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
     if ("method" in message) {
       if (message.method === acp.methods.client.elicitation.complete) {
-        const parsed = elicitationCompleteSchema.safeParse(message.params);
+        const parsed = elicitationIdSchema.safeParse(message.params);
         if (!parsed.success) return;
         const owner = elicitationOwners.get(parsed.data.elicitationId);
         elicitationOwners.delete(parsed.data.elicitationId);
@@ -936,7 +940,8 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       elicitationOwners.delete(key);
       if (
         !owner.answered &&
-        (owner.requestId === undefined || pending.has(owner.requestId))
+        owner.requestId !== undefined &&
+        pending.has(owner.requestId)
       ) {
         handleElicitation(owner.target, owner.message);
       }

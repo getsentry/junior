@@ -21,6 +21,7 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
+import { deferred } from "../fixtures/thread-work";
 
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
@@ -258,17 +259,14 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         );
         const updates: acp.SessionUpdate[] = [];
         const completed: string[] = [];
-        let asked!: (params: acp.CreateElicitationRequest) => void;
-        const signIn = new Promise<acp.CreateElicitationRequest>((resolve) => {
-          asked = resolve;
-        });
+        const signIn = deferred<acp.CreateElicitationRequest>();
         const stream =
           transport === "http" ? undefined : await bridgeStream(client.app);
         const run = withAcpClient(testApp(), {
           ...client,
           ...(stream ? { stream } : undefined),
           onSignIn: async (params) => {
-            asked(params);
+            signIn.resolve(params);
             return { action: "accept" };
           },
           onSignInComplete: (elicitationId) => completed.push(elicitationId),
@@ -276,7 +274,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           run: (context) => promptInNewSession(context, () => undefined),
         });
 
-        const params = await signIn;
+        const params = await signIn.promise;
         expect(params).toMatchObject({
           message: "Connect your Eval OAuth account",
           mode: "url",

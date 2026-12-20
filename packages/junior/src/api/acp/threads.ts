@@ -271,7 +271,7 @@ export function createAcpThreads(
       }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;
-      if (turn.waitsForSignIn && user && !terminal) {
+      if (turn.waiting && user) {
         turnPage.signInLinks = await findViewerWebAuthorizations(
           app,
           threadId,

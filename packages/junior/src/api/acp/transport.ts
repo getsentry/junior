@@ -521,10 +521,7 @@ async function streamPrompt(args: {
   let idleDelayMs = EVENT_POLL_INTERVAL_MS;
   let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
-  const signIns = signInElicitations({
-    sessionId: args.sessionId,
-    turnId: args.output.turnId,
-  });
+  const signIns = signInElicitations(args.sessionId);
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
