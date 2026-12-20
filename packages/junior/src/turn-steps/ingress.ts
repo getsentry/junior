@@ -687,13 +687,11 @@ async function writeSavedInput(
   { executor }: Pick<EngineContext, "executor">,
   input: Awaited<ReturnType<typeof coreInput>>,
 ): Promise<{ duplicate: boolean }> {
-  return await executor.transaction(async () => {
-    const written = await writeInput({ executor }, input);
-    if (!written.duplicate) {
-      await touchThreadActivity(executor, input.threadId, input.sentAt);
-    }
-    return written;
-  });
+  const written = await writeInput({ executor }, input);
+  if (!written.duplicate) {
+    await touchThreadActivity(executor, input.threadId, input.sentAt);
+  }
+  return written;
 }
 
 async function appendAcceptedInput(

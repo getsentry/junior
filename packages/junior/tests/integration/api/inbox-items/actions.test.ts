@@ -260,7 +260,7 @@ describe("inbox item actions API", () => {
           action: "submit",
           answer: { values: { decision: ["Approve"] } },
         }),
-      { statements: 34, serialRounds: 22 },
+      { statements: 33, serialRounds: 21 },
     );
     expect(submitted.status).toBe(200);
     expect(
