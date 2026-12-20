@@ -19,7 +19,7 @@ import {
   threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
-import { compat__undeliveredReplyEvents } from "@/delivery/compat__turn-ended";
+import { undeliveredReplyMessages } from "@/delivery/reply-messages";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import { turnFailureLabels } from "@/turn-steps/turn-failure";
@@ -98,7 +98,7 @@ export async function writeTurnEnded(
     blocked,
     replyFailure,
   );
-  const copies = await compat__undeliveredReplyEvents(
+  const undelivered = await undeliveredReplyMessages(
     { executor, state },
     turn,
     replies,
@@ -107,7 +107,7 @@ export async function writeTurnEnded(
   );
   await executor.transaction(async () => {
     await createSqlThreadEventStore(executor, state).append(turn.threadId, [
-      ...copies,
+      ...undelivered,
       end,
     ]);
     await setThreadStatus(

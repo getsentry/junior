@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import { replyText } from "@/core/turn/replies";
-import { compat__writeReplySettled } from "@/delivery/compat__turn-ended";
+import { writeSettledReplyMessage } from "@/delivery/reply-messages";
 import { noticeText } from "@/delivery/turn-notices";
 import { recordReplyFailed } from "@/delivery/reply-failed";
 import { deliveryStreamLockKey } from "@/delivery/retry";
@@ -106,7 +106,7 @@ async function abandonStream(
       },
     );
     // oxlint-disable-next-line no-await-in-loop -- After the row's update.
-    await compat__writeReplySettled(
+    await writeSettledReplyMessage(
       { executor, state },
       {
         botName,

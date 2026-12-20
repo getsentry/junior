@@ -3,7 +3,7 @@ import { logException } from "@/chat/logging";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
+import { writeOpenTurnReplyMessages } from "@/delivery/reply-messages";
 import { deliverThread, type Delivery } from "@/delivery/deliver";
 import {
   findReplyFailure,
@@ -78,7 +78,7 @@ async function writeOpenTurnReplies(
   botName: string,
 ): Promise<void> {
   try {
-    await compat__writeOpenTurnReplies(engineCtx, { ...turn, botName });
+    await writeOpenTurnReplyMessages(engineCtx, { ...turn, botName });
   } catch (error) {
     logException(error, "turn.open_replies.write_failed", {
       "app.turn.id": turn.turnId,
