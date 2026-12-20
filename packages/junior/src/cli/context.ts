@@ -1,5 +1,5 @@
 import { createAppContext, type AppContext } from "@/app/context";
-import { resolveAppPaths } from "@/chat/discovery";
+import { resolveAppContentPaths, withBuiltInSkills } from "@/chat/discovery";
 import { runBestEffort } from "@/chat/logging";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig, type ConfigInput } from "@/config";
@@ -16,12 +16,15 @@ export async function withCliAppContext<T>(
     config?: ConfigInput | undefined;
     env: Env;
     pluginSet?: JuniorPluginSet | undefined;
+    rootDir?: string | undefined;
   },
   run: (context: AppContext) => Promise<T>,
 ): Promise<T> {
   const context = createAppContext({
     config: loadConfig({ env: args.env, options: args.config }),
-    paths: resolveAppPaths(),
+    paths: withBuiltInSkills(
+      resolveAppContentPaths(args.rootDir ?? process.cwd()),
+    ),
     plugins: pluginRuntimeRegistrationsFromPluginSet(args.pluginSet),
     pluginConfig: args.pluginSet
       ? pluginCatalogConfigFromPluginSet(args.pluginSet)
