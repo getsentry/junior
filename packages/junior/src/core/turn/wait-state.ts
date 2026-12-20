@@ -25,7 +25,7 @@ export async function waitCleared(
   return wait.reasons.filter((reason) => cleared.has(reason));
 }
 
-function waitsOnAny(reasons: string[]): SQL {
+export function waitsOnAny(reasons: string[]): SQL {
   return and(
     eq(juniorTurns.state, "waiting"),
     sql`${juniorTurns.waitReasons} ?| array[${sql.join(

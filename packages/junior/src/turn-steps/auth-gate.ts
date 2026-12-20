@@ -272,23 +272,26 @@ export function createAuthGate(
       const reason = signInWaitReason("plugin", target.provider, waiter.userId);
       let link = links.get(reason);
       if (!link) {
-        link = sendLink(deps, turn, { ...waiter, ...target }).then(
-          async (sent) => {
-            if (typeof sent !== "string") {
-              await recordAuthPauseNotice(deps, turn, {
-                actor: waiter.actor,
-                link: {
-                  kind: "plugin",
-                  provider: target.provider,
-                  expiresAtMs: sent.expiresAtMs,
-                },
-                providerLabel,
-                request: requestText([requester]),
-              });
-            }
-            return sent;
-          },
-        );
+        link = sendPluginLink(deps, turn, {
+          ...waiter,
+          ...target,
+          authorization: (place) =>
+            signInAuthorization(deps, turn, { ...waiter, ...place }),
+        }).then(async (sent) => {
+          if (typeof sent !== "string") {
+            await recordAuthPauseNotice(deps, turn, {
+              actor: waiter.actor,
+              link: {
+                kind: "plugin",
+                provider: target.provider,
+                expiresAtMs: sent.expiresAtMs,
+              },
+              providerLabel,
+              request: requestText([requester]),
+            });
+          }
+          return sent;
+        });
         links.set(reason, link);
       }
       const sent = await link;
@@ -389,28 +392,38 @@ async function waitsForSignIn(
   }).waitsForSignIn;
 }
 
-type LinkTarget = SignInWaiter & { provider: string; scope?: string };
+type LinkTarget = SignInWaiter & {
+  provider: string;
+  scope?: string | undefined;
+  authorization: (place: {
+    channelId: string | undefined;
+    threadTs: string | undefined;
+  }) => OAuthAuthorization;
+};
 
 type SentLink = { reused: boolean; expiresAtMs: number };
 
-async function sendLink(
-  deps: SignInDeps,
-  turn: ClaimedTurn,
-  { userId, actor, source, provider, scope }: LinkTarget,
+export async function sendPluginLink(
+  deps: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
+  { userId, actor, source, provider, scope, authorization }: LinkTarget,
+  { reuse = true }: { reuse?: boolean } = {},
 ): Promise<SentLink | string> {
   const id = authorizationId({
     kind: "plugin",
     provider,
     sessionId: turn.turnId,
   });
-  let expiresAtMs = (
-    await reusableLink(deps, turn, {
-      kind: "plugin",
-      actorId: userId,
-      provider,
-      scope,
-    })
-  )?.expiresAtMs;
+  let expiresAtMs = reuse
+    ? (
+        await reusableLink(deps, turn, {
+          kind: "plugin",
+          actorId: userId,
+          provider,
+          scope,
+        })
+      )?.expiresAtMs
+    : undefined;
   const reused = expiresAtMs !== undefined;
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
@@ -427,12 +440,7 @@ async function sendLink(
       threadTs,
       ...(scope ? { scope } : undefined),
       coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
-      authorization: signInAuthorization(deps, turn, {
-        actor,
-        channelId,
-        threadTs,
-        userId,
-      }),
+      authorization: authorization({ channelId, threadTs }),
     });
     if (!started.ok) {
       return started.error;

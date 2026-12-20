@@ -26,6 +26,10 @@ import {
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import { patchConfig } from "../fixtures/config";
+import { openSignInLink } from "../fixtures/oauth-gateway";
+import { settingsSignIns } from "../fixtures/sign-in-requests";
+import { linkSlackUser } from "../fixtures/slack-user";
+import { signedInViewer } from "../fixtures/user";
 
 let app: AppContext;
 const testApp = () => app;
@@ -459,6 +463,157 @@ describe("the sign-in callback of a core Turn", () => {
       authorizationEvents("authorization_completed"),
     ).resolves.toHaveLength(2);
     await harness.runUntilIdle();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+});
+
+describe("connecting a waiting sign-in from Settings", () => {
+  const EMAIL = "person@example.com";
+
+  beforeEach(async () => {
+    app = await resetSignInTest();
+    await startHarness(({ credentialContext }) =>
+      egressBash(testApp(), credentialContext),
+    );
+    await linkSlackUser(testApp(), EMAIL, ACTOR.userId);
+  });
+  afterEach(() => resetTestEnv());
+
+  async function waitForSignIn() {
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue: Fix login." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    return {
+      threadId: harness.threadId,
+      turnId,
+      kind: "plugin",
+      provider: PROVIDER,
+    } as const;
+  }
+
+  it("continues a Slack Turn when the person connects from Settings", async () => {
+    const providerRequests = captureIssueRequests();
+    const key = await waitForSignIn();
+    const settings = await settingsSignIns(
+      harness.withAppQueue(testApp()),
+      EMAIL,
+    );
+
+    await expect(settings.list()).resolves.toEqual([
+      {
+        ...key,
+        label: "Eval OAuth",
+        requestedAtMs: expect.any(Number),
+        linkLive: true,
+      },
+    ]);
+    const response = await settings.connect(key);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({
+      status: "redirect",
+      authorizationUrl: expect.stringMatching(
+        /^https:\/\/junior\.example\.com\/_junior\/connect\//,
+      ),
+    });
+    const opened = await openSignInLink(testApp(), body.authorizationUrl);
+    expect(new URL(opened.providerUrl).searchParams.get("scope")).toBe("read");
+    await completeSignIn(opened);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(providerRequests).toEqual(["Bearer eval-oauth-access-token"]);
+    await expect(settings.list()).resolves.toEqual([]);
+  });
+
+  it("continues the Turn with no new link when the account is already connected", async () => {
+    captureIssueRequests();
+    const key = await waitForSignIn();
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    const settings = await settingsSignIns(
+      harness.withAppQueue(testApp()),
+      EMAIL,
+    );
+
+    const response = await settings.connect(key);
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+
+  it("closes a web Turn's sign-in prompt when it continues with no new link", async () => {
+    app = patchConfig(app, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
+    await startHarness(({ credentialContext }) =>
+      egressBash(testApp(), credentialContext),
+    );
+    captureIssueRequests();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue." }),
+    ]);
+    const viewer = await signedInViewer(testApp(), EMAIL);
+    const actor = { platform: "web", userId: viewer.id } as const;
+    const { turnId } = await harness.send({
+      text: "List my issues.",
+      actor,
+      source: {
+        kind: "web",
+        visibility: "private",
+        threadId: harness.threadId,
+      },
+      destination: null,
+    });
+    await harness.runUntilIdle();
+    const prompt = {
+      actorId: actor.userId,
+      threadId: harness.threadId,
+      kind: "plugin",
+      provider: PROVIDER,
+    } as const;
+    await expect(getWebAuthorization(testApp(), prompt)).resolves.toBeDefined();
+    await createUserTokenStore(testApp()).set(actor.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    const settings = await settingsSignIns(
+      harness.withAppQueue(testApp()),
+      EMAIL,
+    );
+
+    const response = await settings.connect({
+      threadId: harness.threadId,
+      turnId,
+      kind: "plugin",
+      provider: PROVIDER,
+    });
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    await expect(
+      getWebAuthorization(testApp(), prompt),
+    ).resolves.toBeUndefined();
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });

@@ -71,11 +71,12 @@ function coreMcpTurn(
   return {
     threadId: turn.threadId,
     turnId: turn.turnId,
-    async reusableLink(provider) {
+    async reusableLink(provider, scope) {
       const link = await reusableLink(deps, turn, {
         kind: "mcp",
         actorId,
         provider,
+        scope,
       });
       return link?.authSessionId
         ? { authSessionId: link.authSessionId, expiresAtMs: link.expiresAtMs }

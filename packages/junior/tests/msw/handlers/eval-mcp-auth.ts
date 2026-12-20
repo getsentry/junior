@@ -40,6 +40,7 @@ let clientRegistered = false;
 let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
+let namesTokenScope = true;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
@@ -59,6 +60,10 @@ export function requireEvalMcpWriteScope(): void {
 
 export function issueNoEvalMcpRefreshTokens(): void {
   issuesRefreshTokens = false;
+}
+
+export function issueEvalMcpTokensWithoutScope(): void {
+  namesTokenScope = false;
 }
 
 export function useEvalMcpClientMetadataDocument(clientId: string): void {
@@ -139,6 +144,7 @@ export function resetEvalMcpAuthMockState(): void {
   grant = undefined;
   issuedTokens = 0;
   issuesRefreshTokens = true;
+  namesTokenScope = true;
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
@@ -783,7 +789,7 @@ export const evalMcpAuthHandlers = [
         token_type: "Bearer",
         expires_in: 3600,
         refresh_token: grant.refreshToken,
-        scope: grant.scope,
+        ...(namesTokenScope ? { scope: grant.scope } : undefined),
       });
     }
     const code = params.get("code");
@@ -822,7 +828,7 @@ export const evalMcpAuthHandlers = [
       ...(grant.refreshToken
         ? { refresh_token: grant.refreshToken }
         : undefined),
-      scope: grant.scope,
+      ...(namesTokenScope ? { scope: grant.scope } : undefined),
     });
   }),
 ];
