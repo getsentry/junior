@@ -1,6 +1,24 @@
 import { randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
+import { elicitationAcceptedSchema } from "./schema";
 import type { WebAuthorizationCard } from "@/threads/web-authorization";
+
+const SIGN_IN_ELICITATION_ID =
+  /^sign-in:[0-9a-f-]{36}:(local:acp:[a-f0-9]{32})$/;
+
+export function signInElicitationAnswer(
+  response: acp.AnyResponse,
+): { sessionId: string; accepted: boolean } | undefined {
+  const sessionId =
+    typeof response.id === "string"
+      ? SIGN_IN_ELICITATION_ID.exec(response.id)?.[1]
+      : undefined;
+  if (!sessionId) return undefined;
+  return {
+    sessionId,
+    accepted: elicitationAcceptedSchema.safeParse(response).success,
+  };
+}
 
 export function signInElicitations(
   sessionId: string,
@@ -20,7 +38,7 @@ export function signInElicitations(
     }
     for (const link of links) {
       if (open.has(link.authorizationUrl)) continue;
-      const elicitationId = randomUUID();
+      const elicitationId = `sign-in:${randomUUID()}:${sessionId}`;
       open.set(link.authorizationUrl, elicitationId);
       messages.push(
         {

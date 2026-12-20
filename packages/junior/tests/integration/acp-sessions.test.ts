@@ -68,6 +68,23 @@ async function bridgeStream(app: Hono): Promise<acp.Stream> {
   return acp.ndJsonStream(client.input, client.output);
 }
 
+async function signInFixture() {
+  vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+  vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+  vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+  vi.stubEnv("GOOGLE_CLIENT_ID", "google-client");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
+  const fixture = await acpFixture({ plugins: [evalOAuthPlugin] });
+  fixture.fixture.model.reply(
+    {
+      text: "",
+      toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
+    },
+    "ACP-DONE",
+  );
+  return fixture;
+}
+
 const sessionSchema = z.object({ sessionId: z.string() });
 const newSession = { cwd: "/client/workspace", mcpServers: [] };
 
@@ -242,21 +259,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
     it.each(["http", "stdio bridge"])(
       "asks the client to connect an account while the prompt waits for the sign-in, and finishes the prompt after it (%s)",
       async (transport) => {
-        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
-        vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
-        vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
-        vi.stubEnv("GOOGLE_CLIENT_ID", "google-client");
-        vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
-        const { fixture, client } = await acpFixture({
-          plugins: [evalOAuthPlugin],
-        });
-        fixture.model.reply(
-          {
-            text: "",
-            toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
-          },
-          "ACP-DONE",
-        );
+        const { fixture, client } = await signInFixture();
         const updates: acp.SessionUpdate[] = [];
         const completed: string[] = [];
         const signIn = deferred<acp.CreateElicitationRequest>();
@@ -302,6 +305,22 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           ),
           "ACP-DONE",
         ]);
+      },
+    );
+    it.each(["http", "stdio bridge"])(
+      "stops the prompt when the person declines the sign-in (%s)",
+      async (transport) => {
+        const { client } = await signInFixture();
+        const stream =
+          transport === "http" ? undefined : await bridgeStream(client.app);
+        const run = withAcpClient(testApp(), {
+          ...client,
+          ...(stream ? { stream } : undefined),
+          onSignIn: async () => ({ action: "decline" }),
+          run: (context) => promptInNewSession(context, () => undefined),
+        });
+
+        await expect(run).resolves.toEqual({ stopReason: "cancelled" });
       },
     );
   });

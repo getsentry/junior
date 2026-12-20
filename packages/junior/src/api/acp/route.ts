@@ -57,6 +57,7 @@ import {
   refreshAcpConnection,
   type AcpConnection,
 } from "./connection-state";
+import { signInElicitationAnswer } from "./sign-in-elicitations";
 import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
@@ -645,9 +646,21 @@ async function handleConnectedPost(args: {
 
 async function handleConnectedResponse(args: {
   connectionId: string;
+  conversations: AcpThreads;
   response: AcpResponse;
   state: AcpState;
+  user: User | undefined;
 }): Promise<Response> {
+  const signIn = signInElicitationAnswer(args.response);
+  if (signIn) {
+    if (!signIn.accepted && args.user) {
+      await args.conversations.cancel({
+        threadId: signIn.sessionId,
+        user: args.user,
+      });
+    }
+    return emptyResponse(202);
+  }
   await handleAcpAuthorizationResponse({
     connectionId: args.connectionId,
     response: args.response,
@@ -751,8 +764,10 @@ export function createAcpHttpHandler(
         if (message.method === undefined) {
           return await handleConnectedResponse({
             connectionId,
+            conversations: options.conversations,
             response: message,
             state,
+            user: authenticated,
           });
         }
         call = message;
