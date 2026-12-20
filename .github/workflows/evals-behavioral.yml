@@ -157,6 +157,16 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       # Evals load the built output of some workspace packages.
       - run: pnpm --filter "@sentry/junior-evals^..." run build
+      - name: Build example app packages for pool recall
+        if: matrix.shard == 1
+        continue-on-error: true
+        run: pnpm --filter "@sentry/junior-example^..." run build
+      - name: Measure pool recall
+        if: matrix.shard == 1
+        continue-on-error: true
+        timeout-minutes: 10
+        working-directory: packages/junior-evals
+        run: npx tsx --tsconfig tsconfig.json src/pool-recall.ts --app ../../apps/example --plugins ../../apps/example/plugins.ts
       - name: Install cloudflared
         run: |
           set -euo pipefail
