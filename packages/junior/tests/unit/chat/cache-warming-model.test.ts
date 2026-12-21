@@ -204,7 +204,9 @@ describe("decideWarmup", () => {
 
     const first = decideWarmup({ ...input, idleMs: 4 * MINUTE });
     expect(first).toMatchObject({ warm: true });
-    expect(first.threshold).toBeCloseTo(0.2 / 4.8);
+    expect(first.threshold).toBeCloseTo(
+      prices.cacheReadPrice / (prices.cacheWritePrice - prices.cacheReadPrice),
+    );
     const later = decideWarmup({ ...input, idleMs: 9 * MINUTE });
     expect(later).toMatchObject({ warm: false, reason: "unlikely_return" });
     expect(later.threshold).toBeCloseTo(first.threshold);
