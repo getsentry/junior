@@ -328,7 +328,7 @@ async function historyUserMessage(
         ],
         timestamp: args.createdAtMs,
       },
-      threadMessage: threadMessage!,
+      threadMessage,
     };
   }
   if (input.kind === "web_message") {

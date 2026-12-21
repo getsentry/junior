@@ -257,6 +257,29 @@ describe("Turn rows", { timeout: 30_000 }, () => {
       ]);
     });
 
+    it("gives a main-era Turn with no stored cursor no thread context cursor", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("All green.");
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      const threadId = fixture.threadId(THREAD_TS);
+      await testApp().stores.events.append(threadId, [
+        {
+          createdAtMs: Date.now(),
+          data: {
+            type: "turn_started",
+            turnId: "turn_1712345_000150",
+            inputMessageIds: ["1712345.000150"],
+          },
+        },
+      ]);
+
+      expect(await threadContextTexts(threadId)).toEqual([
+        "check the deploy",
+        undefined,
+      ]);
+    });
+
     it("points a Turn's thread context only into the window after a message compaction", async () => {
       const fixture = await createEngineFixture();
       fixture.model.replyIn("Check again.", "Still green.");

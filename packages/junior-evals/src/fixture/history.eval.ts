@@ -18,7 +18,6 @@ const VOLATILE_KEYS = new Set([
   "rawStopReason",
   "responseId",
   "slackTs",
-  "sourceSeq",
   "timestamp",
   "toolCallId",
   "turnId",
