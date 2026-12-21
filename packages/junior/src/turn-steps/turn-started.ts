@@ -1,7 +1,6 @@
-import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
+import type { UnreadInput } from "@/core/turn/inbox";
 import type { TurnStartFacts } from "@/core/turn/started";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { inputSource } from "./input-source";
 import {
   readInputMessage,
   type InputMessage,
@@ -15,19 +14,12 @@ export async function turnStartFacts(
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: readonly UnreadInput[],
 ): Promise<TurnStartFacts> {
-  const [destination, legacyInputMessages] = await Promise.all([
-    findTurnDestination({ executor }, turn.turnId),
-    legacyInputMessagesOf({ executor, state }, turn.threadId, inputs),
-  ]);
-  return {
-    surface: destination?.["platform"] === "slack" ? "slack" : "api",
-    laterInputIds: new Set(
-      inputs
-        .filter((input) => inputSource(input.source).kind !== "slack")
-        .map((input) => input.inputId),
-    ),
-    legacyInputMessages,
-  };
+  const legacyInputMessages = await legacyInputMessagesOf(
+    { executor, state },
+    turn.threadId,
+    inputs,
+  );
+  return { legacyInputMessages };
 }
 
 async function legacyInputMessagesOf(

@@ -447,7 +447,6 @@ describe("advanceTurn", () => {
         type: "turn_started",
         turnId,
         inputMessageIds: [`inbox:${inputId}`],
-        surface: "slack",
       },
       { type: "structured_event", name: "memories_recalled" },
       { type: "system_message" },

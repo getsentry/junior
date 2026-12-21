@@ -36,7 +36,7 @@ import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { turnFailureLabels } from "@/turn-steps/turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {

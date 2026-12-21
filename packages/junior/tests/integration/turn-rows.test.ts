@@ -1,4 +1,4 @@
-import { asc, desc, eq, ne } from "drizzle-orm";
+import { desc, eq, ne } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { InputMessage } from "@/core/turn/input-messages";
 import {
@@ -7,6 +7,10 @@ import {
   juniorTurnInbox,
 } from "@/db/schema";
 import { persistThreadMessageWindow } from "@/threads/messages";
+import {
+  isTurnStarted,
+  turnThreadContextCursor,
+} from "@/threads/thread-context";
 import {
   calls,
   delegate,
@@ -31,25 +35,15 @@ const ofType = (events: ThreadEvent[], type: string) =>
 const testApp = useAppContext();
 
 async function threadContextTexts(threadId: string) {
-  const rows = await testApp()
-    .sql.db()
-    .select({
-      seq: juniorThreadEvents.seq,
-      type: juniorThreadEvents.type,
-      payload: juniorThreadEvents.payload,
-    })
-    .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.threadId, threadId))
-    .orderBy(asc(juniorThreadEvents.seq));
-  return rows
-    .filter((row) => row.type === "turn_started")
-    .map((row) => {
-      const seq = (row.payload as Record<string, unknown>)[
-        "threadContextThroughSeq"
-      ];
-      const at = rows.find((each) => each.seq === seq);
-      return at && (at.payload as Record<string, unknown>)["text"];
-    });
+  const app = testApp();
+  const { events } = await app.stores.events.query(threadId, { limit: 100 });
+  return await Promise.all(
+    events.filter(isTurnStarted).map(async (started) => {
+      const seq = await turnThreadContextCursor(app, threadId, started);
+      const at = events.find((event) => event.seq === seq);
+      return at?.data.type === "message" ? at.data.text : undefined;
+    }),
+  );
 }
 
 describe("Turn rows", { timeout: 30_000 }, () => {
@@ -369,7 +363,7 @@ describe("Turn rows", { timeout: 30_000 }, () => {
       expect(ends).toEqual([
         ["turn_completed", "success"],
         ["turn_completed", "no_reply"],
-        ["turn_failed", "model_execution_failed"],
+        ["turn_failed", "model_failed"],
       ]);
     });
 

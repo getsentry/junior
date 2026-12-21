@@ -19,7 +19,7 @@ import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { writeFailureNotice } from "@/delivery/turn-notices";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-import { turnFailureLabels } from "./turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
 

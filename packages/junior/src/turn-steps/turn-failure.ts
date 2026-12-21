@@ -1,36 +1,10 @@
-import {
-  type ThreadTurnFailureCode,
-  type ThreadTurnFailureReason,
-  threadTurnFailureReasonSchema,
-} from "@/threads/history";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import { failedTurnUpdate } from "@/threads/turn-update";
 import { CUT_OFF_ERRORS } from "@/chat/services/turn-result";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { TurnRecord } from "@/core/turn/state";
-import type { TurnFailureCode } from "@/db/schema/turns";
-import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-
-export function turnFailureLabels(failure: {
-  failureCode?: TurnFailureCode | null;
-  failureReason?: string | null;
-}): {
-  failureCode: ThreadTurnFailureCode;
-  failureReason?: ThreadTurnFailureReason;
-} {
-  if (failure.failureReason === REPLY_REFUSED_FAILURE_REASON) {
-    return { failureCode: "delivery_failed" };
-  }
-  const reason = threadTurnFailureReasonSchema.safeParse(failure.failureReason);
-  const failureReason = reason.success ? reason.data : undefined;
-  const failureCode =
-    failure.failureCode === "model_failed" ||
-    failureReason === "action_review_unavailable"
-      ? "model_execution_failed"
-      : "agent_run_failed";
-  return failureReason ? { failureCode, failureReason } : { failureCode };
-}
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 
 export async function failedTurnAgentUpdate(
   engineCtx: Pick<EngineContext, "executor">,

@@ -11,7 +11,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { findTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { turnFailureLabels } from "./turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";

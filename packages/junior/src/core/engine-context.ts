@@ -27,6 +27,7 @@ export type RecordTurnEnd = (
 export type RecordTurnsChanged = (
   ctx: { executor: JuniorSqlDatabase },
   threadId: string,
+  change?: { stepCommitted: true },
 ) => Promise<void>;
 
 export type RecordInputsTaken = (
