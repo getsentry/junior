@@ -6,7 +6,10 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { appendThreadMessages } from "@/threads/messages";
+import {
+  appendThreadMessages,
+  toStoredThreadMessage,
+} from "@/threads/messages";
 import {
   commitMessages,
   loadThreadProjection,
@@ -553,7 +556,7 @@ export async function loadHistory(
       );
       agentHistory.push(agentMessage);
       agentProvenance.push(contextProvenance);
-      await events.append(threadId, [
+      const [agentRow] = await events.append(threadId, [
         {
           idempotencyKey: `message:${replyId}:agent`,
           data: historyItemFromPiMessage(
@@ -561,6 +564,22 @@ export async function loadHistory(
             contextProvenance,
           ),
           createdAtMs: agentMessage.timestamp,
+        },
+      ]);
+      const reply = toStoredThreadMessage(state.messages.at(-1)!);
+      await events.append(threadId, [
+        {
+          idempotencyKey: `message:${replyId}`,
+          turnId,
+          createdAtMs: repliedAtMs,
+          data: {
+            type: "message",
+            messageId: replyId,
+            role: "assistant",
+            text: reply.text,
+            sourceSeq: agentRow!.seq,
+            ...(reply.meta ? { meta: reply.meta } : undefined),
+          },
         },
       ]);
       await appendThreadMessages(events, {
