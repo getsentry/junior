@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
+import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import type { ThreadEvent } from "@/threads/history";
@@ -81,9 +82,15 @@ export async function turnThreadContextCursor(
   threadId: string,
   started: TurnStartedEvent,
 ): Promise<number | undefined> {
+  return isLegacyTurn(started)
+    ? legacyThreadContextCursor(started)
+    : await derivedThreadContextCursor(app, threadId, started);
+}
+
+function isLegacyTurn(started: TurnStartedEvent): boolean {
   return (
-    legacyThreadContextCursor(started) ??
-    (await derivedThreadContextCursor(app, threadId, started))
+    started.data.threadContextThroughSeq !== undefined ||
+    !z.uuid().safeParse(started.data.turnId).success
   );
 }
 
