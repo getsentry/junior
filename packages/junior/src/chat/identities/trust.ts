@@ -7,7 +7,7 @@ import {
   type EventAuthor,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
-import type { TagAuthor } from "@/chat/input-tags";
+import type { EventAuthorText } from "@/chat/events/author-text";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import { createSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -425,11 +425,6 @@ export async function resolveEventAuthor(
 
 function safeId(value: string): string {
   return value.replace(/[^A-Za-z0-9._:@/#+[\]-]/g, "_");
-}
-
-export interface EventAuthorText extends TagAuthor {
-  text: string;
-  verified: boolean;
 }
 
 export function eventAuthorText(

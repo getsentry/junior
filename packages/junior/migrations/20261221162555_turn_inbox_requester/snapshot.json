@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "13707da6-a606-4fc5-a0cb-1efb041d22e5",
+  "prevIds": [
+    "4180980a-ecd5-4e0c-a386-edd75dd0a8d4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_turn_inbox",
+        "requester_identity_id"
+      ],
+      "writes": [
+        "s|col|public.junior_turn_inbox.requester_identity_id",
+        "n|col|public.junior_turn_inbox.requester_identity_id",
+        "e|col|public.junior_turn_inbox.requester_identity_id"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_turn_inbox"
+      ],
+      "writes": [
+        "s|fk|public.junior_turn_inbox.junior_turn_inbox_TbVf3945fv6v_fkey",
+        "n|fk|public.junior_turn_inbox.junior_turn_inbox_TbVf3945fv6v_fkey",
+        "e|fk|public.junior_turn_inbox.junior_turn_inbox_TbVf3945fv6v_fkey",
+        "n|con|public.junior_turn_inbox.junior_turn_inbox_TbVf3945fv6v_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.junior_turn_inbox",
+        "n|sch|public",
+        "n|tbl|public.junior_identities",
+        "n|sch|public",
+        "n|col|public.junior_turn_inbox.requester_identity_id",
+        "n|col|public.junior_identities.id",
+        "e|uniqueness|public.junior_identities.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "requester_identity_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_turn_inbox",
+        "name": "junior_turn_inbox_TbVf3945fv6v_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "requester_identity_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "junior_identities",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

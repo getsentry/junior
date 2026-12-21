@@ -82,6 +82,7 @@ function renderTopLevelMessageInput(args: {
 type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
+  requesterIdentityId?: string | undefined;
   senderActor: Actor;
   senderThreadId: string;
   text: string;
@@ -109,6 +110,9 @@ export async function topLevelAgentMessageInput(
   const summary = `Top-level agent ${args.senderThreadId} sent a message.`;
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(args.requesterIdentityId
+      ? { requesterIdentityId: args.requesterIdentityId }
+      : undefined),
     event: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,

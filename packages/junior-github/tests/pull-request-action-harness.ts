@@ -531,20 +531,16 @@ export async function markFeedback(
     githubPlugin().hooks!.tools!()["updatePullRequestFeedback"],
     {
       db: requesterWork?.db(),
-      resolveWorkOwner: async () =>
-        requesterWork
-          ? {
-              kind: "person",
-              ...(await requesterUsers.readIdentity("identity-requester")),
-            }
-          : undefined,
       egress: {
         fetch: async ({ request }: { request: Request }) =>
           await fetch(request),
       },
       log: { error() {}, info() {}, warn() {} },
       state,
-      users: { replaceSlackMentions: async (value: unknown) => value },
+      users: {
+        ...requesterUsers,
+        replaceSlackMentions: async (value: unknown) => value,
+      },
     } as never,
   );
   await tool.execute(

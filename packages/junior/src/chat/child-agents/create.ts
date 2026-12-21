@@ -272,6 +272,7 @@ export async function messageChildAgent(
   input: {
     actor: Actor;
     actorIdentityId?: string | undefined;
+    requesterIdentityId?: string | undefined;
     childThreadId: string;
     credentialContext?: CredentialContext | undefined;
     idempotencyKey: string;

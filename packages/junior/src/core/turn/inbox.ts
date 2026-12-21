@@ -32,6 +32,7 @@ import type {
 export type TurnInput = {
   threadId: string;
   actorIdentityId: string | null;
+  requesterIdentityId?: string | null;
   source: TurnSource;
   groupKey: string;
   destination: TurnDestination | null;

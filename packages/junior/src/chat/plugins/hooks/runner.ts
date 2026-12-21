@@ -27,7 +27,7 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner, type WorkOwnerInput } from "@/threads/work-owner";
+import { resolveWorkOwner } from "@/threads/work-owner";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
@@ -125,7 +125,7 @@ export function createPluginHookRunner(
   input: {
     actor?: Actor | undefined;
     actors?: (() => Actor[]) | undefined;
-    resolveActorIdentity?: WorkOwnerInput["resolveActor"] | undefined;
+    requesterIdentityId?: string | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -133,10 +133,6 @@ export function createPluginHookRunner(
   } = {},
 ): PluginHookRunner {
   const loaded = getRegistrations(app);
-  const resolveActor =
-    input.resolveActorIdentity ??
-    (async () =>
-      input.actor ? await readActorIdentity(app, input.actor) : undefined);
 
   return {
     async afterToolExecute(tool) {
@@ -168,8 +164,8 @@ export function createPluginHookRunner(
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
                 actor: input.actor,
+                requesterIdentityId: input.requesterIdentityId,
                 threadId: tool.threadId,
-                resolveActor,
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
           }),
@@ -334,8 +330,8 @@ export function createPluginHookRunner(
               resolveWorkOwner: async () =>
                 await resolveWorkOwner(app, {
                   actor: input.actor,
+                  requesterIdentityId: input.requesterIdentityId,
                   threadId: input.toolRun?.threadId,
-                  resolveActor,
                 }),
               users: {
                 resolveActor: async () =>

@@ -1,21 +1,17 @@
 import {
   type PluginEgress,
   type PluginToolOutput,
-  type PluginWorkOwner,
   type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { gitHubDbSchema } from "../db/database.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
-import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
+import { readPullRequestRequesterLogin } from "../pull-request-requesters/login.js";
 import { markGitHubReviewAsked } from "../pull-request-review-again.js";
 import {
   appendGitHubRequesterAttribution,
-  linkedGitHubLogin,
-  requesterPerson,
   resolveGitHubReplyRequester,
 } from "../tool-support/attribution.js";
 import {
@@ -90,27 +86,19 @@ async function threadRootId(
 
 type CommentContext = Pick<
   ToolRegistrationHookContext,
-  "actor" | "db" | "egress" | "log" | "resolveWorkOwner" | "state"
+  "actor" | "db" | "egress" | "log" | "resolveWorkOwner" | "state" | "users"
 >;
 
 async function askRequester(
   ctx: CommentContext,
-  requester: PluginWorkOwner | undefined,
   target: { number: number; prefix: string; repo: string },
 ): Promise<boolean> {
   const fields = { number: target.number, repo: target.repo };
   try {
-    const owner = requesterPerson(requester);
-    const opener = (
-      await listGitHubPullRequestOpeners(gitHubDbSchema.parse(ctx.db), {
-        numbers: [target.number],
-        repositoryFullName: target.repo,
-      })
-    ).get(target.number);
-    const login =
-      opener?.threadId && owner?.identity?.id === opener.identityId
-        ? linkedGitHubLogin(owner.user)
-        : undefined;
+    const login = await readPullRequestRequesterLogin(ctx, {
+      number: target.number,
+      repositoryFullName: target.repo,
+    });
     if (!login) return false;
     await markGitHubReviewAsked(
       ctx.state,
@@ -234,7 +222,7 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
       url: comment.html_url,
       ...(input.asks_requester
         ? {
-            requester_asked: await askRequester(ctx, requester, {
+            requester_asked: await askRequester(ctx, {
               number: input.pull_request,
               prefix,
               repo: repo.ref,

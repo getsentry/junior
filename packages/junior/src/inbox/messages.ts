@@ -244,8 +244,10 @@ async function sendOne(
       return;
     }
   }
+  const requesterIdentityId = await args.authorIdentityId();
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(requesterIdentityId ? { requesterIdentityId } : undefined),
     event: {
       eventKey: key,
       eventType: `inbox_item.${args.change.kind}`,
