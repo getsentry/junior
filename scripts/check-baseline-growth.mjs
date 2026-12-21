@@ -21,6 +21,7 @@ const GROWABLE = new Set([
   "packages/junior/scripts/tool-error-classification-baseline.txt",
   "scripts/dashboard-bundle-size-baseline.json",
   "scripts/inbox-item-fields-baseline.json",
+  "scripts/prompt-tokens-baseline.json",
 ]);
 
 export function baselineEntries(value) {
