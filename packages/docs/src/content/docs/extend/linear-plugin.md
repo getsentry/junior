@@ -95,8 +95,8 @@ available yet.
 ## Public teams
 
 Linear can sync issues to GitHub repositories. When some of those repositories
-are public, list the keys of the teams that sync, so that action review asks
-before internal detail goes into their issues:
+are public, list the keys of the teams that sync, so that action review keeps
+private detail out of their issues:
 
 ```ts title="plugins.ts"
 export const plugins = defineJuniorPlugins([
@@ -105,11 +105,16 @@ export const plugins = defineJuniorPlugins([
 ```
 
 Action review reads the team of each issue or comment write from its input.
-The input can name a team key, an issue identifier such as `SDK-12`, or the
-UUID of an issue or team. For a UUID, Junior uses the team that a Linear
-result showed for it in the last 30 minutes. A write to a listed team counts
-as public. A write to another team counts as internal. A write whose team
-Junior cannot find counts as public.
+The input can give a team key, a team name, an issue identifier such as
+`SDK-12`, or the UUID of an issue or team. For a name or a UUID, Junior uses
+the team that a Linear result showed for it: in the last 30 days for a team,
+and in the last 30 minutes for an issue. A write to a listed team counts as
+public. A write to another team counts as internal. A write whose team Junior
+cannot find counts as public, unless you list no public teams.
+
+A new comment thread always counts as internal, because Linear syncs only the
+replies in its synced thread. Everything else in Linear, such as a project, a
+document, or a customer request, counts as internal too.
 
 ## Config
 

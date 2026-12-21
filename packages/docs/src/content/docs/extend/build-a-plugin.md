@@ -564,8 +564,7 @@ async guardian(input, ctx) {
   person's yes to that exact call clears an ask. `allow` removes only
   Guardian's check that somebody asked for this exact step, such as an
   update of the text of Junior's own pull request. Every other check still
-  applies, so Guardian still asks or refuses for a restriction, for private
-  data, or for a search for credentials.
+  applies, so Guardian still stops private data that goes public.
 - `reason` is a short, stable label, such as `own-pr-text`. The decision
   record keeps it.
 - `ctx.codeChanges.list(...)` reads Junior's own code records, and
@@ -578,11 +577,12 @@ A plugin can also set `hooks.guardian`:
   defines as a tool is an error, and Junior logs a name that the MCP server
   does not list.
 - `context(call, ctx)` returns short fact lines for Guardian: general ones
-  when `call` is undefined, and ones about the call otherwise. Write each
-  line from a template, from plugin code and stored records, never from
-  text that outsiders can write, such as titles or comments. Lines are
-  facts, never permissions, and they never clear a refusal or a person's
-  hold.
+  when `call` is undefined, and ones about the call otherwise.
+  `call.audience` is the audience of the call's target, or undefined when
+  nothing says who can read it. Write each line from a template, from plugin
+  code and stored records, never from text that outsiders can write, such as
+  titles or comments. Lines are facts, never permissions, and they never
+  clear a refusal.
 
 Read facts from the input and from stored records only. Never use what a
 tool result or the input claims about who can read a target. `guardian` runs

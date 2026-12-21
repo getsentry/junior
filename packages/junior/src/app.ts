@@ -142,6 +142,7 @@ export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   eventEmbeddings?: { enabled?: boolean };
   allowedDomains?: string[];
+  organizationDomains?: string[];
   build?: JuniorBuild;
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
@@ -245,6 +246,7 @@ function appConfigInput(
     trust: {
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
+      organizationDomains: options?.organizationDomains,
     },
   };
 }

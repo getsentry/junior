@@ -150,6 +150,7 @@ export function inboxItemCardHarness(
     trust: {
       allowedBotUserIds: [],
       allowedDomains: options.allowedDomains ?? [],
+      organizationDomains: [],
     },
   });
   const state = appContext.state;

@@ -32,6 +32,7 @@ import type {
 } from "./operations";
 import type {
   AfterMcpToolHookContext,
+  Audience,
   BeforeMcpToolHookContext,
   GuardianContext,
   GuardianResult,
@@ -56,6 +57,7 @@ import type {
 export interface PluginGuardianCall {
   tool: string;
   input: Record<string, unknown>;
+  audience?: Audience | undefined;
 }
 
 export interface GuardianFactsContext extends GuardianContext {
