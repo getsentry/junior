@@ -37,10 +37,7 @@ import { parseContent } from "@/chat/slack/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { coerceThreadState, type ThreadMessage } from "@/chat/state/thread";
-import {
-  buildDeterministicAssistantMessageId,
-  buildDeterministicTurnId,
-} from "@/chat/state/turn-id";
+import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
 import type {
   AppMessage,
   HistoryItem,
@@ -470,7 +467,7 @@ export async function loadHistory(
       input: turn.input,
       slack: args.slack,
     });
-    const turnId = buildDeterministicTurnId(message.threadMessage.id);
+    const turnId = randomUUID();
     const visibility =
       conversation.surface === "slack" && index > 0
         ? slackInputVisibility(conversation, turn.input)
