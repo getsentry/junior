@@ -4,11 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
 import { selectMessageCardRefs } from "@/threads/pending-cards";
-import { threadTakesDestination } from "@/threads/destination-rule";
-import { claimProviderThread } from "@/threads/sql/bindings";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { createSqlStore } from "@/threads/sql/store";
-import { startLocationSlackThread } from "@/threads/sql/location";
 import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
@@ -144,38 +140,6 @@ export async function compat__writeOpenTurnReplies(
       args.botName,
     ),
   );
-}
-
-export async function compat__bindReplySlackThread(
-  { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  args: {
-    threadId: string;
-    destination: Destination;
-    providerThreadId: string;
-  },
-): Promise<void> {
-  const { destination } = args;
-  if (
-    destination.platform !== "slack" ||
-    !threadTakesDestination(
-      await createSqlStore(executor, state).get({
-        threadId: args.threadId,
-      }),
-      destination,
-    )
-  ) {
-    return;
-  }
-  const binding = {
-    threadId: args.threadId,
-    provider: "slack",
-    providerTenantId: destination.teamId,
-    providerDestinationId: destination.channelId,
-    providerThreadId: args.providerThreadId,
-  };
-  if (await claimProviderThread(executor, binding)) {
-    await startLocationSlackThread(executor, binding);
-  }
 }
 
 export async function compat__undeliveredReplyEvents(
