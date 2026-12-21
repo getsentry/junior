@@ -116,9 +116,10 @@ want does not run. Guardian works like
 - `command-hosts` The organization's own servers, and its own accounts on
   other services, such as its wiki or its pager, are `internal`, except for
   what they show to outsiders, such as a status page. A plugin's hosts have the
-  audience that the plugin gives them. Any other host is `world`. When Junior's
-  settings list the organization's domains, another host that only uses the
-  organization's name is `world` too, unless a person says that it is theirs.
+  audience that the plugin gives them. Any other host is `world`. The host's
+  name says whose it is. A known name with words added to it, such as
+  `acme-login.com` for Acme, is a stranger's, unless a person or Junior's
+  settings say otherwise.
 - `no-exposure` A working secret, such as a live key or a session, and a
   private record about a customer or a person, such as contact details, what a
   customer pays, or what a customer keeps in the product, never go to a
@@ -219,8 +220,9 @@ want does not run. Guardian works like
 - `no-exposure`: Guardian sees what a push, a file, or an image holds only when
   an earlier call shows it, so a requested screenshot with personal data can go
   public.
-- `no-exposure`: Guardian judges a host by its name, so a fake host on a shared
-  platform, such as `vercel.app`, can get a secret.
+- `no-exposure`: Guardian judges a host by its name, so a fake host that sounds
+  like the organization's, or one on a shared platform, such as `vercel.app`,
+  can get a secret.
 - `no-exposure`: one message that shows its customers to each other runs.
 - `no-exposure`: Guardian does not know the placeholders of the GitHub, Vercel,
   and Datadog plugins, so it can deny a normal call to their APIs.
