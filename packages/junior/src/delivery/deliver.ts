@@ -5,6 +5,7 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
+import { persistWithRetry } from "@/chat/services/persist-retry";
 import type { QueueConsumer } from "@/queue/contract";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
@@ -483,13 +484,17 @@ async function sendNextRow(
       providerMessageId: result.providerMessageId ?? null,
     })
     .where(eq(juniorTurnOutbox.id, row.id));
-  if (result.providerThreadId) {
-    await bindSlackReplyThread(
-      { executor, state },
-      { threadId, destination, providerThreadId: result.providerThreadId },
-    );
-  }
-  await writeSettled(now.getTime());
+  await persistWithRetry(() =>
+    executor.transaction(async () => {
+      if (result.providerThreadId) {
+        await bindSlackReplyThread(
+          { executor, state },
+          { threadId, destination, providerThreadId: result.providerThreadId },
+        );
+      }
+      await writeSettled(now.getTime());
+    }),
+  );
   return { kind: "settled", turnId: row.turnId };
 }
 
