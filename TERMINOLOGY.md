@@ -130,6 +130,10 @@ Canonical words for Junior code and docs. One concept, one word.
   `junior service-account connect`). It serves Actors with no own connection,
   for the MCP tools or `egress.fetch` operations that it lists;
   `accounts.user-oauth: false` makes it the only path.
+- **MCP gateway**: the MCP server that gives other agents, such as Claude
+  Code, the MCP tools, connected accounts, and skills of Junior's plugins.
+  It runs no agent. The **MCP server** (`/api/mcp`) gives access to Threads,
+  the Inbox, and Automations.
 - **Automation**: a saved instruction run later, with a creator, trigger,
   instruction, and ordered outcomes.
 - **Schedule**: a time trigger. **Scheduled** / **Event automation**: an

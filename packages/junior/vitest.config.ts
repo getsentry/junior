@@ -30,6 +30,10 @@ export default defineConfig({
         __dirname,
         "tests/fixtures/virtual-system-prompts.ts",
       ),
+      "@sentry/junior-mcp-gateway": path.resolve(
+        __dirname,
+        "../junior-mcp-gateway/src/index.ts",
+      ),
       "@sentry/junior-plugin-api": path.resolve(
         __dirname,
         "../junior-plugin-api/src/index.ts",

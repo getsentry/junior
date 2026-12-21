@@ -1,6 +1,8 @@
 ---
 name: notion
 description: Search, fetch, and query Notion pages and data sources, read and add comments, and create, update, or move pages. Use when users ask to look up docs, specs, notes, meeting notes, project context, roadmaps, trackers, or internal references stored in Notion, or when they explicitly ask to create, edit, comment on, move, or change who can see Notion content.
+metadata:
+  mcp-gateway: true
 ---
 
 # Notion Operations
@@ -47,7 +49,7 @@ Use this skill for Notion search, fetch, and limited write workflows.
 - Do not serially fetch many individual row pages when the container page or data source already exposes the needed fields.
 - Fetch individual rows only when a small number of important fields are still missing or ambiguous after fetching the canonical page or data source.
 - Once you have enough evidence to answer a read request, stop fetching and respond.
-- A fetched page cites each image and file as a `notion-file-block://` reference. To look at one, call `notion-get-file-content` with the reference. It returns an image as an image, and saves another file, such as a PDF, in the Sandbox. Do not fetch the links from `notion-get-file-download-urls`: they open only for a person signed in to Notion.
+- A fetched page cites each image and file as a `notion-file-block://` reference. To look at one, call `notion-get-file-content` with the reference. It returns an image as an image, and saves another file, such as a PDF, to a path that the result names. Do not fetch the links from `notion-get-file-download-urls`: they open only for a person signed in to Notion.
 
 6. Write only when the user explicitly asked:
 

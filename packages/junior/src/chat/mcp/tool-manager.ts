@@ -41,6 +41,7 @@ import {
   getMcpAwareErrorType,
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
+  McpServiceAccountToolError,
   McpToolError,
   McpToolResultError,
 } from "./errors";
@@ -489,8 +490,9 @@ export class McpToolManager {
       ? undefined
       : await this.options.authProviderFactory?.(plugin);
     if (!authProvider) {
-      throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${tool.name} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
+      throw new McpServiceAccountToolError(
+        plugin.manifest.displayName,
+        tool.name,
       );
     }
     const actorClient = this.newClient(plugin, authProvider);
@@ -735,7 +737,7 @@ export class McpToolManager {
   }
 
   getResolvedActiveTools(
-    options: { provider?: string } = {},
+    options: { provider?: string; withWrapped?: boolean } = {},
   ): ManagedMcpTool[] {
     const resolved: ManagedMcpTool[] = [];
 
@@ -749,7 +751,7 @@ export class McpToolManager {
       );
       resolved.push(
         ...(this.toolsByProvider.get(provider) ?? []).filter(
-          (tool) => !wrappedTools.has(tool.rawName),
+          (tool) => options.withWrapped || !wrappedTools.has(tool.rawName),
         ),
       );
     }
