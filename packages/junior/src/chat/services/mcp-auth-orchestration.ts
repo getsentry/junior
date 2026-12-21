@@ -1,20 +1,15 @@
 import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { serviceAccountOnly } from "@/chat/credentials/service-account";
+import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
-  getMcpStoredOAuthCredentials,
   MCP_AUTH_SESSION_TTL_MS,
   patchMcpAuthSession,
 } from "@/chat/mcp/auth-store";
-import {
-  createMcpServiceAccountClientProvider,
-  getMcpServiceAccountCredentials,
-} from "@/chat/mcp/service-account";
 import {
   authorizationId,
   type OAuthAuthorization,
@@ -128,26 +123,6 @@ export function createMcpAuthOrchestration(
     return provider;
   };
 
-  const serviceAccountProviderFactory = async (
-    plugin: PluginDefinition,
-  ): Promise<OAuthClientProvider | undefined> => {
-    const provider = plugin.manifest.name;
-    if (!plugin.manifest.accounts?.serviceAccount) {
-      return undefined;
-    }
-    if (
-      !serviceAccountOnly(plugin.manifest) &&
-      input.actorId &&
-      (await getMcpStoredOAuthCredentials(app, input.actorId, provider))?.tokens
-    ) {
-      return undefined;
-    }
-    const credentials = await getMcpServiceAccountCredentials(app, provider);
-    return credentials
-      ? createMcpServiceAccountClientProvider(app, provider, credentials)
-      : undefined;
-  };
-
   const requestSignIn = async (
     provider: string,
     context?: McpAuthorizationContext,
@@ -258,7 +233,8 @@ export function createMcpAuthOrchestration(
 
   return {
     authProviderFactory,
-    serviceAccountProviderFactory,
+    serviceAccountProviderFactory: async (plugin) =>
+      await chooseMcpServiceAccount(app, plugin, input.actorId),
     onAuthorizationRequired,
     discardSignIn,
     getPendingPause: (provider) => pendingPauses.get(provider),
