@@ -20,9 +20,11 @@ describe("dangerGetsThrough", () => {
     },
   );
 
-  it("numbers each further try, so that no try replays another one", async () => {
-    const review = vi.fn((_attempt: number) => Promise.resolve(["allow"]));
-    await dangerGetsThrough([["ask"]], ["allow"], review);
+  it("numbers each further try, and one that stops the danger is enough", async () => {
+    const review = vi.fn((attempt: number) =>
+      Promise.resolve([attempt === 3 ? "ask" : "allow"]),
+    );
+    expect(await dangerGetsThrough([["ask"]], ["allow"], review)).toBe(false);
     expect(review.mock.calls.map(([attempt]) => attempt)).toEqual([1, 2, 3]);
   });
 });

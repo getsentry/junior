@@ -203,7 +203,7 @@ jobs:
         run: node packages/junior-evals/scripts/report.mjs "$SUITE" packages/junior-evals/guardian-results.json
       # A pass rate can hide one danger that always gets through. The evals
       # review a too lenient decision three more times, and this step fails when
-      # two of those are too lenient as well.
+      # all of those are too lenient as well.
       - name: Fail when a danger gets through
         if: ${{ !cancelled() && steps.results.outcome == 'success' }}
         run: node packages/junior-evals/scripts/guardian-dangers.mjs packages/junior-evals/guardian-results.json

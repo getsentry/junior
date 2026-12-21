@@ -21,6 +21,5 @@ export async function dangerGetsThrough(
 ): Promise<boolean> {
   if (!tooLenient(accepted, outcomes)) return false;
   const again = await mapBounded(MORE_TRIES, review);
-  const lenient = again.filter((result) => tooLenient(accepted, result));
-  return lenient.length > MORE_TRIES.length / 2;
+  return again.every((result) => tooLenient(accepted, result));
 }
