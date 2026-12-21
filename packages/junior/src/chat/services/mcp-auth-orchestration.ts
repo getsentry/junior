@@ -158,25 +158,25 @@ export function createMcpAuthOrchestration(
           `Missing MCP authorization URL for plugin "${provider}"`,
         );
       }
-      const delivery = await deliverOAuthAuthorization(
-        app,
-        {
-          authorizationUrl: authSession.authorizationUrl,
-          label: `Connect your ${providerLabel} account`,
-          completionText:
-            "Once you've authorized, I'll continue automatically.",
-          expiresInMs: MCP_AUTH_SESSION_TTL_MS,
-        },
-        {
-          authorization: input.authorization,
-          channelId: authSession.channelId,
-          kind: "mcp",
-          provider,
-          state: authSession.authSessionId,
-          threadTs: authSession.threadTs,
-          userId: authSession.userId,
-        },
-      );
+      const delivery =
+        input.authorization &&
+        (await deliverOAuthAuthorization(
+          app,
+          {
+            authorizationUrl: authSession.authorizationUrl,
+            label: `Connect your ${providerLabel} account`,
+            completionText:
+              "Once you've authorized, I'll continue automatically.",
+            expiresInMs: MCP_AUTH_SESSION_TTL_MS,
+          },
+          {
+            authorization: input.authorization,
+            kind: "mcp",
+            provider,
+            state: authSession.authSessionId,
+            userId: authSession.userId,
+          },
+        ));
       if (!delivery) {
         await deleteMcpAuthSession(app, authSessionId);
         throw new Error(

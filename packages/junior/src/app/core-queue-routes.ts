@@ -5,6 +5,7 @@ import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
@@ -76,6 +77,7 @@ export function mountCoreQueueRoutes(
             app: context,
             attachmentStorage,
             sandboxTracePropagation: args.sandboxTracePropagation,
+            deliverSlackSignIn,
           },
           chatConfig.bot,
         ),

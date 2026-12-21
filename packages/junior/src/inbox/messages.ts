@@ -3,10 +3,10 @@ import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
+import { webActorFromUser } from "@/chat/actor";
 import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
