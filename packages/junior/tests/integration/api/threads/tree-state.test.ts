@@ -303,7 +303,7 @@ describe("conversation tree roll-up", () => {
   });
 
   it("shows the roll-up of the Lead's tree in its Space list row", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     fixture.model.reply({
       text: "",
       error: { status: 400, message: "MODEL-REFUSED" },

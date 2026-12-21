@@ -4,14 +4,17 @@ import { throwApiError } from "@/api/http";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadDetail } from "@/threads/detail";
-import { readThreadEventPageAfter } from "@/threads/event-page";
+import {
+  cutThreadEventPage,
+  readThreadEventPageAfter,
+} from "@/threads/event-page";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import {
   mcpThread,
   mcpThreadIdSchema,
   mcpCursorSchema,
   mcpThreadSchema,
-  mcpAuthorizationSchema,
+  mcpAuthorizationsSchema,
   mcpLinkedWork,
   mcpLinkedWorkSchema,
   mcpMessages,
@@ -48,17 +51,16 @@ async function readMessagesAfter(
     threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events, authors);
-  const messages = await withMcpReactions(
-    app.sql.db(),
-    threadId,
-    scanned.slice(0, AFTER_MESSAGE_LIMIT),
+  const { items, seq, hasMore } = cutThreadEventPage(
+    page,
+    afterSeq,
+    mcpMessages(page.events, authors),
+    AFTER_MESSAGE_LIMIT,
   );
-  const cut = scanned.length > messages.length;
   return {
-    messages,
-    hasMore: cut || page.nextSeq !== undefined,
-    seq: cut ? messages.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    messages: await withMcpReactions(app.sql.db(), threadId, items),
+    hasMore,
+    seq,
   };
 }
 
@@ -125,7 +127,7 @@ const threadStateSchema = z.object({
     ),
   linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -149,7 +151,7 @@ const mcpToolThreadStateSchema = z.object({
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
   pendingMessages: mcpToolPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -165,8 +167,8 @@ function mcpToolThreadState(
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
-    ...(state.authorization
-      ? { authorization: state.authorization }
+    ...(state.authorizations
+      ? { authorizations: state.authorizations }
       : undefined),
     cursor: state.cursor,
   };

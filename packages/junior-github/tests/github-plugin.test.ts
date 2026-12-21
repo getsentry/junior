@@ -151,6 +151,10 @@ function beforeToolContext(
       db,
       actor,
       ...(actors ? { actors } : undefined),
+      resolveWorkOwner: async () =>
+        actor.platform === "system"
+          ? undefined
+          : { kind: "person", actor, ...(await resolveActor?.()) },
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
@@ -3419,11 +3423,20 @@ via **Pat Requester**.
         method: "POST",
         url: "https://api.github.com/repos/getsentry/junior/pulls/780/comments",
       }),
-    ).resolves.toMatchObject({
-      name: "installation-write",
-      access: "write",
-      reason: "github.installation-write",
-    });
+    ).rejects.toThrow("github_submitPullRequestReview");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).rejects.toThrow("must use the github_commentOnIssue");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        operation: "github.pull.comment.create",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).resolves.toMatchObject({ name: "installation-write" });
     await expect(
       grantForEgress({
         method: "POST",
@@ -4964,6 +4977,40 @@ via **Pat Requester**.
     );
 
     await plugin.hooks?.commandEnv?.(before.ctx as never);
+
+    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
+      "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",
+    );
+  });
+
+  it("credits the Work owner when an Event starts the Turn", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+
+    const before = beforeToolContext({ platform: "system", name: "event" });
+    before.ctx.resolveWorkOwner = async () => ({
+      kind: "person",
+      identity: {
+        id: "slack-id",
+        provider: "slack",
+        providerSubjectId: "U039RR91S",
+      },
+      user: {
+        id: "user-1",
+        email: "david@example.com",
+        displayName: "David Cramer",
+        identities: [
+          {
+            id: "gh-id",
+            provider: "github",
+            providerSubjectId: "1473041",
+            handle: "dcramer",
+          },
+        ],
+      },
+    });
+
+    await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",

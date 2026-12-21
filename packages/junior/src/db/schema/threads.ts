@@ -21,11 +21,7 @@ import type { AgentTurnUsage } from "@/usage";
 import type { AgentConfig } from "@/threads/agent-config";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { StoredThreadStatus } from "@/threads/sql/stored-status";
-import type {
-  ThreadKind,
-  ThreadSource,
-  ThreadExecutionStatus,
-} from "@/threads/store";
+import type { ThreadKind, ThreadSource } from "@/threads/store";
 
 export const juniorThreads = pgTable(
   "junior_threads",
@@ -69,10 +65,6 @@ export const juniorThreads = pgTable(
     lastActivityAt: timestamptz("last_activity_at").notNull(),
     lastMessageAt: timestamptz("last_message_at"),
     updatedAt: timestamptz("updated_at").notNull(),
-    executionUpdatedAt: timestamptz("execution_updated_at"),
-    executionStatus: text("execution_status")
-      .$type<ThreadExecutionStatus>()
-      .notNull(),
     runId: text("run_id"),
     lastCheckpointAt: timestamptz("last_checkpoint_at"),
     lastEnqueuedAt: timestamptz("last_enqueued_at"),
@@ -139,13 +131,6 @@ export const juniorThreads = pgTable(
     index("junior_threads_root_activity_idx")
       .on(table.lastActivityAt.desc().nullsFirst(), table.threadId)
       .where(sql`${table.parentThreadId} is null`),
-    index("junior_threads_active_idx")
-      .using(
-        "btree",
-        sql`coalesce(${table.executionUpdatedAt}, ${table.updatedAt})`,
-        table.threadId,
-      )
-      .where(sql`${table.executionStatus} <> 'idle'`),
     index("junior_threads_working_idx")
       .on(table.threadId)
       .where(sql`${table.status} = 'working'`),

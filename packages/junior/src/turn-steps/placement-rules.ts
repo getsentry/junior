@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
+import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -12,7 +12,7 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import { compat__writeHeldInputs } from "./compat__held-input";
+import { writeHeldInputs } from "./held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
 
@@ -155,7 +155,7 @@ export function createTurnPlacementRules(
       if (kept) {
         const host = { executor: context.executor, state: app.state };
         await writeHeldInputNotes(host, threadId, kept);
-        await compat__writeHeldInputs(host, threadId, kept.inputIds);
+        await writeHeldInputs(host, threadId, kept);
       }
       if (resumeAtMs !== undefined) {
         await resumeThreadTree(app, threadId, resumeAtMs);

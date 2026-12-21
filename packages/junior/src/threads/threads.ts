@@ -105,6 +105,7 @@ export function nestFeedThreads(
       durationMs: row.conversation.durationMs,
       firstHumanMessageText: firstHumanMessageTexts.get(conversation.threadId),
       status: row.status,
+      turnActive: row.turnActive,
       ...(row.conversation.usage
         ? { usage: row.conversation.usage }
         : undefined),

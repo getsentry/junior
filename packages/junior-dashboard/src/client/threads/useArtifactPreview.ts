@@ -5,7 +5,8 @@ import { useSearchParams } from "react-router";
 import { hasPanelSpace } from "../components/DetailsPanel";
 import {
   isArtifactPreviewCard,
-  type ArtifactPreviewCard,
+  isPublishedArtifactCard,
+  type ArtifactCard,
 } from "./ArtifactPreviewPanel";
 import { useArtifactCommentsStore } from "./artifactComments";
 import type { ThreadSnapshot } from "./queries";
@@ -21,22 +22,23 @@ export function useArtifactPreview(
   const [searchParams, setSearchParams] = useSearchParams();
   const slug = searchParams.get(THREAD_PREVIEW_PARAM);
   const annotations = detail?.annotations;
-  const preview = useMemo(() => {
-    if (!slug) return undefined;
+  const [preview, published] = useMemo(() => {
+    let previewCard: ArtifactCard | undefined;
+    let publishedCard: ArtifactCard | undefined;
+    if (!slug) return [previewCard, publishedCard];
     for (const annotation of annotations ?? []) {
-      if (
-        annotation.kind === "object" &&
-        isArtifactPreviewCard(annotation) &&
-        annotation.subject?.id === slug
-      ) {
-        return annotation;
+      if (annotation.kind !== "object" || annotation.subject?.id !== slug) {
+        continue;
       }
+      if (isArtifactPreviewCard(annotation)) previewCard ??= annotation;
+      else if (isPublishedArtifactCard(annotation))
+        publishedCard ??= annotation;
     }
-    return undefined;
+    return [previewCard, previewCard ? undefined : publishedCard];
   }, [annotations, slug]);
   const editing = searchParams.get(THREAD_PREVIEW_EDIT_PARAM) === "1";
   const setPreview = useCallback(
-    (card: ArtifactPreviewCard | undefined, edit = false) =>
+    (card: ArtifactCard | undefined, edit = false) =>
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -57,13 +59,20 @@ export function useArtifactPreview(
   );
   const comments = useArtifactCommentsStore(preview, threadId);
   useAutoOpenArtifactPreview({ threadId, detail, open: setPreview });
-  return [preview, setPreview, comments, editing, setEditing] as const;
+  return [
+    preview,
+    setPreview,
+    comments,
+    editing,
+    setEditing,
+    published,
+  ] as const;
 }
 
 function useAutoOpenArtifactPreview(props: {
   threadId: string;
   detail: ThreadSnapshot | undefined;
-  open(card: ArtifactPreviewCard, edit: boolean): void;
+  open(card: ArtifactCard, edit: boolean): void;
 }) {
   const seen = useRef<{ threadId: string; seq: number }>(undefined);
   const { threadId, detail, open } = props;

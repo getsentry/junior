@@ -8,8 +8,8 @@ import { isPersonInput } from "@/threads/kind-behavior";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
-} from "@/chat/task-execution/inbound-message";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+} from "@/turn-steps/inbound-message";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
   stopTurnsInTransaction,
@@ -21,7 +21,6 @@ import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
-import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import {
   isHoldingAutomatedInput,
@@ -244,9 +243,6 @@ function coreStopOptions(
         stopped.turnIds,
         unclaimedOf(stopped),
       );
-      if (stopped.turnIds.length > 0 || stopped.dropped.length > 0) {
-        await compat__recordCoreProgress(app.sql.db(), threadId, Date.now());
-      }
     },
   };
 }

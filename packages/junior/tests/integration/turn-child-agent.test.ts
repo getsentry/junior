@@ -41,7 +41,7 @@ describe("a parent message on core", () => {
 
 describe("a child's message to its parent on core", () => {
   it("runs as the child Turn's Actor, apart from other Events", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     fixture.model.reply(
       {
         text: "",
@@ -81,7 +81,7 @@ describe("a child's message to its parent on core", () => {
 
 describe("a top-level agent's message on core", () => {
   it("runs in a Turn of its sender, apart from Watch Events", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     const other = fixture.threadId("1712345.000900");
     const sender = fixture.threadId("1712345.000100");
     fixture.model.replyIn("OTHER-ROOT", "Waiting.", "Noted.");
@@ -102,7 +102,7 @@ describe("a top-level agent's message on core", () => {
 
     const message = (await fixture.turnInputs(other)).at(-1);
     expect(message?.groupKey).toMatch(
-      new RegExp(`:event:agent-message:${sender}$`),
+      new RegExp(`:event:agent-message:${sender}:`),
     );
   });
 });

@@ -4,7 +4,7 @@ import {
   type ObjectIconName,
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
-import { type ChatConfig } from "@/chat/config";
+import type { ChatConfig } from "@/chat/config";
 import type { AppContext } from "@/app/context-types";
 
 type DashboardLinkOptions = NonNullable<ChatConfig["dashboard"]>;

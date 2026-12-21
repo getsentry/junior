@@ -56,6 +56,13 @@ async function actorIdentityIds(
   return new Set(identities.map((identity) => identity.id));
 }
 
+function eventRequest(data: MessageData): string | undefined {
+  const { eventType, requestText } = data.meta ?? {};
+  return eventType !== undefined && typeof requestText === "string"
+    ? requestText
+    : undefined;
+}
+
 function messageLabel(
   root: Thread,
   data: MessageData,
@@ -73,7 +80,7 @@ function messageLabel(
     return "user";
   }
   if (data.meta?.["eventType"] !== undefined) {
-    return "event";
+    return eventRequest(data) === undefined ? "event" : "other person";
   }
   if (stored?.isBot === true || isParentMessageAuthor(stored)) {
     return "agent";
@@ -184,7 +191,7 @@ export async function readRootThread(
     : new Set<string>();
   const all: Array<RootThreadMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
-    const text = normalizeLines(data.text).trim();
+    const text = normalizeLines(eventRequest(data) ?? data.text).trim();
     if (!text || data.messageId === opening?.messageId) {
       continue;
     }

@@ -25,18 +25,13 @@ import { useLogRecords } from "../fixtures/logging";
 const testApp = useAppContext();
 const records = useLogRecords();
 
-function mainRequeues() {
-  const events = [
-    "conversation.work.pending.requeued",
-    "conversation.work.lease_expired.requeued",
-  ];
+function sweepRequeues() {
   return records
-    .filter((record) => events.includes(record.eventName))
+    .filter((record) => record.eventName === "turn.sweep.requeued")
     .map((record) => ({
-      event: record.eventName,
+      reason: record.attributes["app.turn.sweep.reason"],
       turnId: record.attributes["app.turn.id"],
       level: record.level,
-      engine: record.attributes["app.turn.engine"],
     }));
 }
 
@@ -175,18 +170,17 @@ describe("Turn sweep", () => {
     });
 
     await ageReplies(10);
-    expect(mainRequeues()).toEqual([]);
+    expect(sweepRequeues()).toEqual([]);
     await expect(sweep([])).resolves.toEqual({
       wakes: 1,
       ends: [],
       retries: [],
     });
-    expect(mainRequeues()).toEqual([
+    expect(sweepRequeues()).toEqual([
       {
-        event: "conversation.work.pending.requeued",
+        reason: "input_unplaced",
         turnId: undefined,
         level: "warn",
-        engine: "core",
       },
     ]);
     await harness.runUntilIdle();
@@ -264,12 +258,11 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
-    expect(mainRequeues()).toEqual([
+    expect(sweepRequeues()).toEqual([
       {
-        event: "conversation.work.pending.requeued",
+        reason: "queued_lost",
         turnId: turn.id,
         level: "warn",
-        engine: "core",
       },
     ]);
     await harness.runUntilIdle();
@@ -282,6 +275,30 @@ describe("Turn sweep", () => {
     ]);
   });
 
+  it("records the inputs of a Turn whose workers all died before they read them", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await db()
+      .update(juniorTurns)
+      .set({ attempts: 5 })
+      .where(eq(juniorTurns.id, turnId));
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "attempts_exhausted",
+    });
+    expect(
+      (await harness.events()).flatMap(({ data }) =>
+        data.type === "turn_started" || data.type === "turn_failed"
+          ? [data.type]
+          : data.type === "message" && data.role === "user"
+            ? [data.text]
+            : [],
+      ),
+    ).toEqual(["How many Turns?", "turn_started", "turn_failed"]);
+  });
+
   it("takes over a running Turn whose worker died and whose redelivery was lost", async () => {
     const turnId = await claimWithoutMessage();
     await age(turnId, 10);
@@ -291,12 +308,11 @@ describe("Turn sweep", () => {
       ends: [],
       retries: [],
     });
-    expect(mainRequeues()).toEqual([
+    expect(sweepRequeues()).toEqual([
       {
-        event: "conversation.work.lease_expired.requeued",
+        reason: "lease_expired",
         turnId,
         level: "warn",
-        engine: "core",
       },
     ]);
     await harness.runUntilIdle();

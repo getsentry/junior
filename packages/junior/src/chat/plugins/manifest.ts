@@ -292,6 +292,7 @@ const mcpSourceSchema = z
       .strict()
       .optional(),
     "viewer-tools": nonEmptyStringArraySchema("viewer-tools").optional(),
+    "trust-read-only-hints": z.boolean().optional(),
   })
   .passthrough();
 
@@ -441,6 +442,7 @@ function manifestConfigPatch(
       setDefined(mcp, "wrapped-tools", config.mcp.wrappedTools);
       setDefined(mcp, "guardian", config.mcp.guardian);
       setDefined(mcp, "viewer-tools", config.mcp.viewerTools);
+      setDefined(mcp, "trust-read-only-hints", config.mcp.trustReadOnlyHints);
       result["mcp"] = mcp;
     }
   }
@@ -1194,6 +1196,9 @@ function normalizeMcp(
     ...(result.data.guardian ? { guardian: result.data.guardian } : undefined),
     ...(result.data["viewer-tools"]
       ? { viewerTools: result.data["viewer-tools"] }
+      : undefined),
+    ...(result.data["trust-read-only-hints"]
+      ? { trustReadOnlyHints: true }
       : undefined),
   } satisfies PluginMcpConfig;
 }

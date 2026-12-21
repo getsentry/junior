@@ -173,6 +173,40 @@ describe("conversation report event projection", () => {
     ).toEqual([]);
   });
 
+  it("reads stored Messages with fields that a newer release writes", () => {
+    const stored = (seq: number, type: string, messageId: string) =>
+      decodeStoredThreadEvent({
+        schemaVersion: 1,
+        seq,
+        historyVersion: 0,
+        createdAtMs: seq * 1_000,
+        type,
+        payload: { messageId, role: "assistant", text: "Hi", addedLater: 7 },
+      });
+
+    const events = [
+      stored(1, "message", "reply-1"),
+      stored(2, "message_updated", "reply-1"),
+    ];
+
+    expect(events.map((each) => each.data)).toEqual([
+      { type: "message", messageId: "reply-1", role: "assistant", text: "Hi" },
+      {
+        type: "message_updated",
+        messageId: "reply-1",
+        role: "assistant",
+        text: "Hi",
+      },
+    ]);
+    expect(
+      projectThreadReportEventPage({
+        app: testApp(),
+        canExposePayload: true,
+        events,
+      }),
+    ).toHaveLength(1);
+  });
+
   it("projects the author of each user message without inventing a person", () => {
     const message = event(1, {
       type: "message",

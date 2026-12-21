@@ -151,13 +151,12 @@ export const createCall = catalogCall("createArtifact", () => ({
 }));
 
 export async function createArtifactFixture(
-  plugins?: Parameters<typeof createEngineFixture>[0]["plugins"],
+  plugins?: NonNullable<Parameters<typeof createEngineFixture>[0]>["plugins"],
 ) {
   vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
   vi.stubEnv("JUNIOR_ARTIFACTS_DOMAIN", "artifacts.test");
   vi.stubEnv("JUNIOR_ARTIFACTS_REPOSITORY", REPOSITORY);
   return await createEngineFixture({
-    engine: "core",
     ...(plugins ? { plugins } : undefined),
   });
 }

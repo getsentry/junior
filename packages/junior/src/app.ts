@@ -39,6 +39,10 @@ import { GET as autoArchiveGET } from "@/handlers/auto-archive";
 import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
+import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
+import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
+import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
+import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
@@ -70,6 +74,7 @@ import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
 import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   createVercelBackgroundCompactionQueue,
@@ -95,7 +100,8 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import { MCP_PATH } from "@/api/mcp/paths";
+import { handleMcpRequest } from "@/api/mcp/route";
 import {
   mountOAuthRoutes,
   OAUTH_ROUTE_PATHS,
@@ -105,6 +111,9 @@ import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
 } from "@/api/acp/authorization-page";
+import type { McpGatewayOptions } from "@/config/mcp-gateway";
+import { MCP_GATEWAY_PATH } from "@/mcp-gateway/path";
+import { handleGatewayRequest } from "@/mcp-gateway/route";
 import {
   createSignInAuth,
   resolveSignInAuthConfig,
@@ -141,6 +150,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
   limits?: RuntimeLimits;
+  mcpGateway?: McpGatewayOptions;
   memory?: MemoryOptions;
   slack?: {
     processingReactionEmoji?: string;
@@ -226,6 +236,7 @@ function appConfigInput(
     experimental: options?.experimental,
     functionMaxDurationSeconds: build?.functionMaxDurationSeconds,
     limits: options?.limits,
+    mcpGateway: options?.mcpGateway,
     memory: {
       disableExtraction: options?.memory?.disableExtraction,
       disableRecall: options?.memory?.disableRecall,
@@ -439,6 +450,13 @@ async function mountApp({
           ? {
               browserAuth: {
                 agentName: config.bot.name,
+                findUser: async (email) =>
+                  isAllowedDomain(parseEmail(email)?.domain, {
+                    allowedDomains,
+                    ifNoDomains: "allow",
+                  })
+                    ? await findUserByEmail(context, email)
+                    : undefined,
                 baseURL: context.config.deployment.baseUrl,
               },
             }
@@ -459,11 +477,6 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const consentRoutes = oauthConsentRoutes({
-    agentName: config.bot.name,
-    baseURL: context.config.deployment.baseUrl,
-    state: context.state,
-  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -492,7 +505,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? consentRoutes : []),
+          ...(mcpEnabled ? oauthConsentRoutes(context) : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -507,7 +520,7 @@ async function mountApp({
   validateDashboardRouteOwnership({
     authenticatedRoutes,
     coreRoutePaths: mcpEnabled
-      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      ? [MCP_PATH, MCP_GATEWAY_PATH, ...OAUTH_ROUTE_PATHS]
       : [],
     dashboard,
     routes: pluginRoutes,
@@ -570,21 +583,15 @@ async function mountApp({
     getAcpRuntime().handleRequest(c.req.raw),
   );
   if (mcpEnabled) {
-    let handleMcpRequest: ReturnType<typeof createMcpHttpHandler> | undefined;
-    app.on(["GET", "POST", "DELETE"], MCP_ROUTE_PATHS, (c) => {
-      handleMcpRequest ??= createMcpHttpHandler({
-        allowedDomains,
-        app: context,
-        baseURL: context.config.deployment.baseUrl,
-        attachmentStorage,
-        state: context.state,
-      });
-      return handleMcpRequest(c.req.raw);
-    });
-    mountOAuthRoutes(app, {
-      baseURL: context.config.deployment.baseUrl,
-      state: context.state,
-    });
+    app.on(["GET", "POST", "DELETE"], MCP_PATH, (c) =>
+      handleMcpRequest(context, c.req.raw),
+    );
+    if (config.mcpGateway) {
+      app.on(["GET", "POST", "DELETE"], MCP_GATEWAY_PATH, (c) =>
+        handleGatewayRequest(context, c.req.raw),
+      );
+    }
+    mountOAuthRoutes(app, context);
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(
@@ -615,9 +622,21 @@ async function mountApp({
     );
   }
 
+  app.get(OAUTH_GATEWAY_ROUTE, async (c) => {
+    const session = await signInAuth?.getSession(c.req.raw);
+    const signedInUser = session?.user.emailVerified
+      ? await findUserByEmail(context, session.user.email)
+      : undefined;
+    return await oauthGatewayGET(context, c.req.raw, c.req.param("link"), {
+      botName: context.config.bot.name,
+      signedInUser,
+    });
+  });
+
   app.get("/api/oauth/callback/mcp/:provider", (c) => {
     return mcpOauthCallbackGET(context, c.req.raw, c.req.param("provider"), {
       botName: context.config.bot.name,
+      callback: "gateway",
       engineCtx,
     });
   });
@@ -634,6 +653,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
+        callback: "gateway",
         catalog: context.catalog,
         engineCtx,
       },

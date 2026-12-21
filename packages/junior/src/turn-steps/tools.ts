@@ -77,11 +77,7 @@ import {
 } from "./script-pipeline";
 import { findTurnSkills } from "./skills";
 import { openTurnMcp } from "./mcp";
-import {
-  mcpWaitBeforeRequest,
-  openMcpSignIn,
-  withMcpAuthGate,
-} from "./mcp-sign-in";
+import { openMcpSignIn } from "./mcp-sign-in";
 import {
   buildTurnToolContext,
   readTurnPlace,
@@ -305,16 +301,7 @@ async function turnTools(
   const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () => instructionActors(requester.inputs.map(inputProvenance)),
-    resolveActorIdentity: async () => {
-      const identityId = requester.requester.actorIdentityId;
-      return identityId
-        ? await readIdentityByIdFromSql(
-            deps.app,
-            deps.executor.db(),
-            identityId,
-          )
-        : undefined;
-    },
+    requesterIdentityId: requester.requester.requesterIdentityId,
     toolRun: {
       threadId: turn.threadId,
       models: deps.app.config.bot,
@@ -479,7 +466,7 @@ async function turnTools(
       draftBuilds?.afterToolCall(name);
     }
   };
-  const gate = createAuthGate(deps, turn, requester);
+  const gate = createAuthGate(deps, turn, requester, mcp);
   const runnable = new Map<string, ToolDefinition>(
     Object.entries(tools).map(([name, tool]) => {
       if (SANDBOX_TOOL_NAMES.has(name)) {
@@ -507,31 +494,26 @@ async function turnTools(
       return [
         name,
         gate(
-          withMcpAuthGate(
-            deps,
-            turn,
-            mcp,
-            name,
-            withAuthSignalResult(
-              coreTool(
-                name,
-                tool,
-                (input, { callId, signal }) =>
-                  thenBuildDrafts(
-                    name,
-                    Promise.resolve(
-                      tool.execute!(input, {
-                        signal,
-                        toolCallId: callId,
-                        threadPrivacy: toolContext.threadPrivacy,
-                      }),
-                    ),
+          withAuthSignalResult(
+            coreTool(
+              name,
+              tool,
+              (input, { callId, signal }) =>
+                thenBuildDrafts(
+                  name,
+                  Promise.resolve(
+                    tool.execute!(input, {
+                      signal,
+                      toolCallId: callId,
+                      threadPrivacy: toolContext.threadPrivacy,
+                    }),
                   ),
-                pluginHooks,
-              ),
+                ),
+              pluginHooks,
             ),
           ),
           "call",
+          tool.identity?.plugin,
         ),
       ];
     }),
@@ -686,12 +668,7 @@ async function turnTools(
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),
     onSilentEnd: silentEndContinuation,
-    waitBeforeRequest: async (signal) => {
-      const wait = await mcpWaitBeforeRequest(deps, turn, mcp);
-      if (wait) return wait;
-      await pendingSwitches.beforeRequest(signal);
-      return undefined;
-    },
+    beforeRequest: (signal) => pendingSwitches.beforeRequest(signal),
     afterReply: async (messages) => {
       if (messages.at(-1)?.role === "assistant") {
         await saveArtifactDrafts(deps.app, turn.threadId, sandbox);

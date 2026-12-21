@@ -1,12 +1,13 @@
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 const parentMessageSchema = z
   .object({
     actor: actorSchema,
     actorIdentityId: z.string().min(1).optional(),
+    requesterIdentityId: z.string().min(1).optional(),
     credentialContext: credentialContextSchema.optional(),
     fork: z.literal(true).optional(),
     kind: z.literal("parent_message"),

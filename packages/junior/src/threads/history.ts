@@ -1,5 +1,4 @@
 import * as z from "zod";
-import type { ThreadStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyBaseDataSchema,
@@ -103,6 +102,10 @@ const threadMessageRoleSchema = z.union([
   z.literal("system"),
 ]);
 
+export const threadNoticeKindSchema = z.enum(["failure", "sign_in"]);
+
+export type ThreadNoticeKind = z.output<typeof threadNoticeKindSchema>;
+
 const messageEventDataSchema = z
   .object({
     type: z.literal("message"),
@@ -110,6 +113,8 @@ const messageEventDataSchema = z
     role: threadMessageRoleSchema,
     text: z.string(),
     authorIdentityId: z.string().min(1).optional(),
+    sourceSeq: z.number().int().nonnegative().optional(),
+    noticeKind: threadNoticeKindSchema.optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -162,6 +167,15 @@ export type ThreadTurnFailureCode = z.output<
   typeof threadTurnFailureCodeSchema
 >;
 
+const storedTurnFailureCodeSchema = z.union([
+  z.enum(["step_failed", "attempts_exhausted", "model_failed"]),
+  threadTurnFailureCodeSchema,
+]);
+
+export type StoredTurnFailureCode = z.output<
+  typeof storedTurnFailureCodeSchema
+>;
+
 export const threadTurnFailureReasonSchema = z.enum([
   "auth",
   "permission",
@@ -192,7 +206,7 @@ const turnStartedEventDataSchema = z
     type: z.literal("turn_started"),
     turnId: z.string().min(1),
     inputMessageIds: z.array(z.string().min(1)).min(1),
-    surface: threadTurnSurfaceSchema,
+    surface: threadTurnSurfaceSchema.optional(),
     threadContextThroughSeq: z.number().int().nonnegative().optional(),
   })
   .strict()
@@ -285,8 +299,8 @@ const turnFailedEventDataSchema = z
   .object({
     type: z.literal("turn_failed"),
     turnId: z.string().min(1),
-    failureCode: threadTurnFailureCodeSchema,
-    failureReason: threadTurnFailureReasonSchema.optional(),
+    failureCode: storedTurnFailureCodeSchema,
+    failureReason: z.string().min(1).optional(),
     eventId: z
       .string()
       .regex(/^[a-f0-9]{32}$/i)
@@ -439,6 +453,7 @@ const threadEventEnvelopeSchema = z
     seq: z.number().int().nonnegative(),
     historyVersion: z.number().int().nonnegative(),
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -477,6 +492,21 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
+const storedMessageDataSchema = messageEventDataSchema.strip();
+const storedMessageUpdatedDataSchema = messageUpdatedEventDataSchema.strip();
+
+function decodeStoredEventData(type: string, payload: unknown) {
+  const data =
+    typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? { ...payload, type }
+      : { type };
+  if (type === "message") return storedMessageDataSchema.parse(data);
+  if (type === "message_updated") {
+    return storedMessageUpdatedDataSchema.parse(data);
+  }
+  return data;
+}
+
 export function decodeStoredThreadEvent(
   value: z.input<typeof storedThreadEventSchema>,
 ): ThreadEvent {
@@ -490,11 +520,10 @@ export function decodeStoredThreadEvent(
     });
   }
   if (stored.schemaVersion === 1 && knownType) {
-    const data =
-      typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? { ...payload, type }
-        : { type };
-    return threadEventSchema.parse({ ...envelope, data });
+    return threadEventSchema.parse({
+      ...envelope,
+      data: decodeStoredEventData(type, payload),
+    });
   }
   return threadEventSchema.parse({
     ...envelope,
@@ -506,6 +535,7 @@ export const newThreadEventSchema = z
   .object({
     data: appendableThreadEventDataSchema,
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -533,7 +563,6 @@ export interface ThreadEventStore {
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
   replaceHistory(

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -8,7 +9,9 @@ import {
   pgTable,
   text,
 } from "drizzle-orm/pg-core";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomationVersions } from "./automation-versions";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { juniorAutomations } from "./automations";
 import { juniorThreads } from "./threads";
 
@@ -40,6 +43,7 @@ export const juniorAutomationRuns = pgTable(
     completedAtMs: bigint("completed_at_ms", { mode: "number" }),
     errorMessage: text("error_message"),
     resultMessageTs: text("result_message_ts"),
+    fromOutside: boolean("from_outside").default(false).notNull(),
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }),
   },
   (table) => [

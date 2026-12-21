@@ -1,15 +1,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
-import { uploadFilesToThread } from "@/chat/slack/outbound";
+import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   sendFiles,
   sendFilesInputSchema,
   sendFilesResultSchema,
-  type FileDelivery,
   type MaterializeFile,
 } from "@/chat/tool-support/send-files";
 import type { ToolState } from "@/chat/tool-support/types";
@@ -27,37 +24,12 @@ export function createSlackSendFilesTool(
     storage: AttachmentStorage;
   },
 ) {
-  const channelId = context.locationChannelId;
-  const threadTs = context.threadTs ?? context.messageTs;
-  const delivery: FileDelivery = {
-    key: `${channelId}:${threadTs ?? ""}`,
-    async send(files) {
-      if (context.answersInThread) {
-        if (!attachments) {
-          throw new ToolInputError(
-            "This Turn answers only in the conversation, and the conversation cannot store files. No change to the call can fix this in this Turn.",
-          );
-        }
-        return;
-      }
-      if (await isThreadDeliveryPaused(app, threadId)) {
-        if (!attachments) {
-          throw new ToolInputError(
-            "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
-          );
-        }
-        return;
-      }
-      await uploadFilesToThread(app, {
-        channelId,
-        files: files.map((file) => ({
-          data: file.data,
-          filename: file.filename,
-        })),
-        ...(threadTs ? { threadTs } : undefined),
-      });
-    },
-  };
+  const delivery = slackFileDelivery(
+    app,
+    context,
+    threadId,
+    Boolean(attachments),
+  );
   return zodTool({
     annotations: {
       destructiveHint: false,

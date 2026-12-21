@@ -1,7 +1,7 @@
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { type InboundMessage } from "@/chat/task-execution/inbound-message";
+import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { renderParentAgentTask } from "@/chat/input-tags";
@@ -17,6 +17,7 @@ const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
 export function buildParentMessage(args: {
   actor: Actor;
   actorIdentityId?: string | undefined;
+  requesterIdentityId?: string | undefined;
   childThreadId: string;
   credentialContext?: CredentialContext | undefined;
   fork?: true | undefined;
@@ -42,6 +43,9 @@ export function buildParentMessage(args: {
         actor: args.actor,
         ...(args.actorIdentityId
           ? { actorIdentityId: args.actorIdentityId }
+          : undefined),
+        ...(args.requesterIdentityId
+          ? { requesterIdentityId: args.requesterIdentityId }
           : undefined),
         ...(args.credentialContext
           ? { credentialContext: args.credentialContext }

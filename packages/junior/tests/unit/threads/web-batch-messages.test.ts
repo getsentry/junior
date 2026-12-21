@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildWebInboundMessage, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { buildWebInboundMessage } from "@/threads/web-input";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
+import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { testViewer } from "../../fixtures/user";
 
 const actor = webActorFromUser(testViewer("alice@example.com"));

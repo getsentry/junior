@@ -267,9 +267,9 @@ export async function readAuthorizationPrompt(
       `Pending messages returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { authorization } = threadPendingMessagesReportSchema.parse(
-    await response.json(),
-  );
+  const [authorization] =
+    threadPendingMessagesReportSchema.parse(await response.json())
+      .authorizations ?? [];
   return authorization
     ? { label: authorization.label, url: authorization.authorizationUrl }
     : undefined;

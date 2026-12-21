@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
@@ -10,7 +11,7 @@ export const bashToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   description:
-    "Run a bash command inside the isolated sandbox workspace. Use this for repository inspection/execution tasks that need shell access. Do not use for network-sensitive or destructive actions unless explicitly required.",
+    "Run a bash script in the sandbox workspace. Put steps that need no judgment between them in one script, such as several reads, a search and the reads it selects, or edits and their check. Do not use for network-sensitive or destructive actions unless explicitly required.",
   inputSchema: z.object({
     command: z
       .string()
@@ -26,7 +27,7 @@ export const bashToolDefinition = zodToolDefinition({
       .int()
       .min(1000)
       .describe(
-        "Optional command timeout in milliseconds. Use for commands that may hang.",
+        `Timeout in milliseconds, default ${DEFAULT_BASH_COMMAND_TIMEOUT_MS / 60_000} minutes. Raise it to run a long command, such as tests, in the foreground: a later call cannot wait on a background process.`,
       )
       .optional(),
     allow_wait: z

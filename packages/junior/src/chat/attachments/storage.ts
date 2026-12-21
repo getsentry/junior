@@ -1,6 +1,8 @@
 import type { AttachmentStorageConfig } from "@/config";
 import { createMemoryAttachmentStorage } from "./memory";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createS3AttachmentStorage } from "./s3";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createVercelAttachmentStorage } from "./vercel";
 
 export interface AttachmentWrite {

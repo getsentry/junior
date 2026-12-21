@@ -18,7 +18,7 @@ import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/sta
 import {
   clearSlackPendingReactions,
   slackInboundMessageId,
-} from "@/chat/task-execution/slack-work";
+} from "@/chat/ingress/slack-inbound-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 
 export const SLACK_STOP_ACK = "Stopped.";
@@ -120,4 +120,29 @@ export async function handleSlackStop(
     isDM: args.adapter.isDM(args.canonicalSlackThreadId),
   });
   await slackThread.post(SLACK_STOP_ACK);
+}
+
+export async function stopCodeChannelThread(
+  app: Parameters<typeof handleSlackStop>[0],
+  args: {
+    adapter: SlackAdapter;
+    threadId: string;
+    threadStore?: ThreadStore | undefined;
+    request?: StopRequest | undefined;
+    state: StateAdapter;
+  },
+): Promise<void> {
+  const stopped = await stopThread(app, {
+    threadId: args.threadId,
+    threadStore: args.threadStore,
+    message: args.request,
+    state: args.state,
+  });
+  if (stopped.status === "requested") {
+    await clearSlackPendingReactions(app, {
+      getSlackAdapter: () => args.adapter,
+      messages: stopped.pendingMessages,
+      state: args.state,
+    });
+  }
 }

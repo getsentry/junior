@@ -254,6 +254,10 @@ export interface PluginTokenStore {
   currentUser?: PluginUserTokenSlot;
 }
 
+export interface FindAccountHookContext extends PluginContext {
+  handle: string;
+}
+
 export interface SearchUsersHookContext extends PluginContext {
   egress: PluginEgress;
   query: string;

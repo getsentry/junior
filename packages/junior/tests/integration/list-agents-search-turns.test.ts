@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import {
+  PERSON_TEXT,
+  SPARE_STEPS,
+  calls,
+  delegate,
+  executeTool,
+  rootResults,
+  startAgent,
+} from "../fixtures/agent-teams";
+import { useAppContext } from "../fixtures/app-context";
+import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
+import {} from "../fixtures/engine";
+import { seedMcpThread } from "../fixtures/mcp-tools";
+
+const testApp = useAppContext();
+
+const OTHER_ID = "slack:CARCHIVE:1700000000.100000";
+const PERSON_WORK_ID = "slack:CPERSON:1700000000.100000";
+const SUMMARY = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
+
+async function recordOtherWork() {
+  const record = async (
+    threadId: string,
+    title: string,
+    visibility: "private" | "public",
+  ) =>
+    await testApp().stores.threads.recordActivity({
+      threadId,
+      destination: {
+        platform: "slack",
+        teamId: "T123",
+        channelId: threadId.split(":")[1]!,
+      },
+      nowMs: Date.now(),
+      source: "slack",
+      title,
+      visibility,
+    });
+  await record(OTHER_ID, "Launch decision", "public");
+  await storeThreadMetadataFixture(testApp().sql.db(), {
+    threadId: OTHER_ID,
+    summary: SUMMARY,
+    throughSeq: 1,
+  });
+  await record(
+    "slack:CPRIVATE:1700000000.100000",
+    "Launch decision in private",
+    "private",
+  );
+  await seedMcpThread(testApp(), {
+    threadId: PERSON_WORK_ID,
+    email: "alice@example.com",
+    title: "Launch window and the decision log",
+  });
+}
+
+describe("listAgents search", { timeout: 120_000 }, () => {
+  describe("agent-teams:listagents-search", () => {
+    it("finds Conversations that it may read, its team first, then its person's, and bounds a summary", async () => {
+      await recordOtherWork();
+      const { fixture } = await delegate(
+        calls(
+          startAgent({
+            task: "TASK-LAUNCH.",
+            title: "Launch decision follow-up",
+            kind: "thread",
+          }),
+        ),
+        calls(executeTool("listAgents", () => ({ query: "launch decision" }))),
+      );
+      fixture.model.replyIn("TASK-LAUNCH", "Follow-up done.", ...SPARE_STEPS);
+
+      await fixture.webMessage({ text: PERSON_TEXT });
+      await fixture.drain();
+
+      const prompts = fixture.model.agentPrompts();
+      const child: string = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
+      const { agents } = JSON.parse(rootResults(prompts, 2)[0]!);
+      expect(agents).toEqual([
+        expect.objectContaining({
+          relation: "child",
+          thread_id: child,
+          kind: "thread",
+        }),
+        expect.objectContaining({
+          relation: "other",
+          thread_id: PERSON_WORK_ID,
+        }),
+        expect.objectContaining({
+          relation: "other",
+          thread_id: OTHER_ID,
+          excerpt: expect.stringContaining("**launch**"),
+          summary: `${SUMMARY.slice(0, 1_000)}… [${SUMMARY.length - 1_000} more characters cut. Read the conversation with searchThreadEvents.]`,
+          title: "Launch decision",
+          subscribable: expect.objectContaining({
+            identifier: OTHER_ID,
+            suggested_events: ["agent.update"],
+          }),
+        }),
+      ]);
+      expect(agents[0]).not.toHaveProperty("subscribable");
+    });
+  });
+});

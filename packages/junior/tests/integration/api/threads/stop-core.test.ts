@@ -9,10 +9,10 @@ import {
   vi,
 } from "vitest";
 import { stopThreadTurnResponseSchema } from "@/api/schema";
+import { webActorFromUser } from "@/chat/actor";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { stopThreadTree } from "@/threads/session-stop";
@@ -28,7 +28,7 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   createThreadFixture,
   stoppedThreadMessageTexts,

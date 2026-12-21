@@ -156,6 +156,17 @@ describe("the failure reports of a core Turn's steps", () => {
         }),
       }),
     ]);
+    expect(
+      spans.find(
+        (span) =>
+          span.attributes?.["sentry.op"] === "gen_ai.chat" &&
+          span.attributes?.["error.type"] !== undefined,
+      )?.attributes,
+    ).toMatchObject({
+      "app.ai.provider_error.kind": "invalid_request",
+      "app.ai.provider_error.status": 400,
+      "app.ai.provider_error.summary": "Invalid request",
+    });
   });
 
   it("runs each step in an agent.step span under the Turn's agent run span", async () => {
@@ -338,11 +349,6 @@ describe("the wake spans of a core Turn", () => {
       { outcome: "completed", turnId: await harness.inputTurn(first) },
       { outcome: "no_work", turnId: undefined },
     ]);
-    const engines = spans
-      .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
-      .map((span) => span.attributes?.["app.turn.engine"]);
-    expect(engines.length).toBeGreaterThan(1);
-    expect(new Set(engines)).toEqual(new Set(["core"]));
   });
 
   it("marks a wake whose Turn failed failed", async () => {
@@ -460,7 +466,6 @@ describe("the end spans of a core Turn", () => {
       "gen_ai.conversation.id": harness.threadId,
       "app.conversation.root_id": harness.threadId,
       "app.turn.id": turnId,
-      "app.turn.engine": "core",
     };
     const requester = {
       "app.platform": "slack",
@@ -630,7 +635,6 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
-          "app.turn.engine": "core",
           "app.message.id": expect.stringMatching(/^slack-event:/),
         }),
       }),
@@ -640,7 +644,6 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
-          "app.turn.engine": "core",
           "app.ai.outcome": "success",
           "app.ai.tool_call_count": 1,
           "app.ai.tool_error_results": 0,
@@ -678,7 +681,6 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
-          "app.turn.engine": "core",
         }),
       }),
     ]);
@@ -711,7 +713,6 @@ describe("main's log events of a core Turn", () => {
         attributes: expect.objectContaining({
           "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
-          "app.turn.engine": "core",
           "app.conversation.source": "slack",
           "app.inbound.attempt_count": 5,
           "app.inbound.message_id": inputId,

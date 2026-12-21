@@ -5,10 +5,9 @@ import {
   verifyAttachmentUploads,
 } from "@/chat/attachments/uploads";
 import type { User } from "@sentry/junior-plugin-api";
-import type { WebActor } from "@/chat/actor";
+import { webActorFromUser, type WebActor } from "@/chat/actor";
 import {
   acceptsWebMessages,
-  webActorFromUser,
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
   createThreadId,
@@ -16,7 +15,7 @@ import {
 import { webMessageId } from "@/threads/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
-import type { InboundMessageDelivery } from "@/chat/task-execution/inbound-message";
+import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "./read-position";

@@ -18,6 +18,7 @@ import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../fixtures/oauth-callback-after-harness";
+import { signInBrowserCookie } from "../fixtures/oauth-gateway";
 import { EVAL_OAUTH_TOKEN_ENDPOINT } from "../msw/handlers/eval-oauth";
 import { mswServer } from "../msw/server";
 import { resetTestEnv } from "../fixtures/stub-env";
@@ -58,11 +59,17 @@ describe("oauth callback integration", () => {
       app,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-state&code=eval-oauth-code",
+        {
+          headers: {
+            cookie: await signInBrowserCookie(app, "eval-oauth-state"),
+          },
+        },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: app.config.bot.name,
+        callback: "gateway",
         catalog: app.catalog,
         engineCtx: createEngineContext(app),
       },

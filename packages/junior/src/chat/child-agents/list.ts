@@ -4,7 +4,10 @@ import { mapBounded } from "@/fan-out";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as z from "zod";
-import { threadLastTurnOutcomeSql } from "@/threads/sql/status";
+import {
+  threadLastProgressAtSql,
+  threadLastTurnOutcomeSql,
+} from "@/threads/sql/status";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
   threadStatusColumn,
@@ -36,13 +39,12 @@ export async function listChildAgents(
       threadId: juniorThreads.threadId,
       coreWork: hasOpenWorkSql(juniorThreads.threadId),
       workingSince: turnStartedAtSql(juniorThreads.threadId),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      lastProgressAt: threadLastProgressAtSql(juniorThreads),
       kind: juniorThreads.kind,
       lastTurnOutcome: threadLastTurnOutcomeSql(juniorThreads),
       status: threadStatusColumn(juniorThreads),
       stoppedAt: juniorThreads.stoppedAt,
       title: juniorThreads.title,
-      updatedAt: juniorThreads.updatedAt,
     })
     .from(juniorThreads)
     .leftJoin(
@@ -55,11 +57,7 @@ export async function listChildAgents(
         isNotNull(juniorThreads.agentConfig),
       ),
     )
-    .orderBy(
-      desc(
-        sql`coalesce(${juniorThreads.executionUpdatedAt}, ${juniorThreads.updatedAt})`,
-      ),
-    )
+    .orderBy(desc(threadLastProgressAtSql(juniorThreads)))
     .limit(CHILD_AGENT_LIST_LIMIT);
   const children = rows.map((row): ChildAgent => {
     const kind = childThreadKindSchema.parse(row.kind);
@@ -82,7 +80,7 @@ export async function listChildAgents(
       running,
       status: row.status,
       ...(row.title ? { title: row.title } : undefined),
-      updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
+      updatedAtMs: row.lastProgressAt.getTime(),
       ...(row.status === "working" && row.workingSince
         ? { workingSinceMs: row.workingSince.getTime() }
         : undefined),
@@ -207,9 +205,8 @@ async function readParentAgent(
   const [row] = await app.sql
     .db()
     .select({
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      lastProgressAt: threadLastProgressAtSql(juniorThreads),
       status: threadStatusColumn(juniorThreads),
-      updatedAt: juniorThreads.updatedAt,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
@@ -217,7 +214,7 @@ async function readParentAgent(
     row && {
       threadId,
       status: row.status,
-      updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
+      updatedAtMs: row.lastProgressAt.getTime(),
     }
   );
 }

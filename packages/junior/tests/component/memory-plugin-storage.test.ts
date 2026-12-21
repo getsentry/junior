@@ -9,11 +9,8 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrateSchema } from "@/threads/sql/migrations";
-import {
-  createThreadId,
-  recordWebThreadActivity,
-  webActorFromUser,
-} from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";

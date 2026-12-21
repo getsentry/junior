@@ -3,7 +3,7 @@ import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import {
   AGENT_MESSAGE_EVENT_TYPE,

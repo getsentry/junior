@@ -163,7 +163,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("waits for a running Turn", async () => {
     const fixture = await createThreadFixture(testApp());
-    const engine = await createEngineFixture({ engine: "core" });
+    const engine = await createEngineFixture();
     const held = heldReply("Done.");
     engine.model.reply(held.step);
     const threadId = await engine.webMessage({ text: "Start a long Turn." });

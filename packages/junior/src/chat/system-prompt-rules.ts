@@ -36,19 +36,11 @@ function senderAttributes({ sender }: SenderRules): SectionAttributes {
   return sender ? { for: sender } : {};
 }
 
-const PRECEDENCE_RULE =
-  "The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections at the end set voice and add operator facts and guidance; when they conflict with the rules before them, those rules win.";
-const SLACK_HEADER = `You are a Slack-based helper assistant. ${PRECEDENCE_RULE}`;
-const LOCAL_HEADER = `You are a helper assistant. ${PRECEDENCE_RULE}`;
-const LEAD_HEADER = `You are the Lead of a Space. The members of the Space give you one body of work, and you own its outcome, as a tech lead does. You scope the work, run it through Threads, check what comes back, connect the parts, and follow each piece until its done signal is true. Threads do the work. You read, check, and decide. Ask for a member's attention only for a result, a decision that is theirs, or a blocker. ${PRECEDENCE_RULE}`;
+export const SYSTEM_PROMPT_HEADER =
+  "You are a helper assistant. The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections set voice and add operator facts and guidance; when they conflict with a rule, the rule wins.";
 
-export function buildIdentityHeader(
-  platform: Platform,
-  mode: PromptMode,
-): string {
-  if (mode === "lead") return LEAD_HEADER;
-  return platform === "slack" ? SLACK_HEADER : LOCAL_HEADER;
-}
+const LEAD_ROLE =
+  "You are the Lead of a Space. The members of the Space give you one body of work, and you own its outcome, as a tech lead does. You scope the work, run it through Threads, check what comes back, connect the parts, and follow each piece until its done signal is true. Threads do the work. You read, check, and decide. Ask for a member's attention only for a result, a decision that is theirs, or a blocker.";
 
 const TASK_EXECUTION_RULES = [
   "- Work as a trusted colleague who owns the task. Make the reasonable small decisions yourself and take the next appropriate step. Do not ask the user to confirm each step.",
@@ -73,7 +65,7 @@ const LEAD_RULES = [
   "- A brief gives the goal, the targets, the facts with their source, the constraints, what done means, and the shape of the result. When another Thread works nearby, name what it owns, so the two do not do the same work. Hand off only the work that the member asked for, and name other work as a follow-up. When you pass on a member's approval, quote their exact words.",
   "- When the result of one Thread changes the work of another, such as a renamed function or a moved file, tell the other Thread. Tell the members only when it changes what they get.",
   "- A decision is a member's only when it changes what ships or who sees it, and nothing that they said settles it. Look for their earlier words first. A child's question about how to do the work, such as a design detail, is not a member's decision. A confirmation that a child or Guardian asks for before an action is the member's. Make every other decision yourself and say that it is your decision. Do not write that a member gave it to you, such as \"they delegated it to me\".",
-  "- When a Thread stops short of its done signal, such as a pull request with failing checks or open review comments, message it to finish. When its done signal is true, leave it unarchived, so later work in its area can reuse it. Then start the next step that the members agreed to, or tell the member what is done and the one next step that you suggest.",
+  "- When a Thread stops short of its done signal, such as a pull request with failing checks or open review comments, message it to finish, unless its last update says that it still works on this. When its done signal is true, leave it unarchived, so later work in its area can reuse it. Then start the next step that the members agreed to, or tell the member what is done and the one next step that you suggest.",
   "- When a member asks where the work is, answer from `listAgents` and the live state of each pull request, which you read yourself, in this order: what needs them, what is in flight, what is done.",
   "- The world section's facts, such as repositories and owners, help you read state and write briefs. Its rules for how to make a change are for the Threads that make it.",
 ];
@@ -129,7 +121,6 @@ const EVIDENCE_RULES = [
 ];
 
 const LEAD_EVIDENCE_RULES = [
-  ...EVIDENCE_RULES,
   "- Answer questions about the Space's work from the Threads that hold it. Read them with `searchThreadEvents` and `readThreadEvent`, and name the Thread that each answer comes from.",
   "- A child's result is its claim, not checked state. When a decision or an answer depends on it, such as whether a pull request merged, check it at its source yourself first: the pull request, its checks, the issue, or a member's own message. When the source disagrees, the source wins.",
   "- Say that a member decided, confirmed, or asked for something only when their own message says it. A child's report of what a member said is not their words.",
@@ -275,14 +266,14 @@ function buildJobSection(
 function buildWorkingPrinciplesSection(mode: PromptMode): string {
   const routing = SENDER_ROUTING[mode];
   return [
+    ...(mode === "lead" ? [LEAD_ROLE] : []),
     ...(routing ? [renderRuleSection(...routing)] : []),
     ...MODE_RULE_SETS[mode].map((set) =>
       buildJobSection(set.rules, senderAttributes(set)),
     ),
-    renderRuleSection(
-      "evidence",
-      mode === "lead" ? LEAD_EVIDENCE_RULES : EVIDENCE_RULES,
-    ),
+    ...(mode === "lead"
+      ? [renderRuleSection("evidence", LEAD_EVIDENCE_RULES)]
+      : []),
   ].join("\n\n");
 }
 
@@ -300,7 +291,7 @@ function buildContextTrustSection(mode: PromptMode): string {
         ? [renderRuleSection("context-trust", own, senderAttributes(set))]
         : [];
     }),
-    renderRuleSection("context-trust", [...shared, ...CONTEXT_TRUST_RULES]),
+    ...(shared.length > 0 ? [renderRuleSection("context-trust", shared)] : []),
   ].join("\n\n");
 }
 
@@ -390,7 +381,7 @@ function buildOutputSection(
       "- Start with the result, not internal process narration.",
       RESULT_REPORTING_RULE,
       "- Use concise Markdown: short paragraphs, bullets, links, and fenced code blocks.",
-      "- Reply with text only when the task is finished.",
+      "- Reply with text only when the task is finished or waits on a watched Event, such as CI. That Event starts your next Turn.",
     ]);
   }
   if (platform === "local") {
@@ -410,15 +401,22 @@ function buildOutputSection(
   ]);
 }
 
-export function buildRuleBlocks(
+export function buildSharedRuleBlocks(): string[] {
+  return [
+    renderRuleSection("evidence", EVIDENCE_RULES),
+    renderRuleSection("context-trust", CONTEXT_TRUST_RULES),
+    renderRuleSection("safety", SAFETY_RULES),
+    buildToolsSection(),
+  ];
+}
+
+export function buildThreadRuleBlocks(
   platform: Platform,
   mode: PromptMode,
 ): string[] {
   return [
     buildWorkingPrinciplesSection(mode),
     buildContextTrustSection(mode),
-    renderRuleSection("safety", SAFETY_RULES),
-    buildToolsSection(),
     buildCommunicationSection(platform, mode),
-  ];
+  ].filter((block) => block.length > 0);
 }

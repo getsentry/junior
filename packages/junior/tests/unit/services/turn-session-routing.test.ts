@@ -42,7 +42,7 @@ function thread(args: {
     lastActivityAtMs: 1,
     updatedAtMs: 1,
     schemaVersion: 1,
-    execution: { status: "paused" },
+    execution: {},
     ...(args.destination ? { destination: args.destination } : undefined),
     ...(args.parentThreadId
       ? { parentThreadId: args.parentThreadId }
@@ -64,8 +64,6 @@ function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
     getRunMetrics: vi.fn(async () => undefined),
     findSlackDestinationByName: vi.fn(async () => undefined),
     recordActivity: vi.fn(),
-    recordExecution: vi.fn(),
-    failLostExecution: vi.fn(),
     listByActivity: vi.fn(),
     ...overrides,
   };

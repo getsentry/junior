@@ -80,6 +80,7 @@ function routeFixture() {
       events: {
         async publish(event) {
           events.push(event);
+          return { startedWork: false };
         },
       },
       webhookSecret: () => SECRET,

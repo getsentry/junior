@@ -3,7 +3,7 @@ import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { childAgentInput, getChildAgentInputSender } from "./child-input";
 
 const senderActorMetadataSchema = z.object({ actor: actorSchema });

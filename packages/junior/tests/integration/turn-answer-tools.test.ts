@@ -1,6 +1,7 @@
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
 import { juniorThreads } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
@@ -16,12 +17,8 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
-import { defineJuniorPlugins } from "@/app";
 import { useAppContext } from "../fixtures/app-context";
-import { mockGuardianModel } from "../fixtures/guardian-model";
 import { useLogRecords } from "../fixtures/logging";
-import { createTestApp } from "../fixtures/test-app";
-import { ticket, ticketsPlugin } from "../fixtures/tickets-plugin";
 
 const testApp = useAppContext();
 const records = useLogRecords();
@@ -182,6 +179,7 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -219,6 +217,7 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -285,37 +284,6 @@ describe("main's answer tools on core Turns", () => {
       toolName: "noReply",
       isError: false,
     });
-  });
-
-  it("refuses the first `noReply` after the Turn creates an object", async () => {
-    mockGuardianModel(["allow"]);
-    const { context: app } = await createTestApp({
-      plugins: defineJuniorPlugins([ticketsPlugin]),
-    });
-    harness = await createTurnHarness(app, { tools: hostTurnTools(app) });
-    await setModelReplies([
-      call("tickets_file"),
-      call("noReply", {}, "noReply-1"),
-      call("noReply", {}, "noReply-2"),
-    ]);
-    const { turnId } = await harness.send({ text: "File the ticket." });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    const results = (await harness.history()).filter(
-      (message) => message.role === "toolResult",
-    );
-    expect(results).toMatchObject([
-      { toolName: "tickets_file", isError: false },
-      { toolCallId: "noReply-1", isError: true },
-      { toolCallId: "noReply-2", isError: false },
-    ]);
-    expect(JSON.stringify(results[1]?.content)).toContain(
-      `This Turn created [${ticket.title}](${ticket.url}).`,
-    );
   });
 
   it("fails the step when a text stop continues and no prompt message follows the reply", async () => {

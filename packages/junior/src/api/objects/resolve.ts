@@ -20,7 +20,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
 import { credentialContextForActor } from "@/chat/credentials/context";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";

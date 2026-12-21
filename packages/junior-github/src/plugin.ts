@@ -6,7 +6,11 @@ import {
   githubInboxSubjectKinds,
 } from "./inbox-subjects.js";
 import { githubIssueLinks, githubPullRequestLinks } from "./issue-links.js";
-import { linkedGitHubLogin } from "./tool-support/attribution.js";
+import {
+  linkedGitHubLogin,
+  requesterPerson,
+  resolveGitHubRequester,
+} from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 import {
   defineJuniorPlugin,
@@ -20,6 +24,11 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import { findGitHubAccount } from "./webhooks/find-account.js";
+import {
+  GITHUB_PUBLISH_EVENTS_TASK,
+  githubPublishEventsTask,
+} from "./webhooks/publish.js";
 import {
   GITHUB_COMMIT_CHECKS_TASK,
   githubCommitChecksTask,
@@ -217,6 +226,13 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_PUBLISH_EVENTS_TASK]: githubPublishEventsTask({
+        markFeedbackReviewing: async (target) =>
+          await markPullRequestFeedbackReviewing(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            target,
+          ),
+      }),
       [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -558,8 +574,8 @@ export function githubPlugin(
               linkedGitHubLogin(
                 (await ctx.users.readIdentity(identityId))?.user,
               ),
-            findLinkedIdentityIds: async (logins) =>
-              await ctx.users.findLinkedIdentityIds(logins),
+            findIdentityIds: async (logins) =>
+              await ctx.users.findIdentityIds(logins),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
@@ -635,18 +651,10 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_NAME", botName);
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
-        let currentUser;
-        if (ctx.actor) {
-          try {
-            currentUser = (await ctx.users.resolveActor())?.user;
-          } catch {
-            currentUser = undefined;
-          }
-        }
         const actorTrailers = additionalActorCoauthorTrailers({
-          actors: [...(ctx.actor ? [ctx.actor] : []), ...(ctx.actors ?? [])],
+          actors: ctx.actors ?? [],
           botEmail,
-          currentUser,
+          owner: requesterPerson(await resolveGitHubRequester(ctx)),
         });
         ctx.env.set(
           "JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS",
@@ -677,6 +685,12 @@ export function githubPlugin(
         if (message) {
           ctx.permissionDenied(message);
         }
+      },
+      async findAccount(ctx) {
+        return await findGitHubAccount(
+          { appIdEnv, installationIdEnv, privateKeyEnv },
+          ctx,
+        );
       },
       async resolveOAuthAccount(ctx) {
         const [account, verifiedEmails] = await Promise.all([

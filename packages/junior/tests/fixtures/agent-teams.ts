@@ -1,5 +1,5 @@
 import { messageTexts, type AgentPrompt, type AgentStep } from "./ai-gateway";
-import { createEngineFixture, type Engine } from "./engine";
+import { createEngineFixture } from "./engine";
 
 export const THREAD_TS = "1712345.000100";
 export const PERSON_TEXT = "delegate the checks";
@@ -100,13 +100,15 @@ export function resultsIn(prompts: readonly AgentPrompt[], text: string) {
     .flatMap(toolResults);
 }
 
-export async function delegate(
-  options: Engine | Parameters<typeof createEngineFixture>[0],
+export async function delegate(...rootSteps: AgentStep[]) {
+  return await delegateWith({}, ...rootSteps);
+}
+
+export async function delegateWith(
+  options: Parameters<typeof createEngineFixture>[0],
   ...rootSteps: AgentStep[]
 ) {
-  const fixture = await createEngineFixture(
-    typeof options === "string" ? { engine: options } : options,
-  );
+  const fixture = await createEngineFixture(options);
   fixture.model.reply(...rootSteps, "Started.", ...SPARE_STEPS);
   return {
     fixture,

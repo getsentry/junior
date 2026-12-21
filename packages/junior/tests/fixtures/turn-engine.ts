@@ -1,4 +1,6 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -169,6 +171,8 @@ export async function startTurnEngine(
     owner: "worker-a",
     leaseMs: LEASE_MS,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -384,7 +388,7 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
     Promise.resolve({
       definitions: tools,
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     });

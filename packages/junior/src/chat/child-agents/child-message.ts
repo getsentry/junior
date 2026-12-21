@@ -1,7 +1,7 @@
 import type {
   InboundMessageSender,
   InboundMessageSenders,
-} from "@/chat/task-execution/message-sender";
+} from "@/turn-steps/message-sender";
 
 type ChildMessage = {
   inboundMessageId: string;

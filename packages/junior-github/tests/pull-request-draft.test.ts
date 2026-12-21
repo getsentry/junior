@@ -120,7 +120,7 @@ describe("Junior draft step", () => {
     }
   });
 
-  it("asks the requester with one readiness read, shows the ask without reading again, and skips the echo of its own request", async () => {
+  it("asks the requester with one readiness read, shows the ask without reading again, skips the echo of its own request, and does not ask again", async () => {
     const github = draft(CODE_OWNED);
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
@@ -148,7 +148,7 @@ describe("Junior draft step", () => {
       await webhook.handler(
         reviewRequested(github, "Requester", new Date().toISOString()),
       );
-      expect(requests.slice(3)).toEqual(["pull"]);
+      expect(requests.slice(3)).toEqual(["pull", "draft readiness"]);
     } finally {
       await fixture.close();
     }
@@ -184,7 +184,7 @@ describe("Junior draft step", () => {
     {
       github: { requestedReviewers: ["Requester"] },
       name: "it already asks the requester",
-      steps: [],
+      steps: ["mark ready"],
     },
     {
       github: { reviewDecision: "CHANGES_REQUESTED" },
@@ -218,6 +218,11 @@ describe("Junior draft step", () => {
       steps: ["mark ready", "request Requester"],
     },
     { choice: "keep_draft", github: {}, steps: ["request Requester"] },
+    {
+      choice: "keep_draft",
+      github: { requestedReviewers: ["Requester"] },
+      steps: [],
+    },
     { choice: "leave", github: {}, steps: [] },
   ])(
     "when the requester chose $choice, does $steps",

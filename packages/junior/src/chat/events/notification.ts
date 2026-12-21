@@ -15,16 +15,15 @@ import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
 } from "@/chat/state/thread";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
-import type { AppendInboundMessageResult } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
+import { isVerifiedPerson } from "@/chat/events/author-text";
 import { eventGuidance } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { EVENT_AUTHOR_ID, eventBotAuthorId } from "@/chat/events/actor";
-import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { readActorIdentity } from "@/chat/plugins/viewer";
 import { eventAuthorText, type AuthorTrust } from "@/chat/identities/trust";
 import {
   credentialSubjectSchema,
@@ -202,6 +201,7 @@ export function eventBatchMessageMeta(
   | "eventType"
   | "eventWatchId"
   | "events"
+  | "requestText"
   | "reviewItemChanges"
   | "senderIdentityId"
   | "trustedSummary"
@@ -220,8 +220,14 @@ export function eventBatchMessageMeta(
       : reviewItemChanges.length && primary
         ? messageEvent(primary)
         : [];
+  const authorText = primary
+    ? readEventTaskFacts(primary)?.facts.authorText
+    : undefined;
   return {
     eventType: metadata.event.eventType,
+    ...(authorText && isVerifiedPerson(authorText)
+      ? { requestText: authorText.text }
+      : undefined),
     eventNamespace: metadata.event.namespace,
     eventIdentifier: metadata.event.identifier,
     eventObjectType: metadata.event.objectType,
@@ -245,20 +251,26 @@ export function eventBatchMessageMeta(
 function eventMessageAuthor(
   author: AuthorTrust | undefined,
 ): Pick<InboundMessage["input"], "authorId" | "authorIdentityId"> {
-  if (author?.status !== "trusted") {
-    return { authorId: EVENT_AUTHOR_ID, authorIdentityId: SYSTEM_IDENTITY_ID };
+  if (author?.status === "trusted" && !author.identityId) {
+    return { authorId: eventBotAuthorId(author.provider, author.handle) };
   }
-  if (author.identityId) {
-    return { authorId: EVENT_AUTHOR_ID, authorIdentityId: author.identityId };
-  }
-  return { authorId: eventBotAuthorId(author.provider, author.handle) };
+  return { authorId: EVENT_AUTHOR_ID, authorIdentityId: SYSTEM_IDENTITY_ID };
+}
+
+function watchedRequesterIdentityId(
+  subscription: Pick<Watch, "requesterIdentityId">,
+  author: AuthorTrust | undefined,
+): string | undefined {
+  return author?.status === "trusted" && author.text && author.identityId
+    ? author.identityId
+    : subscription.requesterIdentityId;
 }
 
 export function createEventInboundMessage(input: {
   event: EventNotification;
   subscription: Pick<
     Watch,
-    "threadId" | "creator" | "credentialSubject" | "id"
+    "threadId" | "creator" | "credentialSubject" | "id" | "requesterIdentityId"
   >;
   text: string;
   task?: EventTaskFacts;
@@ -266,8 +278,13 @@ export function createEventInboundMessage(input: {
   receivedAtMs?: number;
   status?: string;
 }): InboundMessage {
+  const requesterIdentityId = watchedRequesterIdentityId(
+    input.subscription,
+    input.author,
+  );
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(requesterIdentityId ? { requesterIdentityId } : undefined),
     ...(input.task ? { task: input.task } : undefined),
     ...(input.subscription.credentialSubject
       ? { credentialSubject: input.subscription.credentialSubject }
@@ -320,19 +337,6 @@ export async function addQuietEventNote(
   });
 }
 
-async function authorIsCreator(
-  app: Pick<AppContext, "sql" | "state">,
-  creator: Actor | undefined,
-  author: AuthorTrust | undefined,
-): Promise<boolean> {
-  if (!creator || author?.status !== "trusted" || !author.actor) return false;
-  const [mine, theirs] = await Promise.all([
-    readActorIdentity(app, creator),
-    readActorIdentity(app, author.actor),
-  ]);
-  return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
-}
-
 export async function enqueueEventNotification(
   app: Pick<
     AppContext,
@@ -347,23 +351,14 @@ export async function enqueueEventNotification(
     state?: StateAdapter | undefined;
   },
 ): Promise<AppendInboundMessageResult | { status: "held" }> {
-  const task = {
-    ...eventTaskFacts(
-      app,
-      args.subscription,
-      args.event,
-      args.people,
-      args.doneBy,
-      args.author,
-    ),
-    ...((await authorIsCreator(
-      app,
-      args.subscription.creator?.actor,
-      args.author,
-    ))
-      ? { authorIsCreator: true as const }
-      : undefined),
-  };
+  const task = eventTaskFacts(
+    app,
+    args.subscription,
+    args.event,
+    args.people,
+    args.doneBy,
+    args.author,
+  );
   return await enqueueAutomatedInput(app, {
     message: createEventInboundMessage({
       author: args.author,
@@ -373,6 +368,7 @@ export async function enqueueEventNotification(
         creator: args.subscription.creator,
         credentialSubject: args.subscription.credentialSubject,
         id: args.subscription.id,
+        requesterIdentityId: args.subscription.requesterIdentityId,
       },
       task,
       text: renderTaskInput({

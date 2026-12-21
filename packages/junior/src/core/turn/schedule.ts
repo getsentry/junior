@@ -24,6 +24,15 @@ import { appendTurnHistory } from "@/core/history/write";
 import { stepFactEvents, type StepFact } from "@/core/turn/step-facts";
 import { promptHostEvents, type PromptMessage } from "@/core/prompt/assemble";
 import { publishEndedTurns } from "@/core/turn/ended";
+import {
+  takenInputMessages,
+  writeInputMessages,
+} from "@/core/turn/input-messages";
+import {
+  startsTurn,
+  writeTurnStarted,
+  type TurnStartFacts,
+} from "@/core/turn/started";
 import type { EngineContext } from "@/core/engine-context";
 import {
   findOpenInputKeys,
@@ -135,9 +144,15 @@ export async function placeInputs(
     queueSecret,
     tracer,
     reportTurnEnded,
+    recordTurnsChanged,
   }: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+    | "executor"
+    | "queue"
+    | "queueSecret"
+    | "tracer"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
   >,
   threadId: string,
   rules: PlacementRules,
@@ -159,8 +174,12 @@ export async function placeInputs(
         endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));
+      const applied = await applyPlacement({ executor }, threadId, plan);
+      if (plan.steps.length > 0 || plan.resume) {
+        await recordTurnsChanged({ executor }, threadId);
+      }
       return {
-        ...(await applyPlacement({ executor }, threadId, plan)),
+        ...applied,
         placed: inputs.filter((input) => placedIds.has(input.inputId)),
         wakeDelayMs:
           plan.wakeAtMs === undefined ? undefined : plan.wakeAtMs - nowMs,
@@ -399,19 +418,45 @@ export async function dropUnclaimedInputsWhere(
 }
 
 export async function takeUnreadInputs(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordInputsTaken,
+  }: Pick<EngineContext, "executor" | "recordInputsTaken">,
   claim: TurnLease & { threadId: string },
+  {
+    inputIds,
+    startFacts,
+  }: {
+    inputIds: ReadonlySet<string>;
+    startFacts?: TurnStartFacts | undefined;
+  },
 ): Promise<UnreadInput[] | undefined> {
   return await executor.transaction(() =>
     withThreadEventLock(executor, claim.threadId, async () => {
       if (!(await holdsLease({ executor }, claim))) {
         return undefined;
       }
-      const unread = await findUnreadInputs({ executor }, claim.turnId);
+      const waiting = await findUnreadInputs({ executor }, claim.turnId);
+      const unread = waiting.filter((input) => inputIds.has(input.inputId));
+      const first =
+        unread.length > 0 &&
+        (await startsTurn({ executor }, claim.turnId, waiting));
       await markInputsAttempted(
         { executor },
         unread.map((input) => input.inputId),
       );
+      const messages = startFacts
+        ? takenInputMessages(unread, startFacts.legacyInputMessages)
+        : [];
+      await writeInputMessages(
+        { executor, recordInputsTaken },
+        claim,
+        messages,
+        first,
+      );
+      if (startFacts !== undefined && first) {
+        await writeTurnStarted({ executor }, claim, messages);
+      }
       return unread;
     }),
   );

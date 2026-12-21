@@ -20,7 +20,11 @@ export async function clearWait(
     queue,
     queueSecret,
     tracer,
-  }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
+    recordTurnsChanged,
+  }: Pick<
+    EngineContext,
+    "executor" | "queue" | "queueSecret" | "tracer" | "recordTurnsChanged"
+  >,
   {
     threadId,
     turnId,
@@ -28,9 +32,15 @@ export async function clearWait(
   }: { threadId: string; turnId?: string; reason: string },
 ): Promise<void> {
   const resumed = await executor.transaction(() =>
-    withThreadEventLock(executor, threadId, () =>
-      clearWaitReason({ executor }, { threadId, turnId }, reason),
-    ),
+    withThreadEventLock(executor, threadId, async () => {
+      const cleared = await clearWaitReason(
+        { executor },
+        { threadId, turnId },
+        reason,
+      );
+      if (cleared) await recordTurnsChanged({ executor }, threadId);
+      return cleared;
+    }),
   );
   if (resumed) {
     await publishWake({ queue, queueSecret, tracer }, threadId);
@@ -76,9 +86,15 @@ export async function expireWaits(
     queueSecret,
     tracer,
     reportTurnEnded,
+    recordTurnsChanged,
   }: Pick<
     EngineContext,
-    "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
+    | "executor"
+    | "queue"
+    | "queueSecret"
+    | "tracer"
+    | "reportTurnEnded"
+    | "recordTurnsChanged"
   >,
   threadId: string,
 ): Promise<string[]> {
@@ -92,9 +108,11 @@ export async function expireWaits(
     return [];
   }
   const ended = await executor.transaction(() =>
-    withThreadEventLock(executor, threadId, () =>
-      endExpiredWaits({ executor }, threadId),
-    ),
+    withThreadEventLock(executor, threadId, async () => {
+      const expired = await endExpiredWaits({ executor }, threadId);
+      if (expired.length > 0) await recordTurnsChanged({ executor }, threadId);
+      return expired;
+    }),
   );
   await publishEndedTurns(
     { executor, queue, queueSecret, tracer, reportTurnEnded },

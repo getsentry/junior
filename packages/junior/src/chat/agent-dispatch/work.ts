@@ -3,8 +3,8 @@ import { linkAutomationRunThread } from "@/automations/execution-stats";
 import type { ThreadStore } from "@/threads/store";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { type InboundMessage } from "@/chat/task-execution/inbound-message";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { type InboundMessage } from "@/turn-steps/inbound-message";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,

@@ -48,7 +48,7 @@ event.name:conversation.work.failed
 ```
 
 ```text
-event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued
+event.name:turn.sweep.requeued
 ```
 
 ```text

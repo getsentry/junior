@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
 import type { ThreadTurnFailureCode } from "./history";
 import {
@@ -76,7 +77,9 @@ export async function loadTurnThreadNotes(
         if (data.turnId !== input.turnId) return [];
         foundTurn = true;
       } else if (foundTurn && data.type === "turn_failed") {
-        newestFirst.push(failedTurnNote(data.failureCode, data.eventId));
+        newestFirst.push(
+          failedTurnNote(turnFailureLabels(data).failureCode, data.eventId),
+        );
         if (newestFirst.length === MAX_THREAD_NOTES_PER_TURN) break scan;
       } else if (
         foundTurn &&

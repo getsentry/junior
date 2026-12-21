@@ -255,9 +255,32 @@ const { app } = await createApp({
     // with the saveUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // Slack code channels. Junior can move long work from a public channel
+    // to its own code channel. Needs the `code_channels:manage` scope.
+    "code-channels": true,
   },
 });
 ```
+
+`passive-routing` turns on replies to non-mention messages in threads Junior
+already joined. Leave it unset in production unless you are testing that path.
+
+`code-channels` gives a root Turn in a public Slack channel the
+`openCodeChannel` tool. The tool asks Slack to make a
+[code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
+a new Thread there with the task. Slack posts a card in the origin Slack
+thread. In the code channel, every message goes to that Thread, with no
+mention. Junior posts its replies at the top level. When a person writes in a
+Slack thread there, Junior replies in that thread. A code channel stays
+bound to its Thread when the flag turns off.
+
+When someone mentions Junior at the top level of a public code channel that
+Junior did not make, Junior takes the channel and starts a Thread there. While
+a Turn runs, the channel shows that Junior is working. After the Turn, it
+shows that Junior waits for an answer or is done. When the Thread has pull
+requests, Junior adds a tab for each one, puts their repositories in the
+context bar, and sets the pull request status of the channel.
+`closeCodeChannel` posts a summary and archives the channel.
 
 Child agents are always on: every app gives the model `startAgent`,
 `messageAgent`, `listAgents`, `stopAgent`, and `archiveAgent`.
@@ -310,13 +333,101 @@ tools after that, the turn fails with an execution-limit error.
 
 ## Remote ACP
 
-Every Junior app mounts `GET`, `POST`, and `DELETE /api/acp`. No app option
-enables the route. Configure the dashboard to let ACP clients authenticate with
-Google. The client must support ACP URL elicitation. Junior asks the user to
-enter the verification code shown by the client, then uses the dashboard Google
-sign-in flow. Personal tokens do not grant access to this route.
+Connect an Agent Client Protocol (ACP) client to your Junior deployment.
+The deployment needs [dashboard authentication](#dashboard-auth) with Google.
+Use an account the deployment allows. Personal tokens do not grant ACP access.
 
-ACP stores short-lived connection, authorization, and stream records in the
+Choose the connection your client supports.
+
+- **Streamable HTTP** — If the client supports ACP v1 Streamable HTTP and can
+  show a sign-in URL and code (URL elicitation), set the endpoint to
+  `https://junior.example.com/api/acp`. Replace the host with your deployment
+  host. Open the sign-in link, enter the code, and sign in with Google.
+- **Local command (stdio)** — If the client can start a local process, use
+  [the stdio bridge](#clients-that-only-use-stdio). It handles the HTTP
+  connection and can open the sign-in page for you.
+
+To check the connection, start a session and send a short prompt. If the
+client shows a model picker, expect one entry with the bot name. You can
+select it again. Junior chooses the underlying model.
+
+### Clients that only use stdio
+
+If your client lists Junior in an ACP registry, select it there. Otherwise,
+set the agent command to `npx --yes @sentry/junior acp` or `junior acp` if
+you already have the CLI. For clients with separate fields, use these values.
+
+| Installation                       | Executable                                           | Arguments in order              |
+| ---------------------------------- | ---------------------------------------------------- | ------------------------------- |
+| Node.js with npm                   | `npx`                                                | `--yes`, `@sentry/junior`, `acp` |
+| Junior CLI on your `PATH`          | `junior`                                             | `acp`                           |
+| Source checkout after `pnpm install` | Absolute path to `packages/junior/scripts/junior-acp` | None                            |
+
+On first use, clients with ACP terminal authentication can start setup for
+you. If the client does not offer setup, run `junior acp setup` on the machine
+that runs the agent, then reconnect the client. With npm, use this command.
+
+```sh
+npx --yes @sentry/junior acp setup
+```
+
+Enter your deployment URL, such as `https://junior.example.com`, or the full
+endpoint URL. Use HTTPS except for a local test server. On a desktop, open
+the link on the same computer. Sign in with Google, check the account, and
+select **Connect**. Your browser returns to the bridge on `127.0.0.1`.
+You do not need to type a code.
+
+Over SSH or on a machine without a desktop, enter the code from the client
+or terminal in your browser. To use this method on any machine, run
+`junior acp setup --device-code`. Older deployments also ask for a code.
+
+Junior saves the endpoint in `~/.config/junior/acp-url` after sign-in succeeds.
+To change it, run setup again and reconnect.
+
+To override the saved endpoint for one launch, append `--url` and the full
+endpoint URL to the agent command, or set `JUNIOR_ACP_URL` in the process
+environment. The flag takes priority. The bridge ignores project `.env` files.
+
+If you need to sign in again, look for the link in your client. If the client
+lacks URL elicitation, the bridge opens the sign-in page. For code sign-in,
+look for the code in a desktop notification or `~/.config/junior/acp-bridge.log`.
+Keep this file private.
+
+### Connection reuse
+
+The bridge shares one background process per endpoint across local clients.
+The process stops after 12 idle hours. The next launch uses your saved sign-in.
+After an upgrade, reconnect clients that used the old process.
+
+The bridge saves credentials in a file that only your user can read in
+`~/.config/junior`. If you set `XDG_CONFIG_HOME`, the bridge uses
+`$XDG_CONFIG_HOME/junior` for all its files. Keep these files private.
+
+Junior renews access automatically during use. Each renewal replaces the
+one-hour access credential and the refresh token. Sign in again after 30 days
+without an accepted prompt. Background checks do not extend this period.
+If you signed in before the upgrade, sign in once when the old connection expires.
+
+To revoke access for all local clients that share this endpoint, run
+`junior acp logout`. If you use a different endpoint, run
+`junior acp logout --url https://junior.example.com/api/acp` with its URL.
+The bridge keeps the saved endpoint. To connect again, use your client's
+sign-in command or run `junior acp setup`.
+
+### Protocol support
+
+Every Junior app exposes `GET`, `POST`, and `DELETE` at `/api/acp`. The stdio
+bridge reconnects when a live stream ends during a prompt.
+
+Junior does not support client MCP servers. ACP requires agents to support
+stdio MCP servers, so Junior does not meet that part of ACP. Junior never runs
+a command from a client and does not connect to client HTTP or SSE MCP servers.
+The `junior acp` command removes all `mcpServers` entries, including their
+credentials, before it sends a request to Junior. Direct HTTP clients should
+send an empty `mcpServers` list. Junior ignores entries in that list and does
+not store them.
+
+ACP stores connection, authorization, refresh, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to
 one process. A live SSE request ends at the deployment request limit. A client
@@ -326,37 +437,23 @@ which closes before it delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
-### Clients that only use stdio
+## MCP gateway
 
-Some ACP clients, such as T3 Code, can only start a local command. Use
-`junior acp --url https://<host>/api/acp` as that command, or set
-`JUNIOR_ACP_URL`. The command sends ACP messages from stdin to the remote
-endpoint and writes the replies to stdout. In T3 Code, open Settings, then
-Providers, then ACP Registry. Set the ACP source to "Local command". Set the
-executable path to the command and the arguments to `--url <url>`. In a checkout
-of this repository, use the absolute path of
-`packages/junior/scripts/junior-acp`.
+`createApp({ mcpGateway: { agents } })` turns on the
+[MCP gateway](/operate/mcp-gateway/) at `/api/mcp-gateway`. Each entry of
+`agents` is the name of an agent and its client ID, which must be an `https`
+URL. Only these agents can sign in. The gateway is off when the option is
+unset, and there is no environment variable for it.
 
-The first command starts a background process for that URL. The background
-process keeps one signed-in connection and serves each command through a socket
-in `~/.config/junior`. Thus restarts and clients that start more than one
-command use the same connection. The background process stops after 12 hours
-with no commands. When a command finds a background process that runs different
-Junior code, it stops that process and starts a new one. Thus after you update
-Junior, the next command uses the new version. Clients that use the old process
-lose their connection.
-
-When a request needs sign-in and the client supports URL elicitation, the client
-shows the sign-in request. When it does not, the command opens the sign-in page
-in your browser and shows the verification code in a desktop notification. It
-also writes the code to `~/.config/junior/acp-bridge.log`. The command keeps the
-signed-in connection in `~/.config/junior`, in a file that only your user can
-read. The connection is valid for 24 hours. When a live stream ends during a
-request, the command opens it again, and a prompt in progress continues on the
-new stream.
-
-`passive-routing` turns on replies to non-mention messages in threads Junior
-already joined. Leave it unset in production unless you are testing that path.
+```ts title="server.ts"
+const { app } = await createApp({
+  mcpGateway: {
+    agents: {
+      "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+    },
+  },
+});
+```
 
 ## Allowed domains
 

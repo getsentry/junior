@@ -7,7 +7,7 @@ import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { slackDisplayText } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { throwApiError } from "@/api/http";
 import { findUnreadInputsWhere } from "@/core/turn/inbox";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
@@ -19,7 +19,7 @@ import {
 } from "./schema/pending-messages";
 import { createThreadAccessReader, type ThreadAccessReader } from "./access";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
-import { getWebAuthorization } from "@/threads/web-authorization";
+import { listWebAuthorizations } from "@/threads/web-authorization";
 import {
   legacyWebMailboxMetadataSchema,
   type LegacyWebMailboxMetadata,
@@ -197,16 +197,27 @@ async function attachPendingMentions(
   );
 }
 
-async function findViewerWebAuthorization(
+async function findViewerWebAuthorizations(
   app: Pick<AppContext, "state">,
   threadId: string,
   viewer: User,
 ) {
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
-  const authorizations = await Promise.all(
-    actorIds.map((actorId) => getWebAuthorization(app, { actorId, threadId })),
+  const byActor = await Promise.all(
+    actorIds.map((actorId) =>
+      listWebAuthorizations(app, { actorId, threadId }),
+    ),
   );
-  return authorizations.find((authorization) => authorization !== undefined);
+  return [
+    ...new Map(
+      byActor
+        .flat()
+        .map((authorization) => [
+          authorization.authorizationUrl,
+          authorization,
+        ]),
+    ).values(),
+  ];
 }
 
 export async function readThreadPendingMessages(
@@ -225,10 +236,10 @@ export async function readThreadPendingMessages(
 
   const canExposePayload = access.canViewPrivateContent;
   const isParticipant = access.isParticipant;
-  const authorization =
+  const authorizations =
     isParticipant && options.viewer
-      ? await findViewerWebAuthorization(app, threadId, options.viewer)
-      : undefined;
+      ? await findViewerWebAuthorizations(app, threadId, options.viewer)
+      : [];
 
   const pendingMessages = compat__personInputMessages(
     threadId,
@@ -253,15 +264,7 @@ export async function readThreadPendingMessages(
   );
 
   return {
-    ...(authorization
-      ? {
-          authorization: {
-            authorizationUrl: authorization.authorizationUrl,
-            completionText: authorization.completionText,
-            label: authorization.label,
-          },
-        }
-      : undefined),
+    ...(authorizations.length > 0 ? { authorizations } : undefined),
     threadId,
     generatedAt: new Date().toISOString(),
     messages,

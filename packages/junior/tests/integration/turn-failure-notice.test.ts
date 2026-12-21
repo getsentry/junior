@@ -32,11 +32,7 @@ function timeCall(id: string) {
 async function failureNotices(harness: TurnHarness) {
   return (await harness.events())
     .map((event) => event.data)
-    .filter(
-      (data) =>
-        data.type === "message" &&
-        data.messageId.endsWith(":assistant:failure"),
-    );
+    .filter((data) => data.type === "message" && data.noticeKind === "failure");
 }
 
 describe("a failed core Turn's notice", () => {

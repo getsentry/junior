@@ -371,7 +371,12 @@ export async function readAutomationExecutionByThreadId(
     threadId: string;
   },
 ): Promise<
-  | { kind: AutomationExecutionType; automationId: string; runId: string }
+  | {
+      kind: AutomationExecutionType;
+      automationId: string;
+      fromOutside: boolean;
+      runId: string;
+    }
   | undefined
 > {
   const [row] = await app.sql
@@ -379,6 +384,7 @@ export async function readAutomationExecutionByThreadId(
     .select({
       kind: juniorAutomations.kind,
       automationId: juniorAutomationRuns.automationId,
+      fromOutside: juniorAutomationRuns.fromOutside,
       runId: juniorAutomationRuns.id,
     })
     .from(juniorAutomationRuns)

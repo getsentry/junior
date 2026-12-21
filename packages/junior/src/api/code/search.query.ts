@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import {
   and,
   asc,
@@ -104,37 +105,38 @@ export async function readCodeChangeSearchFromSql(
         ),
       ),
   );
-  const rows = await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('statement_timeout', ${String(CODE_CHANGE_SEARCH_TIMEOUT_MS)}, true)`,
-    );
-    return await tx
-      .select({
-        number: juniorCodeChanges.number,
-        provider: juniorCodeChanges.provider,
-        repository: juniorCodeRepositories.name,
-        state: juniorCodeChanges.state,
-        title: juniorCodeChanges.title,
-      })
-      .from(juniorCodeChanges)
-      .innerJoin(
-        juniorCodeRepositories,
-        eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
-      )
-      .where(
-        and(matches, inArray(juniorCodeChanges.provider, providers), visible),
-      )
-      .orderBy(
-        ...(number
-          ? [desc(sql`${juniorCodeChanges.number}::text = ${number}`)]
-          : []),
-        desc(
-          sql`coalesce(${juniorCodeChanges.lastActivityAt}, ${juniorCodeChanges.openedAt})`,
-        ),
-        asc(juniorCodeChanges.id),
-      )
-      .limit(CODE_CHANGE_SEARCH_LIMIT);
-  });
+  const rows = await withStatementTimeout(
+    db,
+    CODE_CHANGE_SEARCH_TIMEOUT_MS,
+    async (tx) => {
+      return await tx
+        .select({
+          number: juniorCodeChanges.number,
+          provider: juniorCodeChanges.provider,
+          repository: juniorCodeRepositories.name,
+          state: juniorCodeChanges.state,
+          title: juniorCodeChanges.title,
+        })
+        .from(juniorCodeChanges)
+        .innerJoin(
+          juniorCodeRepositories,
+          eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
+        )
+        .where(
+          and(matches, inArray(juniorCodeChanges.provider, providers), visible),
+        )
+        .orderBy(
+          ...(number
+            ? [desc(sql`${juniorCodeChanges.number}::text = ${number}`)]
+            : []),
+          desc(
+            sql`coalesce(${juniorCodeChanges.lastActivityAt}, ${juniorCodeChanges.openedAt})`,
+          ),
+          asc(juniorCodeChanges.id),
+        )
+        .limit(CODE_CHANGE_SEARCH_LIMIT);
+    },
+  );
   return rows.flatMap(({ provider, ...row }) => {
     const url = codeChangeUrl(app, { ...row, provider });
     return url ? [{ ...row, url }] : [];

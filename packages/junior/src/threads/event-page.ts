@@ -455,6 +455,21 @@ export async function readThreadEventPageAfter(
   };
 }
 
+export function cutThreadEventPage<Item extends { seq: number }>(
+  page: { events: readonly ThreadReportEvent[]; nextSeq?: number },
+  afterSeq: number,
+  items: readonly Item[],
+  limit: number,
+): { items: Item[]; seq: number; hasMore: boolean } {
+  const sent = items.slice(0, limit);
+  const cut = items.length > sent.length;
+  return {
+    items: sent,
+    seq: cut ? sent.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    hasMore: cut || page.nextSeq !== undefined,
+  };
+}
+
 export async function readThreadLastEventSeq(
   executor: JuniorSqlDatabase,
   threadId: string,

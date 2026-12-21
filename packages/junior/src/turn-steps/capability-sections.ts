@@ -33,7 +33,8 @@ export function capabilitySectionsFragment(
       },
       { timeoutMs: CAPABILITY_SECTIONS_TIMEOUT_MS },
     ),
-    enabled: (ctx) => ctx.inputs.length > 0,
+    enabled: ({ inputs, turn }) =>
+      inputs.length > 0 || turn.resumedFrom.length > 0,
     format: (sections, { history }) => {
       const update = systemSectionsUpdate(history, sections, 0);
       if (!update) {

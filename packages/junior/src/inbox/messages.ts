@@ -3,10 +3,10 @@ import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
+import { webActorFromUser } from "@/chat/actor";
 import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
@@ -16,7 +16,7 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
@@ -244,8 +244,10 @@ async function sendOne(
       return;
     }
   }
+  const requesterIdentityId = await args.authorIdentityId();
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(requesterIdentityId ? { requesterIdentityId } : undefined),
     event: {
       eventKey: key,
       eventType: `inbox_item.${args.change.kind}`,

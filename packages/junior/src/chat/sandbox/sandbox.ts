@@ -94,6 +94,7 @@ export interface SandboxAccess {
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
   switchWorkspace(workspace: Workspace, signal?: AbortSignal): Promise<void>;
+  recordWorkState(): Promise<void>;
   close(): void;
 }
 
@@ -809,6 +810,7 @@ export function createSandbox(
     sandboxRef() {
       return runtime.sandboxRef();
     },
+    recordWorkState: runtime.recordWorkState,
     close() {
       runtime.close();
     },

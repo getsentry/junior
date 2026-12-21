@@ -15,7 +15,7 @@ import {
 } from "../../../components/layout/DashboardChrome";
 import { PaneDestinations } from "../../../inbox/PaneDestinations";
 import { cn, dashboardInteractiveTextClass } from "../../../styles";
-import { MOBILE_LAYOUT_QUERY } from "../../../layoutMedia";
+import { isDesktopLayout, subscribeToLayout } from "../../../layoutMedia";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 import { NAV_PAGES } from "../../../navPages";
 
@@ -62,13 +62,11 @@ export function DashboardHeader(props: {
   useEffect(() => {
     if (!props.mobileNavigationOpen) return;
 
-    const mobile = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const closeWhenDesktop = () => {
-      if (!mobile.matches) onOpenChangeRef.current(false);
+      if (isDesktopLayout()) onOpenChangeRef.current(false);
     };
     closeWhenDesktop();
-    mobile.addEventListener("change", closeWhenDesktop);
-    return () => mobile.removeEventListener("change", closeWhenDesktop);
+    return subscribeToLayout(closeWhenDesktop);
   }, [props.mobileNavigationOpen]);
 
   return (

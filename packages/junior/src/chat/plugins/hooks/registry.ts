@@ -6,6 +6,7 @@ import type { AppContext } from "@/app/context-types";
 import {
   coreRegistrations,
   isCoreRegistrationName,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/plugins/core-registrations";
 
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
@@ -66,19 +67,6 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
   }
 }
 
-export function unlistedGuardianTools(
-  registrations: readonly PluginRegistration[],
-  provider: string,
-  listed: readonly string[],
-): string[] {
-  const names = new Set(listed);
-  const plugin = registrations.find(
-    (candidate) => candidate.manifest.name === provider,
-  );
-  return Object.keys(plugin?.hooks?.guardian?.tools ?? {}).filter(
-    (tool) => !names.has(tool),
-  );
-}
 export function getRegistrations(
   app: Pick<
     AppContext,

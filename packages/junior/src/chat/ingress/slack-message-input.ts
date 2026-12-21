@@ -22,13 +22,13 @@ import {
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import {
   appendAndEnqueueInboundMessage,
   isInboundMessageSaved,
-} from "@/chat/task-execution/store";
+} from "@/turn-steps/inbound-append";
 import type { AppContext } from "@/app/context-types";
 import { writeThreadTitle } from "@/turn-steps/turn-end-tasks";
 

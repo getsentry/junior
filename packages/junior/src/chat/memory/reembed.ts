@@ -13,7 +13,8 @@ import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
 } from "@/db/schema/memory";
-import { refreshEmbeddings } from "@/db/embeddings";
+import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
@@ -64,10 +65,7 @@ async function listMissingVectors(args: {
     )
     .orderBy(asc(juniorMemoryMemories.id))
     .limit(args.limit);
-  return await args.db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('statement_timeout', ${String(args.timeoutMs)}, true)`,
-    );
+  return await withStatementTimeout(args.db, args.timeoutMs, async (tx) => {
     return await tx
       .select({
         content: juniorMemoryMemories.content,
@@ -85,9 +83,9 @@ export async function reembedMemories(args: {
   deadlineMs: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
-}): Promise<number> {
+}): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
-  const refresh = await refreshEmbeddings<{
+  return await refreshEmbeddings<{
     content: string;
     id: string;
     text: string;
@@ -143,5 +141,4 @@ export async function reembedMemories(args: {
         });
     },
   });
-  return refresh.embedded;
 }

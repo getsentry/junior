@@ -1,3 +1,4 @@
+import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 
@@ -212,6 +213,19 @@ export function createSlackActor(
     throw new Error("Slack actor requires team and user ids");
   }
   return actor;
+}
+
+export function webActorFromUser(
+  user: Pick<User, "displayName" | "email" | "id">,
+  profile?: { userName?: string | undefined },
+): WebActor {
+  return {
+    platform: "web",
+    userId: user.id,
+    email: user.email.trim().toLowerCase(),
+    ...(user.displayName ? { fullName: user.displayName } : undefined),
+    ...(profile?.userName ? { userName: profile.userName } : undefined),
+  };
 }
 
 export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {

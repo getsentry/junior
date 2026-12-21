@@ -12,6 +12,8 @@ enum UITestEnvironment: String, CaseIterable {
   case shots = "JUNIOR_IOS_SHOTS"
   /// `portrait` or `landscape`.
   case orientation = "JUNIOR_IOS_ORIENTATION"
+  /// The pose of the iPhone Duo hinge: `closed`, `book`, or `open`.
+  case hinge = "JUNIOR_IOS_HINGE"
 
   var value: String? { ProcessInfo.processInfo.environment[rawValue] }
 }

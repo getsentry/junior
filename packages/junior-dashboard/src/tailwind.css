@@ -347,10 +347,25 @@
 @custom-variant tall (@media (min-height: 62.5rem));
 
 /* Desktop and mobile layouts. Width alone treats landscape phones as
-   desktop, so short windows below 64rem stay mobile. Keep in sync with
+   desktop, so short windows below 64rem stay mobile. A foldable in book
+   pose has two viewport segments and gets the desktop layout. Browsers
+   without viewport segments cannot negate that feature, so `max-md` reads
+   the root attribute from `splitViewport.ts`. Keep in sync with
    `client/layoutMedia.ts`. */
-@custom-variant md (@media (width >= 48rem) and ((width >= 64rem) or (height >= 30rem)));
-@custom-variant max-md (@media (width < 48rem) or ((width < 64rem) and (height < 30rem)));
+@custom-variant md {
+  @media (width >= 48rem) and ((width >= 64rem) or (height >= 30rem)),
+    (horizontal-viewport-segments: 2) {
+    @slot;
+  }
+}
+@custom-variant max-md {
+  @media (width < 48rem) or ((width < 64rem) and (height < 30rem)) {
+    &:where(:root:not([data-split-viewport]) *) {
+      @slot;
+    }
+  }
+}
+@custom-variant split (@media (horizontal-viewport-segments: 2));
 
 @layer base {
   :root {

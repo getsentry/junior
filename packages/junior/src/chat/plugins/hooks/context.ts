@@ -5,6 +5,7 @@ import type {
   PluginRegistration,
   UserPromptContext,
 } from "@sentry/junior-plugin-api";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
 import type { SetSpanAttributes } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
