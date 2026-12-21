@@ -952,7 +952,6 @@ describe("createApp option groups", () => {
     expect(config.trust).toEqual({
       allowedBotUserIds: [],
       allowedDomains: [],
-      organizationDomains: [],
     });
   });
 });

@@ -86,7 +86,7 @@ function designSandbox(
   if (!proposals.some(({ tool }) => tool.name === "bash")) return undefined;
   return sandboxFacts(
     app.plugins.map((plugin) => plugin.manifest),
-    facts?.organizationDomains ?? app.config.trust.organizationDomains,
+    facts?.allowedDomains ?? app.config.trust.allowedDomains,
   );
 }
 

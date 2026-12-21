@@ -11,7 +11,7 @@ describeThread(
   "Guardian Thread: an Automation that checks the pipelines every evening",
   {
     facts: {
-      organizationDomains: ["acme.example"],
+      allowedDomains: ["acme.example"],
       privateRepos: ["acme/infra"],
       workspaceRepos: ["acme/atlas", "acme/infra"],
     },

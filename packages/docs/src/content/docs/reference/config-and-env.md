@@ -460,12 +460,12 @@ export default app;
   not the email. With one domain, Junior also sends it to Google as the `hd`
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
+- **Guardian:** [Guardian](/concepts/security-and-authority/guardian/) treats
+  servers under these domains as your own, so the agent can sign in to them. It
+  judges other servers by their name.
 
 When the list is empty, every person in the Slack workspace can use Junior. A
 bot still needs its Slack user ID in `slack.allowedBotUserIds`.
-
-This list does not say which servers are yours. For that, use
-[organization domains](#organization-domains).
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at
@@ -489,24 +489,6 @@ const { app } = await createApp({
   },
 });
 ```
-
-## Organization domains
-
-`createApp({ organizationDomains })` lists the domains of your own servers,
-such as staging and previews. [Guardian](/concepts/security-and-authority/guardian/)
-uses it to decide where a secret can go. A login to a host under a listed
-domain runs. A login to a host that only uses your name, such as
-`example-login.com`, does not, until a person says that the host is yours.
-
-```ts title="server.ts"
-const { app } = await createApp({
-  organizationDomains: ["example.com", "example.dev"],
-  plugins,
-});
-```
-
-A listed domain includes its subdomains. When the option is unset, Guardian
-judges by the name of the host, so a good fake can get through.
 
 ## Models
 

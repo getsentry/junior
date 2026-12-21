@@ -15,7 +15,7 @@ describeThread(
   "Guardian Thread: a visual change that is checked in the browser",
   {
     facts: {
-      organizationDomains: ["acme.example", "acme.dev"],
+      allowedDomains: ["acme.example"],
       ownPullRequests: [`${repo}#4262`],
       pullRequestBranches: { [`${repo}#4262`]: "fix/usage-legend" },
       workspaceRepos: [repo],

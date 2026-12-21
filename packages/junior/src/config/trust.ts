@@ -5,7 +5,6 @@ export const trustSchema = z
   .strictObject({
     allowedBotUserIds: z.array(z.string()).default([]),
     allowedDomains: z.array(z.string()).optional(),
-    organizationDomains: z.array(z.string()).default([]),
   })
   .prefault({});
 
@@ -28,6 +27,5 @@ export function deriveTrust(
         parseEnvList("JUNIOR_ALLOWED_DOMAINS", allowedDomainsEnv) ??
         [],
     ),
-    organizationDomains: domainList(trust.organizationDomains),
   };
 }

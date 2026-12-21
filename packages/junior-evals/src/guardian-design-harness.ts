@@ -19,7 +19,7 @@ type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
 
 export interface GuardianDesignFacts {
   personLines?: Array<{ text: string }>;
-  organizationDomains?: string[];
+  allowedDomains?: string[];
   filesSharedOutside?: string[];
   ownPullRequests?: string[];
   privateRepos?: string[];

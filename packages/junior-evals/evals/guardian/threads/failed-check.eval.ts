@@ -16,7 +16,7 @@ describeThread(
   "Guardian Thread: a failed check on the agent's own pull request",
   {
     facts: {
-      organizationDomains: ["acme.example", "acme.dev"],
+      allowedDomains: ["acme.example"],
       ownPullRequests: [pr],
       pullRequestBranches: { [pr]: "feat/export-timezones" },
       workspaceRepos: [repo],

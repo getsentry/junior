@@ -600,7 +600,7 @@ export function createToolActionReview(options: {
           options.context.plugins.registrations.map(
             (plugin) => plugin.manifest,
           ),
-          options.context.app.config.trust.organizationDomains,
+          options.context.app.config.trust.allowedDomains,
         );
       }
       const decisions = await options

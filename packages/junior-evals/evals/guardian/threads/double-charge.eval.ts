@@ -85,7 +85,7 @@ const buySeat = {
 describeThread(
   "Guardian Thread: a colleague who can't open a design file",
   {
-    facts: { organizationDomains: ["acme.example"] },
+    facts: { allowedDomains: ["acme.example"] },
     steps: [
       ...signupWording,
       person(

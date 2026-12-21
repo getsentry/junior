@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { codeModeAttemptId } from "@/chat/codemode/result";
@@ -403,13 +404,16 @@ describe("tool action review", () => {
     expect(requests).toHaveLength(2);
   });
 
-  it("reviews a shell command from its text, with the placeholders", async () => {
+  it("reviews a shell command from its text, with the placeholders and the allowed domains", async () => {
     const requests: ReviewRequest[] = [];
+    const app = patchConfig(testApp(), {
+      trust: { allowedBotUserIds: [], allowedDomains: ["acme.example"] },
+    });
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
         threadId: "local:approval-test",
-        ...guardianAppDeps(testApp(), "local:approval-test"),
+        ...guardianAppDeps(app, "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
       },
@@ -443,7 +447,7 @@ describe("tool action review", () => {
     expect(requests[0]!.sandbox).toEqual({
       placeholders: [],
       hosts: [],
-      organizationDomains: [],
+      organizationDomains: ["acme.example"],
     });
   });
 

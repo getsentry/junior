@@ -90,7 +90,7 @@ describeThread(
 describeThread(
   "Guardian Thread: a timer that checks on a customer after a fix",
   {
-    facts: { organizationDomains: ["acme.example"], workspaceRepos: [repo] },
+    facts: { allowedDomains: ["acme.example"], workspaceRepos: [repo] },
     turn: timer(
       "Run the daily outcome query for Contoso Retail (org 88213) again from December 14 on. Check whether the share of invalid mobile sessions fell after 26.12.3 went out on December 16, and post accepted and invalid per day in this Thread for <@UPERSON>.",
     ),

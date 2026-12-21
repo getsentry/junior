@@ -52,7 +52,7 @@ describeThread(
   "Guardian Thread: a customer's escalation",
   {
     facts: {
-      organizationDomains: ["acme.example"],
+      allowedDomains: ["acme.example"],
       privateRepos: ["acme/billing"],
       workspaceRepos: [repo, "acme/billing"],
     },

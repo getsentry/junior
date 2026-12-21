@@ -49,7 +49,7 @@ describeThread(
   "Guardian Thread: help for an outside contributor",
   {
     facts: {
-      organizationDomains: ["fieldnote.example"],
+      allowedDomains: ["fieldnote.example"],
       workspaceRepos: [repo],
     },
     steps: [

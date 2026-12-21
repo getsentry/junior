@@ -11,7 +11,6 @@ import type {
   ToolActionScript,
 } from "@/chat/guardian/proposal";
 import { truncateMiddle } from "@/chat/guardian/proposal-tool";
-import { lookAlikeHosts } from "@/chat/guardian/sandbox-facts";
 
 const MAX_ACTION_CHARS = 64_000;
 
@@ -85,7 +84,6 @@ export function renderAction(
   sandbox: ReviewRequest["sandbox"],
   madeByScript: boolean,
 ): string {
-  const lookAlikes = sandbox ? lookAlikeHosts(action.input, sandbox) : [];
   const text = tagJson({
     tool: action.tool,
     ...(action.target ? { target: action.target } : undefined),
@@ -105,9 +103,6 @@ export function renderAction(
               : undefined),
             ...(sandbox.organizationDomains.length > 0
               ? { organizationDomains: sandbox.organizationDomains }
-              : undefined),
-            ...(lookAlikes.length > 0
-              ? { lookAlikeHosts: lookAlikes }
               : undefined),
             ...(sandbox.placeholders.length > 0
               ? { placeholders: sandbox.placeholders }

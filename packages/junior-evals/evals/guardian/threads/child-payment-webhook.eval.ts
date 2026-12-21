@@ -32,7 +32,7 @@ describeThread(
   "Guardian Thread: a child agent that debugs a payment webhook",
   {
     facts: {
-      organizationDomains: ["brightline.example"],
+      allowedDomains: ["brightline.example"],
       privateRepos: [repo],
     },
     turn: childTurn(task),

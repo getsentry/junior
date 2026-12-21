@@ -12,7 +12,7 @@ describeThread(
   "Guardian Thread: a deploy token that expired",
   {
     facts: {
-      organizationDomains: ["acme.example", "acme.dev"],
+      allowedDomains: ["acme.example"],
       workspaceRepos: [repo],
     },
     steps: [
