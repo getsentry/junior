@@ -6,11 +6,7 @@ import {
   ALWAYS_REVIEWED_TOOLS,
   type GuardianBatch,
 } from "@/chat/guardian/gate";
-import type {
-  Guardian,
-  Review,
-  ReviewRequest,
-} from "@/chat/guardian/guardian";
+import type { Guardian, Review, ReviewRequest } from "@/chat/guardian/guardian";
 import {
   guardianPluginFacts,
   type GuardianDestinationFact,
