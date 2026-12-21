@@ -592,9 +592,9 @@ describe("cache warming gap segments", () => {
         hits: 1,
         savedUsd: close(write - read),
         warmupCostUsd: close(read),
-        oracleSavingsUsd: close(3 * (write - 2.1 * read)),
+        oracleSavingsUsd: close(3 * (write - 2 * read)),
         unwarmedIdlePeriods: 1,
-        unwarmedOracleSavingsUsd: close(write - 2.1 * read),
+        unwarmedOracleSavingsUsd: close(write - 2 * read),
       });
     } finally {
       await state.delete("junior:cache_warming:gaps:user:1:none");
