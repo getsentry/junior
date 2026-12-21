@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.360.0
+
+### New Features ✨
+
+- (ci) Fail CI when the always-on prompt leaves its token budget by @BYK with @sentry-junior in [#5956](https://github.com/getsentry/junior/pull/5956)
+- (cli) Check skill findability in junior check by @BYK with @sentry-junior in [#5964](https://github.com/getsentry/junior/pull/5964)
+- (mcp-gateway) Give other agents Junior's tools, accounts, and skills by @dcramer with @claude in [#5985](https://github.com/getsentry/junior/pull/5985)
+- (models) Add Claude Opus 5.6 to the AI Gateway model overrides by @dcramer with @sentry-junior in [#5989](https://github.com/getsentry/junior/pull/5989)
+- (sandbox) Record uncommitted and unpushed work at wake end by @BYK with @sentry-junior in [#5946](https://github.com/getsentry/junior/pull/5946)
+
+### Bug Fixes 🐛
+
+#### GitHub
+
+- Recognize employees and start no work for outsiders by @dcramer with @claude in [#5984](https://github.com/getsentry/junior/pull/5984)
+- Mark a Junior draft ready when its requester is already asked by @BYK with @sentry-junior in [#5973](https://github.com/getsentry/junior/pull/5973)
+
+#### MCP
+
+- Send each MCP provider its own sign-in link by @vbonnet with @claude in [#5945](https://github.com/getsentry/junior/pull/5945)
+- Wait for a sign-in that a plugin tool's own MCP call needs by @vbonnet and @thomasjiangcy with @claude and @sentry-junior in [#5936](https://github.com/getsentry/junior/pull/5936)
+
+#### Prompt
+
+- Send per-Thread capability sections after the shared block by @BYK with @sentry-junior in [#5966](https://github.com/getsentry/junior/pull/5966)
+- Fold the current capability sections into the system prompt by @BYK with @sentry-junior in [#5965](https://github.com/getsentry/junior/pull/5965)
+- Share one cached system block across Thread kinds by @BYK with @sentry-junior in [#5963](https://github.com/getsentry/junior/pull/5963)
+
+#### Turns
+
+- Write the Turn end and notices outside compat, derive answered inputs by @thomasjiangcy with @sentry-junior in [#5913](https://github.com/getsentry/junior/pull/5913)
+- Record turn_started when the Turn takes its inputs by @thomasjiangcy with @sentry-junior in [#5911](https://github.com/getsentry/junior/pull/5911)
+
+#### Other
+
+- (acp) Save a session's Thread on its first prompt by @markatsentry with @sentry-junior in [#5950](https://github.com/getsentry/junior/pull/5950)
+- (agents) Name the live Watch in a still-working child's update by @BYK with @sentry-junior in [#5958](https://github.com/getsentry/junior/pull/5958)
+- (cache-warming) Price a warmup at one cache read by @BYK with @sentry-junior in [#5972](https://github.com/getsentry/junior/pull/5972)
+- (delivery) Bind a sent reply's Slack thread in the outbox's commit by @thomasjiangcy with @sentry-junior in [#5962](https://github.com/getsentry/junior/pull/5962)
+- (evals) Write history fixture rows like a real Turn by @BYK with @sentry-junior in [#5975](https://github.com/getsentry/junior/pull/5975)
+- (sign-in) Send MCP sign-in through the auth gate, one web card per provider by @thomasjiangcy with @sentry-junior in [#5953](https://github.com/getsentry/junior/pull/5953)
+- (threads) Keep main-era Turns out of the derived thread context cursor by @thomasjiangcy with @sentry-junior in [#5979](https://github.com/getsentry/junior/pull/5979)
+- (tools) Steer bash toward batched scripts and foreground runs by @BYK with @sentry-junior in [#5957](https://github.com/getsentry/junior/pull/5957)
+
+### Documentation 📚
+
+- (telemetry) Sum model spend over gen_ai.chat spans by @BYK with @sentry-junior in [#5981](https://github.com/getsentry/junior/pull/5981)
+
+### Internal Changes 🔧
+
+#### Turns
+
+- Thin turn_started, store core failure codes, bump detail in commitStep by @thomasjiangcy with @sentry-junior in [#5968](https://github.com/getsentry/junior/pull/5968)
+- Core writes input Messages and their projection in the take by @thomasjiangcy with @sentry-junior in [#5960](https://github.com/getsentry/junior/pull/5960)
+- Drop the compat prefix from held inputs, Slack backfill and failed-input context by @thomasjiangcy with @sentry-junior in [#5881](https://github.com/getsentry/junior/pull/5881)
+
+#### Other
+
+- (acp) Back off idle SSE polls and skip unchanged stream reads by @markatsentry with @sentry-junior in [#5949](https://github.com/getsentry/junior/pull/5949)
+- (dashboard) Center the HTML page frame after it fits its page by @BYK with @sentry-junior in [#5967](https://github.com/getsentry/junior/pull/5967)
+- (db) Drop junior_threads.execution_status and execution_updated_at by @thomasjiangcy with @sentry-junior in [#5928](https://github.com/getsentry/junior/pull/5928)
+- (delivery) Give reply Messages a delivery owner and store their source seq by @thomasjiangcy with @sentry-junior in [#5969](https://github.com/getsentry/junior/pull/5969)
+- (mcp-gateway) Cut most of the gateway's ties to Junior's harness by @dcramer with @claude in [#5986](https://github.com/getsentry/junior/pull/5986)
+- (memory) Vacuum the memory tables after 1,000 changed rows by @BYK with @sentry-junior in [#5980](https://github.com/getsentry/junior/pull/5980)
+- (threads) Strip unknown fields when reading stored Messages by @thomasjiangcy with @sentry-junior in [#5974](https://github.com/getsentry/junior/pull/5974)
+
 ## 0.359.0
 
 ### New Features ✨
