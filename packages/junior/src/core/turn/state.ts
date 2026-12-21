@@ -576,11 +576,13 @@ export async function commitStep(
       if (!wait && outcome === "completed") {
         await recordTurnEnd({ executor }, turn);
       }
-      if (wait) {
-        const cancelled = await cancelOlderWaits({ executor }, turn, wait);
-        await recordTurnsChanged({ executor }, turn.threadId);
-        return { cancelled };
-      }
+      const cancelled = wait
+        ? await cancelOlderWaits({ executor }, turn, wait)
+        : undefined;
+      await recordTurnsChanged({ executor }, turn.threadId, {
+        stepCommitted: true,
+      });
+      if (cancelled) return { cancelled };
       return outcome === "waiting" ? "continue" : outcome;
     }),
   );

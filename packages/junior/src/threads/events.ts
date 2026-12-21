@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import {
   artifactCommentsSchema,
   type ArtifactComments,
@@ -543,10 +544,7 @@ function reportEventData(
         type: "turn_lifecycle",
         turnId: data.turnId,
         state: "failed",
-        failureCode: data.failureCode,
-        ...(data.failureReason
-          ? { failureReason: data.failureReason }
-          : undefined),
+        ...turnFailureLabels(data),
         ...(eventId ? { eventId } : undefined),
         ...(sentryEventUrl ? { sentryEventUrl } : undefined),
       };

@@ -19,7 +19,7 @@ import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { createProviderError } from "@/chat/services/provider-error";
 import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 
 export const CONTEXT_COMPACTION_PROMPT_NAME = "junior.context_compaction";
 
@@ -101,7 +101,7 @@ export async function buildAgentModelRequest(
     // oxlint-disable-next-line typescript/no-unsafe-assignment
     model,
     context: {
-      ...foldLeadingSystemMessages(
+      ...foldCurrentSystemMessage(
         leading ? getSystemMessageText(leading) : "",
         await agent.convertToLlm(transformed),
       ),

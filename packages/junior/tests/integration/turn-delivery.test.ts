@@ -277,7 +277,7 @@ describe("Turn delivery", () => {
       {
         type: "turn_failed",
         turnId,
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
         failureReason: "invalid_request",
         eventId: turn.failureEventId,
       },

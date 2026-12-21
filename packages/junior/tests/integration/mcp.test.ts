@@ -319,6 +319,31 @@ describe("MCP", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("model-prompt:thread-sections-after-shared-block", () => {
+    it("sends the same shared system block from Threads with different active MCP catalogs", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
+      fixture.model.reply(DONE, searchCi, DONE, DONE);
+      await fixture.mention({ text: "Hello.", ts: "1712346.000100" });
+      await fixture.drain();
+      await fixture.mention({ text: "Connect CI.", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.advanceTime(10 * 60);
+      await fixture.mention({
+        text: "Which pipelines?",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const [plain, , , connected] = fixture.model.agentPrompts();
+      const ACTIVE = "<provider>ci</provider>";
+      expect(plain!.system).not.toContain(ACTIVE);
+      expect(connected!.systemBlocks[1]).toContain(ACTIVE);
+      expect(connected!.systemBlocks[0]).toBe(plain!.systemBlocks[0]);
+    });
+  });
+
   describe("tools-guardian:call-mcp-connects-provider", () => {
     it("connects the provider of a tool that is not active, and runs the call", async () => {
       serveCiMcp();

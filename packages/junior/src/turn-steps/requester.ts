@@ -23,7 +23,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import { inputSource } from "./input-source";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageId } from "./input-message";
 
 export function isInstructionInput(source: Source): boolean {
   return isPersonSource(source) || source.kind === "local";
@@ -156,7 +156,7 @@ export async function findTurnRequester(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
   const inputs = rows.map(({ inputId, ...row }) => ({
     ...row,
-    messageId: compat__personMessageId({ inputId, payload: row.payload }),
+    messageId: inputMessageId({ inputId, payload: row.payload }),
     payload: turnInputPayloadSchema.parse(row.payload),
     source: inputSource(row.source),
   }));

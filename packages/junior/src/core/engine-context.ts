@@ -27,6 +27,17 @@ export type RecordTurnEnd = (
 export type RecordTurnsChanged = (
   ctx: { executor: JuniorSqlDatabase },
   threadId: string,
+  change?: { stepCommitted: true },
+) => Promise<void>;
+
+export type RecordInputsTaken = (
+  ctx: { executor: JuniorSqlDatabase },
+  taken: {
+    threadId: string;
+    messageIds: readonly string[];
+    firstOfTurn: boolean;
+    actorIdentityId: string | null;
+  },
 ) => Promise<void>;
 
 export type EngineLogEvent =
@@ -60,5 +71,6 @@ export interface EngineContext {
   reportTurnEnded?: ReportTurnEnded;
   recordTurnEnd: RecordTurnEnd;
   recordTurnsChanged: RecordTurnsChanged;
+  recordInputsTaken: RecordInputsTaken;
   queueSecret: string | undefined;
 }

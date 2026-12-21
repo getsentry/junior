@@ -11,15 +11,15 @@ import {
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
 import { isNoticeMessageId } from "@/delivery/turn-notices";
-import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
-import { compat__isPersonMessageId } from "./compat__message-id";
+import { findFailedUnreadInputs } from "@/core/turn/inbox";
+import { inputMessageId, isPersonMessageId } from "./input-message";
 import { readsFirstTurnInputs } from "./requester";
 
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "sql" | "state" | "stores">;
   },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
@@ -32,10 +32,20 @@ async function loadThreadContext(
     conversation: thread,
     threadId: turn.threadId,
   });
-  const failed = await compat__markFailedTurnMessages(
-    deps,
-    turn.threadId,
-    thread,
+  const failed = new Set(
+    (await findFailedUnreadInputs(deps, turn.threadId)).map(inputMessageId),
+  );
+  thread.messages = thread.messages.map((message) =>
+    failed.has(message.id)
+      ? {
+          ...message,
+          meta: {
+            ...message.meta,
+            replied: false,
+            skippedReason: "reply failed",
+          },
+        }
+      : message,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
@@ -45,8 +55,7 @@ async function loadThreadContext(
       .map((message) => message.id)
       .filter(
         (id) =>
-          (compat__isPersonMessageId(id) && !failed.has(id)) ||
-          isNoticeMessageId(id),
+          (isPersonMessageId(id) && !failed.has(id)) || isNoticeMessageId(id),
       ),
     hasHistory: history.length > 0,
     turnId: turn.turnId,
@@ -55,7 +64,7 @@ async function loadThreadContext(
 
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "sql" | "state" | "stores">;
   },
   botName: string,
 ) {

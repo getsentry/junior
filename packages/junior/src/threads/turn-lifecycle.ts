@@ -4,15 +4,6 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import { turnStartedKey } from "@/core/turn/started";
 
-export interface StartThreadTurnInput {
-  threadId: string;
-  createdAtMs: number;
-  inputMessageIds: string[];
-  surface: "slack" | "api" | "scheduler" | "internal";
-  threadContextThroughSeq?: number | undefined;
-  turnId: string;
-}
-
 interface TurnStart {
   seq: number;
   startedAtMs: number;

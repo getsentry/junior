@@ -1,4 +1,5 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
@@ -263,6 +264,7 @@ export async function createTurnHarness(
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
     recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql, app },
       app.config.bot,

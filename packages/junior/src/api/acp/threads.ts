@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
@@ -262,7 +263,10 @@ export function createAcpThreads(
             status: "completed",
           };
         } else if (data.type === "turn_failed" && data.turnId === turnId) {
-          terminal = { failureCode: data.failureCode, status: "failed" };
+          terminal = {
+            failureCode: turnFailureLabels(data).failureCode,
+            status: "failed",
+          };
         }
       }
       const turnPage: TurnPage = { cursor, messages };

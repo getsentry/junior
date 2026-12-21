@@ -26,10 +26,10 @@ describe("Prompt blocks", { timeout: 30_000 }, () => {
 
       const system = fixture.model.agentPrompts()[0]!.system;
       const sections = [
-        "You are a Slack-based helper assistant.",
-        "when they conflict with the rules before them, those rules win.",
-        "# Identity",
+        "You are a helper assistant.",
+        "when they conflict with a rule, the rule wins.",
         "# Personality",
+        "# This Thread",
         "<plugin-system-context>",
         GUIDANCE,
       ].map((marker) => system.indexOf(marker));

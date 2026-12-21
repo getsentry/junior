@@ -1,7 +1,7 @@
 import { describe, expect } from "vitest";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
-import { completedToolCalls } from "@junior-evals/fixture/results";
+import { completedToolCalls, toolCallsOf } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
 describe("Coding File Tools", () => {
@@ -87,6 +87,28 @@ describe("Coding File Tools", () => {
         ],
       }),
     );
+  });
+
+  test("when a question needs several workspace files, read them in one script", async ({
+    run,
+  }) => {
+    const files = [
+      "project/src/alerts.ts",
+      "project/src/config.ts",
+      "project/src/work-object.ts",
+      "project/docs/operations.md",
+    ];
+    const conversation = await run(
+      slackMention(
+        `/coding-workspace-fixture Give me one line on what each of these files does:\n${files.join("\n")}`,
+      ),
+    );
+
+    expect(
+      ["bash", "readFile"].flatMap((name) => toolCallsOf(name, conversation))
+        .length,
+    ).toBeLessThan(files.length);
+    expect(conversation.replies).toHaveLength(1);
   });
 
   test("when a coding request requires architecture reasoning, give a concrete recommendation", async ({

@@ -287,7 +287,7 @@ describe("child agent results", { timeout: 120_000 }, () => {
       ];
       expect(updates).toEqual([
         expect.stringMatching(
-          /^<agent-message [^]*\nWAITING-TEXT\n<\/agent-message>$/,
+          /^<agent-message [^]*It still works on this and acts on the Events of its Watch "Timer"\.[^]*\nWAITING-TEXT\n<\/agent-message>$/,
         ),
         expect.stringMatching(
           /^<agent-result [^>]*status="done"[^]*\nWOKE-FINAL\n<\/agent-result>$/,

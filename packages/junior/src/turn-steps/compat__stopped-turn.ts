@@ -8,10 +8,8 @@ import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
-import { compat__inputMessageEvent } from "./compat__inputs-read";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageEvent, inputMessageId } from "./input-message";
 import type { HostEngineContext } from "./engine-context";
-import { inputSource } from "./input-source";
 
 export async function compat__writeStoppedTurn(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -47,8 +45,8 @@ export async function compat__writeStoppedTurn(
   }
   const turnId = `compat_stopped_${first.inputId}`;
   const nowMs = Date.now();
-  const messages = rows.map((row, index) => {
-    const message = compat__inputMessageEvent(row, index === 0);
+  const messages = rows.map((row) => {
+    const message = inputMessageEvent(row);
     return {
       ...message,
       data: {
@@ -70,11 +68,7 @@ export async function compat__writeStoppedTurn(
         data: {
           type: "turn_started" as const,
           turnId,
-          inputMessageIds: rows.map(compat__personMessageId),
-          surface:
-            inputSource(first.source).kind === "slack"
-              ? ("slack" as const)
-              : ("api" as const),
+          inputMessageIds: rows.map(inputMessageId),
         },
       },
       {
@@ -87,11 +81,7 @@ export async function compat__writeStoppedTurn(
         },
       },
     ]);
-    await recordInputParticipants(
-      executor,
-      threadId,
-      rows.map(compat__personMessageId),
-    );
+    await recordInputParticipants(executor, threadId, rows.map(inputMessageId));
   });
 }
 

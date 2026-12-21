@@ -46,7 +46,12 @@ function missingBaselineError(event: MessageEvent): Error {
   );
 }
 
-const TURN_REPLY_MESSAGE_ID = /^(.+):assistant:(?:\d{1,9}|failure)$/;
+const LEGACY_REPLY_MESSAGE_ID = /^(.+):assistant:(?:\d{1,9}|failure)$/;
+
+function legacyAnsweredTurnId(event: MessageEvent): string | undefined {
+  if (event.data.type !== "message" || event.turnId) return undefined;
+  return LEGACY_REPLY_MESSAGE_ID.exec(event.data.messageId)?.[1];
+}
 
 export function projectThreadMessages(
   history: Pick<MessageHistory, "events" | "historyFromSeq">,
@@ -67,11 +72,8 @@ export function projectThreadMessages(
       continue;
     }
     if (!isMessageEvent(event)) continue;
-    const answeredTurnId =
-      event.data.type === "message"
-        ? TURN_REPLY_MESSAGE_ID.exec(event.data.messageId)?.[1]
-        : undefined;
-    if (answeredTurnId) answeredTurns.add(answeredTurnId);
+    const legacyTurnId = legacyAnsweredTurnId(event);
+    if (legacyTurnId) answeredTurns.add(legacyTurnId);
     const data = event.data;
     const current = byId.get(data.messageId);
 

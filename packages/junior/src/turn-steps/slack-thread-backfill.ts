@@ -3,9 +3,9 @@ import type { BotConfig } from "@/chat/config";
 import type { Message } from "chat";
 import { asc, eq } from "drizzle-orm";
 import {
-  appendThreadMessages,
   hydrateThreadMessages,
   persistThreadMessageWindow,
+  toStoredThreadMessage,
 } from "@/threads/messages";
 import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
@@ -20,7 +20,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageId } from "./input-message";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { readsFirstTurnInputs } from "./requester";
@@ -75,7 +75,7 @@ async function firstSlackInput(
     : undefined;
 }
 
-export async function compat__seedSlackThreadMessages(
+export async function seedSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
@@ -92,7 +92,7 @@ export async function compat__seedSlackThreadMessages(
 
   const thread = coerceThreadState(undefined);
   await hydrateThreadMessages(app, { conversation: thread, threadId });
-  const inputIds = new Set(inputs.map(compat__personMessageId));
+  const inputIds = new Set(inputs.map(inputMessageId));
   if (
     thread.historyFromSeq !== undefined ||
     thread.messages.some((message) => !inputIds.has(message.id))
@@ -126,20 +126,27 @@ export async function compat__seedSlackThreadMessages(
           );
     },
   });
-  thread.messages = seeded.filter(
+  const before = seeded.filter(
     (message) =>
       message.createdAtMs < firstSentAtMs ||
       (message.createdAtMs === firstSentAtMs &&
         firstTs !== undefined &&
         message.id < firstTs),
   );
-  await appendThreadMessages(app.stores.events, {
-    conversation: thread,
+  await app.stores.events.append(
     threadId,
-  });
+    before.map((message) => {
+      const { createdAtMs, ...stored } = toStoredThreadMessage(message);
+      return {
+        idempotencyKey: `message:${stored.messageId}`,
+        createdAtMs,
+        data: { type: "message" as const, ...stored },
+      };
+    }),
+  );
 }
 
-export async function compat__trimSlackThreadMessages(
+export async function trimSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
   bot: Pick<
     BotConfig,
@@ -157,7 +164,7 @@ export async function compat__trimSlackThreadMessages(
   }
   await hydrateThreadMessages(app, { conversation: thread, threadId });
   const trimmed = await trimThreadMessages(thread, bot, () =>
-    loadThreadContextTrimFloor(app, threadId),
+    loadThreadContextTrimFloor(app, { threadId, turnId: turn.turnId }),
   );
   if (trimmed && thread.historyFromSeq !== undefined) {
     await persistThreadMessageWindow(app, {
