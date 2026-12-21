@@ -2,7 +2,6 @@ import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import type { ThreadMessage } from "@/chat/state/thread";
 import type { ThreadAuthor } from "@/threads/message-meta";
-import type { MailboxTurnInput } from "@/turn-steps/mailbox-turn";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 export function webThreadMessage(
@@ -31,15 +30,4 @@ export function webThreadMessage(
       trustedAuthor: true,
     },
   };
-}
-
-export function webTurnInputMessages(
-  batch: readonly Pick<MailboxTurnInput, "author" | "message">[],
-): ThreadMessage[] {
-  return batch.map((entry, index) => {
-    const message = webThreadMessage(entry.message, entry.author);
-    return index === 0
-      ? { ...message, meta: { ...message.meta, replied: false } }
-      : message;
-  });
 }
