@@ -52,7 +52,7 @@ describe("tool action review", () => {
       await expect(action).rejects.toThrow(
         decision === "ask"
           ? "ask for that confirmation now, the way your instructions say to ask."
-          : "If the reason is missing or withheld authorization",
+          : "no approval makes it run, so do not ask for one",
       );
     }
   });
@@ -375,27 +375,32 @@ describe("tool action review", () => {
       onDecision: vi.fn(async () => undefined),
     });
 
-    await reviewToolAction(
-      "tool-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "review",
-        resolveApprovalMetadata: async () => ({
-          serverHints: { readOnlyHint: false },
-          name: "mcp__notes__update_page",
-          source: { description: "Notes", id: "notes" },
+    const connected = {
+      serverHints: { readOnlyHint: false },
+      name: "mcp__notes__update_page",
+      source: { description: "Notes", id: "notes" },
+    };
+    const notYetConnected = undefined;
+    for (const metadata of [connected, notYetConnected]) {
+      await reviewToolAction(
+        "tool-call",
+        "callMcpTool",
+        definition({
+          approvalMode: "review",
+          resolveApprovalMetadata: async () => metadata,
         }),
-      }),
-      { tool_name: "mcp__notes__update_page", arguments: {} },
-      actionReview,
-    );
+        { tool_name: "mcp__notes__update_page", arguments: {} },
+        actionReview,
+      );
 
-    expect(requests[0]!.actions[0]!).toMatchObject({
-      target: {
-        ref: "notes",
-        audience: "internal",
-      },
-    });
+      expect(requests.at(-1)!.actions[0]!).toMatchObject({
+        target: {
+          ref: "notes",
+          audience: "internal",
+        },
+      });
+    }
+    expect(requests).toHaveLength(2);
   });
 
   it("reviews a shell command from its text, with the placeholders", async () => {
@@ -435,7 +440,11 @@ describe("tool action review", () => {
     expect(requests[0]!.actions[0]!).toMatchObject({
       tool: "bash",
     });
-    expect(requests[0]!.sandbox).toEqual({ placeholders: [], hosts: [] });
+    expect(requests[0]!.sandbox).toEqual({
+      placeholders: [],
+      hosts: [],
+      organizationDomains: [],
+    });
   });
 
   it("reviews the tools that have no approval mode but hand work on", async () => {
