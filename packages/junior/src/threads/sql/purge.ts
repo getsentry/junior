@@ -25,6 +25,7 @@ import {
 } from "@/inbox/owner";
 import { alias, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
 import { inboxItemAddedByAnyAutomation } from "@/inbox/access";
@@ -268,33 +269,34 @@ export async function selectExpiredRoots(
         ),
       ),
     );
-  return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('statement_timeout', ${String(EXPIRED_ROOTS_STATEMENT_TIMEOUT_MS)}, true)`,
-    );
-    return await tx
-      .with(expiredTrees)
-      .select({
-        threadId: expiredTrees.threadId,
-        visibility: expiredTrees.visibility,
-      })
-      .from(expiredTrees)
-      .where(
-        and(
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(node)
-              .where(
-                and(eq(treeRootId(node), expiredTrees.threadId), nodeHasWork),
-              ),
+  return await withStatementTimeout(
+    db,
+    EXPIRED_ROOTS_STATEMENT_TIMEOUT_MS,
+    async (tx) => {
+      return await tx
+        .with(expiredTrees)
+        .select({
+          threadId: expiredTrees.threadId,
+          visibility: expiredTrees.visibility,
+        })
+        .from(expiredTrees)
+        .where(
+          and(
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(node)
+                .where(
+                  and(eq(treeRootId(node), expiredTrees.threadId), nodeHasWork),
+                ),
+            ),
+            notInArray(expiredTrees.threadId, forkReadRoots),
           ),
-          notInArray(expiredTrees.threadId, forkReadRoots),
-        ),
-      )
-      .orderBy(asc(expiredTrees.lastActivityAt), asc(expiredTrees.threadId))
-      .limit(Math.max(0, args.limit));
-  });
+        )
+        .orderBy(asc(expiredTrees.lastActivityAt), asc(expiredTrees.threadId))
+        .limit(Math.max(0, args.limit));
+    },
+  );
 }
 
 export async function purgeThreadTree(
