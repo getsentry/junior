@@ -117,6 +117,49 @@ function serveDemoMcp() {
   );
 }
 
+async function runEventTurn(
+  fixture: Awaited<ReturnType<typeof createEngineFixture>>,
+) {
+  fixture.model.replyIn("TASK-SPLIT", askOwner("child"), ...SPARE_STEPS);
+  fixture.model.reply(
+    "Watching.",
+    calls(
+      { name: "demo_owner", arguments: { task: "event" } },
+      {
+        name: "searchMcpTools",
+        arguments: { provider: "demo", intent: "ping" },
+      },
+    ),
+    calls({ name: "bash", arguments: { command: "true" } }),
+    calls(
+      {
+        name: "callMcpTool",
+        arguments: { tool_name: "mcp__demo__ping", arguments: {} },
+      },
+      startAgent({ task: "TASK-SPLIT." }),
+    ),
+    ...SPARE_STEPS,
+  );
+  await fixture.mention({ text: "watch the change", ts: THREAD_TS });
+  await fixture.drain();
+  await fixture.watch({
+    threadId: fixture.threadId(THREAD_TS),
+    events: ["change.comment.created"],
+    expiresAtMs: Date.now() + 3_600_000,
+    identifier: CHANGE,
+    intent: "Maintain the change.",
+    label: "Demo change 1",
+    namespace: "demo",
+    resourceType: "change",
+  });
+
+  await fixture.pluginRoute(EVENT_ROUTE, {});
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+  await fixture.drain();
+  await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+  await fixture.drain();
+}
+
 describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
   it("is the Trusted author of the Event, in its MCP calls, its commands, and a child agent that it starts", async () => {
     owners.length = 0;
@@ -133,44 +176,7 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
       linked: { handle: "reviewer", provider: "demo", subjectId: "2002" },
       slackUserId: "U456",
     });
-    fixture.model.replyIn("TASK-SPLIT", askOwner("child"), ...SPARE_STEPS);
-    fixture.model.reply(
-      "Watching.",
-      calls(
-        { name: "demo_owner", arguments: { task: "event" } },
-        {
-          name: "searchMcpTools",
-          arguments: { provider: "demo", intent: "ping" },
-        },
-      ),
-      calls({ name: "bash", arguments: { command: "true" } }),
-      calls(
-        {
-          name: "callMcpTool",
-          arguments: { tool_name: "mcp__demo__ping", arguments: {} },
-        },
-        startAgent({ task: "TASK-SPLIT." }),
-      ),
-      ...SPARE_STEPS,
-    );
-    await fixture.mention({ text: "watch the change", ts: THREAD_TS });
-    await fixture.drain();
-    await fixture.watch({
-      threadId: fixture.threadId(THREAD_TS),
-      events: ["change.comment.created"],
-      expiresAtMs: Date.now() + 3_600_000,
-      identifier: CHANGE,
-      intent: "Maintain the change.",
-      label: "Demo change 1",
-      namespace: "demo",
-      resourceType: "change",
-    });
-
-    await fixture.pluginRoute(EVENT_ROUTE, {});
-    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-    await fixture.drain();
-    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-    await fixture.drain();
+    await runEventTurn(fixture);
 
     expect(
       owners.map(({ task, owner }) => ({
@@ -182,6 +188,26 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
       { task: "command", email: "reviewer@example.com" },
       { task: "mcp", email: "reviewer@example.com" },
       { task: "child", email: "reviewer@example.com" },
+    ]);
+  });
+
+  it("is nobody when the Event author is not verified, not the person who started the Thread", async () => {
+    owners.length = 0;
+    serveDemoMcp();
+    const fixture = await createEngineFixture({
+      plugins: [changePlugin],
+    });
+    await seedLinkedPerson(testApp(), {
+      email: "starter@example.com",
+      slackUserId: TEST_USER_ID,
+    });
+    await runEventTurn(fixture);
+
+    expect(owners).toEqual([
+      { task: "event", owner: undefined },
+      { task: "command", owner: undefined },
+      { task: "mcp", owner: undefined },
+      { task: "child", owner: undefined },
     ]);
   });
 });

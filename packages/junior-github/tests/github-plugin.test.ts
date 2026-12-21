@@ -2275,7 +2275,7 @@ Conversation: \`local:test:old-conversation\`
       resolveActor: async () => linkedRequester,
     },
     {
-      name: "the root Actor of a system Turn",
+      name: "the Work owner of a system Turn",
       actor: { platform: "system", name: "event" },
       workOwner: { kind: "person" as const, ...linkedRequester },
     },
