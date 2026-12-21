@@ -75,7 +75,7 @@ const ADMIN_EMAIL = "admin@example.com";
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
-const WEB_VIEWER_EMAIL = "alice@example.com";
+export const WEB_VIEWER_EMAIL = "alice@example.com";
 export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 const IDLE_TIMEOUT_MS = 10_000;
 

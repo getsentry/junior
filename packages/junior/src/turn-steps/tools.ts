@@ -301,16 +301,7 @@ async function turnTools(
   const pluginHookRunner = createPluginHookRunner(deps.app, {
     actor: requester.requester.payload.actor,
     actors: () => instructionActors(requester.inputs.map(inputProvenance)),
-    resolveActorIdentity: async () => {
-      const identityId = requester.requester.actorIdentityId;
-      return identityId
-        ? await readIdentityByIdFromSql(
-            deps.app,
-            deps.executor.db(),
-            identityId,
-          )
-        : undefined;
-    },
+    requesterIdentityId: requester.requester.requesterIdentityId,
     toolRun: {
       threadId: turn.threadId,
       models: deps.app.config.bot,

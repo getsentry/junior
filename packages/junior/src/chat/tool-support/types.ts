@@ -100,6 +100,7 @@ interface BaseToolRuntimeContext {
     | (() => Promise<{ identity: Identity; user?: User } | undefined>)
     | undefined;
   source: Source;
+  requesterIdentityId?: string | undefined;
   watchCreator?: WatchCreator | undefined;
   surface?: AgentTurnSurface;
   userText?: string;

@@ -403,6 +403,7 @@ export const pluginEventDeclarationSchema = z
       .optional(),
     phrase: z.string().trim().min(1).max(80).optional(),
     coveredBy: z.array(eventTypeSchema).min(1).optional(),
+    feedback: z.literal(true).optional(),
   })
   .strict();
 
@@ -589,6 +590,7 @@ export const eventInputSchema = z
       .optional(),
     people: z.array(eventPersonSchema).max(20).optional(),
     author: eventAuthorSchema.optional(),
+    openedBy: eventAuthorSchema.optional(),
   })
   .strict();
 
@@ -601,9 +603,13 @@ export const eventSchema = eventInputSchema.extend({
 
 export type Event = z.output<typeof eventSchema>;
 
+export interface PublishResult {
+  startedWork: boolean;
+}
+
 export interface EventPublisher {
   hasMatch?(events: EventInput[]): Promise<boolean>;
-  publish(event: EventInput): Promise<void>;
+  publish(event: EventInput): Promise<PublishResult>;
   neededMatchKeys?(input: {
     data?: EventData;
     eventTypes: string[];

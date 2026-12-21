@@ -425,6 +425,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `disabledTools(ctx)`     | Return a reason for each tool that the current Turn cannot use, keyed by plugin-local tool name.                                                                                                                               |
 | `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                                                              |
 | `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person.                                   |
+| `findAccount(ctx)`       | Return the provider account of the exact login `ctx.handle`, with the `verifiedEmails` that the provider verified for it in your organization. Junior asks when it meets an account that no person linked. |
 | `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result.                                      |
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
@@ -987,12 +988,30 @@ Your plugin reports facts, and Junior decides trust:
   shows each part once.
 
 Junior trusts the author with the same check as `dispatchForIdentity`, or when
-`trusted` is set. A trusted person is the author of the Event's message in a
-watch. The author's `text` is never an instruction: the watch or event
-automation gives the job, and the text is context for it, shown with the same
-author name and ID as that author's messages. For any other author, Junior
-says that it could not verify the account. Leave `author` out when no person
-wrote the Event, such as a check result.
+`trusted` is set. In a watch, the `text` of a trusted person is their request.
+The text of a bot, and all text in an event automation, is context for the job.
+For any other author, Junior says that it could not verify the account. Leave
+`author` out when no person wrote the Event, such as a check result.
+
+People do not have to link their account when your plugin has a `findAccount`
+hook. When Junior meets an account that no person linked, it asks the hook for
+the emails that the provider verified, and links the account to the current
+Slack member with one of these emails on the allowed domains. Junior does this
+for an Event author and for the logins that you give to
+`ctx.users.findIdentityIds`. Never return an email that a person can set
+without proof, such as a commit email.
+
+Set `feedback: true` in the declaration of each event type that carries a
+person's feedback, such as a comment or a review. Junior then drops the Event
+when its author is missing or not trusted. `ctx.events.publish(event)` returns
+`{ startedWork }`. When your plugin shows that it saw the feedback, such as
+with a reaction, do it only after `startedWork` is `true`.
+
+When an Event is about an item that somebody opened, such as a new issue, set
+`openedBy` to that account, in the same shape as `author`. When Junior cannot
+trust it, an event automation runs without its creator's credentials, and the
+Work owner has `fromOutside: true`. Your plugin must then refuse to write to
+that person.
 
 ## Validate
 
