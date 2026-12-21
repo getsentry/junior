@@ -991,12 +991,21 @@ Your plugin reports facts, and Junior decides trust:
   shows each part once.
 
 Junior trusts the author with the same check as `dispatchForIdentity`, or when
-`trusted` is set. A trusted person is the author of the Event's message in a
-watch. The author's `text` is never an instruction: the watch or event
-automation gives the job, and the text is context for it, shown with the same
-author name and ID as that author's messages. For any other author, Junior
-says that it could not verify the account. Leave `author` out when no person
-wrote the Event, such as a check result.
+`trusted` is set. In a watch, the `text` of a trusted person is their request.
+The text of a bot, and all text in an event automation, is context for the job.
+For any other author, Junior says that it could not verify the account. Leave
+`author` out when no person wrote the Event, such as a check result.
+
+Set `feedback: true` in the declaration of each event type that carries a
+person's feedback, such as a comment or a review. Junior then drops the Event
+when its author is missing or not trusted. Before your plugin shows that it saw
+the feedback, such as with a reaction, ask `ctx.events.acceptsAuthor(event)`.
+
+When an Event is about an item that somebody opened, such as a new issue, set
+`openedBy` to that account, in the same shape as `author`. When Junior cannot
+trust it, an event automation runs without its creator's credentials, and the
+Work owner has `fromOutside: true`. Your plugin must then refuse to write to
+that person.
 
 ## Validate
 
