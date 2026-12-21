@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { createWebSource } from "@sentry/junior-plugin-api";
 import { createApp, type JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context-types";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
@@ -15,33 +14,25 @@ import {
   estimateModelTextTokens,
   estimateTextTokens,
 } from "@/chat/services/token-estimate";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
-import { effectiveToolExposure, planToolExposure } from "@/chat/tool-exposure";
-import {
-  searchCatalogTools,
-  summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
 import {
   renderRerankPrompt,
   rerankSearchCandidates,
 } from "@/chat/tool-support/catalog-search-rerank";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import {
+  buildCapabilityPool,
+  capabilityEntry,
+  createCapabilityRanker,
+  type CapabilityEntry,
+} from "@/cli/capability-pool";
 import { mapBounded } from "@/fan-out";
 import { initSentry } from "@/instrumentation";
 import { rankSearchMatches } from "@/search/match-ranking";
-import { turnBehavior } from "@/threads/kind-behavior";
 import * as z from "zod";
 
-type EntryKind = "skill" | "tool" | "mcp";
-
-interface PoolEntry {
-  id: string;
-  key: string;
-  kind: EntryKind;
+interface PoolEntry extends CapabilityEntry {
   hint: string;
-  definition: AnyToolDefinition;
 }
 
 const caseSetSchema = z.enum([
@@ -88,7 +79,6 @@ function emptyCallStats(): CallStats {
   return { ms: [], costUsd: [], promptTokens: [], fallbacks: 0 };
 }
 
-const THREAD_ID = "local:eval:pool-recall";
 const CANDIDATE_COUNT = 20;
 const RECALL_KS = [1, 3, 5] as const;
 const HINT_K = 3;
@@ -140,65 +130,29 @@ const { values: args } = parseArgs({
   },
 });
 
-function pseudoDefinition(
-  name: string,
-  description: string,
-  source: string,
-  params: string[] = [],
-): AnyToolDefinition {
+function withHint(entry: CapabilityEntry): PoolEntry {
   return {
-    description,
+    ...entry,
+    hint: `- ${entry.id}: ${summarizeModelVisibleDescription(entry.definition.description)}`,
+  };
+}
+
+function extraToolEntry(tool: ExtraTool): CapabilityEntry {
+  return capabilityEntry("tool", tool.tool_name, {
+    description: tool.description,
     exposure: "deferred",
-    identity: { id: name, name, plugin: source },
-    source: { id: source, description: source },
+    identity: { id: tool.tool_name, name: tool.tool_name, plugin: tool.source },
+    source: { id: tool.source, description: tool.source },
     inputSchema: {
       type: "object",
-      properties: Object.fromEntries(params.map((param) => [param, {}])),
+      properties: Object.fromEntries(
+        tool.params
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((param) => [param, {}]),
+      ),
     },
-  };
-}
-
-function poolEntry(
-  kind: EntryKind,
-  name: string,
-  key: string,
-  definition: AnyToolDefinition,
-): PoolEntry {
-  const id = `${kind}:${name}`;
-  return {
-    id,
-    key,
-    kind,
-    hint: `- ${id}: ${summarizeModelVisibleDescription(definition.description)}`,
-    definition,
-  };
-}
-
-function skillEntry(skill: SkillMetadata): PoolEntry {
-  return poolEntry(
-    "skill",
-    skill.name,
-    skill.name,
-    pseudoDefinition(skill.name, skill.description, "skill"),
-  );
-}
-
-function mcpEntry(provider: string, description: string): PoolEntry {
-  return poolEntry(
-    "mcp",
-    provider,
-    `mcp__${provider}`,
-    pseudoDefinition(provider, description, "mcp"),
-  );
-}
-
-function extraToolDefinition(tool: ExtraTool): AnyToolDefinition {
-  return pseudoDefinition(
-    tool.tool_name,
-    tool.description,
-    tool.source,
-    tool.params.split(/\s+/).filter(Boolean),
-  );
+  });
 }
 
 async function buildPool() {
@@ -211,6 +165,10 @@ async function buildPool() {
         .parse(JSON.parse(await readFile(args["extra-tools"], "utf8")))
     : [];
   if (args.app) process.chdir(path.resolve(args.app));
+  process.env["SKILL_DIRS"] = [
+    path.join(evalsRoot, "fixtures/skills"),
+    path.join(evalsRoot, "fixtures/plugins/eval-pantry/skills"),
+  ].join(path.delimiter);
   const configured = pluginsUrl
     ? ((await import(pluginsUrl.href)) as {
         plugins: NonNullable<JuniorAppOptions["plugins"]>;
@@ -219,83 +177,34 @@ async function buildPool() {
   const { context: app } = await createApp(
     configured ? { plugins: configured.plugins } : undefined,
   );
-  const plan = planToolExposure(
-    createTools(
-      [],
-      {},
-      {
-        app,
-        turnTools: turnBehavior({
-          kind: "thread",
-          hasParent: false,
-          personInput: true,
-        }).tools,
-        threadId: THREAD_ID,
-        destination: { platform: "local", threadId: THREAD_ID },
-        egress: {
-          async fetch() {
-            return new Response("ok");
-          },
-        },
-        source: createWebSource(THREAD_ID, "public"),
-        workspace: {} as Parameters<typeof createTools>[2]["workspace"],
-      },
-      { toolState: createToolState() },
-    ),
-  );
-  const skills = (
-    await discoverSkills(app, {
-      additionalRoots: [
-        path.join(evalsRoot, "fixtures/skills"),
-        path.join(evalsRoot, "fixtures/plugins/eval-pantry/skills"),
-      ],
-    })
-  ).filter((skill) => !skill.disableModelInvocation);
-  const tools = Object.entries(plan.catalogTools).filter(
-    ([, definition]) => effectiveToolExposure(definition) !== "direct",
-  );
-  const builtNames = new Set(tools.map(([name]) => name));
-  const providers = app.catalog.getMcpProviders().map((plugin) => ({
-    provider: plugin.manifest.name,
-    description: plugin.manifest.description,
-  }));
+  const pool = await buildCapabilityPool(app);
+  const builtKeys = new Set(pool.entries.map(({ key }) => key));
   const entries = [
-    ...skills.map(skillEntry),
-    ...tools.map(([name, definition]) =>
-      poolEntry("tool", name, name, definition),
-    ),
+    ...pool.entries,
     ...extraTools
-      .filter(({ tool_name }) => !builtNames.has(tool_name))
-      .map((tool) =>
-        poolEntry(
-          "tool",
-          tool.tool_name,
-          tool.tool_name,
-          extraToolDefinition(tool),
-        ),
-      ),
-    ...providers.map(({ provider, description }) =>
-      mcpEntry(provider, description),
-    ),
-  ];
+      .filter(({ tool_name }) => !builtKeys.has(tool_name))
+      .map(extraToolEntry),
+  ].map(withHint);
   const sections = buildCapabilitySections({
-    availableSkills: skills,
+    availableSkills: pool.skills,
     activeMcpCatalogs: [],
-    scriptTools: renderScriptTools(plan.scriptTools),
+    scriptTools: renderScriptTools(pool.toolPlan.scriptTools),
     toolGuidance: [],
     workspaces: [],
   });
   const alwaysOn = {
     "available-skills": sections["available-skills"] ?? "",
     "script-tools": sections["script-tools"] ?? "",
-    "searchTools description": createSearchToolsTool(app, plan.catalogTools, {
-      cost: { owner: "none" },
-      modelId: app.config.bot.fastModelId,
-    }).description,
-    "searchMcpTools providers": providers
+    "searchTools description": createSearchToolsTool(
+      app,
+      pool.toolPlan.catalogTools,
+      { cost: { owner: "none" }, modelId: app.config.bot.fastModelId },
+    ).description,
+    "searchMcpTools providers": app.catalog
+      .getMcpProviders()
       .map(
-        ({ provider, description }) =>
-          `- ${provider}: ${summarizeModelVisibleDescription(description)}`,
+        ({ manifest }) =>
+          `- ${manifest.name}: ${summarizeModelVisibleDescription(manifest.description)}`,
       )
       .join("\n"),
   };
@@ -303,19 +212,8 @@ async function buildPool() {
 }
 
 function bm25Ranker(entries: PoolEntry[]): Ranker {
-  const definitions = Object.fromEntries(
-    entries.map((entry) => [entry.key, entry.definition]),
-  );
-  const idByKey = new Map(entries.map((entry) => [entry.key, entry.id]));
-  return async (query) => {
-    const { matches, unclearCandidates } = searchCatalogTools(
-      definitions,
-      query,
-      null,
-    );
-    const ranked = unclearCandidates.length > 0 ? unclearCandidates : matches;
-    return ranked.map((key) => idByKey.get(key)!);
-  };
+  const rank = createCapabilityRanker(entries);
+  return async (query) => rank(query);
 }
 
 function cosine(left: number[], right: number[]): number {
