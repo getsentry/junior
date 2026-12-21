@@ -50,6 +50,7 @@ jobs:
               - 'packages/junior/src/chat/child-agents/root-thread.ts'
               - 'packages/junior/src/chat/input-tags.ts'
               - 'packages/junior/src/chat/task-input.ts'
+              - 'packages/junior/src/turn-steps/tool-review.ts'
               - 'packages/junior/src/automations/tool-destination.ts'
               - 'packages/junior-*/src/**/*-audience.ts'
               - 'packages/junior-github/src/guardian-context.ts'
