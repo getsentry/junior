@@ -27,7 +27,7 @@ import type {
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {

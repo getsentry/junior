@@ -12,7 +12,7 @@ import {
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logException, withContext } from "@/chat/logging";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { JUNIOR_VERSION } from "@/version";
 import { gatewayAgentName } from "./agents";
 import { type GatewayViewer, openProviderSession } from "./provider-session";

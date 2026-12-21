@@ -10,6 +10,7 @@ import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { destinationKey } from "@/chat/destination";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { threadEventText } from "@/threads/event-text";
@@ -176,12 +177,14 @@ export async function startCoreChatSession(
           executor: engineCtx.executor,
           app,
           sandboxEgressSignals: args.sandboxEgressSignals,
+          deliverSlackSignIn,
           localSignIn: {
             callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);
               await args.deliverSignInLink(request);
+              return "in_context";
             },
           },
         },

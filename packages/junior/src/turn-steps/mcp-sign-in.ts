@@ -43,15 +43,22 @@ export async function openMcpSignIn(
     return undefined;
   }
   const { source, actor, userId } = waiter;
+  const channelId =
+    destination.platform === "slack" ? destination.channelId : undefined;
+  const threadTs = source.kind === "slack" ? source.threadTs : undefined;
   return {
     waiter,
     input: {
       coreTurn: coreMcpTurn(deps, turn, userId),
       destination,
-      channelId:
-        destination.platform === "slack" ? destination.channelId : undefined,
-      threadTs: source.kind === "slack" ? source.threadTs : undefined,
-      authorization: signInAuthorization(deps, turn, { actor, userId }),
+      channelId,
+      threadTs,
+      authorization: signInAuthorization(deps, turn, {
+        actor,
+        channelId,
+        threadTs,
+        userId,
+      }),
     },
   };
 }

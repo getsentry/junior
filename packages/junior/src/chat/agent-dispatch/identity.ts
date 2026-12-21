@@ -4,7 +4,8 @@ import {
   type IdentityDispatchOptions,
   type IdentityDispatchResult,
 } from "@sentry/junior-plugin-api";
-import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { createAndEnqueueThread } from "@/threads/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
 

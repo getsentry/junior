@@ -10,7 +10,7 @@ import {
   archiveThreadsResponseSchema,
   threadDetailReportSchema,
 } from "@/api/schema";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";

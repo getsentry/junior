@@ -1,11 +1,8 @@
 import { eq } from "drizzle-orm";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createThreadId,
-  recordWebThreadActivity,
-  webActorFromUser,
-} from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
