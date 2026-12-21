@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.360.1
+
+### Bug Fixes 🐛
+
+- (guardian) Ask only about dangerous actions, and deny only leaks by @dcramer with @claude in [#5987](https://github.com/getsentry/junior/pull/5987)
+- (retention) Give the expired roots selection its own statement timeout by @BYK with @sentry-junior in [#5990](https://github.com/getsentry/junior/pull/5990)
+
 ## 0.360.0
 
 ### New Features ✨
