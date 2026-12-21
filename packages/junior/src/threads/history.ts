@@ -1,3 +1,7 @@
+import {
+  storedMessageMetaReadSchema,
+  storedMessageMetaSchema,
+} from "./message-meta";
 import * as z from "zod";
 import {
   agentHistoryItemSchema,
@@ -115,7 +119,7 @@ const messageEventDataSchema = z
     authorIdentityId: z.string().min(1).optional(),
     sourceSeq: z.number().int().nonnegative().optional(),
     noticeKind: threadNoticeKindSchema.optional(),
-    meta: z.record(z.string(), z.unknown()).optional(),
+    meta: storedMessageMetaSchema.optional(),
   })
   .strict();
 
@@ -492,8 +496,12 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
-const storedMessageDataSchema = messageEventDataSchema.strip();
-const storedMessageUpdatedDataSchema = messageUpdatedEventDataSchema.strip();
+const storedMessageDataSchema = messageEventDataSchema
+  .extend({ meta: storedMessageMetaReadSchema })
+  .strip();
+const storedMessageUpdatedDataSchema = messageUpdatedEventDataSchema
+  .extend({ meta: storedMessageMetaReadSchema })
+  .strip();
 
 function decodeStoredEventData(type: string, payload: unknown) {
   const data =

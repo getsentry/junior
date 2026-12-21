@@ -44,7 +44,6 @@ describe("person messages", { timeout: 120_000 }, () => {
       await fixture.drain();
 
       const slackMeta = (ts: string) => ({
-        attachmentCount: 0,
         author: {
           fullName: "Test User",
           isBot: false,

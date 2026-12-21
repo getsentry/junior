@@ -1,58 +1,8 @@
 import type { ThreadNoticeKind } from "@/threads/history";
-import type { ObjectType } from "@sentry/junior-plugin-api";
+import type { ThreadAuthor, ThreadMessageMeta } from "@/threads/message-meta";
 import * as z from "zod";
-import type { MessageAttachment } from "@/chat/attachments/input";
-import type { MessageCard, MessageCardRef } from "@/threads/cards";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import type { ArtifactComments } from "@/artifacts/comments";
 
 type ThreadRole = "assistant" | "system" | "user";
-
-export interface ThreadAuthor {
-  email?: string | undefined;
-  fullName?: string;
-  isBot?: boolean | undefined;
-  userId?: string;
-  userName?: string | undefined;
-}
-
-export interface ThreadMessageEvent {
-  eventType: string;
-  label?: string;
-  objectType?: ObjectType;
-  trustedSummary?: string;
-}
-
-export interface ThreadMessageMeta {
-  cards?: MessageCard[];
-  objectCards?: MessageCardRef[];
-  attachments?: MessageAttachment[];
-  slackFileIds?: string[];
-  attachmentCount?: number;
-  artifactComments?: ArtifactComments;
-  source?: "slack" | "web";
-  eventType?: string;
-  eventNamespace?: string;
-  eventIdentifier?: string;
-  eventObjectType?: ObjectType | undefined;
-  eventStatus?: string;
-  eventWatchId?: string;
-  heldInput?: true;
-  senderIdentityId?: string;
-  events?: ThreadMessageEvent[];
-  explicitMention?: boolean | undefined;
-  trustedSummary?: string;
-  imageAttachmentCount?: number | undefined;
-  imageFileIds?: string[];
-  imagesHydrated?: boolean;
-  quiet?: true;
-  replied?: boolean;
-  requestText?: string;
-  reviewItemChanges?: InboxItemChangeRecord[];
-  slackTs?: string;
-  skippedReason?: string | undefined;
-  trustedAuthor?: true;
-}
 
 export interface ThreadMessage {
   author?: ThreadAuthor;

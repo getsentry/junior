@@ -181,7 +181,18 @@ describe("conversation report event projection", () => {
         historyVersion: 0,
         createdAtMs: seq * 1_000,
         type,
-        payload: { messageId, role: "assistant", text: "Hi", addedLater: 7 },
+        payload: {
+          messageId,
+          role: "assistant",
+          text: "Hi",
+          addedLater: 7,
+          meta: {
+            explicitMention: true,
+            attachmentCount: 2,
+            addedLater: 1,
+            toString: "x",
+          },
+        },
       });
 
     const events = [
@@ -190,12 +201,19 @@ describe("conversation report event projection", () => {
     ];
 
     expect(events.map((each) => each.data)).toEqual([
-      { type: "message", messageId: "reply-1", role: "assistant", text: "Hi" },
+      {
+        type: "message",
+        messageId: "reply-1",
+        role: "assistant",
+        text: "Hi",
+        meta: { explicitMention: true },
+      },
       {
         type: "message_updated",
         messageId: "reply-1",
         role: "assistant",
         text: "Hi",
+        meta: { explicitMention: true },
       },
     ]);
     expect(
@@ -808,7 +826,6 @@ describe("conversation report event projection", () => {
             eventNamespace: "github",
             eventType: "pull_request.merged",
             trustedSummary: "David merged PR #42.",
-            provider: "private-provider",
             source: "web",
           },
         }),
@@ -935,8 +952,6 @@ describe("conversation report event projection", () => {
           text: "private visible text",
           authorIdentityId: "private-actor-id",
           meta: {
-            arbitraryMeta: "private arbitrary metadata",
-            authorizationId: "private-authorization-id",
             trustedSummary: "private resource summary",
           },
         }),

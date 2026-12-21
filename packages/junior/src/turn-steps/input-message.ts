@@ -19,6 +19,7 @@ import type { JuniorSqlDatabase } from "@/db/db";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import { parentMessageSender } from "@/threads/kind-behavior";
 import { resolveEventActorIdentityId } from "@/threads/sql/event-actor";
+import { storedMessageMetaReadSchema } from "@/threads/message-meta";
 import { isWebMessageId } from "@/threads/web-message-id";
 import { inputSource } from "./input-source";
 import type { TurnInputPayload } from "./input-payload";
@@ -154,7 +155,7 @@ export function inputMessageEvent(
 ) {
   const message = readInputMessage(input.payload) ?? legacyInputMessage(input);
   const messageId = message.messageId ?? defaultInputMessageId(input.inputId);
-  const { meta } = message;
+  const meta = storedMessageMetaReadSchema.parse(message.meta);
   return {
     idempotencyKey: inputMessageKey(messageId),
     createdAtMs: input.sentAt.getTime(),

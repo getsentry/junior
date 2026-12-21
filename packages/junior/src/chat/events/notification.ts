@@ -14,7 +14,7 @@ import {
 import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
-} from "@/chat/state/thread";
+} from "@/threads/message-meta";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import type { StateAdapter } from "chat";

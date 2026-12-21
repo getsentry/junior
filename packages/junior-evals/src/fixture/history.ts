@@ -398,7 +398,6 @@ async function historyUserMessage(
       createdAtMs: args.createdAtMs,
       id: ts,
       meta: {
-        attachmentCount: 0,
         explicitMention,
         imagesHydrated: true,
         slackFileIds: [],

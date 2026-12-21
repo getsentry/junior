@@ -51,7 +51,7 @@ async function recordRootMessage(
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
     ...(message.role === "user" && !message.untrusted
-      ? { trustedAuthor: true }
+      ? { trustedAuthor: true as const }
       : undefined),
   };
   await testApp().stores.events.append(threadId, [

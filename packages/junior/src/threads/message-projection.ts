@@ -1,9 +1,6 @@
 import type { ThreadEvent, MessageHistory } from "./history";
-import type {
-  ThreadAuthor,
-  ThreadMessage,
-  ThreadMessageMeta,
-} from "@/chat/state/thread";
+import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadAuthor, ThreadMessageMeta } from "./message-meta";
 
 type MessageEvent = ThreadEvent & {
   data: Extract<
