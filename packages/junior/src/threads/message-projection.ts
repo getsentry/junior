@@ -78,6 +78,7 @@ export function projectThreadMessages(
     const current = byId.get(data.messageId);
 
     if (data.type === "message" || data.type === "message_updated") {
+      const noticeKind = data.noticeKind ?? current?.message.noticeKind;
       const message: ThreadMessage = {
         id: data.messageId,
         role: data.role,
@@ -86,6 +87,7 @@ export function projectThreadMessages(
         ...(data.authorIdentityId
           ? { authorIdentityId: data.authorIdentityId }
           : undefined),
+        ...(noticeKind ? { noticeKind } : undefined),
         ...splitMeta(data.meta),
       };
       if (data.type === "message" && current)

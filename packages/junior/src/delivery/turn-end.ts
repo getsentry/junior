@@ -19,7 +19,7 @@ import {
   threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
-import { compat__undeliveredReplyEvents } from "@/delivery/compat__turn-ended";
+import { undeliveredReplyMessageEvents } from "@/delivery/reply-messages";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
@@ -97,7 +97,7 @@ export async function writeTurnEnded(
     blocked,
     replyFailure,
   );
-  const copies = await compat__undeliveredReplyEvents(
+  const copies = await undeliveredReplyMessageEvents(
     { executor, state },
     turn,
     replies,

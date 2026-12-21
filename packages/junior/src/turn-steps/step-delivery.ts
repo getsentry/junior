@@ -3,7 +3,7 @@ import { logException } from "@/chat/logging";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
+import { writeOpenTurnReplyMessages } from "@/delivery/reply-messages";
 import { deliverThread, type Delivery } from "@/delivery/deliver";
 import {
   findReplyFailure,
@@ -29,7 +29,7 @@ export function deliverAfterStep(
     withStepContext(turn, async () => {
       await failAfterRefusedReply(engineCtx, turn);
       const result = await run();
-      await compat__writeOpenTurnReplies(engineCtx, {
+      await writeOpenTurnReplyMessages(engineCtx, {
         ...turn,
         botName: args.botName,
       });

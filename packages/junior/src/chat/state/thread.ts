@@ -1,3 +1,4 @@
+import type { ThreadNoticeKind } from "@/threads/history";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MessageAttachment } from "@/chat/attachments/input";
@@ -59,6 +60,7 @@ export interface ThreadMessage {
   createdAtMs: number;
   id: string;
   meta?: ThreadMessageMeta;
+  noticeKind?: ThreadNoticeKind;
   role: ThreadRole;
   seq?: number;
   text: string;

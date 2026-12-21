@@ -14,7 +14,7 @@ import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
-import { compat__writeReplySettled } from "@/delivery/compat__turn-ended";
+import { writeSettledReplyMessage } from "@/delivery/reply-messages";
 import { bindSlackReplyThread } from "@/delivery/slack-thread-binding";
 import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeText } from "@/delivery/turn-notices";
@@ -398,7 +398,7 @@ async function sendNextRow(
   }
   const writeSettled = async (createdAtMs: number) => {
     if (notice === undefined) {
-      await compat__writeReplySettled(
+      await writeSettledReplyMessage(
         { executor, state },
         {
           botName,

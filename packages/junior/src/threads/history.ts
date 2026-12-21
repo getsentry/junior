@@ -102,6 +102,10 @@ const threadMessageRoleSchema = z.union([
   z.literal("system"),
 ]);
 
+export const threadNoticeKindSchema = z.enum(["failure", "sign_in"]);
+
+export type ThreadNoticeKind = z.output<typeof threadNoticeKindSchema>;
+
 const messageEventDataSchema = z
   .object({
     type: z.literal("message"),
@@ -109,6 +113,8 @@ const messageEventDataSchema = z
     role: threadMessageRoleSchema,
     text: z.string(),
     authorIdentityId: z.string().min(1).optional(),
+    sourceSeq: z.number().int().nonnegative().optional(),
+    noticeKind: threadNoticeKindSchema.optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
