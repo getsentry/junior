@@ -24,6 +24,7 @@ export interface ParsedSkillFile {
   license?: string;
   allowedTools?: string[];
   tools?: string[];
+  mcpGateway?: boolean;
   disableModelInvocation?: boolean;
 }
 
@@ -204,6 +205,14 @@ export function parseSkillFile(
       error: `metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
     };
   }
+  const mcpGateway = result.data.metadata?.["mcp-gateway"];
+  if (mcpGateway !== undefined && typeof mcpGateway !== "boolean") {
+    return {
+      ok: false,
+      error:
+        'Frontmatter field "metadata.mcp-gateway" must be a boolean when present',
+    };
+  }
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
 
@@ -224,6 +233,7 @@ export function parseSkillFile(
         : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
+      ...(mcpGateway ? { mcpGateway } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
     },
   };
@@ -238,6 +248,7 @@ export interface SkillMetadata {
   pluginProvider?: string | undefined;
   allowedTools?: string[] | undefined;
   tools?: string[] | undefined;
+  mcpGateway?: boolean | undefined;
   disableModelInvocation?: boolean;
   references?: string[] | undefined;
 }
@@ -409,7 +420,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools, tools } = parsed.skill;
+    const { name, description, allowedTools, tools, mcpGateway } = parsed.skill;
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
@@ -423,6 +434,7 @@ async function readSkillDirectory(
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
+      ...(mcpGateway ? { mcpGateway } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
     };

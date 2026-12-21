@@ -15,9 +15,8 @@ import { issueAuthorizationCode } from "./grants";
 import { resolveOAuthUrls, type OAuthServer } from "./metadata";
 import { renderOAuthPage } from "./page";
 import {
-  API_SCOPE,
-  API_SCOPE_DESCRIPTION,
   MCP_SCOPE_DESCRIPTIONS,
+  ONLY_SCOPE_DESCRIPTIONS,
   parseMcpScopes,
 } from "./scopes";
 import { sha256Hex, type OAuthState } from "./state";
@@ -75,13 +74,14 @@ function consentPage(args: {
   const clientName = isJuniorApp
     ? `${args.agentName} for iOS`
     : (args.authorization.clientName ?? clientHost);
-  const scopes: [string, string][] =
-    args.authorization.scope === API_SCOPE
-      ? [[API_SCOPE, API_SCOPE_DESCRIPTION]]
-      : (parseMcpScopes(args.authorization.scope) ?? []).map((scope) => [
-          scope,
-          MCP_SCOPE_DESCRIPTIONS[scope],
-        ]);
+  const { scope: granted } = args.authorization;
+  const onlyDescription = ONLY_SCOPE_DESCRIPTIONS[granted];
+  const scopes: [string, string][] = onlyDescription
+    ? [[granted, onlyDescription]]
+    : (parseMcpScopes(granted) ?? []).map((scope) => [
+        scope,
+        MCP_SCOPE_DESCRIPTIONS[scope],
+      ]);
   const scopeItems = scopes
     .map(([scope, description]) =>
       isJuniorApp

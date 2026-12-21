@@ -42,6 +42,7 @@ export default defineConfig({
       "@sentry/junior-github": pluginSource("junior-github"),
       "@sentry/junior-google": pluginSource("junior-google"),
       "@sentry/junior-linear": pluginSource("junior-linear"),
+      "@sentry/junior-mcp-gateway": pluginSource("junior-mcp-gateway"),
       "@sentry/junior-notion": pluginSource("junior-notion"),
       "@sentry/junior-plugin-api": path.resolve(
         pluginApiPackageRoot,

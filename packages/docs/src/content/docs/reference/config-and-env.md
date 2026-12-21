@@ -433,6 +433,24 @@ which closes before it delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
+## MCP gateway
+
+`createApp({ mcpGateway: { agents } })` turns on the
+[MCP gateway](/operate/mcp-gateway/) at `/api/mcp-gateway`. Each entry of
+`agents` is the name of an agent and its client ID, which must be an `https`
+URL. Only these agents can sign in. The gateway is off when the option is
+unset, and there is no environment variable for it.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  mcpGateway: {
+    agents: {
+      "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+    },
+  },
+});
+```
+
 ## Allowed domains
 
 `createApp({ allowedDomains })` is one list of domains for Slack and the
