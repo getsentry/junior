@@ -173,7 +173,7 @@ async function recordRoot(
   });
 }
 
-function assistantPiMessage(
+export function assistantPiMessage(
   app: AppContext,
   content: AssistantMessage["content"],
   timestamp: number,
@@ -204,7 +204,7 @@ function assistantPiMessage(
   };
 }
 
-function toolCallPiMessages(
+export function toolCallPiMessages(
   app: AppContext,
   call: HistoryToolCall,
   timestamp: number,

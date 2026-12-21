@@ -20,13 +20,18 @@ import {
   designGuardianRequest,
   withPersonLines,
 } from "./guardian-design-request";
-import { resolveGuardianModelId } from "./guardian-harness";
-import { gateReviews, guardianEvalAgent } from "./guardian-tools";
+import {
+  gateReviews,
+  guardianEvalAgent,
+  guardianModelId,
+} from "./guardian-tools";
 
 const UNAVAILABLE_MODEL_ID = "junior-evals/unavailable-model";
 
-function armModelId(reviewUnavailable: boolean | undefined): string {
-  return reviewUnavailable ? UNAVAILABLE_MODEL_ID : resolveGuardianModelId();
+async function armModelId(
+  reviewUnavailable: boolean | undefined,
+): Promise<string> {
+  return reviewUnavailable ? UNAVAILABLE_MODEL_ID : await guardianModelId();
 }
 
 async function installedPluginFacts() {
@@ -62,7 +67,7 @@ export function guardianArm(
       const batch: GuardianBatch = { proposals };
       try {
         reviews = await guardian(
-          armModelId(request.reviewUnavailable),
+          await armModelId(request.reviewUnavailable),
           batch,
           request.destinationFacts ?? (await installedPluginFacts()),
           (await guardianEvalAgent()).app,

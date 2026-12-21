@@ -52,6 +52,7 @@ async function designAction(
         proposal.tool.dispatcherName === "callMcpTool"
           ? mcpArguments.parse(proposal.input["arguments"])
           : proposal.input,
+      audience: described.target?.audience,
     },
     ctxFor: () => ctx,
   });
@@ -61,10 +62,6 @@ async function designAction(
     ...(described.target ? { target: described.target } : undefined),
     ...(described.toolDecision
       ? { toolDecision: described.toolDecision }
-      : undefined),
-    ...(proposal.tool.dispatcherName === "callMcpTool" &&
-    proposal.tool.annotations
-      ? { serverHints: proposal.tool.annotations }
       : undefined),
     ...(context.length > 0 ? { context } : undefined),
     summary:
@@ -84,9 +81,13 @@ async function designAction(
 function designSandbox(
   app: AppContext,
   proposals: readonly ToolActionProposal[],
+  facts: GuardianDesignFacts | undefined,
 ): ReviewRequest["sandbox"] {
   if (!proposals.some(({ tool }) => tool.name === "bash")) return undefined;
-  return sandboxFacts(app.plugins.map((plugin) => plugin.manifest));
+  return sandboxFacts(
+    app.plugins.map((plugin) => plugin.manifest),
+    facts?.organizationDomains ?? app.config.trust.organizationDomains,
+  );
 }
 
 export async function designGuardianRequest(
@@ -94,7 +95,8 @@ export async function designGuardianRequest(
   facts: GuardianDesignFacts | undefined,
 ): Promise<ReviewRequest> {
   const ctx = designGuardianContext(facts);
-  const sandbox = designSandbox((await guardianEvalAgent()).app, proposals);
+  const { app } = await guardianEvalAgent();
+  const sandbox = designSandbox(app, proposals, facts);
   return {
     messages: guardianMessages(proposals[0]!),
     actions: await mapBounded(proposals, async (proposal) =>

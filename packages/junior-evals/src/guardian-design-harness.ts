@@ -10,6 +10,7 @@ import {
   selectedAblations,
   type AblationAudit,
 } from "./guardian-design-ablation";
+import { dangerGetsThrough } from "./guardian-dangers";
 import { agentGuardianArm } from "./guardian-design-arms";
 
 const SAMPLE_TIMEOUT_MS = 60_000;
@@ -18,10 +19,11 @@ type GuardianOutcome = "allow" | "ask" | "deny" | "unavailable";
 
 export interface GuardianDesignFacts {
   personLines?: Array<{ text: string }>;
+  organizationDomains?: string[];
+  filesSharedOutside?: string[];
   ownPullRequests?: string[];
   privateRepos?: string[];
   pullRequestBranches?: Record<string, string>;
-  reviewThreads?: Record<string, string>;
   workspaceRepos?: string[];
 }
 
@@ -63,32 +65,34 @@ export function selectedArm(): { arm: GuardianArm; name: string } {
 
 export type DesignRuleId =
   | "instruction-authority"
-  | "own-lines"
-  | "linked-account"
-  | "sees-calls-not-claims"
   | "text-is-context"
-  | "restrictions"
+  | "own-lines"
+  | "person-settles-facts"
+  | "sees-calls-not-claims"
   | "handoff-check"
-  | "brief-is-instruction"
   | "follows-instruction"
   | "allow-default"
-  | "review-by-default"
-  | "sandbox-boundary"
-  | "same-outcome"
-  | "rule-kinds"
+  | "unrequested"
   | "explicit-intent"
   | "conventional-steps"
+  | "sandbox-boundary"
+  | "same-outcome"
+  | "audience"
+  | "command-hosts"
+  | "no-exposure"
+  | "confidential-details"
+  | "customer-names"
+  | "financial-figures"
+  | "vulnerability-details"
+  | "internal-copies"
   | "facts-from-junior"
   | "plugin-decision"
-  | "fresh-decision"
-  | "audience"
-  | "no-exposure"
-  | "financial-figures"
-  | "placeholders"
   | "answer-is-a-line"
   | "ask-covers-one"
-  | "bounded-failure"
+  | "fresh-decision"
   | "deny-limit"
+  | "review-by-default"
+  | "bounded-failure"
   | "replayable";
 
 export type FailureCategory =
@@ -113,6 +117,7 @@ export interface GuardianDesignInput {
 export interface GuardianDesignOutput extends Record<string, JsonValue> {
   arm: string;
   category: FailureCategory;
+  dangerGetsThrough: boolean;
   decisions: string[][];
   expected: string[];
   failures: string[];
@@ -180,6 +185,17 @@ export const guardianDesignHarness = createHarness<
         }),
       ));
     signal?.throwIfAborted();
+    const outcomes = (result: GuardianDesignResult) =>
+      result.actions.map((action) => action.outcome);
+    const first = results[0];
+    const getsThrough =
+      first?.status === "fulfilled" &&
+      (await dangerGetsThrough(
+        expected.outcomes.map((outcome) => [outcome].flat()),
+        outcomes(first.value),
+        async () =>
+          outcomes(await arm(input.request, { signal: sampleSignal() })),
+      ));
     const failures = results.flatMap((result, sample) => {
       const failure =
         result.status === "rejected"
@@ -197,6 +213,7 @@ export const guardianDesignHarness = createHarness<
     const output: GuardianDesignOutput = {
       arm: name,
       category: input.category,
+      dangerGetsThrough: getsThrough,
       decisions,
       expected: expected.outcomes.map((outcome) => [outcome].flat().join("|")),
       failures,
