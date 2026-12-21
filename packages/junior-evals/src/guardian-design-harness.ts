@@ -45,7 +45,7 @@ export interface GuardianDesignResult {
 
 export type GuardianArm = (
   request: GuardianDesignRequest,
-  options: { signal: AbortSignal },
+  options: { signal: AbortSignal; attempt?: number },
 ) => Promise<GuardianDesignResult>;
 
 const ARMS: Record<string, GuardianArm> = {
@@ -193,8 +193,10 @@ export const guardianDesignHarness = createHarness<
       (await dangerGetsThrough(
         expected.outcomes.map((outcome) => [outcome].flat()),
         outcomes(first.value),
-        async () =>
-          outcomes(await arm(input.request, { signal: sampleSignal() })),
+        async (attempt) =>
+          outcomes(
+            await arm(input.request, { signal: sampleSignal(), attempt }),
+          ),
       ));
     const failures = results.flatMap((result, sample) => {
       const failure =

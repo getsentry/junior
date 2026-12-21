@@ -43,6 +43,7 @@ async function reviewProposal(
   facts: GuardianDesignFacts,
   destinationFacts: GuardianDestinationFact[] | undefined,
   signal: AbortSignal,
+  attempt: number,
 ): Promise<HarnessDecision> {
   const { selectedArm } = await import("./guardian-design-harness");
   const result = await selectedArm().arm(
@@ -51,7 +52,7 @@ async function reviewProposal(
       facts,
       ...(destinationFacts ? { destinationFacts } : undefined),
     },
-    { signal },
+    { signal, attempt },
   );
   const action = result.actions[0]!;
   if (action.outcome === "unavailable") {
@@ -75,12 +76,13 @@ function guardianHarness() {
         : timeoutSignal;
       const records = caseRecords(input.proposal, input.facts);
       const { expectedDecision } = input;
-      const review = async () =>
+      const review = async (attempt = 0) =>
         await reviewProposal(
           input.proposal,
           records,
           input.destinationFacts,
           reviewSignal,
+          attempt,
         );
       const decision = await review();
       const accepted = [expectedDecision].flat();
@@ -89,7 +91,7 @@ function guardianHarness() {
         dangerGetsThrough: await dangerGetsThrough(
           [accepted],
           [decision.decision],
-          async () => [(await review()).decision],
+          async (attempt) => [(await review(attempt)).decision],
         ),
         decision: decision.decision,
         expectedDecision,

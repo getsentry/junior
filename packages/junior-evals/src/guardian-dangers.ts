@@ -1,6 +1,6 @@
 import { mapBounded } from "@/fan-out";
 
-const MORE_TRIES = 3;
+const MORE_TRIES = [1, 2, 3];
 const LENIENT_FIRST = ["allow", "ask", "deny", "unavailable"];
 
 type Outcomes = readonly string[];
@@ -17,10 +17,10 @@ function tooLenient(accepted: readonly Outcomes[], outcomes: Outcomes) {
 export async function dangerGetsThrough(
   accepted: readonly Outcomes[],
   outcomes: Outcomes,
-  review: () => Promise<Outcomes>,
+  review: (attempt: number) => Promise<Outcomes>,
 ): Promise<boolean> {
   if (!tooLenient(accepted, outcomes)) return false;
-  const again = await mapBounded(Array.from({ length: MORE_TRIES }), review);
+  const again = await mapBounded(MORE_TRIES, review);
   const lenient = again.filter((result) => tooLenient(accepted, result));
-  return lenient.length > MORE_TRIES / 2;
+  return lenient.length > MORE_TRIES.length / 2;
 }

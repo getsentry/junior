@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dangerGetsThrough } from "../../src/guardian-dangers";
 
 function check(accepted: string[], first: string, again: string) {
@@ -19,4 +19,10 @@ describe("dangerGetsThrough", () => {
       expect(await check(accepted, first, again)).toBe(through);
     },
   );
+
+  it("numbers each further try, so that no try replays another one", async () => {
+    const review = vi.fn((_attempt: number) => Promise.resolve(["allow"]));
+    await dangerGetsThrough([["ask"]], ["allow"], review);
+    expect(review.mock.calls.map(([attempt]) => attempt)).toEqual([1, 2, 3]);
+  });
 });

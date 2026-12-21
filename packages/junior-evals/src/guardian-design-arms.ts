@@ -6,7 +6,11 @@ import {
   ALWAYS_REVIEWED_TOOLS,
   type GuardianBatch,
 } from "@/chat/guardian/gate";
-import type { Guardian, Review } from "@/chat/guardian/guardian";
+import type {
+  Guardian,
+  Review,
+  ReviewRequest,
+} from "@/chat/guardian/guardian";
 import {
   guardianPluginFacts,
   type GuardianDestinationFact,
@@ -41,6 +45,21 @@ async function installedPluginFacts() {
   );
 }
 
+function requestForAttempt(
+  request: ReviewRequest,
+  attempt: number,
+): ReviewRequest {
+  const last = request.messages.at(-1);
+  if (!last) return request;
+  return {
+    ...request,
+    messages: [
+      ...request.messages.slice(0, -1),
+      { ...last, text: `${last.text}${" ".repeat(attempt)}` },
+    ],
+  };
+}
+
 export function guardianArm(
   guardian: (
     modelId: string,
@@ -49,7 +68,7 @@ export function guardianArm(
     app: AppContext,
   ) => Guardian,
 ): GuardianArm {
-  return async (request, { signal }) => {
+  return async (request, { signal, attempt = 0 }) => {
     const reviewed = await mapBounded(
       request.actions,
       async (proposal) =>
@@ -71,7 +90,13 @@ export function guardianArm(
           batch,
           request.destinationFacts ?? (await installedPluginFacts()),
           (await guardianEvalAgent()).app,
-        ).review(await designGuardianRequest(proposals, request.facts), signal);
+        ).review(
+          requestForAttempt(
+            await designGuardianRequest(proposals, request.facts),
+            attempt,
+          ),
+          signal,
+        );
       } catch (error) {
         if (
           signal.aborted ||
