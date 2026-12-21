@@ -982,6 +982,10 @@ Your plugin reports facts, and Junior decides trust:
   that account as the author.
 - `bot`: the author is a bot account.
 - `trusted`: your plugin config lists the author, such as a review bot.
+- `verifiedEmails`: emails that the provider verified for this account in your
+  organization. When the account is not linked yet, Junior links it to the
+  current Slack member with one of these emails on the allowed domains. Never
+  use an email that a person can set without proof, such as a commit email.
 - `text`: the author's own words, without quoted text. Leave these words out
   of `untrustedText`, which keeps only the rest, such as the quotes. Junior
   shows each part once.

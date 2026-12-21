@@ -20,6 +20,7 @@ const graphqlFailureSchema = z.object({
 
 export async function githubGraphqlRequest(params: {
   body: unknown;
+  signal?: AbortSignal;
   token: string;
 }): Promise<unknown> {
   const response = await githubRequest("https://api.github.com", "/graphql", {

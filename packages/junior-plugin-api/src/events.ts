@@ -565,6 +565,7 @@ export const eventAuthorSchema = z
       .string()
       .transform((value) => value.slice(0, EVENT_TEXT_MAX_LENGTH))
       .optional(),
+    verifiedEmails: z.array(z.email().max(320)).max(20).optional(),
   })
   .strict();
 

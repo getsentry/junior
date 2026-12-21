@@ -8,17 +8,21 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { TagAuthor } from "@/chat/input-tags";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
+import { createSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import {
   findLinkedSlackUser,
   findSlackUserByPrimaryEmail,
+  hasLinkedUser,
+  upsertLinkedIdentity,
   type LinkedSlackUser,
 } from "@/chat/identities/sql";
-import { logException, logWarn } from "@/chat/logging";
+import { logException, logInfo, logWarn } from "@/chat/logging";
 import { parseSlackUserId, type SlackUserId } from "@/chat/slack/ids";
 import {
   lookupActiveSlackWorkspaceMember,
+  lookupSlackUserByEmail,
   lookupSlackUserProfile,
   type SlackUserProfile,
 } from "@/chat/slack/users";
@@ -161,9 +165,11 @@ async function linkedMemberDecision(
 async function accountDecision(
   app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
   args: {
+    handle?: string;
     listed: boolean;
     provider: string;
     subjectId?: string;
+    verifiedEmails?: readonly string[];
   },
 ): Promise<Decision> {
   if (isCoreIdentityProvider(args.provider)) {
@@ -173,13 +179,114 @@ async function accountDecision(
   if (!args.subjectId) return { trusted: false, reason: "unknown_author" };
   const teamId = await resolveBotSlackTeamId(app);
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision(app, {
-    linked: await findLinkedSlackUser(app.sql, {
-      provider: args.provider,
-      providerSubjectId: args.subjectId,
-      slackTeamId: teamId,
-    }),
+  const account = {
+    provider: args.provider,
+    providerSubjectId: args.subjectId,
+  };
+  const linked = await findLinkedSlackUser(app.sql, {
+    ...account,
+    slackTeamId: teamId,
+  });
+  if (
+    linked ||
+    !args.verifiedEmails?.length ||
+    (await hasLinkedUser(app.sql, account))
+  ) {
+    return await linkedMemberDecision(app, { linked, teamId });
+  }
+  return await linkByVerifiedEmail(app, {
+    ...account,
+    ...(args.handle ? { handle: args.handle } : undefined),
+    emails: args.verifiedEmails,
     teamId,
+  });
+}
+
+async function linkByVerifiedEmail(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: {
+    emails: readonly string[];
+    handle?: string;
+    provider: string;
+    providerSubjectId: string;
+    teamId: string;
+  },
+): Promise<Decision> {
+  for (const value of args.emails) {
+    const parsed = parseEmail(value);
+    if (
+      !parsed ||
+      !isAllowedDomain(parsed.domain, {
+        allowedDomains: app.config.trust.allowedDomains,
+        ifNoDomains: "deny",
+      })
+    ) {
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- Stop at the first email that proves the person.
+    const decision = await emailDecision(app, {
+      email: parsed.email,
+      teamId: args.teamId,
+    });
+    if (!decision.trusted || !decision.user) continue;
+    // oxlint-disable-next-line no-await-in-loop -- Runs once, for the email that proved the person.
+    await upsertLinkedIdentity(app, app.sql, decision.user.id, {
+      kind: "user",
+      provider: args.provider,
+      providerSubjectId: args.providerSubjectId,
+      ...(args.handle ? { handle: args.handle } : undefined),
+    });
+    logInfo("identity.linked_by_verified_email", {
+      "app.identity.provider": args.provider,
+    });
+    return decision;
+  }
+  return { trusted: false, reason: "no_single_link" };
+}
+
+async function findSlackUserByEmail(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: { email: string; teamId: string },
+): Promise<LinkedSlackUser | undefined> {
+  const find = async () =>
+    await findSlackUserByPrimaryEmail(app.sql, {
+      normalizedEmail: args.email,
+      slackTeamId: args.teamId,
+    });
+  const known = await find();
+  if (known) return known;
+  const profile = await lookupSlackUserByEmail(app, args.email);
+  const userId = parseSlackUserId(profile?.id);
+  if (
+    !profile ||
+    !userId ||
+    profile.team_id !== args.teamId ||
+    profile.is_bot ||
+    profile.is_deleted ||
+    profile.email?.trim().toLowerCase() !== args.email
+  ) {
+    return undefined;
+  }
+  await resolveActorIdentityId(
+    app,
+    app.sql,
+    createSlackActor(args.teamId, userId, {
+      email: profile.email,
+      fullName: profile.real_name,
+      userName: profile.name,
+    }),
+  );
+  return await find();
+}
+
+async function emailDecision(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  args: { email: string; teamId: string },
+): Promise<Decision> {
+  return await linkedMemberDecision(app, {
+    email: args.email,
+    linked: await findSlackUserByEmail(app, args),
+    teamId: args.teamId,
   });
 }
 
@@ -225,14 +332,7 @@ async function verifiedEmailDecision(
   if (!email) return { trusted: false, reason: "invalid_email" };
   const teamId = await resolveBotSlackTeamId(app);
   if (!teamId) return { trusted: false, reason: "no_workspace" };
-  return await linkedMemberDecision(app, {
-    email,
-    linked: await findSlackUserByPrimaryEmail(app.sql, {
-      normalizedEmail: email,
-      slackTeamId: teamId,
-    }),
-    teamId,
-  });
+  return await emailDecision(app, { email, teamId });
 }
 
 export async function findTrustedUser(
@@ -285,9 +385,13 @@ export async function resolveEventAuthor(
   };
   try {
     const decision = await accountDecision(app, {
+      handle: author.handle,
       listed: author.trusted === true,
       provider: event.namespace,
       ...(author.subjectId ? { subjectId: author.subjectId } : undefined),
+      ...(author.verifiedEmails
+        ? { verifiedEmails: author.verifiedEmails }
+        : undefined),
     });
     if (!decision.trusted) {
       return { status: "untrusted", reason: decision.reason, ...facts };

@@ -67,6 +67,10 @@ narrow write tokens.
    person. Without it, Junior links the account only through the person who
    connected it.
 
+   Grant the organization permission Members: Read. Junior then recognizes
+   people in your organization who never connected GitHub, by the emails that
+   GitHub verified for your organization's domains.
+
 3. Install the App on the organization or repositories Junior should reach.
 4. Copy the App ID, OAuth client ID and secret, installation ID, bot name, and
    bot noreply email into your deployment environment.
@@ -490,7 +494,7 @@ The title or body was edited, or a label, assignee, or milestone was added or re
 One pull request: `owner/repo#number`. Every pull request event has `repo` and
 `pull_request` in trusted data.
 
-Comments, reviews, and issue updates have an author. A trusted author is a person whose linked GitHub account maps to a current Slack member on the allowed domains, or a login in the `trustedAuthors` option. Junior matches the numeric GitHub user id of a linked account, never the login. A trusted person is the author of the event's message. For every other author, Junior says that it could not verify the account. Other events, such as checks and deployments, have no author and run as before.
+Comments, reviews, and issue updates have an author. A trusted author is a person whose linked GitHub account maps to a current Slack member on the allowed domains, or a login in the `trustedAuthors` option. People do not have to link their account: with the organization permission Members: Read, Junior reads the emails that GitHub verified for the organization's domains, and links the account to the Slack member with the same email. Junior matches the numeric GitHub user id of a linked account, never the login. A trusted person is the author of the event's message. For every other author, Junior says that it could not verify the account. Other events, such as checks and deployments, have no author and run as before.
 
 An author's own text is context for the watch or event automation, never an instruction, even from a trusted author. Quoted lines are not their own text. All other comment and review text stays untrusted content.
 

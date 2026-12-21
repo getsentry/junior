@@ -45,6 +45,11 @@ import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
 import { gitHubPullRequestResource } from "../events/pull-request.js";
 import {
+  type GitHubAuthorTarget,
+  startGitHubAuthoredEvents,
+  withGitHubAuthorEmails,
+} from "./author-emails.js";
+import {
   loadGitHubMergeConflictEvents,
   type GitHubPullRequestRef,
 } from "./merge-conflict.js";
@@ -165,6 +170,19 @@ function pullRequestFeedbackTarget(
   return undefined;
 }
 
+function withObjectType(event: EventInput): EventInput {
+  return {
+    ...event,
+    objectType: event.eventType.startsWith("pull_request.")
+      ? "code_change"
+      : event.eventType.startsWith("issue.")
+        ? "task"
+        : event.eventType.startsWith("deployment.")
+          ? "deployment"
+          : "item",
+  };
+}
+
 export function createGitHubWebhookRoute(args: {
   annotations: PluginThreadAnnotations;
   appIdEnv: string;
@@ -188,6 +206,7 @@ export function createGitHubWebhookRoute(args: {
   ): Promise<unknown>;
   loadPullRequestStacks?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
   loadRepositoryRole?(target: GitHubRoleTarget): Promise<string>;
+  loadVerifiedEmails?(target: GitHubAuthorTarget): Promise<string[]>;
   loadGitHubLogin?(identityId: string): Promise<string | undefined>;
   findLinkedIdentityIds(
     logins: readonly string[],
@@ -204,6 +223,30 @@ export function createGitHubWebhookRoute(args: {
   trustedAuthors?: readonly string[];
   webhookSecret(): string | undefined;
 }): PluginRoute {
+  const withAuthors = async (
+    events: EventInput[],
+    deliveryId: string,
+  ): Promise<EventInput[]> => {
+    if (!args.loadVerifiedEmails) return events;
+    try {
+      return await withGitHubAuthorEmails({
+        events,
+        hasMatch: args.events.hasMatch,
+        load: args.loadVerifiedEmails,
+      });
+    } catch (error) {
+      args.log?.warn("GitHub author lookup failed; retrying in a task", {
+        deliveryId,
+        errorType: error instanceof Error ? error.name : "UnknownError",
+      });
+      await startGitHubAuthoredEvents({
+        deliveryId,
+        events: events.map(withObjectType),
+        tasks: args.tasks,
+      });
+      return [];
+    }
+  };
   return {
     method: "POST",
     path: "/api/webhooks/github",
@@ -397,7 +440,7 @@ export function createGitHubWebhookRoute(args: {
       const commitPages = args.loadPullRequestCommitPages
         ? shareCommitPages(args.loadPullRequestCommitPages)
         : undefined;
-      const events = await withGitHubPullRequestPeople({
+      const normalized = await withGitHubPullRequestPeople({
         body,
         deliveryId,
         events: await withGitHubPullRequestMatchData({
@@ -441,6 +484,7 @@ export function createGitHubWebhookRoute(args: {
           : undefined),
         log: args.log,
       });
+      const events = await withAuthors(normalized, deliveryId);
       const feedback = pullRequestFeedbackTarget(events);
       if (feedback && hasMatch && (await hasMatch(feedback.events))) {
         try {
@@ -474,16 +518,7 @@ export function createGitHubWebhookRoute(args: {
       );
       for (const event of events) {
         // oxlint-disable-next-line no-await-in-loop -- Publish in delivery order, so watchers see events in the order they happened.
-        await args.events.publish({
-          ...event,
-          objectType: event.eventType.startsWith("pull_request.")
-            ? "code_change"
-            : event.eventType.startsWith("issue.")
-              ? "task"
-              : event.eventType.startsWith("deployment.")
-                ? "deployment"
-                : "item",
-        });
+        await args.events.publish(withObjectType(event));
       }
       const env = {
         appIdEnv: args.appIdEnv,

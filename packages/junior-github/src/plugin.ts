@@ -25,6 +25,11 @@ import {
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
 import {
+  GITHUB_AUTHORED_EVENTS_TASK,
+  githubAuthoredEventsTask,
+  loadGitHubVerifiedEmails,
+} from "./webhooks/author-emails.js";
+import {
   GITHUB_COMMIT_CHECKS_TASK,
   githubCommitChecksTask,
 } from "./webhooks/commit-checks-task.js";
@@ -221,6 +226,9 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_AUTHORED_EVENTS_TASK]: githubAuthoredEventsTask({
+        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      }),
       [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -558,6 +566,13 @@ export function githubPlugin(
             installationIdEnv,
             loadRepositoryRole: async (target) =>
               await loadRepositoryRole(installationEnv, ctx.cache, target),
+            loadVerifiedEmails: async (target) =>
+              await loadGitHubVerifiedEmails(
+                installationEnv,
+                ctx.cache,
+                target,
+                ctx.log,
+              ),
             loadGitHubLogin: async (identityId) =>
               linkedGitHubLogin(
                 (await ctx.users.readIdentity(identityId))?.user,
