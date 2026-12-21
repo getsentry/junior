@@ -173,41 +173,38 @@ describe("conversation report event projection", () => {
     ).toEqual([]);
   });
 
-  it("reads stored reply and notice fields without reporting them", () => {
-    const stored = (seq: number, payload: Record<string, unknown>) =>
+  it("reads stored Messages with fields that a newer release writes", () => {
+    const stored = (seq: number, type: string, messageId: string) =>
       decodeStoredThreadEvent({
         schemaVersion: 1,
         seq,
         historyVersion: 0,
         createdAtMs: seq * 1_000,
-        type: "message",
-        payload: { role: "assistant", ...payload },
+        type,
+        payload: { messageId, role: "assistant", text: "Hi", addedLater: 7 },
       });
 
-    const projected = projectThreadReportEventPage({
-      app: testApp(),
-      canExposePayload: true,
-      events: [
-        stored(1, {
-          messageId: "turn-1:assistant:7",
-          text: "Hi",
-          sourceSeq: 7,
-        }),
-        stored(2, {
-          messageId: "turn-1:assistant:failure",
-          text: "Failed",
-          noticeKind: "failure",
-        }),
-      ],
-    });
+    const events = [
+      stored(1, "message", "reply-1"),
+      stored(2, "message_updated", "reply-1"),
+    ];
 
-    expect(projected.map((each) => each.data)).toEqual([
-      expect.objectContaining({ messageId: "turn-1:assistant:7" }),
-      expect.objectContaining({ messageId: "turn-1:assistant:failure" }),
+    expect(events.map((each) => each.data)).toEqual([
+      { type: "message", messageId: "reply-1", role: "assistant", text: "Hi" },
+      {
+        type: "message_updated",
+        messageId: "reply-1",
+        role: "assistant",
+        text: "Hi",
+      },
     ]);
-    const serialized = JSON.stringify(projected);
-    expect(serialized).not.toContain("sourceSeq");
-    expect(serialized).not.toContain("noticeKind");
+    expect(
+      projectThreadReportEventPage({
+        app: testApp(),
+        canExposePayload: true,
+        events,
+      }),
+    ).toHaveLength(1);
   });
 
   it("projects the author of each user message without inventing a person", () => {

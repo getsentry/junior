@@ -102,8 +102,6 @@ const threadMessageRoleSchema = z.union([
   z.literal("system"),
 ]);
 
-const threadNoticeKindSchema = z.enum(["failure", "sign_in"]);
-
 const messageEventDataSchema = z
   .object({
     type: z.literal("message"),
@@ -111,8 +109,6 @@ const messageEventDataSchema = z
     role: threadMessageRoleSchema,
     text: z.string(),
     authorIdentityId: z.string().min(1).optional(),
-    sourceSeq: z.number().int().nonnegative().optional(),
-    noticeKind: threadNoticeKindSchema.optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -490,6 +486,21 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
+const storedMessageDataSchema = messageEventDataSchema.strip();
+const storedMessageUpdatedDataSchema = messageUpdatedEventDataSchema.strip();
+
+function decodeStoredEventData(type: string, payload: unknown) {
+  const data =
+    typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? { ...payload, type }
+      : { type };
+  if (type === "message") return storedMessageDataSchema.parse(data);
+  if (type === "message_updated") {
+    return storedMessageUpdatedDataSchema.parse(data);
+  }
+  return data;
+}
+
 export function decodeStoredThreadEvent(
   value: z.input<typeof storedThreadEventSchema>,
 ): ThreadEvent {
@@ -503,11 +514,10 @@ export function decodeStoredThreadEvent(
     });
   }
   if (stored.schemaVersion === 1 && knownType) {
-    const data =
-      typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? { ...payload, type }
-        : { type };
-    return threadEventSchema.parse({ ...envelope, data });
+    return threadEventSchema.parse({
+      ...envelope,
+      data: decodeStoredEventData(type, payload),
+    });
   }
   return threadEventSchema.parse({
     ...envelope,
