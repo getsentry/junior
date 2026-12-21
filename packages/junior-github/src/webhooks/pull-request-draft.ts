@@ -30,12 +30,15 @@ export async function finishJuniorDraft(
 ): Promise<GitHubPullRequestMergeState | "changed" | undefined> {
   if (state.state !== "open" || !state.draft) return undefined;
   const approved = state.requesterApproved;
-  const asked =
-    requester.questionOpen ||
-    state.requestedReviewers.some((login) => sameLogin(login, requester.login));
-  if (!approved && (asked || state.reviewDecision === "CHANGES_REQUESTED")) {
+  if (
+    !approved &&
+    (requester.questionOpen || state.reviewDecision === "CHANGES_REQUESTED")
+  ) {
     return undefined;
   }
+  const asked = state.requestedReviewers.some((login) =>
+    sameLogin(login, requester.login),
+  );
   try {
     const choice = await readGitHubDraftChoice(args.state, target);
     if (choice === "leave") return undefined;
@@ -64,7 +67,7 @@ export async function finishJuniorDraft(
       await setGitHubDraftChoice(args.state, target, undefined);
       return "changed";
     }
-    if (approved || !requester.login) return undefined;
+    if (approved || asked || !requester.login) return undefined;
     return await askRequesterToReview(args, target, state, requester.login);
   } catch (error) {
     logFailOpenFailure(args.log, "GitHub draft step failed", error, {
