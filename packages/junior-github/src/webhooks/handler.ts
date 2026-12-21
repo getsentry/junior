@@ -153,7 +153,9 @@ type FeedbackTarget = z.output<typeof feedbackTargetSchema>;
 
 function pullRequestFeedbackTarget(
   events: EventInput[],
-): { events: EventInput[]; target: FeedbackTarget } | undefined {
+):
+  | { event: EventInput; events: EventInput[]; target: FeedbackTarget }
+  | undefined {
   for (const event of events) {
     if (!event.eventType.startsWith("pull_request.")) continue;
     const parsed = feedbackTargetSchema.safeParse(event.data);
@@ -163,6 +165,7 @@ function pullRequestFeedbackTarget(
       repo: parsed.data.repo,
     });
     return {
+      event,
       events: events.filter((candidate) => candidate.identifier === identifier),
       target: parsed.data,
     };
@@ -486,7 +489,11 @@ export function createGitHubWebhookRoute(args: {
       });
       const events = await withAuthors(normalized, deliveryId);
       const feedback = pullRequestFeedbackTarget(events);
-      if (feedback && hasMatch && (await hasMatch(feedback.events))) {
+      if (
+        feedback &&
+        (await hasMatch?.(feedback.events)) &&
+        (await args.events.acceptsAuthor?.(feedback.event))
+      ) {
         try {
           await args.markFeedbackReviewing(feedback.target);
         } catch (error) {
@@ -516,9 +523,27 @@ export function createGitHubWebhookRoute(args: {
           tasks: args.tasks,
         })),
       );
-      for (const event of events) {
-        // oxlint-disable-next-line no-await-in-loop -- Publish in delivery order, so watchers see events in the order they happened.
-        await args.events.publish(withObjectType(event));
+      const unpublished: EventInput[] = [];
+      for (const event of events.map(withObjectType)) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- Publish in delivery order, so watchers see events in the order they happened.
+          await args.events.publish(event);
+        } catch (error) {
+          if (!event.author) throw error;
+          args.log?.warn("GitHub event failed; retrying in a task", {
+            deliveryId,
+            errorType: error instanceof Error ? error.name : "UnknownError",
+            eventType: event.eventType,
+          });
+          unpublished.push(event);
+        }
+      }
+      if (unpublished.length > 0) {
+        await startGitHubAuthoredEvents({
+          deliveryId,
+          events: unpublished,
+          tasks: args.tasks,
+        });
       }
       const env = {
         appIdEnv: args.appIdEnv,

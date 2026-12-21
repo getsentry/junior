@@ -5,6 +5,7 @@ import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
 } from "@/automations/events/store";
+import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   collectEventMatchKeys,
@@ -29,8 +30,22 @@ export type EventAppPublisher = {
     identifiers: string[];
     namespace: string;
   }): Promise<string[]>;
+  acceptsAuthor(event: Event): Promise<boolean>;
   publish(event: Event): Promise<void>;
 };
+
+async function fireSnoozes(
+  app: Parameters<typeof fireInboxSnoozeTriggers>[0] &
+    Parameters<typeof resolveAdmittedAuthor>[0],
+  event: Event,
+): Promise<void> {
+  if (
+    (await hasInboxSnoozeMatch(app.sql.db(), [event])) &&
+    (await resolveAdmittedAuthor(app, event))
+  ) {
+    await fireInboxSnoozeTriggers(app, event);
+  }
+}
 
 export function createEventAppPublisher(
   app: Pick<
@@ -104,6 +119,13 @@ export function createEventAppPublisher(
       ]);
       return [...new Set([...watchKeys, ...taskKeys, ...snoozeKeys])].sort();
     },
+    async acceptsAuthor(event) {
+      try {
+        return Boolean(await resolveAdmittedAuthor(app, event));
+      } catch {
+        return false;
+      }
+    },
     async publish(event) {
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
@@ -115,7 +137,7 @@ export function createEventAppPublisher(
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve(),
-        fireInboxSnoozeTriggers(app, event),
+        fireSnoozes(app, event),
       ]);
     },
   };

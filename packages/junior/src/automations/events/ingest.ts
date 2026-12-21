@@ -44,6 +44,7 @@ import {
   type AuthorTrust,
 } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
+import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 
 function eventAutomationDispatchKey(
@@ -125,9 +126,10 @@ export async function ingestEventAutomations(
   if (tasks.length === 0) return { dispatched: 0 };
   if (options.admit && !(await options.admit())) return { dispatched: 0 };
   const [author, openedBy] = await Promise.all([
-    resolveEventAuthor(app, event, event.author),
+    resolveAdmittedAuthor(app, event),
     resolveEventAuthor(app, event, event.openedBy),
   ]);
+  if (!author) return { dispatched: 0 };
   const fromOutside =
     author.status === "untrusted" || openedBy.status === "untrusted";
   let dispatched = 0;

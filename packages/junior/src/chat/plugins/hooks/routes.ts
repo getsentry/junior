@@ -8,6 +8,7 @@ import {
   type PluginRouteApp,
   type Event,
   type EventData,
+  type EventInput,
   type EventPublisher,
   type SlackFooterLink,
   type PluginRegistration,
@@ -109,6 +110,7 @@ export interface AppEventPublisher {
     identifiers: string[];
     namespace: string;
   }): Promise<string[]>;
+  acceptsAuthor?(event: Event): Promise<boolean>;
   publish(event: Event): Promise<void>;
 }
 
@@ -117,23 +119,23 @@ export function createPluginEventPublisher(
   appEvents: AppEventPublisher,
 ): EventPublisher {
   const pluginName = plugin.manifest.name;
+  const ownEvent = (event: EventInput): Event => {
+    const parsed = eventInputSchema.parse(event);
+    requirePublishedEvent(plugin, parsed.eventType);
+    return {
+      ...parsed,
+      identifier: normalizeEventIdentifier(plugin.events, parsed.identifier),
+      namespace: pluginName,
+    };
+  };
   return {
     async hasMatch(events) {
       if (!appEvents.hasMatch) return false;
-      return await appEvents.hasMatch(
-        events.map((event) => {
-          const parsed = eventInputSchema.parse(event);
-          requirePublishedEvent(plugin, parsed.eventType);
-          return {
-            ...parsed,
-            identifier: normalizeEventIdentifier(
-              plugin.events,
-              parsed.identifier,
-            ),
-            namespace: pluginName,
-          };
-        }),
-      );
+      return await appEvents.hasMatch(events.map(ownEvent));
+    },
+    async acceptsAuthor(event) {
+      if (!appEvents.acceptsAuthor) return false;
+      return await appEvents.acceptsAuthor(ownEvent(event));
     },
     async neededMatchKeys(input) {
       if (!appEvents.neededMatchKeys) return [];
@@ -159,13 +161,7 @@ export function createPluginEventPublisher(
       });
     },
     async publish(event) {
-      const parsed = eventInputSchema.parse(event);
-      requirePublishedEvent(plugin, parsed.eventType);
-      await appEvents.publish({
-        ...parsed,
-        identifier: normalizeEventIdentifier(plugin.events, parsed.identifier),
-        namespace: pluginName,
-      });
+      await appEvents.publish(ownEvent(event));
     },
   };
 }

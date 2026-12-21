@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import { logException, logInfo } from "@/chat/logging";
-import { resolveEventAuthor } from "@/chat/identities/trust";
+import { logException } from "@/chat/logging";
+import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import {
   addQuietEventNote,
   enqueueEventNotification,
@@ -52,14 +52,8 @@ export async function ingestEvent(
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
   }
-  const author = await resolveEventAuthor(app, event, event.author);
-  if (author.status === "untrusted") {
-    logInfo("event.author.untrusted", {
-      "app.event.event_type": event.eventType,
-      "app.event.namespace": event.namespace,
-      "app.event.author.reason": author.reason,
-    });
-  }
+  const author = await resolveAdmittedAuthor(app, event);
+  if (!author) return { enqueued: 0 };
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
     try {

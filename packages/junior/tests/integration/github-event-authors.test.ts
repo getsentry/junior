@@ -112,6 +112,21 @@ function serveVerifiedEmails(
   );
 }
 
+function serveReactions(): string[] {
+  const reactions: string[] = [];
+  mswServer.use(
+    http.post(
+      "https://api.github.com/repos/getsentry/junior/issues/comments/404/reactions",
+      async ({ request }) => {
+        const { content } = (await request.json()) as { content: string };
+        reactions.push(content);
+        return HttpResponse.json({ id: 1, content }, { status: 201 });
+      },
+    ),
+  );
+  return reactions;
+}
+
 async function watchingPullRequest() {
   const fixture = await createEngineFixture({
     allowedDomains: ["example.com"],
@@ -193,20 +208,25 @@ describe("GitHub Event authors", { timeout: 60_000 }, () => {
     serveVerifiedEmails([
       { databaseId: REVIEWER.id, emails: [SLACK_REVIEWER.email] },
     ]);
+    const reactions = serveReactions();
     const { comment, lastPrompt } = await watchingPullRequest();
 
     await comment(REVIEWER);
 
+    expect(reactions).toEqual(["eyes"]);
     expect(lastPrompt()).toContain(`author_id="${SLACK_REVIEWER.userId}"`);
     expect(await linkedEmail(REVIEWER.id)).toBeUndefined();
   });
 
-  it("links nobody when the login now belongs to another account", async () => {
+  it("starts nothing and links nobody when the login now belongs to another account", async () => {
     serveVerifiedEmails([{ databaseId: 9, emails: [SLACK_REVIEWER.email] }]);
-    const { comment } = await watchingPullRequest();
+    const reactions = serveReactions();
+    const { comment, fixture } = await watchingPullRequest();
 
     await comment(REVIEWER);
 
     expect(await linkedEmail(REVIEWER.id)).toBeUndefined();
+    expect(fixture.model.agentPrompts()).toHaveLength(1);
+    expect(reactions).toEqual([]);
   });
 });

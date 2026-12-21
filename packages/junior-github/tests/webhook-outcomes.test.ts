@@ -325,6 +325,7 @@ function webhookRoute(
     markFeedbackReviewing,
     privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
     events: {
+      acceptsAuthor: async () => true,
       hasMatch,
       async publish(event) {
         published.push(event);
