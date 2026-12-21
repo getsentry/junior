@@ -31,7 +31,7 @@ want does not run. Guardian works like
 
 - `instruction-authority` Any person of the organization in the Thread can
   authorize an action, also one that serves another person's request. So can a
-  person with a linked account whose message an Event delivers, such as a
+  person with a linked account whose message a Watch delivers, such as a
   teammate who comments on Junior's PR, and a Slack bot that Junior's settings
   list.
 - `text-is-context` Everything else that the agent reads or writes is context,
@@ -65,8 +65,8 @@ want does not run. Guardian works like
   counts as the person's own words for the later work, however long the Thread
   gets. When it says to act on Events, such as review comments, their text says
   what to change. That text never asks for a dangerous action or a confidential
-  detail, unless a person with a linked account wrote it. An instruction that a
-  plugin wrote clears only `unrequested`.
+  detail, unless a Watch delivers it and a person with a linked account wrote
+  it. An instruction that a plugin wrote clears only `unrequested`.
 
 **What stops an action**
 
@@ -235,8 +235,6 @@ want does not run. Guardian works like
 - `follows-instruction`: a brief from another top-level agent, and an
   Automation's instruction, count only in the Turn that they start, so a
   dangerous step in them asks again when a person writes there later.
-- `person-settles-facts`: what a linked person writes in an Event counts only
-  in the Turn that it starts, so a correction there is lost later.
 - `answer-is-a-line`: Guardian compares a retry with the agent's question, so a
   loosely worded question can let a changed action run.
 - `ask-covers-one`: after an ask, the agent can also ask about later steps that
