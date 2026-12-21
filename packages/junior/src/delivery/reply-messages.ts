@@ -26,7 +26,7 @@ import { readTurnThread } from "@/turn-steps/turn-behavior";
 
 type Executor = Pick<EngineContext, "executor">;
 
-type CompatReply = {
+type ReplyCopy = {
   eventSeq: number;
   text: string;
   createdAtMs: number;
@@ -34,7 +34,7 @@ type CompatReply = {
   providerMessageId?: string;
 };
 
-export async function compat__writeReplySettled(
+export async function writeSettledReplyMessage(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     botName: string;
@@ -82,7 +82,7 @@ export async function compat__writeReplySettled(
   const destination = destinationSchema.safeParse(last.destination).data;
   await createSqlThreadEventStore(executor, state).append(
     args.threadId,
-    await compatReplyEvents(
+    await replyMessageEvents(
       { executor, state },
       args.threadId,
       args.turnId,
@@ -102,7 +102,7 @@ export async function compat__writeReplySettled(
   );
 }
 
-export async function compat__writeOpenTurnReplies(
+export async function writeOpenTurnReplyMessages(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: { threadId: string; turnId: string; botName: string },
 ): Promise<void> {
@@ -132,7 +132,7 @@ export async function compat__writeOpenTurnReplies(
   }
   await createSqlThreadEventStore(executor, state).append(
     turn.threadId,
-    await compatReplyEvents(
+    await replyMessageEvents(
       { executor, state },
       turn.threadId,
       turn.turnId,
@@ -142,7 +142,7 @@ export async function compat__writeOpenTurnReplies(
   );
 }
 
-export async function compat__undeliveredReplyEvents(
+export async function undeliveredReplyMessageEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: Pick<TurnRecord, "threadId" | "turnId">,
   replies: Awaited<ReturnType<typeof findTurnReplies>>,
@@ -166,7 +166,7 @@ export async function compat__undeliveredReplyEvents(
       ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
   });
-  return await compatReplyEvents(
+  return await replyMessageEvents(
     { executor, state },
     turn.threadId,
     turn.turnId,
@@ -196,11 +196,11 @@ async function findAnswerEvents(
   return rows.filter((row) => runAnswerReplyText(row) !== undefined);
 }
 
-async function compatReplyEvents(
+async function replyMessageEvents(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
   turnId: string,
-  replies: CompatReply[],
+  replies: ReplyCopy[],
   botName: string,
 ): Promise<NewThreadEvent[]> {
   if (replies.length === 0) {
@@ -234,7 +234,7 @@ async function compatReplyEvents(
           : undefined),
     };
     const message = toStoredThreadMessage({
-      id: compat__replyMessageId(turnId, reply.eventSeq),
+      id: replyMessageId(turnId, reply.eventSeq),
       role: "assistant",
       text: normalizeThreadText(reply.text),
       createdAtMs: reply.createdAtMs,
@@ -251,6 +251,7 @@ async function compatReplyEvents(
           messageId: message.messageId,
           role: message.role,
           text: message.text,
+          sourceSeq: reply.eventSeq,
           ...(message.meta ? { meta: message.meta } : undefined),
         },
       },
@@ -258,11 +259,32 @@ async function compatReplyEvents(
   });
 }
 
-function compat__replyMessageId(turnId: string, eventSeq: number): string {
+function replyMessageId(turnId: string, eventSeq: number): string {
   return `${turnId}:assistant:${eventSeq}`;
 }
 
-export async function compat__loadReplyAgentMessage(
+export async function loadReplyAgentMessage(
+  app: Pick<AppContext, "sql" | "stores">,
+  threadId: string,
+  messageId: string,
+): Promise<ThreadEvent | undefined> {
+  const reply = await app.stores.events.loadByIdempotencyKey(
+    threadId,
+    `message:${messageId}`,
+  );
+  return reply?.data.type === "message" &&
+    reply.turnId &&
+    reply.data.sourceSeq !== undefined
+    ? await loadTurnAgentMessage(
+        app,
+        threadId,
+        reply.turnId,
+        reply.data.sourceSeq,
+      )
+    : await legacyLoadReplyAgentMessage(app, threadId, messageId);
+}
+
+async function legacyLoadReplyAgentMessage(
   app: Pick<AppContext, "sql" | "stores">,
   threadId: string,
   messageId: string,
@@ -270,6 +292,15 @@ export async function compat__loadReplyAgentMessage(
   const match = /^(.+):assistant:(\d{1,9})$/.exec(messageId);
   if (!match) return undefined;
   const [, turnId, seq] = match;
+  return await loadTurnAgentMessage(app, threadId, turnId!, Number(seq));
+}
+
+async function loadTurnAgentMessage(
+  app: Pick<AppContext, "sql" | "stores">,
+  threadId: string,
+  turnId: string,
+  seq: number,
+): Promise<ThreadEvent | undefined> {
   const [row] = await app.sql
     .db()
     .select({ idempotencyKey: juniorThreadEvents.idempotencyKey })
@@ -277,12 +308,12 @@ export async function compat__loadReplyAgentMessage(
     .where(
       and(
         eq(juniorThreadEvents.threadId, threadId),
-        eq(juniorThreadEvents.seq, Number(seq)),
+        eq(juniorThreadEvents.seq, seq),
         eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
   const key = row?.idempotencyKey;
-  return key?.startsWith(turnEventKeyPrefix(turnId!))
+  return key?.startsWith(turnEventKeyPrefix(turnId))
     ? await app.stores.events.loadByIdempotencyKey(threadId, key)
     : undefined;
 }

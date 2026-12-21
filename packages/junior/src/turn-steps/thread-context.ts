@@ -10,7 +10,7 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
-import { isNoticeMessageId } from "@/delivery/turn-notices";
+import { isNoticeMessage } from "@/delivery/turn-notices";
 import { findFailedUnreadInputs } from "@/core/turn/inbox";
 import { inputMessageId, isPersonMessageId } from "./input-message";
 import { readsFirstTurnInputs } from "./requester";
@@ -52,11 +52,12 @@ async function loadThreadContext(
     conversation: thread,
     threadId: turn.threadId,
     excludeMessageIds: thread.messages
-      .map((message) => message.id)
       .filter(
-        (id) =>
-          (isPersonMessageId(id) && !failed.has(id)) || isNoticeMessageId(id),
-      ),
+        (message) =>
+          (isPersonMessageId(message.id) && !failed.has(message.id)) ||
+          isNoticeMessage(message),
+      )
+      .map((message) => message.id),
     hasHistory: history.length > 0,
     turnId: turn.turnId,
   });
