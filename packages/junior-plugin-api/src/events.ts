@@ -566,7 +566,6 @@ export const eventAuthorSchema = z
       .string()
       .transform((value) => value.slice(0, EVENT_TEXT_MAX_LENGTH))
       .optional(),
-    verifiedEmails: z.array(z.email().max(320)).max(20).optional(),
   })
   .strict();
 
@@ -604,10 +603,13 @@ export const eventSchema = eventInputSchema.extend({
 
 export type Event = z.output<typeof eventSchema>;
 
+export interface PublishResult {
+  startedWork: boolean;
+}
+
 export interface EventPublisher {
   hasMatch?(events: EventInput[]): Promise<boolean>;
-  acceptsAuthor?(event: EventInput): Promise<boolean>;
-  publish(event: EventInput): Promise<void>;
+  publish(event: EventInput): Promise<PublishResult>;
   neededMatchKeys?(input: {
     data?: EventData;
     eventTypes: string[];

@@ -325,10 +325,10 @@ function webhookRoute(
     markFeedbackReviewing,
     privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
     events: {
-      acceptsAuthor: async () => true,
       hasMatch,
       async publish(event) {
         published.push(event);
+        return { startedWork: await hasMatch([event]) };
       },
     },
     webhookSecret: () => "test-secret",
@@ -2054,7 +2054,7 @@ describe("GitHub-owned pull request outcomes", () => {
       publishedCount: 4,
     },
   ])(
-    "marks $name before publishing its events",
+    "marks $name once it starts work",
     async ({ body, eventName, publishedCount, target }) => {
       const fixture = await createGitHubFixture();
       const published: EventInput[] = [];
@@ -2385,7 +2385,7 @@ describe("GitHub-owned pull request outcomes", () => {
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
         codeChanges: fixture.codeIndex.codeChanges,
-        events: { async publish() {} },
+        events: { publish: async () => ({ startedWork: false }) },
       });
 
       expect(
@@ -2438,7 +2438,7 @@ describe("GitHub-owned pull request outcomes", () => {
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
         codeChanges: { ...fixture.codeIndex.codeChanges, recordActivity },
-        events: { async publish() {} },
+        events: { publish: async () => ({ startedWork: false }) },
       });
       const comment = (input: { number: number; senderType: string }) => ({
         action: "created",
@@ -2558,7 +2558,7 @@ describe("GitHub-owned pull request outcomes", () => {
         db: fixture.db(),
         log: { error() {}, info() {}, warn() {} },
         plugin: { name: "github" },
-        events: { async publish() {} },
+        events: { publish: async () => ({ startedWork: false }) },
       });
       const opened = pullRequestPayload();
       await route.handler(signedRequest(opened));
@@ -2690,6 +2690,7 @@ describe("GitHub-owned pull request outcomes", () => {
           hasMatch: async () => matches,
           async publish(event) {
             published.push(event);
+            return { startedWork: false };
           },
         },
       });
@@ -2826,6 +2827,7 @@ describe("GitHub-owned pull request outcomes", () => {
           neededMatchKeys: async () => Object.keys(watch?.match ?? {}),
           async publish(event) {
             published.push(event);
+            return { startedWork: false };
           },
         },
       });
@@ -2955,6 +2957,7 @@ describe("GitHub-owned pull request outcomes", () => {
         neededMatchKeys: async () => ["openerRole"],
         async publish(event) {
           published.push(event);
+          return { startedWork: false };
         },
       },
     });
@@ -3406,7 +3409,7 @@ describe("GitHub-owned pull request outcomes", () => {
         installationIdEnv: "GITHUB_INSTALLATION_ID",
         markFeedbackReviewing: async () => {},
         privateKeyEnv: "GITHUB_APP_PRIVATE_KEY",
-        events: { async publish() {} },
+        events: { publish: async () => ({ startedWork: false }) },
         state: memoryState(),
         tasks: {
           async start(input) {

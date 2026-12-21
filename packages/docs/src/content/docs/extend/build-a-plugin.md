@@ -425,6 +425,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `disabledTools(ctx)`     | Return a reason for each tool that the current Turn cannot use, keyed by plugin-local tool name.                                                                                                                               |
 | `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                                                              |
 | `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person.                                   |
+| `findAccount(ctx)`       | Return the provider account of the exact login `ctx.handle`, with the `verifiedEmails` that the provider verified for it in your organization. Junior asks when it meets an account that no person linked. |
 | `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result.                                      |
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
@@ -982,10 +983,6 @@ Your plugin reports facts, and Junior decides trust:
   that account as the author.
 - `bot`: the author is a bot account.
 - `trusted`: your plugin config lists the author, such as a review bot.
-- `verifiedEmails`: emails that the provider verified for this account in your
-  organization. When the account is not linked yet, Junior links it to the
-  current Slack member with one of these emails on the allowed domains. Never
-  use an email that a person can set without proof, such as a commit email.
 - `text`: the author's own words, without quoted text. Leave these words out
   of `untrustedText`, which keeps only the rest, such as the quotes. Junior
   shows each part once.
@@ -996,10 +993,19 @@ The text of a bot, and all text in an event automation, is context for the job.
 For any other author, Junior says that it could not verify the account. Leave
 `author` out when no person wrote the Event, such as a check result.
 
+People do not have to link their account when your plugin has a `findAccount`
+hook. When Junior meets an account that no person linked, it asks the hook for
+the emails that the provider verified, and links the account to the current
+Slack member with one of these emails on the allowed domains. Junior does this
+for an Event author and for the logins that you give to
+`ctx.users.findIdentityIds`. Never return an email that a person can set
+without proof, such as a commit email.
+
 Set `feedback: true` in the declaration of each event type that carries a
 person's feedback, such as a comment or a review. Junior then drops the Event
-when its author is missing or not trusted. Before your plugin shows that it saw
-the feedback, such as with a reaction, ask `ctx.events.acceptsAuthor(event)`.
+when its author is missing or not trusted. `ctx.events.publish(event)` returns
+`{ startedWork }`. When your plugin shows that it saw the feedback, such as
+with a reaction, do it only after `startedWork` is `true`.
 
 When an Event is about an item that somebody opened, such as a new issue, set
 `openedBy` to that account, in the same shape as `author`. When Junior cannot

@@ -33,6 +33,17 @@ export function parseInstallationTokenResponse(value: unknown): {
   return { token, expiresAtMs };
 }
 
+const installationOwnerSchema = z.object({
+  account: z.object({ login: z.string().min(1), type: z.string() }),
+});
+
+export function readInstallationOwner(installation: unknown): {
+  login: string;
+  type: string;
+} {
+  return installationOwnerSchema.parse(installation).account;
+}
+
 export function readInstallationPermissions(
   installation: unknown,
 ): Record<string, "read"> {

@@ -43,12 +43,11 @@ import {
 import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
 import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
-import { gitHubPullRequestResource } from "../events/pull-request.js";
 import {
-  type GitHubAuthorTarget,
-  startGitHubAuthoredEvents,
-  withGitHubAuthorEmails,
-} from "./author-emails.js";
+  type PublishArgs,
+  GITHUB_PUBLISH_EVENTS_TASK,
+  publishGitHubEvents,
+} from "./publish.js";
 import {
   loadGitHubMergeConflictEvents,
   type GitHubPullRequestRef,
@@ -143,113 +142,46 @@ function webhookInstallationId(body: unknown): number | undefined {
   return parseInstallationId((installation as { id?: unknown }).id);
 }
 
-const feedbackTargetSchema = z.object({
-  commentId: z.number(),
-  commentKind: z.enum(["conversation", "review", "review_body"]),
-  pullRequest: z.number(),
-  repo: z.string().min(1),
-});
-type FeedbackTarget = z.output<typeof feedbackTargetSchema>;
-
-function pullRequestFeedbackTarget(
-  events: EventInput[],
-):
-  | { event: EventInput; events: EventInput[]; target: FeedbackTarget }
-  | undefined {
-  for (const event of events) {
-    if (!event.eventType.startsWith("pull_request.")) continue;
-    const parsed = feedbackTargetSchema.safeParse(event.data);
-    if (!parsed.success) continue;
-    const { identifier } = gitHubPullRequestResource({
-      number: parsed.data.pullRequest,
-      repo: parsed.data.repo,
-    });
-    return {
-      event,
-      events: events.filter((candidate) => candidate.identifier === identifier),
-      target: parsed.data,
-    };
-  }
-  return undefined;
-}
-
-function withObjectType(event: EventInput): EventInput {
-  return {
-    ...event,
-    objectType: event.eventType.startsWith("pull_request.")
-      ? "code_change"
-      : event.eventType.startsWith("issue.")
-        ? "task"
-        : event.eventType.startsWith("deployment.")
-          ? "deployment"
-          : "item",
-  };
-}
-
-export function createGitHubWebhookRoute(args: {
-  annotations: PluginThreadAnnotations;
-  appIdEnv: string;
-  botEmail(): string | undefined;
-  cache: PluginCache;
-  classifyPullRequestCommits?(input: {
-    number: number;
-    repositoryFullName: string;
-  }): Promise<GitHubPullRequestCommitComposition | undefined>;
-  codeChanges: PluginCodeChanges;
-  threadChanges: PluginThreadChanges;
-  db: GitHubDb;
-  installationId(): string | undefined;
-  installationIdEnv: string;
-  loadPullRequestCommitPages?(
-    target: GitHubPullRequestTarget,
-  ): Promise<GitHubCommitPageLoader>;
-  loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  loadPullRequestConflictHistory?(
-    pullRequest: GitHubPullRequestRef,
-  ): Promise<unknown>;
-  loadPullRequestStacks?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
-  loadRepositoryRole?(target: GitHubRoleTarget): Promise<string>;
-  loadVerifiedEmails?(target: GitHubAuthorTarget): Promise<string[]>;
-  loadGitHubLogin?(identityId: string): Promise<string | undefined>;
-  findLinkedIdentityIds(
-    logins: readonly string[],
-  ): Promise<ReadonlyMap<string, string>>;
-  log?: Pick<PluginLogger, "error" | "info" | "warn">;
-  markFeedbackReviewing(input: FeedbackTarget): Promise<void>;
-  privateKeyEnv: string;
-  events: EventPublisher;
-  inboxItems: PluginThreadInboxItems;
-  responses: GitHubResponses;
-  state: PluginState;
-  tasks: PluginTaskStarter;
-  tokens?: InstallationTokens | undefined;
-  trustedAuthors?: readonly string[];
-  webhookSecret(): string | undefined;
-}): PluginRoute {
-  const withAuthors = async (
-    events: EventInput[],
-    deliveryId: string,
-  ): Promise<EventInput[]> => {
-    if (!args.loadVerifiedEmails) return events;
-    try {
-      return await withGitHubAuthorEmails({
-        events,
-        hasMatch: args.events.hasMatch,
-        load: args.loadVerifiedEmails,
-      });
-    } catch (error) {
-      args.log?.warn("GitHub author lookup failed; retrying in a task", {
-        deliveryId,
-        errorType: error instanceof Error ? error.name : "UnknownError",
-      });
-      await startGitHubAuthoredEvents({
-        deliveryId,
-        events: events.map(withObjectType),
-        tasks: args.tasks,
-      });
-      return [];
-    }
-  };
+export function createGitHubWebhookRoute(
+  args: PublishArgs & {
+    annotations: PluginThreadAnnotations;
+    appIdEnv: string;
+    botEmail(): string | undefined;
+    cache: PluginCache;
+    classifyPullRequestCommits?(input: {
+      number: number;
+      repositoryFullName: string;
+    }): Promise<GitHubPullRequestCommitComposition | undefined>;
+    codeChanges: PluginCodeChanges;
+    threadChanges: PluginThreadChanges;
+    db: GitHubDb;
+    installationId(): string | undefined;
+    installationIdEnv: string;
+    loadPullRequestCommitPages?(
+      target: GitHubPullRequestTarget,
+    ): Promise<GitHubCommitPageLoader>;
+    loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
+    loadPullRequestConflictHistory?(
+      pullRequest: GitHubPullRequestRef,
+    ): Promise<unknown>;
+    loadPullRequestStacks?(pullRequest: GitHubPullRequestRef): Promise<unknown>;
+    loadRepositoryRole?(target: GitHubRoleTarget): Promise<string>;
+    loadGitHubLogin?(identityId: string): Promise<string | undefined>;
+    findIdentityIds(
+      logins: readonly string[],
+    ): Promise<ReadonlyMap<string, string>>;
+    log?: Pick<PluginLogger, "error" | "info" | "warn">;
+    privateKeyEnv: string;
+    events: EventPublisher;
+    inboxItems: PluginThreadInboxItems;
+    responses: GitHubResponses;
+    state: PluginState;
+    tasks: PluginTaskStarter;
+    tokens?: InstallationTokens | undefined;
+    trustedAuthors?: readonly string[];
+    webhookSecret(): string | undefined;
+  },
+): PluginRoute {
   return {
     method: "POST",
     path: "/api/webhooks/github",
@@ -378,7 +310,7 @@ export function createGitHubWebhookRoute(args: {
         await syncGitHubIssueItem({
           annotations: args.annotations,
           event: issueItemEvent,
-          findLinkedIdentityIds: args.findLinkedIdentityIds,
+          findIdentityIds: args.findIdentityIds,
           inboxItems: args.inboxItems,
           log: args.log,
         });
@@ -443,7 +375,7 @@ export function createGitHubWebhookRoute(args: {
       const commitPages = args.loadPullRequestCommitPages
         ? shareCommitPages(args.loadPullRequestCommitPages)
         : undefined;
-      const normalized = await withGitHubPullRequestPeople({
+      const events = await withGitHubPullRequestPeople({
         body,
         deliveryId,
         events: await withGitHubPullRequestMatchData({
@@ -487,24 +419,6 @@ export function createGitHubWebhookRoute(args: {
           : undefined),
         log: args.log,
       });
-      const events = await withAuthors(normalized, deliveryId);
-      const feedback = pullRequestFeedbackTarget(events);
-      if (
-        feedback &&
-        (await hasMatch?.(feedback.events)) &&
-        (await args.events.acceptsAuthor?.(feedback.event))
-      ) {
-        try {
-          await args.markFeedbackReviewing(feedback.target);
-        } catch (error) {
-          args.log?.error("GitHub pull request feedback reaction failed", {
-            commentId: feedback.target.commentId,
-            deliveryId,
-            errorType: error instanceof Error ? error.name : "UnknownError",
-            repository: feedback.target.repo,
-          });
-        }
-      }
       events.push(
         ...(await loadGitHubMergeConflictEvents({
           cache: args.cache,
@@ -524,25 +438,20 @@ export function createGitHubWebhookRoute(args: {
         })),
       );
       const unpublished: EventInput[] = [];
-      for (const event of events.map(withObjectType)) {
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- Publish in delivery order, so watchers see events in the order they happened.
-          await args.events.publish(event);
-        } catch (error) {
-          if (!event.author) throw error;
-          args.log?.warn("GitHub event failed; retrying in a task", {
-            deliveryId,
-            errorType: error instanceof Error ? error.name : "UnknownError",
-            eventType: event.eventType,
-          });
-          unpublished.push(event);
-        }
-      }
-      if (unpublished.length > 0) {
-        await startGitHubAuthoredEvents({
+      await publishGitHubEvents(args, events, (event, error) => {
+        if (!event.author && !event.openedBy) throw error;
+        args.log?.warn("GitHub event failed; retrying in a task", {
           deliveryId,
-          events: unpublished,
-          tasks: args.tasks,
+          errorType: error instanceof Error ? error.name : "UnknownError",
+          eventType: event.eventType,
+        });
+        unpublished.push(event);
+      });
+      if (unpublished.length > 0) {
+        await args.tasks.start({
+          key: `publish-events:${deliveryId}`,
+          name: GITHUB_PUBLISH_EVENTS_TASK,
+          payload: { events: unpublished },
         });
       }
       const env = {
@@ -593,7 +502,7 @@ export function createGitHubWebhookRoute(args: {
         db: args.db,
         deliveryId,
         env,
-        findLinkedIdentityIds: args.findLinkedIdentityIds,
+        findIdentityIds: args.findIdentityIds,
         loadGitHubLogin: args.loadGitHubLogin,
         log: args.log,
         inboxItems: args.inboxItems,

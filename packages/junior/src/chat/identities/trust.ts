@@ -5,6 +5,7 @@ import {
   CACHE_LOAD_TIMEOUT_MS,
   type Event,
   type EventAuthor,
+  type PluginProviderAccount,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
 import type { EventAuthorText } from "@/chat/events/author-text";
@@ -20,6 +21,7 @@ import {
   upsertLinkedIdentity,
   type LinkedSlackUser,
 } from "@/chat/identities/sql";
+import { findPluginAccount } from "@/chat/plugins/account-hooks";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { parseSlackUserId, type SlackUserId } from "@/chat/slack/ids";
 import {
@@ -29,6 +31,7 @@ import {
   type SlackUserProfile,
 } from "@/chat/slack/users";
 import { createCache } from "@/chat/state/cache";
+import { mapBounded } from "@/fan-out";
 
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -56,7 +59,6 @@ export function isAllowedDomain(
 }
 
 type UntrustedReason =
-  | "check_failed"
   | "core_provider"
   | "domain_not_allowed"
   | "email_changed"
@@ -65,6 +67,11 @@ type UntrustedReason =
   | "no_single_link"
   | "no_workspace"
   | "unknown_author";
+
+type TrustContext = Pick<
+  AppContext,
+  "config" | "plugins" | "slackBotTeamIds" | "sql" | "state"
+>;
 
 type Decision =
   | { trusted: true; actor?: SlackActor; user?: LinkedSlackUser["user"] }
@@ -164,21 +171,23 @@ async function linkedMemberDecision(
   };
 }
 
+async function findVerifiedAccount(
+  app: TrustContext,
+  provider: string,
+  handle: string,
+): Promise<PluginProviderAccount | undefined> {
+  return app.config.trust.allowedDomains.length > 0
+    ? await findPluginAccount(app, provider, handle)
+    : undefined;
+}
+
 async function accountDecision(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
-  args: {
-    handle?: string;
-    listed: boolean;
-    provider: string;
-    subjectId?: string;
-    verifiedEmails?: readonly string[];
-  },
+  app: TrustContext,
+  args: { handle?: string; provider: string; subjectId: string },
 ): Promise<Decision> {
   if (isCoreIdentityProvider(args.provider)) {
     return { trusted: false, reason: "core_provider" };
   }
-  if (args.listed) return { trusted: true };
-  if (!args.subjectId) return { trusted: false, reason: "unknown_author" };
   const teamId = await resolveBotSlackTeamId(app);
   if (!teamId) return { trusted: false, reason: "no_workspace" };
   const account = {
@@ -189,32 +198,25 @@ async function accountDecision(
     ...account,
     slackTeamId: teamId,
   });
-  if (
-    linked ||
-    !args.verifiedEmails?.length ||
-    (await hasLinkedUser(app.sql, account))
-  ) {
+  if (linked || !args.handle || (await hasLinkedUser(app.sql, account))) {
     return await linkedMemberDecision(app, { linked, teamId });
   }
+  const found = await findVerifiedAccount(app, args.provider, args.handle);
+  if (found?.id !== args.subjectId) {
+    return { trusted: false, reason: "no_single_link" };
+  }
   return await linkByVerifiedEmail(app, {
-    ...account,
-    ...(args.handle ? { handle: args.handle } : undefined),
-    emails: args.verifiedEmails,
+    account: found,
+    provider: args.provider,
     teamId,
   });
 }
 
 async function linkByVerifiedEmail(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  args: {
-    emails: readonly string[];
-    handle?: string;
-    provider: string;
-    providerSubjectId: string;
-    teamId: string;
-  },
+  args: { account: PluginProviderAccount; provider: string; teamId: string },
 ): Promise<Decision> {
-  for (const value of args.emails) {
+  for (const value of args.account.verifiedEmails ?? []) {
     const parsed = parseEmail(value);
     if (
       !parsed ||
@@ -244,8 +246,8 @@ async function linkByVerifiedEmail(
     await upsertLinkedIdentity(app, app.sql, decision.user.id, {
       kind: "user",
       provider: args.provider,
-      providerSubjectId: args.providerSubjectId,
-      ...(args.handle ? { handle: args.handle } : undefined),
+      providerSubjectId: args.account.id,
+      ...(args.account.handle ? { handle: args.account.handle } : undefined),
     });
     logInfo("identity.linked_by_verified_email", {
       "app.identity.provider": args.provider,
@@ -336,7 +338,7 @@ export async function isTrustedSlackAuthor(
 }
 
 async function verifiedEmailDecision(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
+  app: TrustContext,
   value: string,
 ): Promise<Decision> {
   const email = parseEmail(value)?.email;
@@ -346,8 +348,29 @@ async function verifiedEmailDecision(
   return await emailDecision(app, { email, teamId });
 }
 
+export async function recognizeAccounts(
+  app: TrustContext,
+  provider: string,
+  handles: readonly string[],
+): Promise<void> {
+  const teamId = await resolveBotSlackTeamId(app);
+  if (!teamId) return;
+  await mapBounded(handles, async (handle) => {
+    try {
+      const account = await findVerifiedAccount(app, provider, handle);
+      if (account) {
+        await accountDecision(app, { handle, provider, subjectId: account.id });
+      }
+    } catch (error) {
+      logException(error, "identity.recognize_account.failed", {
+        "app.identity.provider": provider,
+      });
+    }
+  });
+}
+
 export async function findTrustedUser(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
+  app: TrustContext,
   author: { provider: string; subjectId: string } | { verifiedEmail: string },
 ): Promise<
   | { status: "trusted"; user: LinkedSlackUser["user"] }
@@ -355,7 +378,7 @@ export async function findTrustedUser(
 > {
   let decision: Decision;
   if ("subjectId" in author) {
-    decision = await accountDecision(app, { ...author, listed: false });
+    decision = await accountDecision(app, author);
   } else {
     decision = await verifiedEmailDecision(app, author.verifiedEmail);
   }
@@ -382,45 +405,41 @@ export type AuthorTrust =
     })
   | (EventAuthorFacts & { status: "untrusted"; reason: UntrustedReason });
 
+export const SYSTEM_AUTHOR: AuthorTrust = { status: "system" };
+
 export async function resolveEventAuthor(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
-  event: Pick<Event, "eventType" | "namespace">,
+  app: TrustContext,
+  event: Pick<Event, "namespace">,
   author: EventAuthor | undefined,
 ): Promise<AuthorTrust> {
-  if (!author) return { status: "system" };
+  if (!author) return SYSTEM_AUTHOR;
   const facts: EventAuthorFacts = {
     ...(author.bot ? { bot: true as const } : undefined),
     handle: author.handle,
     provider: event.namespace,
     ...(author.text?.trim() ? { text: author.text.trim() } : undefined),
   };
-  try {
-    const decision = await accountDecision(app, {
-      handle: author.handle,
-      listed: author.trusted === true,
-      provider: event.namespace,
-      ...(author.subjectId ? { subjectId: author.subjectId } : undefined),
-      ...(author.verifiedEmails
-        ? { verifiedEmails: author.verifiedEmails }
-        : undefined),
-    });
-    if (!decision.trusted) {
-      return { status: "untrusted", reason: decision.reason, ...facts };
-    }
-    if (!decision.actor) return { status: "trusted", ...facts };
-    return {
-      status: "trusted",
-      actor: decision.actor,
-      identityId: await resolveActorIdentityId(app, app.sql, decision.actor),
-      ...facts,
-    };
-  } catch (error) {
-    logException(error, "event.author.trust_check_failed", {
-      "app.event.event_type": event.eventType,
-      "app.event.namespace": event.namespace,
-    });
-    return { status: "untrusted", reason: "check_failed", ...facts };
+  if (author.trusted && !isCoreIdentityProvider(event.namespace)) {
+    return { status: "trusted", ...facts };
   }
+  const decision: Decision =
+    author.subjectId && !author.bot
+      ? await accountDecision(app, {
+          handle: author.handle,
+          provider: event.namespace,
+          subjectId: author.subjectId,
+        })
+      : { trusted: false, reason: "unknown_author" };
+  if (!decision.trusted) {
+    return { status: "untrusted", reason: decision.reason, ...facts };
+  }
+  if (!decision.actor) return { status: "trusted", ...facts };
+  return {
+    status: "trusted",
+    actor: decision.actor,
+    identityId: await resolveActorIdentityId(app, app.sql, decision.actor),
+    ...facts,
+  };
 }
 
 function safeId(value: string): string {

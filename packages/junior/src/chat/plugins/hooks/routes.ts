@@ -10,6 +10,7 @@ import {
   type EventData,
   type EventInput,
   type EventPublisher,
+  type PublishResult,
   type SlackFooterLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
@@ -110,8 +111,7 @@ export interface AppEventPublisher {
     identifiers: string[];
     namespace: string;
   }): Promise<string[]>;
-  acceptsAuthor?(event: Event): Promise<boolean>;
-  publish(event: Event): Promise<void>;
+  publish(event: Event): Promise<PublishResult>;
 }
 
 export function createPluginEventPublisher(
@@ -132,10 +132,6 @@ export function createPluginEventPublisher(
     async hasMatch(events) {
       if (!appEvents.hasMatch) return false;
       return await appEvents.hasMatch(events.map(ownEvent));
-    },
-    async acceptsAuthor(event) {
-      if (!appEvents.acceptsAuthor) return false;
-      return await appEvents.acceptsAuthor(ownEvent(event));
     },
     async neededMatchKeys(input) {
       if (!appEvents.neededMatchKeys) return [];
@@ -161,7 +157,7 @@ export function createPluginEventPublisher(
       });
     },
     async publish(event) {
-      await appEvents.publish(ownEvent(event));
+      return await appEvents.publish(ownEvent(event));
     },
   };
 }
@@ -169,7 +165,14 @@ export function createPluginEventPublisher(
 export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >;
   dispatchForIdentity: IdentityDispatcher;
   showInboxItem?: ShowInboxItem;

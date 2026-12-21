@@ -13,16 +13,15 @@ export async function resolveAdmittedAuthor(
   event: Event,
 ): Promise<AuthorTrust | undefined> {
   const author = await resolveEventAuthor(app, event, event.author);
-  const feedback = isFeedbackEvent(buildEventCatalog(app), event);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
       "app.event.event_type": event.eventType,
       "app.event.namespace": event.namespace,
       "app.event.author.reason": author.reason,
     });
-    if (feedback && author.reason === "check_failed") {
-      throw new Error("The author check of a feedback Event failed");
-    }
   }
-  return feedback && author.status !== "trusted" ? undefined : author;
+  return author.status !== "trusted" &&
+    isFeedbackEvent(buildEventCatalog(app), event)
+    ? undefined
+    : author;
 }

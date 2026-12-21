@@ -24,11 +24,11 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import { findGitHubAccount } from "./webhooks/find-account.js";
 import {
-  GITHUB_AUTHORED_EVENTS_TASK,
-  githubAuthoredEventsTask,
-  loadGitHubVerifiedEmails,
-} from "./webhooks/author-emails.js";
+  GITHUB_PUBLISH_EVENTS_TASK,
+  githubPublishEventsTask,
+} from "./webhooks/publish.js";
 import {
   GITHUB_COMMIT_CHECKS_TASK,
   githubCommitChecksTask,
@@ -226,8 +226,12 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
-      [GITHUB_AUTHORED_EVENTS_TASK]: githubAuthoredEventsTask({
-        env: { appIdEnv, installationIdEnv, privateKeyEnv },
+      [GITHUB_PUBLISH_EVENTS_TASK]: githubPublishEventsTask({
+        markFeedbackReviewing: async (target) =>
+          await markPullRequestFeedbackReviewing(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            target,
+          ),
       }),
       [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
         botEmail: () => readEnv(botEmailEnv),
@@ -566,19 +570,12 @@ export function githubPlugin(
             installationIdEnv,
             loadRepositoryRole: async (target) =>
               await loadRepositoryRole(installationEnv, ctx.cache, target),
-            loadVerifiedEmails: async (target) =>
-              await loadGitHubVerifiedEmails(
-                installationEnv,
-                ctx.cache,
-                target,
-                ctx.log,
-              ),
             loadGitHubLogin: async (identityId) =>
               linkedGitHubLogin(
                 (await ctx.users.readIdentity(identityId))?.user,
               ),
-            findLinkedIdentityIds: async (logins) =>
-              await ctx.users.findLinkedIdentityIds(logins),
+            findIdentityIds: async (logins) =>
+              await ctx.users.findIdentityIds(logins),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
@@ -688,6 +685,12 @@ export function githubPlugin(
         if (message) {
           ctx.permissionDenied(message);
         }
+      },
+      async findAccount(ctx) {
+        return await findGitHubAccount(
+          { appIdEnv, installationIdEnv, privateKeyEnv },
+          ctx,
+        );
       },
       async resolveOAuthAccount(ctx) {
         const [account, verifiedEmails] = await Promise.all([

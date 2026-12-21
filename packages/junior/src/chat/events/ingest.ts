@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import { logException } from "@/chat/logging";
-import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
+import type { AuthorTrust } from "@/chat/identities/trust";
 import {
   addQuietEventNote,
   enqueueEventNotification,
@@ -32,14 +32,14 @@ export async function ingestEvent(
   >,
   input: unknown,
   options: {
-    admit?: (subscription: Watch) => Promise<boolean>;
+    author: AuthorTrust;
     nowMs?: number;
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
-  const nowMs = options.nowMs ?? Date.now();
+  const { author, nowMs = Date.now() } = options;
   const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
@@ -52,8 +52,6 @@ export async function ingestEvent(
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
   }
-  const author = await resolveAdmittedAuthor(app, event);
-  if (!author) return { enqueued: 0 };
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
     try {
@@ -99,7 +97,6 @@ export async function ingestEvent(
         subscription,
         waitDeadlineMs,
         deliver: async (current) => {
-          if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
             if (!turnThreads.has(current.threadId)) {

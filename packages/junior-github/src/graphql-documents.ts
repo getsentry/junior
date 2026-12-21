@@ -76,6 +76,7 @@ export const VERIFIED_DOMAIN_EMAILS = githubGraphql(`
   query VerifiedDomainEmails($login: String!, $organization: String!) {
     user(login: $login) {
       databaseId
+      login
       organizationVerifiedDomainEmails(login: $organization)
     }
   }
