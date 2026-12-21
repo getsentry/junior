@@ -253,6 +253,7 @@ export async function recordWebThreadActivity(
      */
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
+    ...(existing ? { activityAtMs: existing.lastActivityAtMs } : undefined),
     actor: storedActorFromWeb(args.actor),
     /*
      * TODO(dcramer): Remove the Thread source and sessionSource writes after

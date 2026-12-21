@@ -2,14 +2,18 @@ import { and, count, desc, eq, gte, notInArray, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { appendHostEvents } from "@/core/history/write";
 import type { UnreadInput } from "@/core/turn/inbox";
+import type {
+  InputMessage,
+  TakenInputMessage,
+} from "@/core/turn/input-messages";
 import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 import { unseenEvents } from "@/thread-events/store";
 
 export type TurnStartFacts = {
   surface: string;
-  messageIds: ReadonlyMap<string, string>;
-  laterMessageIds: ReadonlySet<string>;
+  laterInputIds: ReadonlySet<string>;
+  legacyInputMessages: ReadonlyMap<string, InputMessage>;
 };
 
 export function turnStartedKey(turnId: string): string {
@@ -33,7 +37,7 @@ export async function startsTurn(
 export async function writeTurnStarted(
   { executor }: Pick<EngineContext, "executor">,
   turn: { threadId: string; turnId: string },
-  taken: readonly UnreadInput[],
+  taken: readonly TakenInputMessage[],
   facts: TurnStartFacts,
 ): Promise<void> {
   const idempotencyKey = turnStartedKey(turn.turnId);
@@ -41,14 +45,13 @@ export async function writeTurnStarted(
     { idempotencyKey },
   ]);
   if (!pending) return;
-  const inputMessageIds = taken.flatMap((input) => {
-    const messageId = facts.messageIds.get(input.inputId);
-    return messageId ? [messageId] : [];
-  });
+  const inputMessageIds = taken.map((input) => input.messageId);
   const throughSeq = await latestMessageSeq(
     { executor },
     turn.threadId,
-    inputMessageIds.filter((id) => facts.laterMessageIds.has(id)),
+    taken
+      .filter((input) => facts.laterInputIds.has(input.inputId))
+      .map((input) => input.messageId),
   );
   await appendHostEvents(executor, turn.threadId, turn.turnId, [
     {

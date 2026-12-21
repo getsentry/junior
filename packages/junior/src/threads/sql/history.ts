@@ -60,6 +60,7 @@ type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
 type PersistedThreadEvent = {
   data: ThreadEventData;
   idempotencyKey?: string | undefined;
+  turnId?: string | undefined;
   createdAtMs: number;
 };
 
@@ -121,6 +122,7 @@ function rowFromEvent(
     payload: encoded.payload,
     idempotencyKey: event.idempotencyKey,
     actorIdentityId,
+    turnId: event.turnId,
     createdAtMs: event.createdAtMs,
   };
 }
@@ -153,6 +155,7 @@ export function eventFromRow(row: ThreadEventRow): ThreadEvent {
     ...(row.idempotencyKey
       ? { idempotencyKey: row.idempotencyKey }
       : undefined),
+    ...(row.turnId ? { turnId: row.turnId } : undefined),
     createdAtMs: row.createdAt.getTime(),
     type: row.type,
     payload,
@@ -175,7 +178,6 @@ export async function recordInputParticipants(
   executor: JuniorSqlDatabase,
   threadId: string,
   inputMessageIds: readonly string[],
-  takenAt?: Date,
 ): Promise<void> {
   const rows = await executor
     .db()
@@ -205,12 +207,11 @@ export async function recordInputParticipants(
       atMs: row.createdAt.getTime(),
       message: true,
       rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
-      ...(takenAt ? { rejoinLeftBefore: takenAt } : undefined),
     });
     restores ||= isParticipant && unarchives;
   }
   /* oxlint-enable no-await-in-loop */
-  if (restores && !(takenAt && archivedAt && archivedAt >= takenAt)) {
+  if (restores) {
     await restoreArchivedPath(executor.db(), threadId);
   }
 }

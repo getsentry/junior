@@ -36,6 +36,7 @@ export interface ThreadMessageMeta {
   eventObjectType?: ObjectType | undefined;
   eventStatus?: string;
   eventWatchId?: string;
+  heldInput?: true;
   senderIdentityId?: string;
   events?: ThreadMessageEvent[];
   explicitMention?: boolean | undefined;

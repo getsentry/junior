@@ -438,6 +438,7 @@ const threadEventEnvelopeSchema = z
     seq: z.number().int().nonnegative(),
     historyVersion: z.number().int().nonnegative(),
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -505,6 +506,7 @@ export const newThreadEventSchema = z
   .object({
     data: appendableThreadEventDataSchema,
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();

@@ -51,6 +51,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
       leaseMs: 60_000,
       recordTurnEnd: async () => {},
       recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),

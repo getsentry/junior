@@ -42,17 +42,23 @@ export async function loadThreadContextCursor(
 
 export async function loadThreadContextTrimFloor(
   app: Pick<AppContext, "stores">,
-  threadId: string,
+  args: { threadId: string; turnId: string },
 ): Promise<number | undefined> {
-  const page = await app.stores.events.query(threadId, {
-    limit: CURSOR_TURN_LOOKBACK,
+  const page = await app.stores.events.query(args.threadId, {
+    limit: CURSOR_TURN_LOOKBACK + 1,
     types: ["turn_started"],
   });
-  const cursors = page.events.flatMap((event) =>
-    event.data.type === "turn_started" &&
-    event.data.threadContextThroughSeq !== undefined
-      ? [event.data.threadContextThroughSeq]
-      : [],
-  );
+  const cursors = page.events
+    .filter(
+      (event) =>
+        event.data.type === "turn_started" && event.data.turnId !== args.turnId,
+    )
+    .slice(-CURSOR_TURN_LOOKBACK)
+    .flatMap((event) =>
+      event.data.type === "turn_started" &&
+      event.data.threadContextThroughSeq !== undefined
+        ? [event.data.threadContextThroughSeq]
+        : [],
+    );
   return cursors.length > 0 ? Math.min(...cursors) : undefined;
 }

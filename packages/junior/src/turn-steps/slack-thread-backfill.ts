@@ -20,7 +20,7 @@ import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageId } from "./input-message";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 import { readsFirstTurnInputs } from "./requester";
@@ -92,7 +92,7 @@ export async function seedSlackThreadMessages(
 
   const thread = coerceThreadState(undefined);
   await hydrateThreadMessages(app, { conversation: thread, threadId });
-  const inputIds = new Set(inputs.map(compat__personMessageId));
+  const inputIds = new Set(inputs.map(inputMessageId));
   if (
     thread.historyFromSeq !== undefined ||
     thread.messages.some((message) => !inputIds.has(message.id))
@@ -164,7 +164,7 @@ export async function trimSlackThreadMessages(
   }
   await hydrateThreadMessages(app, { conversation: thread, threadId });
   const trimmed = await trimThreadMessages(thread, bot, () =>
-    loadThreadContextTrimFloor(app, threadId),
+    loadThreadContextTrimFloor(app, { threadId, turnId: turn.turnId }),
   );
   if (trimmed && thread.historyFromSeq !== undefined) {
     await persistThreadMessageWindow(app, {

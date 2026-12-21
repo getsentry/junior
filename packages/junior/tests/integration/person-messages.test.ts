@@ -28,7 +28,6 @@ describe("person messages", { timeout: 120_000 }, () => {
             userName: "alice",
           },
           explicitMention: true,
-          replied: false,
           source: "web",
           trustedAuthor: true,
         },

@@ -1,7 +1,8 @@
-# Core Turns write the visible message copies and `message_handled` that main's
-# readers need only from `compat__*.ts` files, so deleting those files deletes
-# every write once the readers read `junior_turns`. Turn lifecycle events are
-# core's own: `turn_started` when a Turn takes its inputs, and the end event
+# Rows that only main's readers need are written in `compat__*.ts` files, so
+# deleting those files deletes every write once the readers read
+# `junior_turns`: `message_handled`, reply Messages, and the Messages that the
+# stopped Turn, provider-default, and vision paths write. Core writes input
+# Messages and `turn_started` when a Turn takes its inputs, and the end event
 # when its delivery settles.
 id: no-compat-rows-outside-compat-files
 language: TypeScript

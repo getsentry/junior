@@ -155,7 +155,7 @@ export function createTurnPlacementRules(
       if (kept) {
         const host = { executor: context.executor, state: app.state };
         await writeHeldInputNotes(host, threadId, kept);
-        await writeHeldInputs(host, threadId, kept.inputIds);
+        await writeHeldInputs(host, threadId, kept);
       }
       if (resumeAtMs !== undefined) {
         await resumeThreadTree(app, threadId, resumeAtMs);
