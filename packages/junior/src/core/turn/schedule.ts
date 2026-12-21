@@ -455,7 +455,7 @@ export async function takeUnreadInputs(
         first,
       );
       if (startFacts !== undefined && first) {
-        await writeTurnStarted({ executor }, claim, messages, startFacts);
+        await writeTurnStarted({ executor }, claim, messages);
       }
       return unread;
     }),

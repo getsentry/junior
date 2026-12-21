@@ -10,7 +10,6 @@ import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 import { inputMessageEvent, inputMessageId } from "./input-message";
 import type { HostEngineContext } from "./engine-context";
-import { inputSource } from "./input-source";
 
 export async function compat__writeStoppedTurn(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
@@ -70,10 +69,6 @@ export async function compat__writeStoppedTurn(
           type: "turn_started" as const,
           turnId,
           inputMessageIds: rows.map(inputMessageId),
-          surface:
-            inputSource(first.source).kind === "slack"
-              ? ("slack" as const)
-              : ("api" as const),
         },
       },
       {

@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
@@ -254,7 +255,7 @@ function projectEvent(
     otherThreadId?: string | undefined;
   },
 ) {
-  const { data } = event;
+  const data = labeledEventData(event.data);
   const envelope = {
     seq: event.seq,
     created_at: new Date(event.createdAtMs).toISOString(),
@@ -304,6 +305,12 @@ function projectEvent(
         }
       : undefined),
   };
+}
+
+function labeledEventData(data: ThreadEvent["data"]): ThreadEvent["data"] {
+  if (data.type !== "turn_failed") return data;
+  const { failureCode: _code, failureReason: _reason, ...rest } = data;
+  return { ...rest, ...turnFailureLabels(data) };
 }
 
 function identityField(key: "tool_call_id" | "tool_name", value: unknown) {

@@ -22,7 +22,6 @@ import {
 import { compat__undeliveredReplyEvents } from "@/delivery/compat__turn-ended";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
-import { turnFailureLabels } from "@/turn-steps/turn-failure";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnThread } from "@/turn-steps/turn-behavior";
@@ -164,7 +163,10 @@ function turnEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        ...turnFailureLabels(turn),
+        failureCode: turn.failureCode ?? "step_failed",
+        ...(turn.failureReason
+          ? { failureReason: turn.failureReason }
+          : undefined),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

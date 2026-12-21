@@ -15,7 +15,6 @@ export async function recordTurnStart(
         type: "turn_started",
         turnId,
         inputMessageIds: [`${turnId}:input`],
-        surface: "internal",
       },
     },
   ]);

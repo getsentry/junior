@@ -161,6 +161,15 @@ export type ThreadTurnFailureCode = z.output<
   typeof threadTurnFailureCodeSchema
 >;
 
+const storedTurnFailureCodeSchema = z.union([
+  z.enum(["step_failed", "attempts_exhausted", "model_failed"]),
+  threadTurnFailureCodeSchema,
+]);
+
+export type StoredTurnFailureCode = z.output<
+  typeof storedTurnFailureCodeSchema
+>;
+
 export const threadTurnFailureReasonSchema = z.enum([
   "auth",
   "permission",
@@ -191,7 +200,7 @@ const turnStartedEventDataSchema = z
     type: z.literal("turn_started"),
     turnId: z.string().min(1),
     inputMessageIds: z.array(z.string().min(1)).min(1),
-    surface: threadTurnSurfaceSchema,
+    surface: threadTurnSurfaceSchema.optional(),
     threadContextThroughSeq: z.number().int().nonnegative().optional(),
   })
   .strict()
@@ -284,8 +293,8 @@ const turnFailedEventDataSchema = z
   .object({
     type: z.literal("turn_failed"),
     turnId: z.string().min(1),
-    failureCode: threadTurnFailureCodeSchema,
-    failureReason: threadTurnFailureReasonSchema.optional(),
+    failureCode: storedTurnFailureCodeSchema,
+    failureReason: z.string().min(1).optional(),
     eventId: z
       .string()
       .regex(/^[a-f0-9]{32}$/i)

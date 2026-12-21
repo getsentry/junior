@@ -19,7 +19,7 @@ const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "sql" | "state" | "stores">;
   },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
@@ -64,7 +64,7 @@ async function loadThreadContext(
 
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "sql" | "state" | "stores">;
   },
   botName: string,
 ) {
