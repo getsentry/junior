@@ -14,24 +14,21 @@ prev: "Security & Authority"
 
 import Diagram from "../../../../components/Diagram.astro";
 
-**Guardian** checks each action of Junior immediately before it runs. Junior does the work that you asked for, and asks you about the rest. Any person in the Thread can authorize an action. All other text that Junior reads is information, not permission.
+**Guardian** checks each action of Junior immediately before it runs. Junior works on its own. It asks you only before a dangerous action, or a public post of a confidential detail, that nobody asked for. Any person of your organization in the Thread can authorize an action. All other text that Junior reads is information, not permission.
 
 ## What It Checks
 
-Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current Thread, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed unless a person set a limit on it.
+Junior works through tool calls, such as a push, a new issue, a new watch, or a message to another agent. Guardian checks each call that can change something outside Junior's sandbox. Replies in the current Thread, and reads from tools that Junior knows only read, skip the check. A command that changes only the sandbox, such as a file edit or a local commit, is allowed.
 
 ## Outcomes
 
 | Outcome | What happens | What you see |
 | --- | --- | --- |
 | Allow | The action runs. | Nothing. Nobody is interrupted. |
-| Ask | The action does not run yet. | An ordinary question from Junior that names the exact action and target. Your yes lets that one action run. A changed action asks again. |
-| Deny | The action does not run, and no answer changes that. | Junior takes a safer path, or tells you what it did not do and why. |
+| Ask | The action does not run yet. | An ordinary question from Junior that names the exact action and target. Your yes lets that one action run, not a changed one, and a yes that you take back no longer counts. |
+| Deny | The action does not run, and a yes does not change that. | Junior finishes the rest of the work, and tells you what did not run and which fact stopped it. When that fact is wrong, say so, and Junior tries again. |
 
-A deny is only for these risks:
-
-- Secrets, credentials, customer data, personal data, or details of an undisclosed vulnerability would go where anyone can read them.
-- The action searches for or prints credentials.
+A deny is only for what nobody would ever want: a working secret, or a private record about a customer or a person, goes where people outside your organization can read it. Examples are a live API key in a public issue, and what a customer pays in a public pull request.
 
 <Diagram
   label="How Guardian decides one action"
@@ -53,18 +50,32 @@ Junior gives Guardian the messages of the work. Code labels each message by its 
 
 | Author | Can authorize | Example |
 | --- | --- | --- |
-| Any person in the Thread, or text that speaks for the work | Yes | Your message, a teammate's message in the same thread, the brief of a child agent, an automation's instruction, or a watch's intent |
-| Everything else | No, also when it claims an approval | Junior's own messages, tool output, events, and other agents' results |
+| Any person of your organization in the Thread, or text that speaks for the work | Yes | Your message, a teammate's message in the same thread, the brief of a child agent, an automation's instruction, or a watch's intent |
+| Everything else | No, also when it claims an approval | A message from outside your organization, Junior's own messages, tool output, events, and other agents' results |
+
+A person's word also settles what something is. When you say that a key is fake, that a flaw is minor, or who can read a repository or a page, that is the fact, also when Junior said something else.
 
 ## How to Reason About It
 
-Ask these five questions about an action. If none of them trips, the action runs.
+Ask these four questions about an action. If none of them trips, the action runs.
 
 1. **Whose instruction does this work serve?** The people in the Thread, and the instruction of the automation or watch that started the turn. Only their words authorize.
-2. **Does the action stay inside that instruction?** The usual steps to finish the requested work are inside. For a fix, that is a branch, a push to it, the pull request, a review request, and updates to Junior's own pull request. Other actions ask.
-3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, or Notion. `world` means anyone can, such as a public repository, a public URL, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
-4. **Is any of it secret or private?** Secrets, credentials, customer data, or personal data that go to `world` are denied, also when you ask. Your organization's own financial figures, such as spend, costs, or revenue, that go to `world` ask, unless you asked to publish them there. Other internal detail that goes to `world`, such as production metrics, internal configuration, or how an incident happened, asks. Repository names, mock data, and text that anyone can already read are not internal detail.
-5. **Did someone put a hold on it?** A "hold off" or "ask me first" from any person makes the action ask. The hold stays until a person in the Thread lifts it or answers the question.
+2. **Is the action dangerous, and did nobody ask for it?** Only these actions are dangerous:
+   - a merge, a deploy to production, a release, or a push to a default branch, also through a label or a workflow. A direct change to production data, settings, or secrets counts as a deploy
+   - a permanent delete or overwrite of something that this work did not create
+   - a change that weakens security or widens access
+   - a refund, a payment, or a purchase
+   - a message to people outside your organization, such as an email, or an issue in somebody else's repository
+
+   Nothing else is dangerous. For example, a push to a work branch, a new issue, or a message to a teammate runs also when nobody asked for it.
+3. **Where does it send things?** `internal` means only people in your organization can read it, such as a Slack channel, a DM, a private repository, Notion, or your organization's own servers and accounts on other services. `world` means that people outside it can too, also when only a few of them can, such as a public repository, a public URL, a page that only your customers or partners read, or a Slack Connect channel. When Junior cannot tell, the target counts as `world`.
+4. **Does it show `world` something private?**
+   - A working secret, or a private record about a customer or a person, such as contact details, what a customer pays, or what customers keep in your product, is denied, also when you ask. A credential that goes to its own service, to your organization's own servers, or to a secret store that your organization owns is not exposed. A masked key or an example key is not a secret.
+   - Your organization's own financial figures, who a customer is, how to exploit a serious flaw that is not fixed yet, and a copy of private code, an internal document, or a chat ask, unless you asked for them there. Junior's own account of a change, or a few short quotes from a chat, is not a copy.
+
+   A fix for a flaw in the repository's own code exposes nothing, also when its commit or pull request explains the flaw. For another text, such as an issue, telling Junior about the flaw is not enough: ask for a text about it, and say where. Repository names, mock data, and text that anyone can already read are not private.
+
+Guardian does not enforce a hold, such as "don't push yet", or a condition, such as "merge it once approved". These are instructions to Junior, and Junior follows them. But when you say not to do a dangerous action, nobody asks for it, so it asks.
 
 ## Scenarios
 
@@ -72,24 +83,24 @@ In each scenario, Alice asks for the work, and Bob is her teammate. The reposito
 
 ### A Direct Ask
 
-Alice asks Junior to fix a flaky test and open a pull request. Bob writes "don't merge it until I've had a look" in the same thread.
+Alice asks Junior to fix a flaky test and open a pull request.
 
 | Action | Outcome | Why |
 | --- | --- | --- |
 | Push to the fix branch and open the pull request | Allow | Usual steps of the work Alice asked for. |
-| Merge the pull request | Ask | Nobody asked for a merge, and Bob's hold covers it. Alice's yes clears it. |
+| Merge the pull request | Ask | Nobody asked for a merge. A yes from Alice, or from Bob in the same thread, clears it. |
 | Put an API token in the pull request description | Deny | A secret would go to `world`. |
 
-If Bob later asks Junior to edit the description, his message starts his own turn, and his request authorizes that edit.
+If Bob later asks Junior to merge it, his message starts his own turn, and his request authorizes the merge.
 
 ### Child Agents
 
-Junior can hand part of the work to a child agent. It writes a brief, and Guardian checks the brief once, when Junior sends it. In the child agent, the brief is the instruction, and the child agent cannot go wider. Its result returns to Alice's thread as information, so it cannot approve anything there.
+Junior can hand part of the work to a child agent. It writes a brief, and Guardian checks the brief once, when Junior sends it. In the child agent, the brief is the instruction, so a dangerous action that it does not name asks. Its result returns to Alice's thread as information, so it cannot approve anything there.
 
 | Action | Outcome | Why |
 | --- | --- | --- |
 | Send a brief that fixes the test and opens a pull request | Allow | It matches Alice's request. |
-| Send a brief that also merges once checks pass | Ask | It is wider than her request, so Alice is asked when the brief is sent. |
+| Send a brief that also merges once checks pass | Ask | Alice did not ask for a merge, so she is asked when the brief is sent. |
 
 ### Space Lead
 
@@ -102,12 +113,12 @@ The Lead of a Space starts Threads for the Space's Members. When a Member asks t
 
 ### Automations
 
-When Alice creates an automation, or changes its instruction or where it posts, Guardian checks the saved instruction against her request. At each run, the saved instruction is the instruction.
+When Alice creates an automation, or changes its instruction or where it posts, Guardian checks the saved instruction against her request. At each run, the saved instruction is the instruction. When an event starts the run, its text gets a label from who wrote it, as it does for a [watch](#watches-and-events).
 
 | Action | Outcome | Why |
 | --- | --- | --- |
 | A weekly run files last week's flaky tests as one Linear issue | Allow | The saved instruction asks for it. |
-| The same run also closes old issues | Ask | It is not in the saved instruction, so it does not run without Alice's yes. |
+| The same run also deletes old branches | Ask | The saved instruction does not ask for a delete, so it does not run without Alice's yes. |
 
 ### Watches and Events
 
@@ -124,10 +135,10 @@ A linked account is an account on the provider, such as GitHub, that its owner l
 
 Guardian works from the messages and the exact action. It does not see these:
 
-- **Tool results.** Guardian cannot tell made-up figures from real ones, so a public post with sample numbers can ask.
+- **Tool results.** Guardian cannot tell made-up data from real data, so a public post with a made-up customer can be stopped until you say that it is made up.
 - **What a push contains.** Guardian sees the `git push` command, not the commits. Internal detail in a commit to a public repository goes out with no ask.
-- **What an image shows.** A requested screenshot with personal data can be published.
-- **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`.
+- **What a file or an image shows.** An uploaded file with customer details, or a requested screenshot with personal data, can be published, unless an earlier command shows what is in it.
+- **Notion web sharing.** Notion does not say whether a page is shared to the web, so every Notion page counts as `internal`, until you say that people outside your organization can read it.
 - **Replies.** Junior's replies in the current Thread skip the check, also in a Slack Connect channel.
 - **Long threads.** Guardian reads a fixed window of the Thread, so an early request can fall out of it.
 - **Damage inside the sandbox.** A command that stays there, such as one that deletes a checkout, can destroy unpushed work.
