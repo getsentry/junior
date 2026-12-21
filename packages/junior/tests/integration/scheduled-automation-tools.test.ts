@@ -1905,6 +1905,28 @@ describe("Scheduled automation tools", () => {
     expect(blocked?.runNowAtMs).toBeUndefined();
   });
 
+  it("gives an update that keeps the destination the stored delivery target", async () => {
+    const context = createContext(testApp(), { channelId: "CENG" });
+    const created = (await createTask(testApp(), context)) as {
+      automation: { id: string };
+    };
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "CENG", name: "eng" }),
+    });
+
+    await expect(
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS).guardian?.({
+        automation_id: created.automation.id,
+        title: "Weekly digest",
+      } as never),
+    ).resolves.toEqual({
+      target: {
+        ref: `Automation ${created.automation.id}, delivering to Slack channel #eng`,
+        audience: "internal",
+      },
+    });
+  });
+
   it("removes deleted tasks from scheduler listings", async () => {
     const context = createContext(testApp());
     const created = (await createTask(testApp(), context)) as {

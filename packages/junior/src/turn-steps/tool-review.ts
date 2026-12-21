@@ -89,7 +89,10 @@ async function readRejectionCounts(
   );
 }
 
-function requestedText({ payload, source }: SourcedTurnInput): string {
+export function requestedText({
+  payload,
+  source,
+}: Pick<SourcedTurnInput, "payload" | "source">): string {
   if (isAutomationRunInput(source)) {
     return [
       payload.automationSkill

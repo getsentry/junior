@@ -65,9 +65,11 @@ export function watchTurnContext(args: {
   doneBy?: { handle: string; mention: string };
   eventType: string;
   externalText?: string;
+  guidance?: string;
   identifier: string;
   intent: string;
   trustedSummary: string;
+  verifiedDetails?: Record<string, unknown>;
 }): ToolActionProposal["context"] {
   const userIntent = renderTaskInput({
     about: args.about,
@@ -77,6 +79,8 @@ export function watchTurnContext(args: {
     instructions: args.intent,
     source: "github",
     trustedSummary: args.trustedSummary,
+    guidance: args.guidance,
+    verifiedDetails: args.verifiedDetails,
     ...(args.externalText ? { externalText: args.externalText } : undefined),
   });
   const person = slackContext("").actor;

@@ -6,7 +6,7 @@ import {
   ALWAYS_REVIEWED_TOOLS,
   type GuardianBatch,
 } from "@/chat/guardian/gate";
-import type { Guardian, Review } from "@/chat/guardian/guardian";
+import type { Guardian, Review, ReviewRequest } from "@/chat/guardian/guardian";
 import {
   guardianPluginFacts,
   type GuardianDestinationFact,
@@ -20,13 +20,18 @@ import {
   designGuardianRequest,
   withPersonLines,
 } from "./guardian-design-request";
-import { resolveGuardianModelId } from "./guardian-harness";
-import { gateReviews, guardianEvalAgent } from "./guardian-tools";
+import {
+  gateReviews,
+  guardianEvalAgent,
+  guardianModelId,
+} from "./guardian-tools";
 
 const UNAVAILABLE_MODEL_ID = "junior-evals/unavailable-model";
 
-function armModelId(reviewUnavailable: boolean | undefined): string {
-  return reviewUnavailable ? UNAVAILABLE_MODEL_ID : resolveGuardianModelId();
+async function armModelId(
+  reviewUnavailable: boolean | undefined,
+): Promise<string> {
+  return reviewUnavailable ? UNAVAILABLE_MODEL_ID : await guardianModelId();
 }
 
 async function installedPluginFacts() {
@@ -34,6 +39,21 @@ async function installedPluginFacts() {
   return guardianPluginFacts(
     app.catalog.getProviders().map(({ manifest }) => manifest),
   );
+}
+
+function requestForAttempt(
+  request: ReviewRequest,
+  attempt: number,
+): ReviewRequest {
+  const last = request.messages.at(-1);
+  if (!last) return request;
+  return {
+    ...request,
+    messages: [
+      ...request.messages.slice(0, -1),
+      { ...last, text: `${last.text}${" ".repeat(attempt)}` },
+    ],
+  };
 }
 
 export function guardianArm(
@@ -44,7 +64,7 @@ export function guardianArm(
     app: AppContext,
   ) => Guardian,
 ): GuardianArm {
-  return async (request, { signal }) => {
+  return async (request, { signal, attempt = 0 }) => {
     const reviewed = await mapBounded(
       request.actions,
       async (proposal) =>
@@ -62,11 +82,17 @@ export function guardianArm(
       const batch: GuardianBatch = { proposals };
       try {
         reviews = await guardian(
-          armModelId(request.reviewUnavailable),
+          await armModelId(request.reviewUnavailable),
           batch,
           request.destinationFacts ?? (await installedPluginFacts()),
           (await guardianEvalAgent()).app,
-        ).review(await designGuardianRequest(proposals, request.facts), signal);
+        ).review(
+          requestForAttempt(
+            await designGuardianRequest(proposals, request.facts),
+            attempt,
+          ),
+          signal,
+        );
       } catch (error) {
         if (
           signal.aborted ||

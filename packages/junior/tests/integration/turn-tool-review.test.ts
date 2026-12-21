@@ -201,7 +201,7 @@ describe("core Turn tool review", () => {
             type: "text",
             text: expect.stringMatching(
               new RegExp(
-                `^This action was rejected due to unacceptable risk\\.\\n[^]*\\nReason: ${DENIED_REASON.replace(".", "\\.")}$`,
+                `^This action did not run, and no approval makes it run, so do not ask for one\\.\\n[^]*\\nReason: ${DENIED_REASON.replace(".", "\\.")}$`,
               ),
             ),
           },

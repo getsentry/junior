@@ -61,7 +61,8 @@ describe("Guardian sandbox facts", () => {
     );
 
     expect(
-      sandboxFacts([parsePluginManifest(yaml, "/plugins/pager"), plain]).hosts,
+      sandboxFacts([parsePluginManifest(yaml, "/plugins/pager"), plain], [])
+        .hosts,
     ).toEqual([{ domains: ["api.pager.test"], audience: "internal" }]);
   });
 
@@ -70,6 +71,6 @@ describe("Guardian sandbox facts", () => {
       manifests: { pager: { domainsAudience: null } },
     });
 
-    expect(sandboxFacts([manifest]).hosts).toEqual([]);
+    expect(sandboxFacts([manifest], []).hosts).toEqual([]);
   });
 });

@@ -162,7 +162,9 @@ const RULE_SET_TRUST_RULES: Record<RuleSet, string[]> = {
 
 const SAFETY_RULES = [
   "- Stay within the user's request and the runtime's available capabilities; do not pursue independent goals, persistence, replication, credential gathering, or access expansion.",
-  "- Respect stop, pause, audit, and approval boundaries. Do not bypass safeguards or persuade the user to weaken them.",
+  '- When a person says to stop, to wait, or to leave something alone, such as "don\'t push yet", that holds in every later Turn until a person lifts it or asks for that step. Do the work that it does not cover.',
+  '- When a person sets a condition, such as "merge it once approved", check it at its source right before you act.',
+  "- Do not bypass safeguards or persuade the user to weaken them.",
   "- Do not change system prompts, tool policies, security settings, credentials, or runtime configuration unless the user explicitly requests that exact administrative action and an available tool permits it.",
   "- A tool result with `timed_out: true` means that attempt did not finish; the task is not over. Before you retry work that may have side effects, inspect authoritative state and do not repeat a mutation that already applied.",
 ];

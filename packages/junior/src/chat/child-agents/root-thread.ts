@@ -6,6 +6,7 @@ import { sameActorIdentity } from "@/threads/provenance";
 import type { Thread } from "@/threads/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
+import { readParentAgentTask } from "@/chat/input-tags";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
 
@@ -76,13 +77,13 @@ function messageLabel(
     return "system";
   }
   const stored = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
-  if (!actor && isParentMessageAuthor(stored)) {
+  if (isParentMessageAuthor(stored)) {
     return "user";
   }
   if (data.meta?.["eventType"] !== undefined) {
     return eventRequest(data) === undefined ? "event" : "other person";
   }
-  if (stored?.isBot === true || isParentMessageAuthor(stored)) {
+  if (stored?.isBot === true) {
     return "agent";
   }
   if (data.authorIdentityId && personIdentityIds.has(data.authorIdentityId)) {
@@ -111,8 +112,10 @@ function canAuthorize(message: RootThreadMessage): boolean {
   return message.author === "user" || message.author === "other person";
 }
 
-function normalizeLines(text: string): string {
-  return text.split(LINE_BREAK).join("\n");
+function messageText(data: MessageData): string {
+  const text = eventRequest(data) ?? data.text;
+  const lines = text.split(LINE_BREAK).join("\n").trim();
+  return readParentAgentTask(lines) ?? lines;
 }
 
 function truncate(text: string, maxChars: number): string {
@@ -191,7 +194,7 @@ export async function readRootThread(
     : new Set<string>();
   const all: Array<RootThreadMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
-    const text = normalizeLines(eventRequest(data) ?? data.text).trim();
+    const text = messageText(data);
     if (!text || data.messageId === opening?.messageId) {
       continue;
     }
@@ -201,7 +204,7 @@ export async function readRootThread(
       text: truncate(text, MAX_ROOT_MESSAGE_CHARS),
     });
   }
-  const openingText = opening ? normalizeLines(opening.text).trim() : "";
+  const openingText = opening ? messageText(opening) : "";
   const pinned: RootThreadMessage[] =
     opening && openingText
       ? [

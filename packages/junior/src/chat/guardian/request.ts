@@ -76,7 +76,6 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   );
   const personLineFollows =
     !context.watch && author === "person" && !shown && !!context.userIntent;
-  const rootBriefs = context.source.kind === "parent_message";
   for (const [index, message] of root.entries()) {
     const next = root[index + 1];
     const answered = next ? isPerson(next) : personLineFollows;
@@ -84,9 +83,6 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push({
       from: isPerson(message) ? "instruction" : "context",
       text: message.text,
-      ...(rootBriefs && message.author === "user"
-        ? { brief: true as const }
-        : undefined),
     });
   }
   if (context.watch) {
@@ -104,14 +100,13 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
           from: "context",
           text: `[The agent of Thread ${brief.threadId ?? "unknown"} sent this brief:]`,
         },
-        { from: "instruction", text: brief.text, brief: true },
+        { from: "instruction", text: brief.text },
       );
     }
   } else if (!shown && author !== "automation" && context.userIntent) {
     messages.push({
       from: author === "event" ? "context" : "instruction",
       text: context.userIntent,
-      ...(author === "brief" ? { brief: true as const } : undefined),
     });
   }
   return messages;

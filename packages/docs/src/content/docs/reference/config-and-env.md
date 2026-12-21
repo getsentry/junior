@@ -478,6 +478,9 @@ export default app;
   not the email. With one domain, Junior also sends it to Google as the `hd`
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
+- **Guardian:** [Guardian](/concepts/security-and-authority/guardian/) treats
+  servers under these domains as your own, so the agent can sign in to them. It
+  judges other servers by their name.
 
 When the list is empty, every person in the Slack workspace can use Junior. A
 bot still needs its Slack user ID in `slack.allowedBotUserIds`.
