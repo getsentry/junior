@@ -46,8 +46,8 @@ export async function compat__writeStoppedTurn(
   }
   const turnId = `compat_stopped_${first.inputId}`;
   const nowMs = Date.now();
-  const messages = rows.map((row, index) => {
-    const message = inputMessageEvent(row, index === 0);
+  const messages = rows.map((row) => {
+    const message = inputMessageEvent(row);
     return {
       ...message,
       data: {

@@ -280,6 +280,7 @@ async function compatReplyEvents(
     return [
       {
         idempotencyKey: `message:${message.messageId}`,
+        turnId,
         createdAtMs: message.createdAtMs,
         data: {
           type: "message" as const,

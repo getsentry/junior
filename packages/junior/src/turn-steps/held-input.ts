@@ -33,7 +33,7 @@ export async function writeHeldInputs(
   await createSqlThreadEventStore(executor, state).append(
     threadId,
     rows.map((row) => {
-      const event = inputMessageEvent(row, false);
+      const event = inputMessageEvent(row);
       return {
         ...event,
         data: {

@@ -418,7 +418,10 @@ export async function dropUnclaimedInputsWhere(
 }
 
 export async function takeUnreadInputs(
-  { executor }: Pick<EngineContext, "executor">,
+  {
+    executor,
+    recordInputsTaken,
+  }: Pick<EngineContext, "executor" | "recordInputsTaken">,
   claim: TurnLease & { threadId: string },
   {
     inputIds,
@@ -445,7 +448,12 @@ export async function takeUnreadInputs(
       const messages = startFacts
         ? takenInputMessages(unread, startFacts.legacyInputMessages)
         : [];
-      await writeInputMessages({ executor }, claim.threadId, messages, first);
+      await writeInputMessages(
+        { executor, recordInputsTaken },
+        claim,
+        messages,
+        first,
+      );
       if (startFacts !== undefined && first) {
         await writeTurnStarted({ executor }, claim, messages, startFacts);
       }

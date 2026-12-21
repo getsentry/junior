@@ -11,7 +11,6 @@ import {
   defaultInputMessageId,
   inputIdOfMessageId,
   inputMessageKey,
-  inputMessageMeta,
   readInputMessage,
   type InputMessage,
 } from "@/core/turn/input-messages";
@@ -60,9 +59,6 @@ export function inputMessageOf(args: {
       ? { authorIdentityId: args.visible.authorIdentityId }
       : undefined),
     ...(args.visible.meta ? { meta: args.visible.meta } : undefined),
-    ...(sender || args.facts.actor.platform === "web"
-      ? { awaitsReply: true }
-      : undefined),
   };
 }
 
@@ -155,11 +151,10 @@ export function inputMessageEvent(
     UnreadInput,
     "actorIdentityId" | "inputId" | "payload" | "sentAt" | "source"
   >,
-  firstOfTurn: boolean,
 ) {
   const message = readInputMessage(input.payload) ?? legacyInputMessage(input);
   const messageId = message.messageId ?? defaultInputMessageId(input.inputId);
-  const meta = inputMessageMeta(message, firstOfTurn);
+  const { meta } = message;
   return {
     idempotencyKey: inputMessageKey(messageId),
     createdAtMs: input.sentAt.getTime(),

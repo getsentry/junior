@@ -57,7 +57,7 @@ export async function writeFailureNotice(
     slack: boolean;
   },
 ): Promise<number> {
-  return await writeNotice(ctx, args.threadId, {
+  return await writeNotice(ctx, args, {
     id: failureNoticeMessageId(args.turnId),
     botName: args.botName,
     text: args.text,
@@ -76,7 +76,7 @@ export async function writeSignInNotice(
     text: string;
   },
 ): Promise<number> {
-  return await writeNotice(ctx, args.threadId, {
+  return await writeNotice(ctx, args, {
     id: signInNoticeMessageId(args.turnId, args.link),
     botName: args.botName,
     text: args.text,
@@ -95,7 +95,7 @@ export function noticeText(
 
 async function writeNotice(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  threadId: string,
+  { threadId, turnId }: { threadId: string; turnId: string },
   notice: {
     id: string;
     botName: string;
@@ -116,6 +116,7 @@ async function writeNotice(
   await createSqlThreadEventStore(executor, state).append(threadId, [
     {
       idempotencyKey,
+      turnId,
       createdAtMs: message.createdAtMs,
       data: {
         type: "message",

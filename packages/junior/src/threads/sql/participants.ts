@@ -51,7 +51,6 @@ export async function recordThreadParticipant(
     atMs: number;
     message?: boolean;
     rejoin?: boolean;
-    rejoinLeftBefore?: Date;
   },
 ): Promise<boolean> {
   const [identity] = await executor
@@ -72,13 +71,7 @@ export async function recordThreadParticipant(
   const at = new Date(args.atMs);
   const set = {
     lastMessageAt: sql`greatest(${juniorThreadParticipants.lastMessageAt}, ${at})`,
-    ...(args.rejoin
-      ? {
-          leftAt: args.rejoinLeftBefore
-            ? sql`case when ${juniorThreadParticipants.leftAt} >= ${args.rejoinLeftBefore} then ${juniorThreadParticipants.leftAt} end`
-            : null,
-        }
-      : undefined),
+    ...(args.rejoin ? { leftAt: null } : undefined),
   };
   if (args.message && identity.provider !== "slack") {
     // oxlint-disable-next-line junior/touch-conversation-detail -- callers bump in the same transaction.

@@ -132,6 +132,7 @@ export async function advanceThread(
     | "reportTurnEnded"
     | "recordTurnEnd"
     | "recordTurnsChanged"
+    | "recordInputsTaken"
     | "log"
   >,
   { threadId }: Wake,
@@ -214,7 +215,7 @@ async function turnEnded(
 }
 
 export async function runNextStep(
-  ctx: EndContext & Pick<EngineContext, "owner">,
+  ctx: EndContext & Pick<EngineContext, "owner" | "recordInputsTaken">,
   threadId: string,
   bounds: WakeBounds,
   options: AdvanceTurnOptions,
@@ -245,7 +246,7 @@ export async function runNextStep(
           waiting.length > 0
             ? await options.beforeInputsTaken?.(claim, waiting)
             : undefined;
-        const unread = await takeUnreadInputs({ executor }, claim, {
+        const unread = await takeUnreadInputs(ctx, claim, {
           inputIds: new Set(waiting.map((input) => input.inputId)),
           startFacts,
         });

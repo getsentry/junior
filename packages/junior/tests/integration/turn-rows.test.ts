@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { asc, desc, eq, ne, sql } from "drizzle-orm";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { asc, desc, eq, ne } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 import type { InputMessage } from "@/core/turn/input-messages";
 import {
   juniorThreadEvents,
-  juniorThreadParticipants,
   juniorThreads,
   juniorTurnInbox,
 } from "@/db/schema";
@@ -19,6 +17,7 @@ import {
 } from "../fixtures/agent-teams";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
+import { failFirstEventInsert } from "../fixtures/event-insert-fault";
 import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -51,42 +50,6 @@ async function threadContextTexts(threadId: string) {
       const at = rows.find((each) => each.seq === seq);
       return at && (at.payload as Record<string, unknown>)["text"];
     });
-}
-
-async function loseFirstRejoin(rootThreadId: string) {
-  const name = `lose_rejoin_${randomUUID().replaceAll("-", "")}`;
-  const db = testApp().sql.db();
-  await db.execute(sql.raw(`create sequence ${name}`));
-  await db.execute(
-    sql.raw(`create function ${name}() returns trigger language plpgsql as $$
-      begin
-        if new.root_thread_id = '${rootThreadId}' and new.unsubscribed_at is null then
-          if nextval('${name}') = 1 then
-            raise exception 'the worker died before it recorded participants';
-          end if;
-        end if;
-        return new;
-      end
-    $$`),
-  );
-  await db.execute(
-    sql.raw(
-      `create trigger ${name} before insert or update on junior_thread_participants for each row execute function ${name}()`,
-    ),
-  );
-  onTestFinished(async () => {
-    await db.execute(
-      sql.raw(`drop trigger ${name} on junior_thread_participants`),
-    );
-    await db.execute(sql.raw(`drop function ${name}()`));
-    await db.execute(sql.raw(`drop sequence ${name}`));
-  });
-  return async () => {
-    const result = (await db.execute(
-      sql.raw(`select is_called from ${name}`),
-    )) as { rows: Array<{ is_called: boolean }> };
-    return result.rows[0]?.is_called === true;
-  };
 }
 
 describe("Turn rows", { timeout: 30_000 }, () => {
@@ -219,84 +182,44 @@ describe("Turn rows", { timeout: 30_000 }, () => {
       expect(atWake!.getTime()).toBeGreaterThan(webBefore.getTime());
     });
 
-    it("records the participants of a crashed take when the step retries", async () => {
+    it("writes a take's input Message and its Thread projection in the same commit as its turn_started", async () => {
       const fixture = await createEngineFixture();
-      await fixture.linkSlackUser();
-      fixture.model.replyIn("check again", "Still green.");
-      fixture.model.replyIn("check once more", "Green again.");
       fixture.model.reply("All green.");
       const rootThreadId = fixture.threadId(THREAD_TS);
-      const db = testApp().sql.db();
-      const participant = async () =>
-        await db
-          .select({ leftAt: juniorThreadParticipants.leftAt })
-          .from(juniorThreadParticipants)
-          .where(eq(juniorThreadParticipants.rootThreadId, rootThreadId));
-      const archivedAt = async () =>
-        (
-          await db
-            .select({ archivedAt: juniorThreads.archivedAt })
-            .from(juniorThreads)
-            .where(eq(juniorThreads.threadId, rootThreadId))
-        )[0]?.archivedAt;
-      const beforeRetry = (
-        crashed: () => Promise<boolean>,
-        run: () => Promise<void>,
-      ) => {
-        let ran = false;
-        fixture.beforeWakes(async () => {
-          if (ran || !(await crashed())) return;
-          ran = true;
-          await run();
-        });
-        return () => ran;
+      const app = testApp();
+      const projection = async () => {
+        const [thread] = await app.sql
+          .db()
+          .select({ lastMessageAt: juniorThreads.lastMessageAt })
+          .from(juniorThreads)
+          .where(eq(juniorThreads.threadId, rootThreadId));
+        const events = await fixture.events(rootThreadId);
+        return {
+          lastMessageAt: thread?.lastMessageAt ?? null,
+          messages: ofType(events, "message").length,
+        };
       };
+      await failFirstEventInsert(app.sql, "new.type = 'turn_started'");
+      const afterFailedTake: unknown[] = [];
+      fixture.beforeWakes(async () => {
+        const [counter] = (await app.sql.query(
+          "select is_called from fail_event_insert_count",
+        )) as Array<{ is_called: boolean }>;
+        if (counter?.is_called && afterFailedTake.length === 0) {
+          afterFailedTake.push(await projection());
+        }
+      });
 
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      let leftAt: Date | undefined;
-      const left = beforeRetry(
-        await loseFirstRejoin(rootThreadId),
-        async () => {
-          leftAt = new Date();
-          await db
-            .update(juniorThreadParticipants)
-            .set({ leftAt })
-            .where(eq(juniorThreadParticipants.rootThreadId, rootThreadId));
-        },
-      );
-      await fixture.mention({
-        text: "check again",
-        ts: LATER_TS,
-        threadTs: THREAD_TS,
+      expect(afterFailedTake).toEqual([{ lastMessageAt: null, messages: 0 }]);
+      await expect(projection()).resolves.toEqual({
+        lastMessageAt: expect.any(Date),
+        messages: 2,
       });
-      await fixture.drain();
-      expect(left()).toBe(true);
-      await expect(participant()).resolves.toEqual([{ leftAt }]);
-
-      const archived = beforeRetry(
-        await loseFirstRejoin(rootThreadId),
-        async () => {
-          await db
-            .update(juniorThreads)
-            .set({ archivedAt: new Date() })
-            .where(eq(juniorThreads.threadId, rootThreadId));
-        },
-      );
-      await fixture.mention({
-        text: "check once more",
-        ts: OTHER_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      expect(archived()).toBe(true);
-      await expect(participant()).resolves.toEqual([{ leftAt: null }]);
-      await expect(archivedAt()).resolves.toBeInstanceOf(Date);
-
       const events = await fixture.events(rootThreadId);
-      expect(ofType(events, "turn_started")).toHaveLength(3);
-      expect(ofType(events, "turn_completed")).toHaveLength(3);
+      expect(ofType(events, "turn_started")).toHaveLength(1);
     });
 
     it("points a Slack Turn's thread context through its own input", async () => {

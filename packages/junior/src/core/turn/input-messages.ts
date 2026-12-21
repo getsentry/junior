@@ -18,7 +18,6 @@ export const inputMessageSchema = z
     text: z.string(),
     authorIdentityId: z.string().min(1).optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
-    awaitsReply: z.literal(true).optional(),
   })
   .strict();
 
@@ -46,17 +45,9 @@ export function inputMessageKey(messageId: string): string {
   return `message:${messageId}`;
 }
 
-export function inputMessageMeta(
-  message: InputMessage,
-  firstOfTurn: boolean,
-): Record<string, unknown> | undefined {
-  return message.meta && firstOfTurn && message.awaitsReply
-    ? { ...message.meta, replied: false }
-    : message.meta;
-}
-
 export type TakenInputMessage = {
   inputId: string;
+  actorIdentityId: string | null;
   messageId: string;
   message: InputMessage;
   sentAt: Date;
@@ -74,6 +65,7 @@ export function takenInputMessages(
     }
     return {
       inputId: input.inputId,
+      actorIdentityId: input.actorIdentityId,
       messageId: message.messageId ?? defaultInputMessageId(input.inputId),
       message,
       sentAt: input.sentAt,
@@ -82,44 +74,63 @@ export function takenInputMessages(
 }
 
 export async function writeInputMessages(
-  { executor }: Pick<EngineContext, "executor">,
-  threadId: string,
+  {
+    executor,
+    recordInputsTaken,
+  }: Pick<EngineContext, "executor" | "recordInputsTaken">,
+  turn: { threadId: string; turnId: string },
   messages: readonly TakenInputMessage[],
   firstOfTurn: boolean,
 ): Promise<void> {
+  if (messages.length === 0) return;
+  const { threadId } = turn;
   const pending = await unseenEvents(
     executor,
     threadId,
-    messages.map((taken, index) => ({
+    messages.map((taken) => ({
       ...taken,
       idempotencyKey: inputMessageKey(taken.messageId),
-      firstOfTurn: firstOfTurn && index === 0,
     })),
   );
-  if (pending.length === 0) return;
+  if (pending.length > 0) {
+    await insertInputMessageRows({ executor }, turn, pending);
+  }
+  await recordInputsTaken(
+    { executor },
+    {
+      threadId,
+      messageIds: messages.map((taken) => taken.messageId),
+      firstOfTurn,
+      actorIdentityId: messages[0]!.actorIdentityId,
+    },
+  );
+}
+
+async function insertInputMessageRows(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: { threadId: string; turnId: string },
+  pending: ReadonlyArray<TakenInputMessage & { idempotencyKey: string }>,
+): Promise<void> {
+  const { threadId } = turn;
   const cursor = await readEventCursor(executor, threadId);
   await insertEventRows(
     executor,
     threadId,
     cursor,
-    pending.map(
-      ({ messageId, message, sentAt, idempotencyKey, firstOfTurn }) => {
-        const meta = inputMessageMeta(message, firstOfTurn);
-        return {
-          type: "message",
-          schemaVersion: 1,
-          payload: {
-            messageId,
-            role: "user",
-            text: message.text,
-            ...(meta ? { meta } : undefined),
-          },
-          idempotencyKey,
-          actorIdentityId: message.authorIdentityId,
-          createdAtMs: sentAt.getTime(),
-        };
+    pending.map(({ messageId, message, sentAt, idempotencyKey }) => ({
+      type: "message",
+      schemaVersion: 1,
+      payload: {
+        messageId,
+        role: "user",
+        text: message.text,
+        ...(message.meta ? { meta: message.meta } : undefined),
       },
-    ),
+      idempotencyKey,
+      actorIdentityId: message.authorIdentityId,
+      turnId: turn.turnId,
+      createdAtMs: sentAt.getTime(),
+    })),
   );
   await markSearchableEvents(executor, threadId, {
     nextSeq: cursor.nextSeq,
