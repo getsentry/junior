@@ -5,7 +5,6 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
-import { persistWithRetry } from "@/chat/services/persist-retry";
 import type { QueueConsumer } from "@/queue/contract";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
@@ -14,8 +13,8 @@ import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
-import { compat__bindReplySlackThread } from "@/delivery/compat__reply-slack-thread";
-import { writeSettledReplyMessage } from "@/delivery/reply-messages";
+import { compat__writeReplySettled } from "@/delivery/compat__turn-ended";
+import { bindSlackReplyThread } from "@/delivery/slack-thread-binding";
 import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeText } from "@/delivery/turn-notices";
 import { deliverToThread, type ThreadWake } from "@/delivery/thread";
@@ -398,7 +397,7 @@ async function sendNextRow(
   }
   const writeSettled = async (createdAtMs: number) => {
     if (notice === undefined) {
-      await writeSettledReplyMessage(
+      await compat__writeReplySettled(
         { executor, state },
         {
           botName,
@@ -484,28 +483,13 @@ async function sendNextRow(
       providerMessageId: result.providerMessageId ?? null,
     })
     .where(eq(juniorTurnOutbox.id, row.id));
-  try {
-    await persistWithRetry(() =>
-      executor.transaction(async () => {
-        if (result.providerThreadId) {
-          await compat__bindReplySlackThread(
-            { executor, state },
-            {
-              threadId,
-              destination,
-              providerThreadId: result.providerThreadId,
-            },
-          );
-        }
-        await writeSettled(now.getTime());
-      }),
+  if (result.providerThreadId) {
+    await bindSlackReplyThread(
+      { executor, state },
+      { threadId, destination, providerThreadId: result.providerThreadId },
     );
-  } catch (error) {
-    logException(error, "turn.delivery.settle_failed", {
-      "app.turn.id": row.turnId,
-      "gen_ai.conversation.id": threadId,
-    });
   }
+  await writeSettled(now.getTime());
   return { kind: "settled", turnId: row.turnId };
 }
 

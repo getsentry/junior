@@ -9,7 +9,7 @@ import { withThreadEventLock } from "@/thread-events/lock";
 import { recordWebThreadActivity, webActorFromUser } from "./web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { loadReplyAgentMessage } from "@/delivery/reply-messages";
+import { compat__loadReplyAgentMessage } from "@/delivery/compat__turn-ended";
 import { appendHistoryBase } from "@/core/history/base";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { isForkable } from "./kind-behavior";
@@ -59,7 +59,7 @@ export async function forkThreadAtReply(
           input.sourceThreadId,
           `message:${input.messageId}:agent`,
         )) ??
-        (await loadReplyAgentMessage(
+        (await compat__loadReplyAgentMessage(
           app,
           input.sourceThreadId,
           input.messageId,

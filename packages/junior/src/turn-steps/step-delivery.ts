@@ -3,7 +3,7 @@ import { logException } from "@/chat/logging";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { writeOpenTurnReplyMessages } from "@/delivery/reply-messages";
+import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
 import { deliverThread, type Delivery } from "@/delivery/deliver";
 import {
   findReplyFailure,
@@ -29,7 +29,10 @@ export function deliverAfterStep(
     withStepContext(turn, async () => {
       await failAfterRefusedReply(engineCtx, turn);
       const result = await run();
-      await writeOpenTurnReplies(engineCtx, turn, args.botName);
+      await compat__writeOpenTurnReplies(engineCtx, {
+        ...turn,
+        botName: args.botName,
+      });
       const [pending] = await engineCtx.executor
         .db()
         .select({ destinationKey: juniorTurnOutbox.destinationKey })
@@ -70,21 +73,6 @@ export function deliverAfterStep(
       }
       return result;
     });
-}
-
-async function writeOpenTurnReplies(
-  engineCtx: HostEngineContext,
-  turn: { threadId: string; turnId: string },
-  botName: string,
-): Promise<void> {
-  try {
-    await writeOpenTurnReplyMessages(engineCtx, { ...turn, botName });
-  } catch (error) {
-    logException(error, "turn.open_replies.write_failed", {
-      "app.turn.id": turn.turnId,
-      "gen_ai.conversation.id": turn.threadId,
-    });
-  }
 }
 
 async function failAfterRefusedReply(

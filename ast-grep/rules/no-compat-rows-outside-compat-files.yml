@@ -1,9 +1,10 @@
 # Rows that only main's readers need are written in `compat__*.ts` files, so
 # deleting those files deletes every write once the readers read
-# `junior_turns`: `message_handled`, the Messages that the stopped Turn,
-# provider-default, and vision paths write, and main's Slack thread bindings.
-# Core writes input Messages and `turn_started` when a Turn takes its inputs,
-# and the end event when its delivery settles. Delivery writes reply Messages.
+# `junior_turns`: `message_handled`, reply Messages, and the Messages that the
+# stopped Turn, provider-default, and vision paths write. Core writes input
+# Messages and `turn_started` when a Turn takes its inputs, and the end event
+# when its delivery settles. Slack delivery binds the Slack thread of a sent
+# reply, because routing reads that binding.
 id: no-compat-rows-outside-compat-files
 language: TypeScript
 severity: error
@@ -21,5 +22,3 @@ rule:
         - regex: ^["'](message_handled)["']$
     - pattern: appendThreadMessages($$$)
     - pattern: commitAcceptedReply($$$)
-    - pattern: claimProviderThread($$$)
-    - pattern: startLocationSlackThread($$$)

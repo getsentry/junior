@@ -5,7 +5,7 @@ import { startLocationSlackThread } from "@/threads/sql/location";
 import { createSqlStore } from "@/threads/sql/store";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-export async function compat__bindReplySlackThread(
+export async function bindSlackReplyThread(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
     threadId: string;
