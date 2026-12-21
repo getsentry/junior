@@ -54,6 +54,7 @@
     "e2e/artifact-comments.spec.ts",
     "e2e/artifact-preview-panel.spec.ts",
     "e2e/highlighted-code.ts",
+    "e2e/html-page-frame.ts",
     "e2e/inbox/**/*.ts",
     "e2e/clipboard.ts",
     "e2e/paste-text.ts",
