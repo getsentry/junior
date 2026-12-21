@@ -3309,7 +3309,7 @@ describe("createTestSandbox", () => {
                 keeps
                   ? {
                       persistent: true,
-                      snapshotExpiration: 3 * 24 * 60 * 60 * 1000,
+                      snapshotExpiration: 4 * 24 * 60 * 60 * 1000,
                       keepLastSnapshots: { count: 1, deleteEvicted: true },
                     }
                   : { persistent: false },

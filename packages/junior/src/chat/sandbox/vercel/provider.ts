@@ -23,7 +23,8 @@ import {
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
-const PERSISTED_SNAPSHOT_EXPIRATION_MS = 3 * 24 * 60 * 60 * 1000;
+// TODO: Revisit these 4 days, chosen so Friday's work outlasts a weekend, after a week of sandbox.work_state spans.
+const PERSISTED_SNAPSHOT_EXPIRATION_MS = 4 * 24 * 60 * 60 * 1000;
 
 function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
