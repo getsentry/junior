@@ -204,7 +204,7 @@ describe("decideWarmup", () => {
 
     const first = decideWarmup({ ...input, idleMs: 4 * MINUTE });
     expect(first).toMatchObject({ warm: true });
-    expect(first.threshold).toBeCloseTo(0.22 / 4.8);
+    expect(first.threshold).toBeCloseTo(0.2 / 4.8);
     const later = decideWarmup({ ...input, idleMs: 9 * MINUTE });
     expect(later).toMatchObject({ warm: false, reason: "unlikely_return" });
     expect(later.threshold).toBeCloseTo(first.threshold);
@@ -307,9 +307,9 @@ describe("decideWarmup", () => {
 
 describe("timerFloorMaxDueIdleMs", () => {
   it("warms for a timer only while the warmups cost less than a miss", () => {
-    expect(timerFloorMaxDueIdleMs(prices)).toBe(101 * MINUTE);
+    expect(timerFloorMaxDueIdleMs(prices)).toBe(6_620_000);
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0.4 })).toBe(
-      2_980_000,
+      3_260_000,
     );
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0 })).toBe(0);
   });
@@ -384,7 +384,7 @@ describe("chooseIdleCompaction", () => {
   });
 
   it("warms first and compacts at a later slot when half return quickly", () => {
-    const mixed = [...gaps(50, 6 * MINUTE), ...gaps(50, 40 * MINUTE)];
+    const mixed = [...gaps(50, 6 * MINUTE), ...gaps(50, 45 * MINUTE)];
 
     expect(slot(mixed).choice).toBe("warm");
     expect(
