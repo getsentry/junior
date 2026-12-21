@@ -126,6 +126,8 @@ function treeRootId(thread: {
   return sql<string>`coalesce(${thread.rootThreadId}, ${thread.threadId})`;
 }
 
+const EXPIRED_ROOTS_STATEMENT_TIMEOUT_MS = 120_000;
+
 export async function selectExpiredRoots(
   executor: JuniorSqlDatabase,
   args: {
@@ -266,29 +268,33 @@ export async function selectExpiredRoots(
         ),
       ),
     );
-  const rows = await db
-    .with(expiredTrees)
-    .select({
-      threadId: expiredTrees.threadId,
-      visibility: expiredTrees.visibility,
-    })
-    .from(expiredTrees)
-    .where(
-      and(
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(node)
-            .where(
-              and(eq(treeRootId(node), expiredTrees.threadId), nodeHasWork),
-            ),
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT set_config('statement_timeout', ${String(EXPIRED_ROOTS_STATEMENT_TIMEOUT_MS)}, true)`,
+    );
+    return await tx
+      .with(expiredTrees)
+      .select({
+        threadId: expiredTrees.threadId,
+        visibility: expiredTrees.visibility,
+      })
+      .from(expiredTrees)
+      .where(
+        and(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(node)
+              .where(
+                and(eq(treeRootId(node), expiredTrees.threadId), nodeHasWork),
+              ),
+          ),
+          notInArray(expiredTrees.threadId, forkReadRoots),
         ),
-        notInArray(expiredTrees.threadId, forkReadRoots),
-      ),
-    )
-    .orderBy(asc(expiredTrees.lastActivityAt), asc(expiredTrees.threadId))
-    .limit(Math.max(0, args.limit));
-  return rows;
+      )
+      .orderBy(asc(expiredTrees.lastActivityAt), asc(expiredTrees.threadId))
+      .limit(Math.max(0, args.limit));
+  });
 }
 
 export async function purgeThreadTree(
