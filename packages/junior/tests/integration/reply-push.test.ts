@@ -1,14 +1,19 @@
 import { createECDH, randomBytes, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
+import { and, eq, sql } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NOTIFICATIONS_REGISTRATION_NAME } from "@/chat/notifications/task";
+import { juniorThreadEvents } from "@/db/schema";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
+import { useAppContext } from "../fixtures/app-context";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 
+const testApp = useAppContext();
 const DASHBOARD_URL = "https://junior.example.com";
 const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
 const ASK = {
@@ -111,6 +116,36 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
           title,
           url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
         }),
+      ]);
+    });
+
+    it("pushes a reply stored before replies named their Turn", async () => {
+      const fixture = await subscribed();
+      fixture.model.reply("The old reply.");
+      let threadId = "";
+      let legacyReplies = 0;
+      fixture.beforePluginTasks(async ({ plugin }) => {
+        if (plugin !== NOTIFICATIONS_REGISTRATION_NAME) return;
+        const stripped = await testApp()
+          .sql.db()
+          .update(juniorThreadEvents)
+          .set({ turnId: null })
+          .where(
+            and(
+              eq(juniorThreadEvents.threadId, threadId),
+              eq(juniorThreadEvents.type, "message"),
+              sql`${juniorThreadEvents.payload}->>'role' = 'assistant'`,
+            ),
+          )
+          .returning({ seq: juniorThreadEvents.seq });
+        legacyReplies += stripped.length;
+      });
+      threadId = await fixture.webMessage({ text: "check the old deploy" });
+      await fixture.drain();
+
+      expect(legacyReplies).toBe(1);
+      expect(pushes).toEqual([
+        expect.objectContaining({ body: "The old reply." }),
       ]);
     });
   });
