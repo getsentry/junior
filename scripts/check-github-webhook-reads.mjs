@@ -22,8 +22,6 @@ const BASELINE_PATH = "scripts/github-webhook-reads-baseline.json";
 export const IMMEDIATE = {
   "args.classifyPullRequestCommits > loadPullRequestCommitPages":
     "A merge: the outcome records who wrote the commits.",
-  "args.loadVerifiedEmails > readVerifiedEmails":
-    "The author's verified email, which decides if a comment or a review starts work and gets the feedback reaction. One read for each author in an hour, and only for a watched Event.",
   "args.markFeedbackReviewing > markPullRequestFeedbackReviewing":
     "The feedback reaction, which tells the reviewer that Junior saw it.",
   "loadCheckSuiteFacts > loadCheckSuiteFacts":
