@@ -1,0 +1,19 @@
+[
+  "packages/junior/src/chat/actor.ts -> packages/junior/src/chat/slack/ids.ts",
+  "packages/junior/src/chat/encryption/state.ts -> packages/junior/src/threads/legacy-keys.ts",
+  "packages/junior/src/chat/events/workspace.ts -> packages/junior/src/chat/slack/client.ts",
+  "packages/junior/src/chat/identities/sql.ts -> packages/junior/src/threads/sql/participants.ts",
+  "packages/junior/src/chat/identities/trust.ts -> packages/junior/src/chat/slack/ids.ts",
+  "packages/junior/src/chat/identities/trust.ts -> packages/junior/src/chat/slack/users.ts",
+  "packages/junior/src/chat/mcp/auth-store.ts -> packages/junior/src/threads/legacy-web-actor-id.ts",
+  "packages/junior/src/chat/mcp/tool-manager.ts -> packages/junior/src/chat/tool-support/tool-input-error.ts",
+  "packages/junior/src/chat/mcp/tool-result-content.ts -> packages/junior/src/chat/services/token-estimate.ts",
+  "packages/junior/src/chat/plugins/hook-context.ts -> packages/junior/src/chat/sandbox/noninteractive-command.ts",
+  "packages/junior/src/chat/plugins/hook-context.ts -> packages/junior/src/chat/sandbox/paths.ts",
+  "packages/junior/src/chat/plugins/hook-context.ts -> packages/junior/src/workspaces/store.ts",
+  "packages/junior/src/chat/state/adapter.ts -> packages/junior/src/threads/legacy-keys.ts",
+  "packages/junior/src/db/schema/memory.ts -> packages/junior/src/chat/memory/types.ts",
+  "packages/junior/src/handlers/oauth-gateway.ts -> packages/junior/src/chat/slack/ids.ts",
+  "packages/junior/src/handlers/oauth-gateway.ts -> packages/junior/src/threads/legacy-web-actor-id.ts",
+  "packages/junior/src/mcp-gateway/provider-session.ts -> packages/junior/src/chat/tool-support/tool-input-error.ts"
+]

@@ -64,29 +64,40 @@ export function cardNode(fields: Record<string, unknown>) {
 
 export const DASHBOARD = { baseURL: "https://junior.example.com" };
 
-export async function sendGitHubWebhook(
-  app: { fetch: (request: Request) => Response | Promise<Response> },
+export function gitHubDelivery(
   event: string,
   payload: Record<string, unknown>,
-): Promise<void> {
+  deliveryId = `delivery-${event}-${Date.now()}`,
+) {
   const body = JSON.stringify({
     installation: { id: 456 },
     repository: { full_name: "getsentry/junior", id: 2001 },
     sender: { login: BOT },
     ...payload,
   });
+  return {
+    method: "POST",
+    headers: {
+      "x-github-delivery": deliveryId,
+      "x-github-event": event,
+      "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret")
+        .update(body)
+        .digest("hex")}`,
+    },
+    body,
+  };
+}
+
+export async function sendGitHubWebhook(
+  app: { fetch: (request: Request) => Response | Promise<Response> },
+  event: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
   const response = await app.fetch(
-    new Request("https://example.test/api/webhooks/github", {
-      method: "POST",
-      headers: {
-        "x-github-delivery": `delivery-${event}-${Date.now()}`,
-        "x-github-event": event,
-        "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret")
-          .update(body)
-          .digest("hex")}`,
-      },
-      body,
-    }),
+    new Request(
+      "https://example.test/api/webhooks/github",
+      gitHubDelivery(event, payload),
+    ),
   );
   expect(response.status).toBe(202);
 }

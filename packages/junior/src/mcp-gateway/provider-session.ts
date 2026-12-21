@@ -16,8 +16,9 @@ import {
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
+import { runBeforeMcpToolHook } from "@/chat/plugins/before-mcp-tool-hook";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import { hasMcpSignIn } from "@/connections/mcp-sign-in";
 
@@ -71,8 +72,17 @@ export function openProviderSession(
     authProviderFactory: (plugin) => chooseOwnAccount(app, plugin, userId),
     serviceAccountProviderFactory: (plugin) =>
       chooseMcpServiceAccount(app, plugin, userId),
-    beforeToolCall: createPluginHookRunner(app, { actor, agentName })
-      .beforeMcpTool,
+    beforeToolCall: async (tool) =>
+      await runBeforeMcpToolHook(app, {
+        agentName,
+        plugins: app.plugins,
+        resolveWorkOwner: async () => ({
+          kind: "person",
+          actor,
+          ...(await readActorIdentity(app, actor)),
+        }),
+        tool,
+      }),
   });
   const useProvider = async <T>(
     provider: string,

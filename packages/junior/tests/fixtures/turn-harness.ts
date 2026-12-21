@@ -47,6 +47,7 @@ import {
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -78,6 +79,7 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
     {
       executor: appContext.sql,
       app,
+      deliverSlackSignIn,
     },
     app.config.bot,
   );

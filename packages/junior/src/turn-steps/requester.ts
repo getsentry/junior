@@ -22,6 +22,7 @@ import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import { inputRequesterIdentityId } from "./input-requester";
 import { inputSource } from "./input-source";
 import { inputMessageId } from "./input-message";
 
@@ -62,6 +63,7 @@ export function inputProvenance(input: {
 
 export type SourcedTurnInput = {
   actorIdentityId: string | null;
+  requesterIdentityId: string | undefined;
   idempotencyKey: string;
   messageId: string;
   payload: TurnInputPayload;
@@ -146,6 +148,7 @@ export async function findTurnRequester(
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
+      requesterIdentityId: juniorTurnInbox.requesterIdentityId,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
@@ -156,6 +159,7 @@ export async function findTurnRequester(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
   const inputs = rows.map(({ inputId, ...row }) => ({
     ...row,
+    requesterIdentityId: inputRequesterIdentityId(row),
     messageId: inputMessageId({ inputId, payload: row.payload }),
     payload: turnInputPayloadSchema.parse(row.payload),
     source: inputSource(row.source),

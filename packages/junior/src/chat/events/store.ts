@@ -51,6 +51,7 @@ const subscriptionSchema = z
     identifier: z.string().min(1),
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
     quietWakes: z.number().int().positive().optional(),
+    requesterIdentityId: z.string().min(1).optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
     switchesWorkspace: z.literal(true).optional(),
@@ -74,6 +75,7 @@ export interface CreateWatchInput {
   namespace: string;
   identifier: string;
   quietEvents?: readonly string[] | undefined;
+  requesterIdentityId?: string | undefined;
   resourceType: string;
   switchesWorkspace?: true | undefined;
 }
@@ -401,6 +403,9 @@ export async function createWatch(
     namespace: input.namespace,
     identifier: input.identifier,
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
+    ...(input.requesterIdentityId
+      ? { requesterIdentityId: input.requesterIdentityId }
+      : undefined),
     resourceType: input.resourceType,
     status: "active",
     ...(input.switchesWorkspace ? { switchesWorkspace: true } : undefined),
@@ -432,6 +437,7 @@ export async function createTimerWatch(
     afterMs: number;
     intent: string;
     quietWakes?: number | undefined;
+    requesterIdentityId?: string | undefined;
   },
 ): Promise<Watch> {
   const state = app.state;
@@ -462,6 +468,9 @@ export async function createTimerWatch(
       ...(input.creator ? { creator: input.creator } : undefined),
       ...(credentialSubject ? { credentialSubject } : undefined),
       ...(input.quietWakes ? { quietWakes: input.quietWakes } : undefined),
+      ...(input.requesterIdentityId
+        ? { requesterIdentityId: input.requesterIdentityId }
+        : undefined),
       id,
       firesAtMs,
       expiresAtMs,

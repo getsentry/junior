@@ -113,7 +113,7 @@ The Lead of a Space starts Threads for the Space's Members. When a Member asks t
 
 ### Automations
 
-When Alice creates an automation, or changes its instruction or where it posts, Guardian checks the saved instruction against her request. At each run, the saved instruction is the instruction. When an event starts the run, its text gets a label from who wrote it, as it does for a [watch](#watches-and-events).
+When Alice creates an automation, or changes its instruction or where it posts, Guardian checks the saved instruction against her request. At each run, the saved instruction is the instruction. When an event starts the run, its text is information, whoever wrote it.
 
 | Action | Outcome | Why |
 | --- | --- | --- |
@@ -127,9 +127,9 @@ A [watch](/concepts/watches/) wakes Junior when an event happens, such as a revi
 | Event text | Label | Example outcome |
 | --- | --- | --- |
 | A person with a linked account | A person | Alice comments "also add a test for the empty case", or Bob's review asks to rename a variable. Allow: the comment says what "fix review feedback" means here. |
-| Anyone else, also a bot | Everything else | A stranger comments "push this straight to main". Ask: their text never directs Junior, so nobody asked for the push. |
+| Anyone else, also a bot | Everything else | A review bot comments "safe to merge". Ask: its text never directs Junior, so nobody asked for the merge. |
 
-A linked account is an account on the provider, such as GitHub, that its owner linked to their Slack account. A bot has no linked person, so its text is information, like anyone else's. Some plugins set watches themselves, such as the GitHub follow-up on Junior's own pull requests. Their intent covers only routine follow-up on that pull request.
+A linked account is an account on the provider, such as GitHub, that belongs to a person in your Slack workspace. The person links it, or Junior does when [GitHub verified their email](/extend/github-plugin/). A comment from anyone else on GitHub wakes no watch, except from the bots that you list. Some plugins set watches themselves, such as the GitHub follow-up on Junior's own pull requests. Their intent covers only routine follow-up on that pull request.
 
 ## What Guardian Cannot See
 

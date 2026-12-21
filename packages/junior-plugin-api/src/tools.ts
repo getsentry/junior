@@ -627,6 +627,7 @@ export type PluginWorkOwner =
       id: string;
       runId?: string;
       url?: string;
+      fromOutside?: true;
     };
 
 export type PluginLinkedHandleLookup =
@@ -651,6 +652,9 @@ interface BaseToolRegistrationHookContext extends PluginContext {
   state: PluginState;
   users: {
     resolveActor(): Promise<{ identity: Identity; user?: User } | undefined>;
+    readIdentity(
+      identityId: string,
+    ): Promise<{ identity: Identity; user?: User } | undefined>;
     resolveTimezone(): Promise<string>;
     replaceSlackMentions<T>(value: T, provider: string): Promise<T>;
     findLinkedHandle(

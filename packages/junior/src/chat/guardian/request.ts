@@ -1,6 +1,6 @@
 import { instructionAuthor } from "@/threads/kind-behavior";
+import { isVerifiedPerson } from "@/chat/events/author-text";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
-import { readTaskAuthors } from "@/chat/task-input";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
@@ -18,12 +18,6 @@ function isPerson(message: { author: string }): boolean {
 }
 
 type TurnWatch = NonNullable<ToolActionProposal["context"]["watch"]>;
-type EventFacts = TurnWatch["events"][number];
-
-function authorFrom(task: EventFacts): Message["from"] {
-  const author = task.authorText;
-  return author?.verified && author.authorId ? "instruction" : "context";
-}
 
 function watchMessages(watch: TurnWatch): Message[] {
   const plugin = watch.creator.plugin
@@ -45,7 +39,7 @@ function watchMessages(watch: TurnWatch): Message[] {
     }
     if (task.authorText) {
       messages.push({
-        from: authorFrom(task),
+        from: isVerifiedPerson(task.authorText) ? "instruction" : "context",
         text: task.authorText.text,
       });
     }
@@ -61,7 +55,13 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const author = currentAuthor(context);
   const messages: Message[] = [];
   if (author === "automation") {
-    messages.push(...readTaskAuthors(context.userIntent));
+    messages.push({ from: "instruction", text: context.userIntent });
+    if (context.automationInput) {
+      messages.push({
+        from: "context",
+        text: `What started this run: ${context.automationInput}`,
+      });
+    }
   }
   if (context.lead) {
     messages.push({ from: "context", text: "[This Run is a Space's Lead.]" });

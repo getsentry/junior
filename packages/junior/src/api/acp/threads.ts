@@ -5,10 +5,10 @@ import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
+import { webActorFromUser } from "@/chat/actor";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
 import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";

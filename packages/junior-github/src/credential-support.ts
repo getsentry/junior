@@ -11,6 +11,7 @@ import * as z from "zod";
 import type { GitHubResponses } from "./installation-http-cache.js";
 import {
   parseInstallationTokenResponse,
+  readInstallationOwner,
   readInstallationPermissions,
 } from "./installation-responses.js";
 import {
@@ -827,17 +828,39 @@ export async function issueInstallationToken(
   );
 }
 
+function appAccess(env: {
+  appIdEnv: string;
+  installationIdEnv: string;
+  privateKeyEnv: string;
+}): { appJwt: string; installationId: number } {
+  const appId = requireEnv(env.appIdEnv);
+  const installationId = Number(requireEnv(env.installationIdEnv));
+  if (!Number.isSafeInteger(installationId) || installationId <= 0) {
+    throw new GitHubPluginSetupError(`Invalid ${env.installationIdEnv}`);
+  }
+  return {
+    appJwt: createAppJwt(appId, env.privateKeyEnv),
+    installationId,
+  };
+}
+
+export async function loadInstallationOwner(
+  env: Parameters<typeof appAccess>[0],
+): Promise<{ login: string; type: string }> {
+  const { appJwt, installationId } = appAccess(env);
+  return readInstallationOwner(
+    await githubRequest(
+      "https://api.github.com",
+      `/app/installations/${installationId}`,
+      { token: appJwt },
+    ),
+  );
+}
+
 async function mintInstallationToken(
   options: InstallationCredentialOptions,
 ): Promise<InstallationToken> {
-  const appId = requireEnv(options.appIdEnv);
-  const installationIdRaw = requireEnv(options.installationIdEnv);
-  const installationId = Number(installationIdRaw);
-  if (!Number.isSafeInteger(installationId) || installationId <= 0) {
-    throw new GitHubPluginSetupError(`Invalid ${options.installationIdEnv}`);
-  }
-
-  const appJwt = createAppJwt(appId, options.privateKeyEnv);
+  const { appJwt, installationId } = appAccess(options);
   const permissions =
     "permissions" in options
       ? options.permissions

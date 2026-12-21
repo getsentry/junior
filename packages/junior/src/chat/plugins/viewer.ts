@@ -10,6 +10,7 @@ import {
   type User,
 } from "@sentry/junior-plugin-api";
 import { findActorIdentityId } from "@/chat/identities/actor";
+import { recognizeAccounts } from "@/chat/identities/trust";
 import { readUserAvatarUrls } from "@/chat/identities/avatar";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import {
@@ -328,12 +329,19 @@ export async function findLinkedIdentityIds(
 }
 
 export function createPluginUsers(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Parameters<typeof recognizeAccounts>[0],
   plugin: string,
 ): PluginUsers {
   return {
     readIdentity: (identityId) => readIdentityById(app, identityId),
-    findLinkedIdentityIds: async (handles) =>
-      await findLinkedIdentityIds(app, plugin, handles),
+    findIdentityIds: async (handles) => {
+      const linked = await findLinkedIdentityIds(app, plugin, handles);
+      const unknown = [
+        ...new Set(handles.map((handle) => handle.toLowerCase())),
+      ].filter((handle) => !linked.has(handle));
+      if (unknown.length === 0) return linked;
+      await recognizeAccounts(app, plugin, unknown);
+      return await findLinkedIdentityIds(app, plugin, handles);
+    },
   };
 }

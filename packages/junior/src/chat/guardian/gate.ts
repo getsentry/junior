@@ -62,6 +62,7 @@ export interface ToolActionReviewContext {
   lead?: boolean;
   source: Source;
   userIntent?: () => string;
+  automationInput?: string | undefined;
   evidence?: () => ToolActionEvidence;
   rootThread?: () => Promise<RootThread>;
   watch?: TurnWatch | undefined;
@@ -267,6 +268,9 @@ function buildProposal(
       ...(context.lead ? { lead: true as const } : undefined),
       source: context.source,
       userIntent: context.userIntent(),
+      ...(context.automationInput
+        ? { automationInput: context.automationInput }
+        : undefined),
       ...(context.watch ? { watch: context.watch } : undefined),
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),

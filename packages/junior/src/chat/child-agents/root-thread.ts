@@ -57,6 +57,13 @@ async function actorIdentityIds(
   return new Set(identities.map((identity) => identity.id));
 }
 
+function eventRequest(data: MessageData): string | undefined {
+  const { eventType, requestText } = data.meta ?? {};
+  return eventType !== undefined && typeof requestText === "string"
+    ? requestText
+    : undefined;
+}
+
 function messageLabel(
   root: Thread,
   data: MessageData,
@@ -74,7 +81,7 @@ function messageLabel(
     return "user";
   }
   if (data.meta?.["eventType"] !== undefined) {
-    return "event";
+    return eventRequest(data) === undefined ? "event" : "other person";
   }
   if (stored?.isBot === true) {
     return "agent";
@@ -105,7 +112,8 @@ function canAuthorize(message: RootThreadMessage): boolean {
   return message.author === "user" || message.author === "other person";
 }
 
-function messageText({ text }: MessageData): string {
+function messageText(data: MessageData): string {
+  const text = eventRequest(data) ?? data.text;
   const lines = text.split(LINE_BREAK).join("\n").trim();
   return readParentAgentTask(lines) ?? lines;
 }

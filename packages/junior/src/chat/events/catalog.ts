@@ -157,6 +157,13 @@ export function eventGuidance(
   return catalog[namespace]?.events[eventType]?.guidance;
 }
 
+export function isFeedbackEvent(
+  catalog: EventCatalog,
+  event: { eventType: string; namespace: string },
+): boolean {
+  return catalog[event.namespace]?.events[event.eventType]?.feedback === true;
+}
+
 export function registeredEventMatchSchema() {
   return agentEventMatchSchema
     .optional()

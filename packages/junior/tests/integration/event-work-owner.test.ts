@@ -10,9 +10,18 @@ import { http } from "msw";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { SPARE_STEPS, calls, startAgent } from "../fixtures/agent-teams";
+import {
+  SPARE_STEPS,
+  calls,
+  messageAgent,
+  startAgent,
+} from "../fixtures/agent-teams";
 import { useAppContext } from "../fixtures/app-context";
-import { createEngineFixture } from "../fixtures/engine";
+import {
+  createEngineFixture,
+  OTHER_WEB_VIEWER_EMAIL,
+  WEB_VIEWER_EMAIL,
+} from "../fixtures/engine";
 import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { mswServer } from "../msw/server";
@@ -117,6 +126,12 @@ function serveDemoMcp() {
   );
 }
 
+const ownerEmails = () =>
+  owners.map(({ task, owner }) => ({
+    task,
+    email: owner?.kind === "person" ? owner.user?.email : undefined,
+  }));
+
 describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
   it("is the Trusted author of the Event, in its MCP calls, its commands, and a child agent that it starts", async () => {
     owners.length = 0;
@@ -172,16 +187,86 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
 
-    expect(
-      owners.map(({ task, owner }) => ({
-        task,
-        email: owner?.kind === "person" ? owner.user?.email : undefined,
-      })),
-    ).toEqual([
+    expect(ownerEmails()).toEqual([
       { task: "event", email: "reviewer@example.com" },
       { task: "command", email: "reviewer@example.com" },
       { task: "mcp", email: "reviewer@example.com" },
       { task: "child", email: "reviewer@example.com" },
+    ]);
+  });
+
+  it("is the person who asked for the Watch, not the Thread starter, when the Event has no author", async () => {
+    owners.length = 0;
+    const fixture = await createEngineFixture({ plugins: [changePlugin] });
+    fixture.model.replyIn("CHECK-LATER", askOwner("timer"), ...SPARE_STEPS);
+    fixture.model.replyIn(
+      "SET-TIMER",
+      calls({
+        name: "watchTimer",
+        arguments: { after_ms: 1_000, intent: "CHECK-LATER" },
+      }),
+      ...SPARE_STEPS,
+    );
+    fixture.model.reply(...SPARE_STEPS);
+    const { leadId } = await fixture.createLead({ name: "Deploys" });
+    await fixture.webJoin(leadId, OTHER_WEB_VIEWER_EMAIL);
+    await fixture.webMessage({ text: "Hello.", threadId: leadId });
+    await fixture.drain();
+    await fixture.webMessage({
+      text: "SET-TIMER",
+      threadId: leadId,
+      viewerEmail: OTHER_WEB_VIEWER_EMAIL,
+    });
+    await fixture.drain();
+
+    await fixture.advanceTime(1);
+    await fixture.heartbeat();
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+
+    expect(ownerEmails()).toEqual([
+      { task: "timer", email: OTHER_WEB_VIEWER_EMAIL },
+    ]);
+  });
+
+  it("stays the person who asked for a child agent when another person messages it", async () => {
+    owners.length = 0;
+    const fixture = await createEngineFixture({ plugins: [changePlugin] });
+    fixture.model.replyIn("CHILD-UPDATED", askOwner("result"), ...SPARE_STEPS);
+    fixture.model.replyIn(
+      "MORE-DATA",
+      askOwner("child"),
+      "CHILD-UPDATED",
+      ...SPARE_STEPS,
+    );
+    fixture.model.replyIn(
+      "TELL-WORKER",
+      calls(messageAgent("worker", "MORE-DATA")),
+      ...SPARE_STEPS,
+    );
+    fixture.model.replyIn("TASK-WORKER", "Worker started.", ...SPARE_STEPS);
+    fixture.model.reply(
+      calls(startAgent({ task: "TASK-WORKER.", name: "worker" })),
+      ...SPARE_STEPS,
+    );
+    const { leadId } = await fixture.createLead({ name: "Deploys" });
+    await fixture.webJoin(leadId, OTHER_WEB_VIEWER_EMAIL);
+    await fixture.webMessage({ text: "Start a worker.", threadId: leadId });
+    await fixture.drain();
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+    await fixture.webMessage({
+      text: "TELL-WORKER",
+      threadId: leadId,
+      viewerEmail: OTHER_WEB_VIEWER_EMAIL,
+    });
+    await fixture.drain();
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+
+    expect(ownerEmails()).toEqual([
+      { task: "child", email: OTHER_WEB_VIEWER_EMAIL },
+      { task: "result", email: WEB_VIEWER_EMAIL },
     ]);
   });
 });

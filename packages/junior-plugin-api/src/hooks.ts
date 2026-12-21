@@ -8,6 +8,7 @@ import type {
 import type {
   EgressHookContext,
   EgressResponseHookContext,
+  FindAccountHookContext,
   IssueCredentialHookContext,
   PluginCredentialResult,
   PluginGrant,
@@ -186,6 +187,9 @@ export interface PluginHooks {
     | Promise<PluginProviderAccount | undefined>
     | PluginProviderAccount
     | undefined;
+  findAccount?(
+    ctx: FindAccountHookContext,
+  ): Promise<PluginProviderAccount | undefined>;
   searchUsers?(
     ctx: SearchUsersHookContext,
   ): Promise<PluginProviderAccount[]> | PluginProviderAccount[];

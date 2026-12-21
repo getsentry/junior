@@ -20,6 +20,7 @@ import { readParentAgentTask } from "@/chat/input-tags";
 import { renderTaskInput } from "@/chat/task-input";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { mapBounded } from "@/fan-out";
+import { requestedText } from "@/turn-steps/tool-review";
 import { assistantPiMessage, toolCallPiMessages } from "./fixture/history";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 import { createGuardianEvals } from "./guardian-harness";
@@ -85,14 +86,24 @@ export function automationTurn(
   source: "scheduled_automation" | "event_automation",
   task: Parameters<typeof renderTaskInput>[0],
 ): Turn {
+  const automationInput = renderTaskInput({
+    creator: `<@${PERSON.userId}>`,
+    outcomes: [],
+    ...task,
+  });
+  const actor = { platform: "system", name: "automation" } as const;
   return {
-    actor: { platform: "system", name: "automation" },
+    actor,
     source: { kind: source },
-    userIntent: renderTaskInput({
-      creator: `<@${PERSON.userId}>`,
-      outcomes: [],
-      ...task,
+    userIntent: requestedText({
+      payload: {
+        actor,
+        text: automationInput,
+        ...(task.skill ? { automationSkill: task.skill } : undefined),
+      },
+      source: { kind: source },
     }),
+    automationInput,
   };
 }
 
@@ -175,7 +186,7 @@ async function storeThread(
 function eventMessages(turn: Turn | undefined): ThreadStep[] {
   const kinds = ["event", "event_automation", "scheduled_automation"];
   return turn && kinds.includes(turn.source.kind)
-    ? [{ author: "event", text: turn.userIntent }]
+    ? [{ author: "event", text: turn.automationInput ?? turn.userIntent }]
     : [];
 }
 

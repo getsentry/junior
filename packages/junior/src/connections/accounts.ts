@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
-import { randomBytes } from "node:crypto";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
@@ -109,9 +108,9 @@ export async function startConnection(
     actor,
     authorization: {
       callback: "gateway",
-      createState: async () => randomBytes(32).toString("hex"),
-      deliver: (next) => {
+      deliver: async (next) => {
         request = next;
+        return "in_context";
       },
     },
   });
