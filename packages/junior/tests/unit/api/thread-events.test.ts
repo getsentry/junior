@@ -173,6 +173,43 @@ describe("conversation report event projection", () => {
     ).toEqual([]);
   });
 
+  it("reads stored reply and notice fields without reporting them", () => {
+    const stored = (seq: number, payload: Record<string, unknown>) =>
+      decodeStoredThreadEvent({
+        schemaVersion: 1,
+        seq,
+        historyVersion: 0,
+        createdAtMs: seq * 1_000,
+        type: "message",
+        payload: { role: "assistant", ...payload },
+      });
+
+    const projected = projectThreadReportEventPage({
+      app: testApp(),
+      canExposePayload: true,
+      events: [
+        stored(1, {
+          messageId: "turn-1:assistant:7",
+          text: "Hi",
+          sourceSeq: 7,
+        }),
+        stored(2, {
+          messageId: "turn-1:assistant:failure",
+          text: "Failed",
+          noticeKind: "failure",
+        }),
+      ],
+    });
+
+    expect(projected.map((each) => each.data)).toEqual([
+      expect.objectContaining({ messageId: "turn-1:assistant:7" }),
+      expect.objectContaining({ messageId: "turn-1:assistant:failure" }),
+    ]);
+    const serialized = JSON.stringify(projected);
+    expect(serialized).not.toContain("sourceSeq");
+    expect(serialized).not.toContain("noticeKind");
+  });
+
   it("projects the author of each user message without inventing a person", () => {
     const message = event(1, {
       type: "message",
