@@ -52,7 +52,7 @@ export async function ingestEvent(
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
   }
-  const author = await resolveEventAuthor(app, event);
+  const author = await resolveEventAuthor(app, event, event.author);
   if (author.status === "untrusted") {
     logInfo("event.author.untrusted", {
       "app.event.event_type": event.eventType,

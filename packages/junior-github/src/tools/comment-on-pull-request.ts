@@ -16,7 +16,7 @@ import {
   appendGitHubRequesterAttribution,
   linkedGitHubLogin,
   requesterPerson,
-  resolveGitHubRequester,
+  resolveGitHubReplyRequester,
 } from "../tool-support/attribution.js";
 import {
   githubApi,
@@ -200,7 +200,7 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
     const { egress } = ctx;
     const repo = parseRepo(input.repo);
     const prefix = repoPath(repo);
-    const requester = await resolveGitHubRequester(ctx);
+    const requester = await resolveGitHubReplyRequester(ctx);
     const path =
       input.in_reply_to === undefined
         ? `${prefix}/issues/${input.pull_request}/comments`

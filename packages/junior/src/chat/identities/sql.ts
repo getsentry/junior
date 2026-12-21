@@ -368,6 +368,24 @@ export async function hasLinkedUser(
   return rows.length > 0;
 }
 
+export async function hasIdentityAt(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; userId: string },
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ id: juniorIdentities.id })
+    .from(juniorIdentities)
+    .where(
+      and(
+        eq(juniorIdentities.provider, args.provider),
+        eq(juniorIdentities.userId, args.userId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 const linkedSlackIdentity = alias(juniorIdentities, "linked_slack_identity");
 
 export interface LinkedSlackUser {

@@ -4,6 +4,7 @@ import * as z from "zod";
 import {
   CACHE_LOAD_TIMEOUT_MS,
   type Event,
+  type EventAuthor,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
 import type { TagAuthor } from "@/chat/input-tags";
@@ -14,6 +15,7 @@ import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import {
   findLinkedSlackUser,
   findSlackUserByPrimaryEmail,
+  hasIdentityAt,
   hasLinkedUser,
   upsertLinkedIdentity,
   type LinkedSlackUser,
@@ -229,6 +231,15 @@ async function linkByVerifiedEmail(
       teamId: args.teamId,
     });
     if (!decision.trusted || !decision.user) continue;
+    if (
+      // oxlint-disable-next-line no-await-in-loop -- Runs once, for the email that proved the person.
+      await hasIdentityAt(app.sql, {
+        provider: args.provider,
+        userId: decision.user.id,
+      })
+    ) {
+      return decision;
+    }
     // oxlint-disable-next-line no-await-in-loop -- Runs once, for the email that proved the person.
     await upsertLinkedIdentity(app, app.sql, decision.user.id, {
       kind: "user",
@@ -373,9 +384,9 @@ export type AuthorTrust =
 
 export async function resolveEventAuthor(
   app: Pick<AppContext, "config" | "slackBotTeamIds" | "sql" | "state">,
-  event: Event,
+  event: Pick<Event, "eventType" | "namespace">,
+  author: EventAuthor | undefined,
 ): Promise<AuthorTrust> {
-  const author = event.author;
   if (!author) return { status: "system" };
   const facts: EventAuthorFacts = {
     ...(author.bot ? { bot: true as const } : undefined),

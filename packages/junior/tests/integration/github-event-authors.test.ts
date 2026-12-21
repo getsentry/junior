@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { githubPlugin } from "@sentry/junior-github";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +7,11 @@ import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
-import { stubGitHubAppEnv } from "../fixtures/github-pull-request";
+import {
+  gitHubDelivery,
+  stubGitHubAppEnv,
+} from "../fixtures/github-pull-request";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 import {
   usersInfoOk,
   usersLookupByEmailOk,
@@ -25,32 +28,25 @@ const SLACK_REVIEWER = {
 };
 
 function commentDelivery(deliveryId: string, sender: typeof REVIEWER) {
-  const body = JSON.stringify({
-    action: "created",
-    installation: { id: 456 },
-    repository: { full_name: "getsentry/junior", id: 2001 },
-    issue: {
-      number: 691,
-      pull_request: {
-        url: "https://api.github.com/repos/getsentry/junior/pulls/691",
+  return gitHubDelivery(
+    "issue_comment",
+    {
+      action: "created",
+      issue: {
+        number: 691,
+        pull_request: {
+          url: "https://api.github.com/repos/getsentry/junior/pulls/691",
+        },
       },
+      comment: {
+        body: "please add regression coverage",
+        id: 404,
+        user: { login: sender.login },
+      },
+      sender: { ...sender, type: "User" },
     },
-    comment: {
-      body: "please add regression coverage",
-      id: 404,
-      user: { login: sender.login },
-    },
-    sender: { ...sender, type: "User" },
-  });
-  return {
-    method: "POST",
-    headers: {
-      "x-github-delivery": deliveryId,
-      "x-github-event": "issue_comment",
-      "x-hub-signature-256": `sha256=${createHmac("sha256", "test-secret").update(body).digest("hex")}`,
-    },
-    body,
-  };
+    deliveryId,
+  );
 }
 
 function serveSlackReviewer() {
@@ -186,6 +182,23 @@ describe("GitHub Event authors", { timeout: 60_000 }, () => {
       `author_id="${SLACK_REVIEWER.userId}" author_name="Robin Reviewer"`,
     );
     expect(await linkedEmail(REVIEWER.id)).toBe(SLACK_REVIEWER.email);
+  });
+
+  it("recognizes an employee's second account without a second link", async () => {
+    await seedLinkedPerson(testApp(), {
+      email: SLACK_REVIEWER.email,
+      linked: { handle: "robin", provider: "github", subjectId: "77" },
+      slackUserId: SLACK_REVIEWER.userId,
+    });
+    serveVerifiedEmails([
+      { databaseId: REVIEWER.id, emails: [SLACK_REVIEWER.email] },
+    ]);
+    const { comment, lastPrompt } = await watchingPullRequest();
+
+    await comment(REVIEWER);
+
+    expect(lastPrompt()).toContain(`author_id="${SLACK_REVIEWER.userId}"`);
+    expect(await linkedEmail(REVIEWER.id)).toBeUndefined();
   });
 
   it("links nobody when the login now belongs to another account", async () => {

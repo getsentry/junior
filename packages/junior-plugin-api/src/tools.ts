@@ -627,6 +627,7 @@ export type PluginWorkOwner =
       id: string;
       runId?: string;
       url?: string;
+      fromOutside?: true;
     };
 
 export type PluginLinkedHandleLookup =

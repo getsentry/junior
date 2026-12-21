@@ -23,6 +23,7 @@ export async function ingestChannelMessage(
     | "stores"
   >,
   args: {
+    admit?: () => Promise<boolean>;
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
     teamId?: string | undefined;
@@ -45,6 +46,9 @@ export async function ingestChannelMessage(
   await ingestEventAutomations(
     app,
     { ...channelMessage, namespace: SLACK_EVENT_NAMESPACE },
-    { teamId: args.teamId },
+    {
+      ...(args.admit ? { admit: args.admit } : undefined),
+      teamId: args.teamId,
+    },
   );
 }

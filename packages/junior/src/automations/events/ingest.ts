@@ -63,6 +63,7 @@ function eventInput(
   outcomes: TaskOutcome[],
   catalog: EventCatalog,
   author: AuthorTrust,
+  fromOutside: boolean,
   openQuestions: ReadonlyArray<{ id: string; title: string }>,
 ): string {
   const guidance = eventGuidance(catalog, event.namespace, event.eventType);
@@ -82,6 +83,7 @@ function eventInput(
     authorText: eventAuthorText(author),
     externalText: event.untrustedText,
     externalTextMaxLength: EVENT_TEXT_MAX_LENGTH,
+    fromOutside,
   });
 }
 
@@ -102,6 +104,7 @@ export async function ingestEventAutomations(
   >,
   input: unknown,
   options: {
+    admit?: () => Promise<boolean>;
     nowMs?: number;
     teamId: string;
   },
@@ -120,7 +123,13 @@ export async function ingestEventAutomations(
     slackChannelMessageRunsAutomation(event, task),
   );
   if (tasks.length === 0) return { dispatched: 0 };
-  const author = await resolveEventAuthor(app, event);
+  if (options.admit && !(await options.admit())) return { dispatched: 0 };
+  const [author, openedBy] = await Promise.all([
+    resolveEventAuthor(app, event, event.author),
+    resolveEventAuthor(app, event, event.openedBy),
+  ]);
+  const fromOutside =
+    author.status === "untrusted" || openedBy.status === "untrusted";
   let dispatched = 0;
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Each dispatch takes the shared pending-append index lock, which does not wait. */
@@ -187,7 +196,7 @@ export async function ingestEventAutomations(
         : task.destination;
       const outcomes = effectiveTaskOutcomes(task.outcomes, destination);
       const credentialSubject =
-        task.credentialMode === "creator"
+        task.credentialMode === "creator" && !fromOutside
           ? {
               type: "user" as const,
               userId: task.createdBy.slackUserId,
@@ -198,6 +207,7 @@ export async function ingestEventAutomations(
       await recordEventAutomationRunStarted(db, {
         automation: task,
         dispatchId: eventAutomationDispatchId(idempotencyKey),
+        fromOutside,
         nowMs,
       });
       const dispatch = await dispatchEventAutomation(app, {
@@ -214,6 +224,7 @@ export async function ingestEventAutomations(
             outcomes,
             catalog,
             author,
+            fromOutside,
             await listOpenAutomationQuestions(db, task.id),
           ),
           ...(skill ? { skill } : undefined),

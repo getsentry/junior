@@ -48,5 +48,6 @@ export async function resolveWorkOwner(
     id: run.automationId,
     ...(run.automationRunId ? { runId: run.automationRunId } : undefined),
     ...(url ? { url } : undefined),
+    ...(run.fromOutside ? { fromOutside: true as const } : undefined),
   };
 }

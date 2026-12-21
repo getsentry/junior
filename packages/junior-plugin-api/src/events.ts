@@ -590,6 +590,7 @@ export const eventInputSchema = z
       .optional(),
     people: z.array(eventPersonSchema).max(20).optional(),
     author: eventAuthorSchema.optional(),
+    openedBy: eventAuthorSchema.optional(),
   })
   .strict();
 

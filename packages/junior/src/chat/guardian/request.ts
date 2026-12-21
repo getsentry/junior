@@ -61,6 +61,12 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const messages: Message[] = [];
   if (author === "automation") {
     messages.push({ from: "instruction", text: context.userIntent });
+    if (context.automationInput) {
+      messages.push({
+        from: "context",
+        text: `What started this run: ${context.automationInput}`,
+      });
+    }
   }
   if (context.lead) {
     messages.push({ from: "context", text: "[This Run is a Space's Lead.]" });

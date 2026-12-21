@@ -1,6 +1,7 @@
 import {
   CACHE_LOAD_TIMEOUT_MS,
   eventInputSchema,
+  type EventAuthor,
   type EventInput,
   type EventPublisher,
   type PluginCache,
@@ -110,8 +111,10 @@ export async function loadGitHubVerifiedEmails(
   );
 }
 
-function authorTarget(event: EventInput): GitHubAuthorTarget | undefined {
-  const { author } = event;
+function authorTarget(
+  event: EventInput,
+  author: EventAuthor | undefined,
+): GitHubAuthorTarget | undefined {
   const organization = z.string().safeParse(event.data?.["repo"]).data;
   if (!author?.subjectId || author.bot || author.trusted || !organization) {
     return undefined;
@@ -128,22 +131,38 @@ export async function withGitHubAuthorEmails(args: {
   hasMatch: EventPublisher["hasMatch"];
   load(target: GitHubAuthorTarget): Promise<string[]>;
 }): Promise<EventInput[]> {
-  const authored = args.events.filter(authorTarget);
+  const authored = args.events.filter(
+    (event) =>
+      authorTarget(event, event.author) ?? authorTarget(event, event.openedBy),
+  );
   if (
     authored.length === 0 ||
     (args.hasMatch && !(await args.hasMatch(authored)))
   ) {
     return args.events;
   }
+  const withEmails = async (
+    event: EventInput,
+    author: EventAuthor | undefined,
+  ) => {
+    const target = authorTarget(event, author);
+    const verifiedEmails = target ? await args.load(target) : [];
+    return author && verifiedEmails.length > 0
+      ? { ...author, verifiedEmails }
+      : author;
+  };
   return await Promise.all(
-    // oxlint-disable-next-line junior/bounded-fan-out -- One delivery has one author, and the cache shares the read.
+    // oxlint-disable-next-line junior/bounded-fan-out -- One delivery names at most two accounts, and the cache shares the reads.
     args.events.map(async (event) => {
-      const target = authorTarget(event);
-      if (!target || !event.author) return event;
-      const verifiedEmails = await args.load(target);
-      return verifiedEmails.length > 0
-        ? { ...event, author: { ...event.author, verifiedEmails } }
-        : event;
+      const [author, openedBy] = await Promise.all([
+        withEmails(event, event.author),
+        withEmails(event, event.openedBy),
+      ]);
+      return {
+        ...event,
+        ...(author ? { author } : undefined),
+        ...(openedBy ? { openedBy } : undefined),
+      };
     }),
   );
 }
