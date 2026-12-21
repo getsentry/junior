@@ -570,7 +570,6 @@ export async function loadHistory(
       await events.append(threadId, [
         {
           idempotencyKey: `message:${replyId}`,
-          turnId,
           createdAtMs: repliedAtMs,
           data: {
             type: "message",
