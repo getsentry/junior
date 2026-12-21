@@ -113,19 +113,12 @@ const openRouterResponseSchema = z.object({
 const rerankPicksSchema = z.object({ tool_names: z.array(z.string()) });
 
 const VOYAGE_RERANK_URL = "https://api.voyageai.com/v1/rerank";
-const VOYAGE_RERANK_MODELS = [
-  "rerank-2.5",
-  "rerank-2.5-lite",
-  "rerank-3",
-  "rerank-3-lite",
-] as const;
+const VOYAGE_RERANK_MODELS = ["rerank-2.5-lite", "rerank-3"] as const;
 type VoyageRerankModel = (typeof VOYAGE_RERANK_MODELS)[number];
 const VOYAGE_RERANK_USD_PER_MILLION_TOKENS: Record<VoyageRerankModel, number> =
   {
-    "rerank-2.5": 0.05,
     "rerank-2.5-lite": 0.02,
     "rerank-3": 0.05,
-    "rerank-3-lite": 0.02,
   };
 const voyageRerankResponseSchema = z.object({
   data: z.array(z.object({ index: z.number(), relevance_score: z.number() })),
