@@ -257,7 +257,7 @@ function eventMessageAuthor(
   return { authorId: EVENT_AUTHOR_ID, authorIdentityId: SYSTEM_IDENTITY_ID };
 }
 
-function eventRequesterIdentityId(
+function watchedRequesterIdentityId(
   subscription: Pick<Watch, "requesterIdentityId">,
   author: AuthorTrust | undefined,
 ): string | undefined {
@@ -278,7 +278,7 @@ export function createEventInboundMessage(input: {
   receivedAtMs?: number;
   status?: string;
 }): InboundMessage {
-  const requesterIdentityId = eventRequesterIdentityId(
+  const requesterIdentityId = watchedRequesterIdentityId(
     input.subscription,
     input.author,
   );

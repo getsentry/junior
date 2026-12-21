@@ -10,7 +10,6 @@ import {
 import { juniorTurnInbox } from "@/db/schema";
 import { readThreadRoot } from "@/threads/root";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
-import { turnInputPayloadSchema } from "./input-payload";
 import { inputRequesterIdentityId } from "./input-requester";
 
 async function firstRequesterIdentityId(
@@ -21,19 +20,13 @@ async function firstRequesterIdentityId(
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
-      payload: juniorTurnInbox.payload,
       requesterIdentityId: juniorTurnInbox.requesterIdentityId,
     })
     .from(juniorTurnInbox)
     .where(eq(juniorTurnInbox.threadId, threadId))
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt))
     .limit(1);
-  return first
-    ? inputRequesterIdentityId({
-        ...first,
-        actor: turnInputPayloadSchema.parse(first.payload).actor,
-      })
-    : undefined;
+  return first ? inputRequesterIdentityId(first) : undefined;
 }
 
 /*
