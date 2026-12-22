@@ -269,13 +269,29 @@ test.describe("new UI", () => {
       addedAt: "2026-08-02T00:00:00.000Z",
       id: "phone",
       kind: "apns",
+      name: "iPhone",
+    };
+    const tablet = {
+      addedAt: "2026-08-03T00:00:00.000Z",
+      id: "tablet",
+      kind: "apns",
+      name: "iPad",
+    };
+    const olderApp = {
+      addedAt: "2026-08-04T00:00:00.000Z",
+      id: "older-app",
+      kind: "apns",
     };
     const settings = await mockNotificationSettings();
     await page.route("**/api/notifications", (route) =>
-      route.fulfill({ json: { ...settings, devices: [browser, phone] } }),
+      route.fulfill({
+        json: { ...settings, devices: [browser, phone, tablet, olderApp] },
+      }),
     );
     await page.route("**/api/notifications/devices/phone", (route) =>
-      route.fulfill({ json: { ...settings, devices: [browser] } }),
+      route.fulfill({
+        json: { ...settings, devices: [browser, tablet, olderApp] },
+      }),
     );
     const settingsRead = waitForSettingsReads(page);
     await page.goto(`${dashboard.baseURL}/settings`);
@@ -283,6 +299,8 @@ test.describe("new UI", () => {
     const devices = page.getByRole("list", { name: "Devices" });
     await expect(devices.getByRole("listitem")).toHaveText([
       /^Firefox/,
+      /^iPhone/,
+      /^iPad/,
       /^iOS app/,
     ]);
     await screenshot(page, "settings-notification-devices");
@@ -292,9 +310,13 @@ test.describe("new UI", () => {
         request.method() === "DELETE" &&
         request.url().endsWith("/api/notifications/devices/phone"),
     );
-    await devices.getByRole("button", { name: "Remove iOS app" }).click();
+    await devices.getByRole("button", { name: "Remove iPhone" }).click();
     await removed;
-    await expect(devices.getByRole("listitem")).toHaveText([/^Firefox/]);
+    await expect(devices.getByRole("listitem")).toHaveText([
+      /^Firefox/,
+      /^iPad/,
+      /^iOS app/,
+    ]);
   });
 
   test("shows a push notification that has no tag", async ({

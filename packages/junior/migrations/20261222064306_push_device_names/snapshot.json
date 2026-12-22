@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "afd96e80-4659-4a59-b0d1-d3e97146cc3d",
+  "prevIds": ["1f5ac2b7-6bba-4cbd-81ef-77b9fa7a7d7c"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_push_tokens",
+        "device_name"
+      ],
+      "writes": [
+        "s|col|public.junior_push_tokens.device_name",
+        "n|col|public.junior_push_tokens.device_name",
+        "e|col|public.junior_push_tokens.device_name"
+      ],
+      "reads": ["n|tbl|public.junior_push_tokens", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_push_tokens",
+        "name": "device_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
