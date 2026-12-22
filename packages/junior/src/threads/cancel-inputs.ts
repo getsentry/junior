@@ -3,11 +3,9 @@ import type { AppContext } from "@/app/context-types";
 import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 
 export async function cancelPendingInputs(
   app: Pick<
@@ -21,7 +19,6 @@ export async function cancelPendingInputs(
   },
 ): Promise<{
   cancelledInboundMessageIds: string[];
-  cancelledMessages: InboundMessage[];
 }> {
   const dropped = await dropUnclaimedInputsWhere(
     createEngineContext(app),
@@ -42,7 +39,6 @@ export async function cancelPendingInputs(
   }
   return {
     cancelledInboundMessageIds: dropped.map((input) => input.idempotencyKey),
-    cancelledMessages: compat__personInputMessages(args.threadId, dropped),
   };
 }
 
