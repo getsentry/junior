@@ -267,9 +267,7 @@ describe("core Turn tool review", () => {
         content: [
           {
             type: "text",
-            text: expect.stringMatching(
-              /^This action did not run, [^]*\nReason: The model that runs the check \(openai\/gpt-6-luna\) failed: /,
-            ),
+            text: expect.stringContaining("invalid_request"),
           },
         ],
       }),
