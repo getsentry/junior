@@ -2,7 +2,6 @@ import * as z from "zod";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { readAttachmentContent } from "@/chat/attachments/download";
 import { detectImageMediaType } from "@/chat/attachments/media";
-import { attachmentIdParam } from "@/chat/attachments/tool-params";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import {
   attachmentToolError,
@@ -30,15 +29,13 @@ const viewImageInputSchema = z
       .min(1)
       .nullable()
       .optional()
-      .describe(
-        "Path to an image file in the sandbox workspace. Pass either this or `attachment_id`.",
-      ),
-    attachment_id: attachmentIdParam
+      .describe("Path to an image file in the sandbox workspace."),
+    attachment_id: z
+      .string()
+      .min(1)
       .nullable()
       .optional()
-      .describe(
-        `${attachmentIdParam.description} Pass either this or \`path\`.`,
-      ),
+      .describe("Stored attachment ID, instead of `path`."),
   })
   .strict();
 
@@ -118,7 +115,7 @@ export function createViewImageTool(
       readOnlyHint: true,
     },
     description:
-      "View an image file from the sandbox workspace, or an image attachment, when visual inspection is needed. Supports PNG, JPEG, GIF, and WebP images: files up to 5 MB, attachments up to 25 MB.",
+      "View an image file from the sandbox workspace, or a stored image attachment, when visual inspection is needed. Supports PNG, JPEG, GIF, and WebP: files up to 5 MB, attachments up to 25 MB.",
     exposure: "direct",
     inputSchema: viewImageInputSchema,
     async execute({ path, attachment_id }) {
