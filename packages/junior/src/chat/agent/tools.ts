@@ -10,10 +10,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import {
-  planToolExposure,
-  type PlannedToolExposure,
-} from "@/chat/tool-exposure";
+import { planToolExposure, type ToolPlan } from "@/chat/tool-exposure";
 import type { Actor } from "@/chat/actor";
 import { toolInvocationDestination, type AgentRun } from "@/chat/agent/types";
 import { completeObject } from "@/chat/core-model";
@@ -106,14 +103,6 @@ export function resolveToolRuntimeRoute(args: {
         source: args.run.source,
       };
   }
-}
-
-export interface ToolPlan extends PlannedToolExposure {
-  toolGuidance: Array<{
-    name: string;
-    promptGuidelines: AnyToolDefinition["promptGuidelines"];
-    promptSnippet: AnyToolDefinition["promptSnippet"];
-  }>;
 }
 
 export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {

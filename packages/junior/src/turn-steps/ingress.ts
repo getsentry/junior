@@ -1,6 +1,4 @@
-import { answerProviderDefaultConfig } from "./provider-default-config";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { joinSlackThreads } from "./slack-activity";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -12,7 +10,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
 import { Message } from "chat";
-import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
+import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForThread,
@@ -22,7 +20,7 @@ import {
   readParentMessage,
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { assertThreadTakesDestination } from "@/threads/destination-rule";
 import { ownsWholeChannel } from "@/threads/sql/bindings";
@@ -33,7 +31,6 @@ import {
   turnBehavior,
 } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
-import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
@@ -326,19 +323,9 @@ async function webFacts(
   message: InboundMessage,
   { threadStore }: IngressContext,
 ): Promise<InputFacts> {
-  const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
+  const { actor } = message.input;
+  if (!actor) throw new Error("Web input requires an actor");
   const storedAttachments = readMessageAttachments(message.input.attachments);
-  const actor: WebActor = {
-    platform: "web",
-    userId: metadata.authorUserId,
-    email: metadata.authorEmail,
-    ...(metadata.authorFullName
-      ? { fullName: metadata.authorFullName }
-      : undefined),
-    ...(metadata.authorUserName
-      ? { userName: metadata.authorUserName }
-      : undefined),
-  };
   const visible = webVisibleMessage(message, actor);
   return {
     actor,
@@ -619,6 +606,7 @@ async function coreInput(
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessage,
+      // TODO: Stop writing this in the release after nothing reads it. Older code throws without it.
       ...(facts.compat__slackText !== undefined
         ? { compat__slackText: facts.compat__slackText }
         : undefined),
@@ -670,22 +658,12 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.slackUserName,
     engine,
   });
-  const answer = await answerProviderDefaultConfig(app, message, facts);
-  if (answer !== "none") {
-    await joinSlackThreads(app.state, [{ source: facts.source }]);
-  }
-  const duplicate =
-    answer === "duplicate" ||
-    (answer === "none" &&
-      (await appendAcceptedInput(
-        engine,
-        await coreInput(app, message, facts),
-        showsWorkingWhenAccepted(message.source),
-      )));
-  return {
-    status: duplicate ? "duplicate" : "appended",
-    answered: answer !== "none",
-  };
+  const duplicate = await appendAcceptedInput(
+    engine,
+    await coreInput(app, message, facts),
+    showsWorkingWhenAccepted(message.source),
+  );
+  return { status: duplicate ? "duplicate" : "appended" };
 }
 
 async function writeShowingWork<I extends { threadId: string }, R>(
@@ -764,10 +742,7 @@ export async function appendExclusiveCoreInboundMessage(
   );
   if (written === "active") return { status: "active" };
   await wakeForInput(engine, input);
-  return {
-    status: written === "written" ? "appended" : "duplicate",
-    answered: false,
-  };
+  return { status: written === "written" ? "appended" : "duplicate" };
 }
 
 export async function appendCoreInboundMessages(

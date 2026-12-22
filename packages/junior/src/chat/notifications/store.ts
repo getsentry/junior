@@ -20,6 +20,7 @@ export interface PushDevice {
   endpoint?: string;
   id: string;
   kind: (typeof NOTIFICATION_TOKEN_KINDS)[number];
+  name?: string;
 }
 
 export type PushTokenInput =
@@ -27,6 +28,7 @@ export type PushTokenInput =
   | {
       kind: "apns" | "apns_widget" | "apns_live_activity_start";
       bundleId: string;
+      deviceName?: string;
       environment: ApnsEnvironment;
       token: string;
     }
@@ -49,6 +51,7 @@ const EMPTY_COLUMNS = {
   auth: null,
   environment: null,
   bundleId: null,
+  deviceName: null,
   threadId: null,
 };
 
@@ -78,6 +81,7 @@ function tokenColumns(token: PushTokenInput) {
         address: token.token,
         environment: token.environment,
         bundleId: token.bundleId,
+        deviceName: token.deviceName ?? null,
       };
   }
 }
@@ -148,6 +152,7 @@ export async function listPushDevices(
     .select({
       address: juniorPushTokens.address,
       createdAt: juniorPushTokens.createdAt,
+      deviceName: juniorPushTokens.deviceName,
       id: juniorPushTokens.id,
       kind: juniorPushTokens.kind,
     })
@@ -159,11 +164,23 @@ export async function listPushDevices(
       ),
     )
     .orderBy(asc(juniorPushTokens.createdAt), asc(juniorPushTokens.id));
-  return rows.flatMap<PushDevice>(({ address, createdAt, id, kind }) => {
-    const addedAt = createdAt.toISOString();
-    if (kind === "web") return [{ addedAt, endpoint: address, id, kind }];
-    return kind === "apns" ? [{ addedAt, id, kind }] : [];
-  });
+  return rows.flatMap<PushDevice>(
+    ({ address, createdAt, deviceName, id, kind }) => {
+      const addedAt = createdAt.toISOString();
+      if (kind === "web") return [{ addedAt, endpoint: address, id, kind }];
+      return kind === "apns"
+        ? [
+            {
+              addedAt,
+              id,
+              kind,
+              token: address,
+              ...(deviceName && { name: deviceName }),
+            },
+          ]
+        : [];
+    },
+  );
 }
 
 export async function deletePushDevice(

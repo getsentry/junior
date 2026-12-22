@@ -20,11 +20,12 @@ import {
   commitSnapshot,
   SNAPSHOT_REPOSITORY,
 } from "@/chat/sandbox/docker/session";
-import type { SandboxProvider, SnapshotRuntime } from "@/chat/sandbox/provider";
 import type {
   CreateWorkspaceSnapshotBuilderInput,
+  SandboxProvider,
+  SnapshotRuntime,
   WorkspaceSnapshotBuilder,
-} from "@/chat/sandbox/snapshot/workspace";
+} from "@/chat/sandbox/provider-types";
 import type {
   CreateSandboxSessionInput,
   SandboxSession,

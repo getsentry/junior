@@ -15,7 +15,7 @@ import {
 } from "@/chat/sandbox/paths";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { SkillMetadata } from "@/chat/skills";
-import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import {
   escapeClosingTag,
@@ -43,6 +43,7 @@ import {
   type PromptMode,
   type TurnInputSender,
 } from "@/chat/system-prompt-rules";
+import type { SystemPromptSection } from "@/chat/system-prompt-types";
 import { THREAD_SECTION_HEADING } from "@/core/prompt/system-messages";
 
 const DEFAULT_SOUL = "You are a practical and concise assistant.";
@@ -738,8 +739,6 @@ type TurnContextPromptInput = {
   referenceFiles?: readonly string[];
   space?: { id: string; name: string } | undefined;
 };
-
-export type SystemPromptSection = { name: string; text: string };
 
 export function buildCoreSystemPromptSections(
   files: SystemPromptFiles,

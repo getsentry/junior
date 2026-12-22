@@ -24,7 +24,7 @@ export interface CacheWarmingRecorder {
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "builtSystemPrompts"
     | "catalog"
     | "config"
@@ -32,7 +32,6 @@ export function createCacheWarmingRecorder(
     | "paths"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

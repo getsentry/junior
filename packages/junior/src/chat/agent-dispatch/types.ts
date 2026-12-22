@@ -81,7 +81,6 @@ export interface DispatchTurnContext {
   locationConfiguration: LocationConfigurationService;
   credentialContext: CredentialContext;
   dispatch: AgentDispatch;
-  skipProviderDefaultConfig: true;
   source: Source;
   surface: Extract<AgentTurnSurface, "api">;
   turnId: string;

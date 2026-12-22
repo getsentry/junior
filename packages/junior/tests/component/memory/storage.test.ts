@@ -589,6 +589,7 @@ function processSessionContext(
         async emit() {},
       } satisfies MemoryTaskContext["events"]),
     id: "plugin-task-memory",
+    tasks: { async start() {} },
     log: noopLogger,
     model:
       overrides.model ??

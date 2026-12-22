@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { createProviderError } from "@/chat/services/provider-error";
 import {

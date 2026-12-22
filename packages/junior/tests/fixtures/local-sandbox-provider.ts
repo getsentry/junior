@@ -8,7 +8,7 @@ import path from "node:path";
 import { extractFileStream } from "./extract-file-stream";
 import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
 import type { SandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import {
   SANDBOX_SCRATCH_ROOT,
   SANDBOX_WORKSPACE_ROOT,

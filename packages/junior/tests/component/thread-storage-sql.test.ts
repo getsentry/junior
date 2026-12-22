@@ -101,7 +101,7 @@ it("rejects unknown fields and legacy agent-step writes", () => {
     threadEventDataSchema.safeParse({
       type: "message_metadata_updated",
       messageId: "m1",
-      meta: { imagesHydrated: true },
+      meta: { replied: true },
     }).success,
   ).toBe(false);
   expect(

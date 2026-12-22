@@ -22,8 +22,8 @@ const BROWSER_BY_PUSH_HOST = [
   ["fcm.googleapis.com", "Chrome"],
 ] as const;
 
-function deviceName({ endpoint, kind }: PushDevice): string {
-  if (kind === "apns") return "iOS app";
+function deviceName({ endpoint, kind, name }: PushDevice): string {
+  if (kind === "apns") return name ?? "iOS app";
   const host = endpoint ? new URL(endpoint).hostname : "";
   return (
     BROWSER_BY_PUSH_HOST.find(

@@ -20,7 +20,7 @@ import {
   findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
-} from "./step-telemetry";
+} from "./turn-log-context";
 import {
   logDeadLetteredInputs,
   logMissingAnswer,

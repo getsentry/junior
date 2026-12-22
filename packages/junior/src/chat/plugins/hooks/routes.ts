@@ -28,9 +28,7 @@ import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
+import { apiRoutePrefix } from "@/chat/plugins/core-registration-names";
 import { getRegistrations } from "./registry";
 
 export interface PluginRouteRegistration extends PluginRoute {
@@ -275,7 +273,7 @@ export function getPluginRoutes(options: {
 export function getPluginApiRoutes(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
 ): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];

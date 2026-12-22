@@ -4,7 +4,7 @@ import {
   startLiveActivities,
   type PushApp,
 } from "./push";
-import { updateReasoningTask } from "./reasoning-task";
+import { startReasoningUpdates, updateReasoningTask } from "./reasoning-task";
 
 export const LIVE_ACTIVITIES_REGISTRATION_NAME = "live-activities";
 
@@ -18,8 +18,10 @@ export function liveActivitiesRegistration(app: PushApp): PluginRegistration {
     tasks: {
       startLiveActivities: {
         trigger: "turn_started",
-        async run(context) {
-          await startLiveActivities(app, context.threadId);
+        async run({ tasks, threadId }) {
+          const resumed = await pushLiveActivityState(app, threadId);
+          await startLiveActivities(app, threadId);
+          if (resumed) await startReasoningUpdates(tasks, { threadId });
         },
       },
       updateLiveActivities: {

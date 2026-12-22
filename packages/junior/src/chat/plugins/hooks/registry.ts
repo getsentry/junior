@@ -3,11 +3,7 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import {
-  coreRegistrations,
-  isCoreRegistrationName,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-} from "@/chat/plugins/core-registrations";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const PLUGIN_TASK_NAME_RE = /^[a-z][A-Za-z0-9]*$/;
@@ -68,10 +64,7 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
 }
 
 export function getRegistrations(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
 ): PluginRegistration[] {
-  return [...app.plugins, ...coreRegistrations(app)];
+  return [...app.plugins, ...app.coreRegistrations];
 }

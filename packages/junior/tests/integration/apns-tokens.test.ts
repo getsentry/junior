@@ -52,7 +52,9 @@ describe("Apple push tokens", () => {
     const save = (body: Record<string, string>) =>
       request("POST", { environment: "development", ...body });
     expect((await save({ bundleId: "com.example.other" })).status).toBe(400);
-    expect((await save({ bundleId: "io.sentry.junior" })).status).toBe(200);
+    expect(
+      (await save({ bundleId: "io.sentry.junior", deviceName: "iPad" })).status,
+    ).toBe(200);
     expect(
       (
         await save({
@@ -99,7 +101,9 @@ describe("Apple push tokens", () => {
       await listPushTokens(apnsApp.sql.db(), ana.id, ["web"]),
     ).toHaveLength(1);
     signedIn = ana;
-    expect(await removeBrowser()).toMatchObject([{ kind: "apns" }]);
+    expect(await removeBrowser()).toMatchObject([
+      { kind: "apns", name: "iPad", token },
+    ]);
 
     expect((await request("DELETE", { kind: "apns" })).status).toBe(200);
     expect(await kinds()).toEqual(["apns_widget"]);

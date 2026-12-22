@@ -7,8 +7,8 @@ import {
   findVisibleAgentsInstructions,
   renderAgentsInstructions,
   showsAgentsInstructions,
-  type RepositoryInstructions,
 } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { findStepToolPlan, type StepToolPlans } from "./tool-plan";

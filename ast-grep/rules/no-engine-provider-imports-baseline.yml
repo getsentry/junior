@@ -15,7 +15,6 @@ ignores:
   - packages/junior/src/turn-steps/ingress.ts
   - packages/junior/src/turn-steps/input-files.ts
   - packages/junior/src/turn-steps/placement-rules.ts
-  - packages/junior/src/turn-steps/provider-default-config.ts
   - packages/junior/src/turn-steps/slack-installation.ts
   - packages/junior/src/turn-steps/slack-thread-backfill.ts
   - packages/junior/src/turn-steps/thread-context.ts
@@ -23,24 +22,21 @@ ignores:
   - packages/junior/src/turn-steps/turn-context.ts
   - packages/junior/src/turn-steps/turn-ended.ts
   - packages/junior/src/turn-steps/visible-message.ts
-  - packages/junior/src/turn-steps/vision-context.ts
 metadata:
   baseline:
     packages/junior/src/turn-steps/assistant-thread-title.ts: 3
     packages/junior/src/turn-steps/automated-turn-limit-notice.ts: 1
-    packages/junior/src/turn-steps/consumer.ts: 5
+    packages/junior/src/turn-steps/consumer.ts: 2
     packages/junior/src/turn-steps/ingress.ts: 8
-    packages/junior/src/turn-steps/input-files.ts: 5
+    packages/junior/src/turn-steps/input-files.ts: 2
     packages/junior/src/turn-steps/placement-rules.ts: 1
-    packages/junior/src/turn-steps/provider-default-config.ts: 4
     packages/junior/src/turn-steps/slack-installation.ts: 1
-    packages/junior/src/turn-steps/slack-thread-backfill.ts: 4
+    packages/junior/src/turn-steps/slack-thread-backfill.ts: 3
     packages/junior/src/turn-steps/thread-context.ts: 2
     packages/junior/src/turn-steps/tool-context.ts: 1
     packages/junior/src/turn-steps/turn-context.ts: 1
     packages/junior/src/turn-steps/turn-ended.ts: 1
     packages/junior/src/turn-steps/visible-message.ts: 1
-    packages/junior/src/turn-steps/vision-context.ts: 2
 rule:
   any:
     - kind: import_statement

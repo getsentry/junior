@@ -643,7 +643,7 @@ async function handleApi(request, pathname) {
   const match = matchRoute(request.method, pathname);
   return match
     ? await handleRest(request, match.route, match.params)
-    : restJson({ error: "Not found." }, 404);
+    : await app.fetch(request);
 }
 
 function route(request) {

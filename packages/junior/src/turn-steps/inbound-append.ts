@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { ThreadStore } from "@/threads/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { compat__isMessageHandled } from "@/turn-steps/compat__provider-default-messages";
 import {
   appendCoreInboundMessage,
   appendExclusiveCoreInboundMessage,
@@ -22,15 +21,12 @@ export async function isInboundMessageSaved(
   args: {
     threadId: string;
     inboundMessageId: string;
-    messageId: string;
   },
 ): Promise<boolean> {
-  return (
-    (await hasInput(createEngineContext(app), {
-      threadId: args.threadId,
-      idempotencyKey: args.inboundMessageId,
-    })) || (await compat__isMessageHandled(app, args.threadId, args.messageId))
-  );
+  return await hasInput(createEngineContext(app), {
+    threadId: args.threadId,
+    idempotencyKey: args.inboundMessageId,
+  });
 }
 
 export async function appendAndEnqueueInboundMessage(

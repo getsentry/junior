@@ -28,10 +28,8 @@ import {
   treeHasMatchingAnnotation,
   type AnnotationFilter,
 } from "@/threads/sql/annotation-filter";
-import {
-  threadStatusColumn,
-  type StoredThreadStatus,
-} from "@/threads/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/store";
 import {
   juniorAutomationRuns,
   juniorThreadEmbeddings,

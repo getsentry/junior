@@ -10,8 +10,7 @@ import {
 import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
 import { trimThreadMessages } from "@/chat/services/thread-memory";
-import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
-import { isVisionEnabled } from "@/chat/slack/vision-context";
+import { listSlackFiles } from "@/chat/slack/attachments";
 import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -127,7 +126,7 @@ export async function seedSlackThreadMessages(
     },
   });
   const before = seeded.filter(
-    (message) =>
+    ({ message }) =>
       message.createdAtMs < firstSentAtMs ||
       (message.createdAtMs === firstSentAtMs &&
         firstTs !== undefined &&
@@ -135,7 +134,7 @@ export async function seedSlackThreadMessages(
   );
   await app.stores.events.append(
     threadId,
-    before.map((message) => {
+    before.map(({ message }) => {
       const { createdAtMs, ...stored } = toStoredThreadMessage(message);
       return {
         idempotencyKey: `message:${stored.messageId}`,
@@ -144,14 +143,16 @@ export async function seedSlackThreadMessages(
       };
     }),
   );
+  await listSlackFiles(
+    app,
+    threadId,
+    before.flatMap(({ attachments }) => attachments),
+  );
 }
 
 export async function trimSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
-  bot: Pick<
-    BotConfig,
-    "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
-  >,
+  bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "name">,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
 ): Promise<void> {
@@ -159,9 +160,6 @@ export async function trimSlackThreadMessages(
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
   const { threadId } = turn;
   const thread = coerceThreadState(undefined);
-  if (isVisionEnabled(bot)) {
-    thread.vision = await loadThreadVisionCache(app, threadId);
-  }
   await hydrateThreadMessages(app, { conversation: thread, threadId });
   const trimmed = await trimThreadMessages(thread, bot, () =>
     loadThreadContextTrimFloor(app, { threadId, turnId: turn.turnId }),

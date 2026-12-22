@@ -41,7 +41,6 @@ const storedWaitSchema = z
     prefixTokens: z.number(),
     warmed: z.boolean(),
     warmups: z.number().int().nonnegative().optional(),
-    engine: z.enum(["main", "core"]).optional(),
   })
   .strict();
 

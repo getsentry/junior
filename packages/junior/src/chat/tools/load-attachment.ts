@@ -1,37 +1,27 @@
 import path from "node:path";
 import * as z from "zod";
-import type { JuniorSqlDatabase } from "@/db/db";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import {
   ATTACHMENT_TOO_LARGE_MESSAGE,
-  AttachmentDownloadError,
   readAttachmentContent,
-  storeAttachmentOnFirstUse,
 } from "@/chat/attachments/download";
-import type { ReadAttachmentSource } from "@/chat/attachments/source";
-import { readAccessibleAttachment } from "@/chat/attachments/access";
 import { attachmentIdParam } from "@/chat/attachments/tool-params";
-import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
+import {
+  attachmentToolError,
+  findToolAttachment,
+  storeToolAttachment,
+  type ToolAttachments,
+} from "@/chat/tool-support/attachments";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-function toolError(error: unknown): unknown {
-  return error instanceof AttachmentDownloadError
-    ? new ToolInputError(error.message, { cause: error })
-    : error;
-}
-
 /** @runBuilt loadAttachment */
-export function createLoadAttachmentTool(args: {
-  threadId: string;
-  db: JuniorSqlDatabase;
-  readAttachmentSource?: ReadAttachmentSource;
-  storage: AttachmentStorage;
-  workspace: SandboxWorkspace;
-}) {
+export function createLoadAttachmentTool(
+  args: ToolAttachments & { workspace: SandboxWorkspace },
+) {
   return zodTool({
     description: "Load a stored attachment into the sandbox.",
     annotations: {
@@ -45,35 +35,16 @@ export function createLoadAttachmentTool(args: {
     }),
     outputSchema: juniorToolOutputSchema,
     execute: async ({ attachment_id }) => {
-      const attachment = await readAccessibleAttachment({
-        attachmentId: attachment_id,
-        threadId: args.threadId,
-        db: args.db,
-      });
-      if (!attachment || attachment.storageProvider !== args.storage.provider) {
-        throw new ToolInputError(
-          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
-        );
-      }
+      const attachment = await findToolAttachment(args, attachment_id);
       if (attachment.bytes > MAX_ATTACHMENT_BYTES) {
         throw new ToolInputError(
           `${ATTACHMENT_TOO_LARGE_MESSAGE} No change to the call can fix this.`,
         );
       }
-      let content;
-      try {
-        content = await readAttachmentContent({
-          attachment: await storeAttachmentOnFirstUse({
-            attachment,
-            db: args.db,
-            readAttachmentSource: args.readAttachmentSource,
-            storage: args.storage,
-          }),
-          storage: args.storage,
-        });
-      } catch (error) {
-        throw toolError(error);
-      }
+      const content = await readAttachmentContent({
+        attachment: await storeToolAttachment(args, attachment),
+        storage: args.storage,
+      });
       const sandboxPath = path.posix.join(
         ATTACHMENT_DIR,
         attachment.id,
@@ -86,7 +57,7 @@ export function createLoadAttachmentTool(args: {
           path: sandboxPath,
         });
       } catch (error) {
-        throw toolError(error);
+        throw attachmentToolError(error);
       }
       return {
         path: sandboxPath,

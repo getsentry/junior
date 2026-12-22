@@ -7,7 +7,7 @@ import {
   threadFeedSchema,
   spaceListSchema,
 } from "@/api/schema";
-import type { StoredThreadStatus } from "@/threads/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/store";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { spaceSchema } from "@/spaces/schema/space";
 import { juniorThreads } from "@/db/schema";

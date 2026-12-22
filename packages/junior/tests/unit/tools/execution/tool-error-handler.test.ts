@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ToolActionRejectedError,
   ToolActionReviewUnavailableError,
-} from "@/chat/guardian/gate";
+} from "@/chat/guardian/errors";
 import { withSpan } from "@/chat/logging";
 import { McpToolError } from "@/chat/mcp/errors";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";

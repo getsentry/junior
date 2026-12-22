@@ -8,6 +8,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case createThread, sendThreadMessage, createAttachmentUpload
   case stopThread, cancelQueuedMessages, archiveThreads, pinThread, updateThread, leaveThread
   case startLiveActivity, saveApnsToken, deleteApnsToken
+  case getNotificationSettings, saveNotificationSchedule, deletePushDevice, sendTestNotification
   case getThreadLiveActivity, setThreadLiveActivity, getAutomationLiveActivity, setAutomationLiveActivity
   case getLiveActivitySettings, saveLiveActivitySettings
   case searchInboxItems, countInboxItems, getInboxItem, actOnInboxItem
@@ -16,11 +17,13 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   var method: String {
     switch self {
     case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads,
-      .startLiveActivity, .saveApnsToken, .actOnInboxItem:
+      .startLiveActivity, .saveApnsToken, .sendTestNotification, .actOnInboxItem:
       "POST"
-    case .markThreadRead, .setThreadLiveActivity, .setAutomationLiveActivity, .saveLiveActivitySettings: "PUT"
+    case .markThreadRead, .setThreadLiveActivity, .setAutomationLiveActivity, .saveLiveActivitySettings,
+      .saveNotificationSchedule:
+      "PUT"
     case .pinThread, .updateThread: "PATCH"
-    case .cancelQueuedMessages, .leaveThread, .deleteApnsToken: "DELETE"
+    case .cancelQueuedMessages, .leaveThread, .deleteApnsToken, .deletePushDevice: "DELETE"
     default: "GET"
     }
   }
@@ -42,6 +45,10 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .leaveThread: "/api/threads/:threadId/participants/me"
     case .startLiveActivity: "/api/threads/:threadId/live-activities"
     case .saveApnsToken, .deleteApnsToken: "/api/notifications/apns-tokens"
+    case .getNotificationSettings: "/api/notifications"
+    case .saveNotificationSchedule: "/api/notifications/schedule"
+    case .deletePushDevice: "/api/notifications/devices/:id"
+    case .sendTestNotification: "/api/notifications/test"
     case .getThreadLiveActivity, .setThreadLiveActivity: "/api/threads/:threadId/live-activity"
     case .getAutomationLiveActivity, .setAutomationLiveActivity: "/api/automations/:id/live-activity"
     case .getLiveActivitySettings, .saveLiveActivitySettings: "/api/live-activities/settings"

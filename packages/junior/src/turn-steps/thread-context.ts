@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
+import { agentModelAcceptsImages } from "@/chat/slack/vision-context";
 import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,
@@ -19,15 +19,13 @@ const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "sql" | "state" | "stores">;
+    app: Pick<AppContext, "config" | "sql" | "stores">;
   },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const thread = coerceThreadState(undefined);
-
-  thread.vision = await loadThreadVisionCache(deps.app, turn.threadId);
   await hydrateThreadMessages(deps.app, {
     conversation: thread,
     threadId: turn.threadId,
@@ -49,6 +47,7 @@ async function loadThreadContext(
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
+    canViewImages: agentModelAcceptsImages(deps.app.config.bot),
     conversation: thread,
     threadId: turn.threadId,
     excludeMessageIds: thread.messages
@@ -65,7 +64,7 @@ async function loadThreadContext(
 
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "sql" | "state" | "stores">;
+    app: Pick<AppContext, "config" | "sql" | "stores">;
   },
   botName: string,
 ) {

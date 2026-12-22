@@ -8,9 +8,9 @@ import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
   reviewToolActions,
-  ToolActionReviewUnavailableError,
   type ToolAction,
 } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
 import { countToolActionRejections } from "@/chat/guardian/rejection-counts";
 import type { ToolActionDecision } from "@/chat/guardian/proposal";
@@ -377,7 +377,6 @@ describe("tool action review", () => {
     });
 
     const connected = {
-      serverHints: { readOnlyHint: false },
       name: "mcp__notes__update_page",
       source: { description: "Notes", id: "notes" },
     };

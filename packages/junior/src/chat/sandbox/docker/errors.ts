@@ -1,6 +1,6 @@
 import { findInErrorChain } from "@/chat/sandbox/errors";
 import { DockerApiError } from "@/chat/sandbox/docker/api";
-import type { SandboxErrorChecks } from "@/chat/sandbox/provider";
+import type { SandboxErrorChecks } from "@/chat/sandbox/provider-types";
 
 function apiError(
   error: unknown,

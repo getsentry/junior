@@ -3,7 +3,6 @@ import { stopThread } from "@/threads/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { returnedStopMessages } from "@/threads/returned-stop-messages";
 import type { AppContext } from "@/app/context-types";
-import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import { throwApiError } from "@/api/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
@@ -57,19 +56,14 @@ export async function stopThreadTurnForViewer(
         stoppedMessages: [],
       };
     }
-    await clearSlackPendingReactions(app, {
-      state: app.state,
-      getSlackAdapter: () => app.slackAdapter(),
-      messages: result.pendingMessages,
-    });
     return {
       threadId,
       status: "requested",
-      stoppedInboundMessageIds: result.pendingMessages.map(
-        (message) => message.inboundMessageId,
+      stoppedInboundMessageIds: result.droppedInputs.map(
+        (input) => input.idempotencyKey,
       ),
       stoppedMessages: returnedStopMessages(
-        result.pendingMessages,
+        result.droppedInputs,
         returnedToUserIds,
       ),
     };

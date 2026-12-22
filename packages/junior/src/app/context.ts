@@ -5,17 +5,16 @@ import { createAttachmentStorage } from "@/chat/attachments/storage";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
+import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
 import { createQueueProvider } from "@/chat/queue/provider";
-import type {
-  SandboxProvider,
-  SandboxProviderServices,
-} from "@/chat/sandbox/provider";
+import type { SandboxProviderServices } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import { createAppState } from "@/chat/state/adapter";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
@@ -49,7 +48,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     sql,
     state,
   });
-  return {
+  const app: Omit<AppContext, "coreRegistrations"> = {
     apns,
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
@@ -77,4 +76,5 @@ export function createAppContext(input: AppContextInput): AppContext {
       await Promise.all([state.close(), sql.close(), apns?.close()]);
     },
   };
+  return { ...app, coreRegistrations: coreRegistrations(app) };
 }

@@ -16,11 +16,8 @@ import { commitForkHistory } from "./fork-history";
 import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
-import {
-  agentConfigSchema,
-  readAgentConfig,
-  type AgentConfig,
-} from "@/threads/agent-config";
+import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import {
   ChildAgentLimitError,

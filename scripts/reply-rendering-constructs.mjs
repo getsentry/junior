@@ -17,6 +17,7 @@ const SLACK_BLOCK = {
   marker: '[{ type: "markdown", text }]',
 };
 const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
+const SLACK_REPLY_MARKDOWN = `${SLACK}/reply-markdown.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
 const DASHBOARD_MESSAGE = `${DASHBOARD}/threads/TranscriptMessageView.tsx`;
 const DASHBOARD_MENTIONS = `${DASHBOARD}/display-text/mentions.tsx`;
@@ -155,7 +156,9 @@ export const CONSTRUCTS = [
     ios: native(at(IOS_BLOCKS, "case quote("), ["quote"]),
   }),
   markdown("list", {
-    slack: native(at(SLACK_MRKDWN, "function bulletListFollowUpParagraphs(")),
+    slack: native(
+      at(SLACK_REPLY_MARKDOWN, "function bulletListFollowUpParagraphs("),
+    ),
     dashboard: native(at(DASHBOARD_MARKDOWN, "ul: ({ children })"), [
       "ul",
       "ol",

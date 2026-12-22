@@ -31,7 +31,7 @@ import {
   ToolActionRejectedError,
   ToolActionReviewLimitError,
   ToolActionReviewUnavailableError,
-} from "@/chat/guardian/gate";
+} from "@/chat/guardian/errors";
 
 export function toolErrorSpanAttributes(error: unknown) {
   return {

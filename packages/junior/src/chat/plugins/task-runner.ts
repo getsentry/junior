@@ -53,6 +53,7 @@ import {
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
+  createVercelPluginTaskSender,
   pluginTaskId,
   pluginTaskParamsSchema,
   type PluginTaskParams,
@@ -61,6 +62,7 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
+import { createPluginTaskStarter } from "./task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
@@ -425,6 +427,11 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
+    tasks: createPluginTaskStarter({
+      plugin: pluginName,
+      send: options.sendPluginTask ?? createVercelPluginTaskSender(options.app),
+      tasks: plugin.tasks,
+    }),
     threadId: sessionParams.threadId,
     turnEvents: createPluginTurnEventReader(options.app, {
       threadId: sessionParams.threadId,
@@ -442,10 +449,7 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 }
 
 function findPluginTask(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   message: SessionPluginTaskMessage,
 ) {
   const plugin = getRegistrations(app).find(
@@ -461,7 +465,7 @@ function findPluginTask(
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   params: PluginTaskParams,
   send: SendPluginTask,
@@ -475,10 +479,7 @@ export async function scheduleSessionCompletedPluginTasks(
   await sendSessionTasks(tasks, coreParams, send);
 }
 
-type TaskSchedulingApp = Pick<
-  AppContext,
-  "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
->;
+type TaskSchedulingApp = Pick<AppContext, "coreRegistrations" | "plugins">;
 
 export async function scheduleTurnStartedPluginTasks(
   app: TaskSchedulingApp,

@@ -23,7 +23,7 @@ import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
 import { runDeferredThreadMove } from "@/chat/slack/deferred-thread-move";
-import { inThreadLogContext } from "./step-telemetry";
+import { inThreadLogContext } from "./turn-log-context";
 import { publishTurnSettled } from "./turn-settled";
 
 export function createDeploymentDelivery(

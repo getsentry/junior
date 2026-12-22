@@ -12,7 +12,6 @@ import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
-import { hasPotentialImageAttachment } from "@/chat/slack/vision-context";
 
 export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 
@@ -30,9 +29,6 @@ function resolveMessageText(args: ThreadMessageInput): string {
 export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
   const actor = getMessageActorIdentity(args.entry);
   const slackTs = getMessageTimestamp(args.entry);
-  const messageHasPotentialImageAttachment = hasPotentialImageAttachment(
-    args.entry.attachments,
-  );
   const authorIdentityId =
     args.entry.author.isMe || args.entry.author.isBot === true
       ? undefined
@@ -60,7 +56,6 @@ export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
         return id ? [id] : [];
       }),
       explicitMention: args.explicitMention,
-      imagesHydrated: !messageHasPotentialImageAttachment,
       ...(reviewItemChange
         ? { reviewItemChanges: [reviewItemChange] }
         : undefined),

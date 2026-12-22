@@ -11,16 +11,12 @@ import {
   type InboxItem,
   type InboxItemAssignee,
 } from "@/inbox/store";
-import {
-  escapeSlackMrkdwnText,
-  normalizeSlackReplyMarkdown,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-} from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buildSlackUserInputForm,
   slackUserInputAnswerNote,
   slackUserInputText,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/user-input";
 import { buttonUserInputField } from "@/inbox/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";

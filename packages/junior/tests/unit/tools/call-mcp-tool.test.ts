@@ -85,11 +85,6 @@ describe("callMcpTool", () => {
         arguments: { query: "errors" },
       }),
     ).toEqual({
-      serverHints: {
-        destructiveHint: false,
-        openWorldHint: true,
-        readOnlyHint: true,
-      },
       description: "Search the remote workspace.",
       name: "mcp__demo__search",
       source: {

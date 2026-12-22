@@ -178,10 +178,7 @@ function projectEventPage(
 }
 
 async function projectThreadEvents(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     canExposePayload: boolean;
     threadId: string;
@@ -271,10 +268,7 @@ async function projectThreadEvents(
 }
 
 async function scanThreadEventPage(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     afterSeq?: number | SQL;
     beforeSeq?: number | undefined;
@@ -347,10 +341,7 @@ async function scanThreadEventPage(
 }
 
 export async function readThreadEventPage(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
@@ -387,10 +378,7 @@ export async function readThreadEventPage(
 }
 
 export async function readThreadEventPageAround(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     canExposePayload: boolean;
     threadId: string;
@@ -428,10 +416,7 @@ export async function readThreadEventPageAround(
 }
 
 export async function readThreadEventPageAfter(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     afterSeq: number;
     canExposePayload: boolean;

@@ -508,7 +508,6 @@ async function handleSlackEvent(args: {
             )
               return;
             await stopCodeChannelThread(args.services.app, {
-              adapter,
               threadId,
               threadStore: args.services.threadStore,
               request: event.event_ts
