@@ -23,6 +23,7 @@ export const pushDeviceSchema = z
     id: z.string().min(1),
     kind: z.enum(["web", "apns"]),
     name: z.string().optional(),
+    token: z.string().optional(),
   })
   .strict();
 

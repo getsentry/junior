@@ -16,6 +16,9 @@ public typealias MessageSeq = Tagged<MessageSeqTag, Int>
 public enum InboxItemIDTag {}
 public typealias InboxItemID = Tagged<InboxItemIDTag, String>
 
+public enum PushDeviceIDTag {}
+public typealias PushDeviceID = Tagged<PushDeviceIDTag, String>
+
 public enum AutomationIDTag {}
 public typealias AutomationID = Tagged<AutomationIDTag, String>
 

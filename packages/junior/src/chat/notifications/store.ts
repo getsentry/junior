@@ -169,7 +169,15 @@ export async function listPushDevices(
       const addedAt = createdAt.toISOString();
       if (kind === "web") return [{ addedAt, endpoint: address, id, kind }];
       return kind === "apns"
-        ? [{ addedAt, id, kind, ...(deviceName && { name: deviceName }) }]
+        ? [
+            {
+              addedAt,
+              id,
+              kind,
+              token: address,
+              ...(deviceName && { name: deviceName }),
+            },
+          ]
         : [];
     },
   );

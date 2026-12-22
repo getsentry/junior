@@ -14,6 +14,9 @@ public actor DemoServer {
   private var liveActivities: Set<String> = []
   private var liveActivityPinnedThreads = false
   private var liveActivityStaleMinutes = 60
+  private var notificationSchedule: JSONObject = [
+    "followSlack": false, "workingHoursOnly": true, "days": .array([1, 2, 3, 4, 5]), "start": "09:00", "end": "18:00",
+  ]
   /// Idempotency keys of sent messages, so a retry sends nothing.
   private var sent: [String: (threadId: String, messageId: String)] = [:]
   private let now: @Sendable () -> Date
@@ -92,6 +95,11 @@ public actor DemoServer {
       let index = try threadIndex(arguments)
       return .object(["threadId": .string(threads[index].id)])
     case .saveApnsToken, .deleteApnsToken: return .object([:])
+    case .getNotificationSettings, .deletePushDevice: return notificationSettings()
+    case .saveNotificationSchedule:
+      notificationSchedule = arguments
+      return notificationSettings()
+    case .sendTestNotification: throw DemoToolError("The demo sends no notifications.")
     case .getThreadLiveActivity, .setThreadLiveActivity:
       let id = try threads[threadIndex(arguments)].id
       if route == .setThreadLiveActivity { setLiveActivity(id, arguments.flag("enabled")) }
@@ -136,6 +144,14 @@ public actor DemoServer {
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)
     }
+  }
+
+  private func notificationSettings() -> JSONValue {
+    let timezone = notificationSchedule.text("timezone")
+    return .object([
+      "schedule": .object(notificationSchedule), "timezone": .string(timezone ?? TimeZone.current.identifier),
+      "timezoneSource": timezone == nil ? "default" : "manual", "devices": .array([]),
+    ])
   }
 
   private func setLiveActivity(_ id: String, _ enabled: Bool?) {
