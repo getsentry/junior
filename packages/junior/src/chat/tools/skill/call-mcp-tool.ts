@@ -177,9 +177,6 @@ export function createCallMcpToolTool(
         return undefined;
       }
       return {
-        ...(activeTool.annotations
-          ? { serverHints: activeTool.annotations }
-          : undefined),
         description: activeTool.description,
         name: tool_name,
         ...(activeTool.skipReview ? { skipReview: true } : undefined),

@@ -28,4 +28,14 @@ public struct JuniorServer: Equatable, Sendable, Codable {
 
   /// A dashboard page, for what the app opens on the web.
   public func page(_ path: String) -> URL? { URL(string: path, relativeTo: baseURL)?.absoluteURL }
+
+  /// The dashboard path and query of `url`, a link to this server's dashboard,
+  /// or nil for a link to another site.
+  public func dashboardPath(of url: URL) -> String? {
+    guard url.scheme == baseURL.scheme, url.host() == baseURL.host(), url.port == baseURL.port,
+      let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return nil }
+    let path = components.percentEncodedPath
+    return components.percentEncodedQuery.map { "\(path)?\($0)" } ?? path
+  }
 }

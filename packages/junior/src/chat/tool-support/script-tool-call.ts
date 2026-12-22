@@ -1,8 +1,5 @@
-import type {
-  ToolAction,
-  ToolActionRejectedError,
-  ToolActionReviewResult,
-} from "@/chat/guardian/gate";
+import type { ToolActionRejectedError } from "@/chat/guardian/errors";
+import type { ToolAction, ToolActionReviewResult } from "@/chat/guardian/gate";
 import type { ToolActionRejectionMarker } from "@/chat/guardian/history";
 import type { ToolResultNudge } from "@/chat/plugins/after-tool-hooks";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";

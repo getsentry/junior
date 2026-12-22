@@ -5,10 +5,8 @@ import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { writeOpenTurnReplyMessages } from "@/delivery/reply-messages";
 import { deliverThread, type Delivery } from "@/delivery/deliver";
-import {
-  findReplyFailure,
-  REPLY_REFUSED_FAILURE_REASON,
-} from "@/delivery/reply-failed";
+import { findReplyFailure } from "@/delivery/reply-failed";
+import { REPLY_REFUSED_FAILURE_REASON } from "@/threads/turn-failure-labels";
 import { publishDeliveryRetry } from "@/delivery/retry";
 import type { HostEngineContext } from "./engine-context";
 

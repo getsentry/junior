@@ -35,7 +35,10 @@ import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
-import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
+import {
+  createVercelPluginTaskSender,
+  type PluginTaskQueueMessage,
+} from "@/chat/plugins/task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
@@ -191,6 +194,13 @@ export async function createEngineFixture({
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
+          if (options?.delaySeconds) {
+            await createVercelPluginTaskSender(deployed.context)(
+              message,
+              options,
+            );
+            return;
+          }
           if (firstSend(message, options)) {
             track(
               (async () => {

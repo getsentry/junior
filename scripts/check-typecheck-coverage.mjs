@@ -16,7 +16,8 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
-const PACKAGE_TYPECHECK = /^tsc(?: --noEmit| -p (\S+\.json))$/;
+const PACKAGE_TYPECHECK =
+  /^(?:tsc -b \S+\.json && )?tsc(?: --noEmit| -b (\S+\.json))$/;
 
 function runProjects() {
   const projects = new Map();

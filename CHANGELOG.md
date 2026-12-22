@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.362.0
+
+### New Features ✨
+
+#### iOS
+
+- Say "Waiting on you" in a Live Activity until you answer by @armcknight with @sentry-junior in [#6001](https://github.com/getsentry/junior/pull/6001)
+- Show the latest reasoning and a name in every Live Activity by @armcknight with @sentry-junior in [#5998](https://github.com/getsentry/junior/pull/5998)
+
+#### Notifications
+
+- Name each iOS device in the push device list by @armcknight with @sentry-junior in [#6004](https://github.com/getsentry/junior/pull/6004)
+- Push Automation alerts to their creator by @armcknight with @sentry-junior in [#5993](https://github.com/getsentry/junior/pull/5993)
+
+#### Other
+
+- (tools) Let viewImage open a stored attachment by @thomasjiangcy with @sentry-junior in [#6007](https://github.com/getsentry/junior/pull/6007)
+
+### Bug Fixes 🐛
+
+#### iOS
+
+- Hide the push of an Inbox item that was just read by @armcknight with @sentry-junior in [#6005](https://github.com/getsentry/junior/pull/6005)
+- Send a notification answer again when its connection was lost by @armcknight with @sentry-junior in [#5997](https://github.com/getsentry/junior/pull/5997)
+- Stop crashes at launch with a Live Activity and on notification taps by @armcknight with @sentry-junior in [#5996](https://github.com/getsentry/junior/pull/5996)
+
+#### Notifications
+
+- Put the question in the push body, not the title by @armcknight with @sentry-junior in [#5999](https://github.com/getsentry/junior/pull/5999)
+- Show the pull request's title and Thread in review pushes by @armcknight with @sentry-junior in [#6000](https://github.com/getsentry/junior/pull/6000)
+
+#### Other
+
+- (slack) Keep earlier thread messages that have only files by @thomasjiangcy with @sentry-junior in [#6006](https://github.com/getsentry/junior/pull/6006)
+- (threads) Keep other people's queued messages when a Turn is stopped by @thomasjiangcy with @sentry-junior in [#6003](https://github.com/getsentry/junior/pull/6003)
+
+### Internal Changes 🔧
+
+- (ios) Log make task output, and add mock-server, beta, and help tasks by @armcknight with @sentry-junior in [#5994](https://github.com/getsentry/junior/pull/5994)
+- (threads) Type Message meta with a host-owned schema by @thomasjiangcy with @sentry-junior in [#5978](https://github.com/getsentry/junior/pull/5978)
+
 ## 0.361.0
 
 ### New Features ✨

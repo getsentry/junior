@@ -3,10 +3,7 @@ import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
 export async function purgePluginThreadContent(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   db: unknown,
   threadIds: string[],
 ): Promise<void> {

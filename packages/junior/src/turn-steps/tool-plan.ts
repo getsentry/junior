@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { planTools, type ToolPlan } from "@/chat/agent/tools";
+import { planTools } from "@/chat/agent/tools";
+import type { ToolPlan } from "@/chat/tool-exposure";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ClaimedTurn } from "@/core/turn/state";
 

@@ -11,7 +11,7 @@ import {
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
-import { apiRoutePrefix } from "@/chat/plugins/core-registrations";
+import { apiRoutePrefix } from "@/chat/plugins/core-registration-names";
 
 function viewerCanSeePage(
   page: { navigation?: PluginUserPageLink["navigation"] },
@@ -21,10 +21,7 @@ function viewerCanSeePage(
 }
 
 export function readPluginUserPageLinks(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
@@ -57,7 +54,7 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 export async function readPluginUserPage(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   input: {
     email: string;

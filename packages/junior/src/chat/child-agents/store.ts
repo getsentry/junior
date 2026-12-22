@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { listWatches } from "@/chat/events/store";
 import { hasUnreadInput } from "@/core/turn/inbox";
 import { juniorTurnInbox } from "@/db/schema";

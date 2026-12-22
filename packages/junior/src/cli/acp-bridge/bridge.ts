@@ -87,7 +87,7 @@ const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
   requestId: jsonRpcIdSchema,
 });
-const elicitationCompleteSchema = z.object({ elicitationId: z.string() });
+const elicitationIdSchema = z.object({ elicitationId: z.string() });
 const initializeResponseSchema = z.union([
   z.object({ result: objectSchema }),
   z.object({
@@ -231,7 +231,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       answered: boolean;
       client: Client;
       message: acp.AnyRequest;
-      requestId: acp.JsonRpcId;
+      requestId?: acp.JsonRpcId;
       target: Remote;
     }
   >();
@@ -409,9 +409,46 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     });
   }
 
+  function signInInBrowser(target: Remote, message: acp.AnyRequest): void {
+    void (async () => {
+      try {
+        await options.signIn(urlElicitationSchema.parse(message.params));
+        return { action: "accept" } satisfies acp.CreateElicitationResponse;
+      } catch (error) {
+        options.log(`Sign-in failed: ${String(error)}`);
+        return { action: "decline" } satisfies acp.CreateElicitationResponse;
+      }
+    })().then((result) => answerServerRequest(target, message.id, { result }));
+  }
+
+  function handleSessionElicitation(
+    target: Remote,
+    message: acp.AnyRequest,
+  ): void {
+    const parsed = elicitationIdSchema.safeParse(message.params);
+    const owner = ownerOf(message);
+    if (!parsed.success || !owner) return;
+    if (!owner.handlesUrlElicitation) {
+      signInInBrowser(target, message);
+      return;
+    }
+    elicitationOwners.set(parsed.data.elicitationId, {
+      answered: false,
+      client: owner,
+      message,
+      target,
+    });
+    owner.send(message);
+    const request = urlElicitationSchema.safeParse(message.params);
+    if (request.success) options.log(signInLogLine(request.data));
+  }
+
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      handleSessionElicitation(target, message);
+      return;
+    }
     const entry = pending.get(parsed.data.requestId);
     if (!entry || entry.remote !== target) return;
     const candidates = Array.isArray(entry.origin)
@@ -436,15 +473,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       if (request.success) options.log(signInLogLine(request.data));
       return;
     }
-    void (async () => {
-      try {
-        await options.signIn(urlElicitationSchema.parse(message.params));
-        return { action: "accept" } satisfies acp.CreateElicitationResponse;
-      } catch (error) {
-        options.log(`Sign-in failed: ${String(error)}`);
-        return { action: "decline" } satisfies acp.CreateElicitationResponse;
-      }
-    })().then((result) => answerServerRequest(target, message.id, { result }));
+    signInInBrowser(target, message);
   }
 
   function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
@@ -473,7 +502,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
     if ("method" in message) {
       if (message.method === acp.methods.client.elicitation.complete) {
-        const parsed = elicitationCompleteSchema.safeParse(message.params);
+        const parsed = elicitationIdSchema.safeParse(message.params);
         if (!parsed.success) return;
         const owner = elicitationOwners.get(parsed.data.elicitationId);
         elicitationOwners.delete(parsed.data.elicitationId);
@@ -909,7 +938,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     for (const [key, owner] of elicitationOwners) {
       if (owner.client !== client) continue;
       elicitationOwners.delete(key);
-      if (!owner.answered && pending.has(owner.requestId)) {
+      if (
+        !owner.answered &&
+        owner.requestId !== undefined &&
+        pending.has(owner.requestId)
+      ) {
         handleElicitation(owner.target, owner.message);
       }
     }

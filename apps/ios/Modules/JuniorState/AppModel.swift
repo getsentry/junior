@@ -58,6 +58,8 @@ public final class AppModel {
   public var requestedDashboardPath: String?
   /// This device's APNs token, which sign-out deletes from Junior.
   @ObservationIgnored var notificationToken: Data?
+  /// When this device last showed each Inbox item.
+  @ObservationIgnored var inboxItemReads: [InboxItemID: Date] = [:]
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -222,7 +224,7 @@ public final class AppModel {
 
   public func signOut() {
     let client = client
-    let token = notificationToken.map { $0.map { String(format: "%02x", $0) }.joined() }
+    let token = notificationToken?.hexText
     notificationToken = nil
     Task {
       if let token {

@@ -25,6 +25,7 @@ export const juniorPushTokens = pgTable(
     auth: text("auth"),
     environment: text("environment", { enum: ["development", "production"] }),
     bundleId: text("bundle_id"),
+    deviceName: text("device_name"),
     threadId: text("thread_id").references(() => juniorThreads.threadId, {
       onDelete: "cascade",
     }),

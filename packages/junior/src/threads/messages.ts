@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
-import type { ThreadEventStore } from "./history";
+import type { NewThreadEvent, ThreadEventStore } from "./history";
 import type { StoredMessageMeta } from "./message-meta";
 
 export type ThreadMessageRole = "user" | "assistant" | "system";
@@ -101,7 +101,6 @@ export async function appendThreadMessages(
   args: {
     conversation: ThreadState;
     threadId: string;
-    repliedAtMs?: number;
   },
 ): Promise<void> {
   if (args.conversation.messages.length === 0) return;
@@ -110,7 +109,6 @@ export async function appendThreadMessages(
   const existingMessages = new Map(
     projectThreadMessages(history).map((message) => [message.id, message]),
   );
-  const handledAtMs = args.repliedAtMs ?? Date.now();
   const events = args.conversation.messages.flatMap((message) => {
     const stored = toStoredThreadMessage(message);
     const existing = existingMessages.get(stored.messageId);
@@ -118,12 +116,12 @@ export async function appendThreadMessages(
     const changed =
       existing !== undefined &&
       messageUpdateKey(toStoredThreadMessage(existing)) !== updateKey;
-    const messageEvent = existing
+    const messageEvents: NewThreadEvent[] = existing
       ? changed
         ? [
             {
               idempotencyKey: `message:${stored.messageId}:update:${updateKey}`,
-              createdAtMs: handledAtMs,
+              createdAtMs: Date.now(),
               data: {
                 type: "message_updated" as const,
                 messageId: stored.messageId,
@@ -153,21 +151,7 @@ export async function appendThreadMessages(
             },
           },
         ];
-    return [
-      ...messageEvent,
-      ...(message.meta?.replied === true
-        ? [
-            {
-              idempotencyKey: `message:${stored.messageId}:handled`,
-              createdAtMs: handledAtMs,
-              data: {
-                type: "message_handled" as const,
-                messageId: stored.messageId,
-              },
-            },
-          ]
-        : []),
-    ];
+    return messageEvents;
   });
   await eventStore.append(args.threadId, events);
 }

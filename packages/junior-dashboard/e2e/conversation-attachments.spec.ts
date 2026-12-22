@@ -56,7 +56,7 @@ test("downloads a large Slack file on request", async ({ page, dashboard }) => {
     "up",
   );
   await recording.scrollIntoViewIfNeeded();
-  await expect(page.getByText("Too large to preview")).toHaveCount(2);
+  await expect(page.getByText("In Slack", { exact: true })).toHaveCount(2);
   await expect(
     page.getByRole("link", { name: /standup-recording/ }),
   ).toHaveCount(0);

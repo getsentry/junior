@@ -360,11 +360,7 @@ function PendingFileRow(props: {
       <FileRowLabel
         filename={filename}
         meta={attachmentMeta(props.attachment)}
-        status={
-          error
-            ? { error: true, label: error }
-            : { label: "Too large to preview" }
-        }
+        status={error ? { error: true, label: error } : { label: "In Slack" }}
       />
       <button
         aria-busy={check.isPending}

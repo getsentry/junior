@@ -3252,6 +3252,108 @@ describe("createTestSandbox", () => {
     },
   );
 
+  it.each([
+    { persistent: false, workState: "1 1 0", keeps: true },
+    { persistent: false, workState: "1 0 1", keeps: true },
+    { persistent: false, workState: "1 0 0", keeps: false },
+    { persistent: true, workState: "1 0 0", keeps: false },
+    { persistent: true, workState: "0 0 0", keeps: false },
+    { persistent: true, workState: "", keeps: true },
+  ])(
+    "keeps the files of a sandbox with work at risk for the next wake (persistent: $persistent, work state: $workState)",
+    async ({ persistent, workState, keeps }) => {
+      const createNetworkPolicy = vi.fn((egressId: string) => ({
+        credentialEgress: {
+          credentialToken: egressId,
+          domains: ["api.example.com"],
+        },
+      }));
+      const firstSandbox = makeSandbox("sbx_work_at_risk", { persistent });
+      firstSandbox.update.mockImplementation(
+        async (params: { persistent?: boolean }) => {
+          if (params.persistent !== undefined) {
+            firstSandbox.persistent = params.persistent;
+          }
+        },
+      );
+      firstSandbox.runCommand.mockImplementation(
+        async (input: { args?: string[] }) => {
+          const checksWork = input.args?.some((arg) =>
+            arg.includes("unpushed="),
+          );
+          return {
+            exitCode: checksWork && !workState ? 1 : 0,
+            stdout: async () => (checksWork ? workState : ""),
+            stderr: async () => "",
+          };
+        },
+      );
+      sandboxGetMock.mockResolvedValueOnce(firstSandbox);
+      const firstWake = createTestSandboxRuntime(testApp(), {
+        sandboxId: "sbx_work_at_risk",
+        createNetworkPolicy,
+      });
+      firstWake.configureSkills([]);
+      await firstWake.ensureToolExecutors();
+      await firstWake.recordWorkState();
+      firstWake.close();
+
+      const persistenceUpdates = firstSandbox.update.mock.calls.filter(
+        ([params]) => "persistent" in params,
+      );
+      expect(persistenceUpdates).toEqual(
+        keeps === persistent
+          ? []
+          : [
+              [
+                keeps
+                  ? {
+                      persistent: true,
+                      snapshotExpiration: 4 * 24 * 60 * 60 * 1000,
+                      keepLastSnapshots: { count: 1, deleteEvicted: true },
+                    }
+                  : { persistent: false },
+                undefined,
+              ],
+            ],
+      );
+
+      const resumedSandbox = makeSandbox("sbx_work_at_risk", {
+        persistent: firstSandbox.persistent,
+      });
+      resumedSandbox.session.sessionId = "sbx_work_at_risk_next_session";
+      sandboxGetMock.mockResolvedValueOnce(resumedSandbox);
+      const nextWake = createTestSandboxRuntime(testApp(), {
+        sandboxId: "sbx_work_at_risk",
+        createNetworkPolicy,
+      });
+      nextWake.configureSkills([]);
+      const tools = await nextWake.ensureToolExecutors();
+      nextWake.close();
+
+      expect(tools.keepsFilesAcrossSessions).toBe(keeps);
+      expect(sandboxGetMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "sbx_work_at_risk", resume: true }),
+      );
+      expect(resumedSandbox.update).toHaveBeenCalledWith(
+        {
+          networkPolicy: {
+            allow: {
+              "*": [],
+              "api.example.com": [
+                {
+                  forwardURL:
+                    "https://junior.example.com/api/internal/sandbox-egress/sbx_work_at_risk_next_session",
+                },
+              ],
+            },
+          },
+        },
+        expect.anything(),
+      );
+    },
+  );
+
   it.each([{ stopFails: false }, { stopFails: true }])(
     "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
     async ({ stopFails }) => {

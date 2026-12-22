@@ -32,6 +32,10 @@ import {
   pluginRuntimeRegistrationsFromPluginSet,
   type JuniorPluginSet,
 } from "./plugins";
+import {
+  APPLE_APP_SITE_ASSOCIATION_PATH,
+  GET as appleAppSiteAssociationGET,
+} from "@/handlers/apple-app-site-association";
 import { GET as healthGET } from "@/handlers/health";
 import { GET as heartbeatGET } from "@/handlers/heartbeat";
 import { GET as retentionGET } from "@/handlers/retention";
@@ -128,7 +132,6 @@ import {
   validateDashboardRouteOwnership,
   type AuthenticatedRoute,
   type HostRouteRegistration,
-  type JuniorDashboardOptions,
 } from "./dashboard-routes";
 
 export { defineJuniorPlugins } from "./plugins";
@@ -138,9 +141,10 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
+import type { JuniorDashboardOptions } from "@/dashboard-options";
 export type { JuniorBuild } from "@/app/build";
-export type { JuniorDashboardOptions } from "./dashboard-routes";
+export type { JuniorDashboardOptions } from "./dashboard-options";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
@@ -612,6 +616,7 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
+  app.get(APPLE_APP_SITE_ASSOCIATION_PATH, () => appleAppSiteAssociationGET());
   for (const prefix of PUBLIC_IMAGE_PATHS) {
     app.get(`${prefix}:filename`, (c) =>
       publicImageGET({

@@ -13,16 +13,9 @@ import type { RecordTurnsChanged } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
+import type { StoredThreadStatus } from "@/threads/store";
 import { nextDetailVersion } from "./detail-version";
 import { coreInputWaitsWhere } from "./status";
-
-export type StoredThreadStatus =
-  | "working"
-  | "needs_input"
-  | "failed"
-  | "stopped"
-  | "idle"
-  | "done";
 
 export function threadStatusColumn(thread: {
   status: AnyPgColumn;

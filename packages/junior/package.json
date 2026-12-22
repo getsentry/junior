@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.361.0",
+  "version": "0.362.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -70,7 +70,7 @@
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "typecheck": "tsc -b tsconfig.typecheck.json",
     "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "tool-annotations:check": "node --test scripts/check-tool-annotations.test.mjs && node scripts/check-tool-annotations.mjs",
     "tool-key-casing:check": "node --test scripts/check-tool-key-casing.test.mjs && node scripts/check-tool-key-casing.mjs",

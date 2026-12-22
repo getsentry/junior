@@ -80,6 +80,7 @@ export interface PluginTaskContext extends PluginContext {
     load(): Promise<PluginRunContext>;
   };
   state: PluginState;
+  tasks: PluginTaskStarter;
   threadId: string;
   turnEvents: PluginTurnEventReader;
 }

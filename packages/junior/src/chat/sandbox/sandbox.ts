@@ -44,10 +44,8 @@ import {
 } from "@/chat/sandbox/snapshot/not-ready-error";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { tryWorkspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
-import {
-  readRepositoryInstructions,
-  type RepositoryInstructions,
-} from "@/chat/repository-instructions";
+import { readRepositoryInstructions } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import type { SandboxToolExecutors } from "@/chat/sandbox/tool-executors";
 import {

@@ -1,4 +1,9 @@
 import * as z from "zod";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import type { EngineContext } from "@/core/engine-context";
+import { findInputsReadBefore } from "@/core/turn/inbox";
+import { turnInputPayloadSchema } from "./input-payload";
+import { inputSource } from "./input-source";
 
 export const inboundMessageSenderSchema = z
   .object({
@@ -9,8 +14,6 @@ export const inboundMessageSenderSchema = z
 
 export type InboundMessageSender = z.output<typeof inboundMessageSenderSchema>;
 
-export type InboundMessageSenders = Record<string, InboundMessageSender>;
-
 export function readInboundMessageSender(message: {
   input: { metadata?: Record<string, unknown> | undefined };
 }): InboundMessageSender | undefined {
@@ -18,4 +21,23 @@ export function readInboundMessageSender(message: {
     message.input.metadata?.["sender"],
   );
   return parsed.success ? parsed.data : undefined;
+}
+
+const turnIdSchema = z.uuid();
+
+export async function turnAgentUpdateSenders(
+  { executor }: Pick<EngineContext, "executor">,
+  { turnId, seq }: { turnId: string; seq: number },
+): Promise<InboundMessageSender[]> {
+  if (!turnIdSchema.safeParse(turnId).success) return [];
+  const inputs = await findInputsReadBefore({ executor }, { turnId, seq });
+  return inputs.flatMap(({ payload, source }) => {
+    const update = turnInputPayloadSchema.parse(payload).agentUpdate;
+    const parsed = inputSource(source);
+    return update &&
+      parsed.kind === "event" &&
+      parsed.eventType === AGENT_UPDATE_EVENT_TYPE
+      ? [{ threadId: update.senderThreadId, turnId: update.senderTurnId }]
+      : [];
+  });
 }

@@ -42,7 +42,6 @@ const MAIN_MESSAGES: Record<
     keys: [
       "author",
       "explicitMention",
-      "imagesHydrated",
       "slackFileIds",
       "slackTs",
       "source",
@@ -103,13 +102,7 @@ const MAIN_MESSAGES: Record<
   },
   automation: {
     writer: "none",
-    keys: [
-      "author",
-      "explicitMention",
-      "imagesHydrated",
-      "slackFileIds",
-      "source",
-    ],
+    keys: ["author", "explicitMention", "slackFileIds", "source"],
     author: { isBot: true, userId: "scheduler" },
   },
 };

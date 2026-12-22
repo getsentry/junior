@@ -84,19 +84,12 @@ export async function listSlackThreadReplies(
     threadTs: SlackMessageTs;
     limit?: number;
     maxPages?: number | undefined;
-    targetMessageTs?: string[];
   },
 ): Promise<SlackThreadReply[]> {
   const client = getSlackClient(app);
   const channelId = input.channelId;
   const targetLimit = Math.max(1, Math.min(input.limit ?? 1000, 1000));
   const maxPages = Math.max(1, Math.min(input.maxPages ?? 10, 10));
-  const pendingTargets = new Set(
-    (input.targetMessageTs ?? []).filter(
-      (value): value is string => typeof value === "string" && value.length > 0,
-    ),
-  );
-  const hasTargetMessages = pendingTargets.size > 0;
   const replies: SlackThreadReply[] = [];
   let cursor: string | undefined;
   let pages = 0;
@@ -124,13 +117,8 @@ export async function listSlackThreadReplies(
         ...replySubtypeSchema.parse(reply),
       })),
     );
-    for (const reply of batch) {
-      if (typeof reply.ts === "string" && pendingTargets.size > 0) {
-        pendingTargets.delete(reply.ts);
-      }
-    }
     cursor = response.response_metadata?.next_cursor || undefined;
-    if (!cursor || (hasTargetMessages && pendingTargets.size === 0)) {
+    if (!cursor) {
       break;
     }
   }

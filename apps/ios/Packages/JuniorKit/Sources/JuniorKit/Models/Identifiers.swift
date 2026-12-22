@@ -20,6 +20,9 @@ public typealias InboxItemID = Tagged<InboxItemIDTag, String>
 public enum QuestionFieldIDTag {}
 public typealias QuestionFieldID = Tagged<QuestionFieldIDTag, String>
 
+public enum PushDeviceIDTag {}
+public typealias PushDeviceID = Tagged<PushDeviceIDTag, String>
+
 public enum AutomationIDTag {}
 public typealias AutomationID = Tagged<AutomationIDTag, String>
 

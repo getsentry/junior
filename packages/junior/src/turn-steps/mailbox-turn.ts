@@ -1,17 +1,5 @@
-import { type Source } from "@sentry/junior-plugin-api";
-import { type Actor, type WebActor } from "@/chat/actor";
-import type { CredentialContext } from "@/chat/credentials/context";
+import type { WebActor } from "@/chat/actor";
 import type { ThreadAuthor } from "@/threads/message-meta";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
-
-export type MailboxTurnInput = {
-  actor: Actor;
-  author: ThreadAuthor;
-  credentialContext?: CredentialContext;
-  message: InboundMessage;
-  requestText?: string;
-  source: Source;
-};
 
 export function webMessageAuthor(actor: WebActor): ThreadAuthor {
   return {

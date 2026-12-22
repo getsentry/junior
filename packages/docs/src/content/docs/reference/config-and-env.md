@@ -36,7 +36,7 @@ related:
 | `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`.                                                |
 | `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                  |
 | `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                              |
-| `AI_VISION_MODEL`                           | No          | Image summary model for thread history and a text-only `AI_MODEL`. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                     |
+| `AI_VISION_MODEL`                           | No          | Describes images sent to Junior when `AI_MODEL` is text-only. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                          |
 | `AI_WEB_SEARCH_MODEL`                       | No          | Override for the `webSearch` tool model. Defaults to `openai/gpt-6-luna`; does not fall through to `AI_MODEL`.                                                              |
 | `AI_TRANSCRIPTION_MODEL`                    | No          | Model for the `transcribeAudio` tool. Defaults to `elevenlabs/scribe-v2`. It must accept an ElevenLabs `sourceUrl`, and the storage must be internet-reachable.             |
 | `AI_REFUSAL_FALLBACK_MODEL`                 | No          | Model that continues an agent Turn when `AI_MODEL` refuses it, for example after a provider safety block. Unset by default: a refusal ends the Turn.                        |
@@ -86,7 +86,11 @@ the variable.
 `createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
 It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
 
-Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
+Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout`. Junior sends the limit when each connection starts, but some proxies, such as Neon's, drop it. Thus `junior upgrade` also sets the limit as a default of the app's role, with `ALTER ROLE CURRENT_USER SET statement_timeout`. PostgreSQL applies a role default when a session starts. The limit then holds on every driver and connection pooler, and for every session of that role, such as a `psql` session with the same user. After you change the variable, run `junior upgrade` to apply the new value.
+
+`junior upgrade` turns off the limit for its own connections, because schema migrations can take longer.
+
+To turn off the limit, set `JUNIOR_SQL_STATEMENT_TIMEOUT_MS=0` and run `junior upgrade`. The upgrade then resets the role default. If you reset the role default yourself with `ALTER ROLE ... RESET statement_timeout`, the next `junior upgrade` sets it again, unless the variable is `0`.
 
 Guardian action review sends the configured Guardian model a bounded review request with
 hook-adjusted semantic input (starting from validated tool arguments and

@@ -12,7 +12,7 @@ import {
   steeredInputNamesAuthor,
 } from "@/threads/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
@@ -47,7 +47,8 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
+import { turnPromptPlatform } from "./turn-prompt-platform";
 import { inputSource } from "./input-source";
 
 function inputText(

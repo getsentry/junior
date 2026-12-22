@@ -26,7 +26,7 @@ import {
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootThreadId, requesterLogContext } from "./step-telemetry";
+import { findRootThreadId, requesterLogContext } from "./turn-log-context";
 import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
@@ -91,7 +91,7 @@ async function runEndedTurnTasks(
   });
 }
 
-export async function writeThreadTitle(
+async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
   threadId: string,
 ): Promise<void> {

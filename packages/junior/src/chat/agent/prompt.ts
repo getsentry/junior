@@ -17,10 +17,8 @@ import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
-import {
-  renderAgentsInstructionsForPrompt,
-  type RepositoryInstructions,
-} from "@/chat/repository-instructions";
+import { renderAgentsInstructionsForPrompt } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
   hasRuntimeTurnContext,
   retainRuntimeTurnContext,
@@ -32,7 +30,7 @@ import {
   type ThreadPrivacy,
 } from "@/chat/thread-privacy";
 import type { SkillMetadata } from "@/chat/skills";
-import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { isUserActor, type Actor } from "@/chat/actor";
 import { findActorTimezone } from "@/chat/identities/timezone";
@@ -357,15 +355,7 @@ export function promptPlatform(
 export async function assemblePrompt(
   app: Pick<
     AppContext,
-    | "apns"
-    | "builtSystemPrompts"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "builtSystemPrompts" | "paths" | "plugins"
   >,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];

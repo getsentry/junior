@@ -65,6 +65,7 @@ import {
   type SlackPostTarget,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
+import type { ToolAttachments } from "@/chat/tool-support/attachments";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -601,6 +602,16 @@ function attachmentStore(run: ToolRun) {
     : undefined;
 }
 
+function toolAttachments(run: ToolRun): ToolAttachments | undefined {
+  const attachments = attachmentStore(run);
+  return attachments && run.slack
+    ? {
+        ...attachments,
+        readAttachmentSource: slackAttachmentSourceReader(run.context.app),
+      }
+    : attachments;
+}
+
 const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
     createLoadSkillTool(run.context.app, run.availableSkills, {
@@ -652,6 +663,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           run.context.workspace,
           run.context.supportsImageInput,
           run.hooks.toolOverrides?.viewImage,
+          toolAttachments(run),
         )
       : undefined,
   imageGenerate: (run) =>
@@ -693,17 +705,10 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   loadAttachment: (run) => {
-    const attachments = attachmentStore(run);
+    const attachments = toolAttachments(run);
     return attachments
       ? createLoadAttachmentTool({
           ...attachments,
-          ...(run.slack
-            ? {
-                readAttachmentSource: slackAttachmentSourceReader(
-                  run.context.app,
-                ),
-              }
-            : undefined),
           workspace: run.context.workspace,
         })
       : undefined;
@@ -744,22 +749,16 @@ const RUN_BUILT_TOOL_BUILDERS = {
         })
       : undefined,
   transcribeAudio: (run) => {
-    const storage = run.context.attachmentStorage;
-    const createDownloadUrl = storage?.createDownloadUrl?.bind(storage);
-    return storage && createDownloadUrl
+    const attachments = toolAttachments(run);
+    const createDownloadUrl = attachments?.storage.createDownloadUrl?.bind(
+      attachments.storage,
+    );
+    return attachments && createDownloadUrl
       ? createTranscribeAudioTool(run.context.app, {
-          threadId: run.context.threadId,
-          db: run.context.app.sql,
+          ...attachments,
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
-          ...(run.slack
-            ? {
-                readAttachmentSource: slackAttachmentSourceReader(
-                  run.context.app,
-                ),
-              }
-            : undefined),
-          storage: { ...storage, createDownloadUrl },
+          storage: { ...attachments.storage, createDownloadUrl },
           workspace: run.context.workspace,
         })
       : undefined;

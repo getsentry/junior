@@ -306,10 +306,13 @@ export type UnreadInput = Pick<
 export async function findInputsReadBefore(
   { executor }: Pick<EngineContext, "executor">,
   args: { turnId: string; seq: number },
-): Promise<Pick<TurnInput, "source">[]> {
+): Promise<Pick<TurnInput, "payload" | "source">[]> {
   return executor
     .db()
-    .select({ source: juniorTurnInbox.source })
+    .select({
+      payload: juniorTurnInbox.payload,
+      source: juniorTurnInbox.source,
+    })
     .from(juniorTurnInbox)
     .innerJoin(
       juniorThreadEvents,

@@ -1,9 +1,8 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveMentions } from "@/api/mentions";
 
-export const MENTIONED_PEOPLE_REGISTRATION_NAME = "mentioned-people";
+const MENTIONED_PEOPLE_REGISTRATION_NAME = "mentioned-people";
 
 const LEAD = "The people that this request mentions:";
 

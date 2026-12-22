@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedThreadMessageSchema } from "@/api/schema";
+import { juniorInboxItems } from "@/db/schema";
 import { stopThreadTurnResponseSchema } from "@/threads/schema/stop";
 import {
   cancelThreadPendingMessagesResponseSchema,
@@ -8,7 +10,10 @@ import {
   threadPendingMessagesReportSchema,
 } from "@/threads/schema/pending-messages";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
+
+const testApp = useAppContext();
 
 const SLACK_THREAD_TS = "1712345.000300";
 
@@ -63,6 +68,22 @@ async function threadDetail(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(path, { method: "GET" });
   return z.object({ status: z.string() }).parse(await response.json());
 }
+
+const fileMessage = (fixture: Fixture, ts: string, threadTs: string) => ({
+  user: "U0TEST",
+  ts: fixture.slackTs(ts),
+  event_ts: fixture.slackTs(ts),
+  thread_ts: fixture.slackTs(threadTs),
+  files: [
+    {
+      id: "F0SHOT",
+      name: "shot.png",
+      mimetype: "image/png",
+      url_private: "https://files.slack.com/shot.png",
+      size: 10,
+    },
+  ],
+});
 
 const cancelInit = (body: unknown): RequestInit => ({
   method: "DELETE",
@@ -129,6 +150,12 @@ describe("queued messages", { timeout: 60_000 }, () => {
         ts: "1712345.000400",
         threadTs: SLACK_THREAD_TS,
       });
+      await fixture.slackEvent({
+        ...fileMessage(fixture, "1712345.000500", SLACK_THREAD_TS),
+        type: "app_mention",
+        channel: "C0TEST",
+        text: "<@U0BOT>",
+      });
       const report = await pendingReport(
         fixture,
         threadPath(fixture.threadId(SLACK_THREAD_TS)),
@@ -159,8 +186,134 @@ describe("queued messages", { timeout: 60_000 }, () => {
           receivedAt: expect.any(String),
           role: "user",
           source: "slack",
-          text: "<@U0BOT> SLACK-QUEUED",
-          mentions: [expect.objectContaining({ slackUserId: "U0BOT" })],
+          text: "SLACK-QUEUED",
+        },
+        expect.objectContaining({
+          source: "slack",
+          text: "[non-text message]",
+        }),
+      ]);
+    });
+
+    it("lists a direct message with only a file, redacted for a non-participant", async () => {
+      const fixture = await createEngineFixture();
+      const step = heldReply({
+        text: "",
+        toolCalls: [{ name: "systemTime", arguments: {} }],
+      });
+      fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
+      await fixture.directMessage({ text: "DM-FIRST", ts: SLACK_THREAD_TS });
+      await step.requested;
+      await fixture.slackEvent({
+        ...fileMessage(fixture, "1712345.000400", SLACK_THREAD_TS),
+        type: "message",
+        subtype: "file_share",
+        channel: "D0TEST",
+        channel_type: "im",
+        text: "",
+      });
+      const report = await pendingReport(
+        fixture,
+        threadPath(`slack:D0TEST:${fixture.slackTs(SLACK_THREAD_TS)}`),
+        "mallory@example.com",
+      );
+      step.release();
+      await fixture.drain();
+
+      expect(report.messages).toEqual([
+        {
+          createdAt: expect.any(String),
+          delivery: "defer",
+          inboundMessageId: expect.any(String),
+          messageId: expect.any(String),
+          receivedAt: expect.any(String),
+          redacted: true,
+          role: "user",
+          source: "slack",
+        },
+      ]);
+    });
+
+    it("links a waiting Inbox answer to its item, redacted for a non-participant", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "askUserQuestion",
+              arguments: {
+                questions: [
+                  {
+                    question: "Ship it?",
+                    header: "Ship",
+                    options: [
+                      { label: "Ship", description: "Ship now." },
+                      { label: "Hold", description: "Wait a day." },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+      );
+      const { threadId } = await post(fixture, "/api/threads", {
+        idempotencyKey: "ask",
+        message: "Can we ship?",
+        visibility: "private",
+      });
+      await fixture.drain();
+      const [item] = await testApp()
+        .sql.db()
+        .select({ id: juniorInboxItems.id })
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.ownerId, threadId));
+      const step = heldReply({
+        text: "",
+        toolCalls: [{ name: "systemTime", arguments: {} }],
+      });
+      fixture.model.reply(step, "BUSY-DONE", "ANSWER-DONE");
+      const path = threadPath(threadId);
+      await post(fixture, `${path}/messages`, {
+        idempotencyKey: "busy",
+        message: "WEB-BUSY",
+      });
+      await step.requested;
+      await fixture.webRequest(`/api/inbox-items/${item!.id}/actions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "submit",
+          answer: { values: { q1: ["Ship"] } },
+        }),
+      });
+      const own = await pendingReport(fixture, path);
+      const stranger = await pendingReport(
+        fixture,
+        path,
+        "mallory@example.com",
+      );
+      step.release();
+      await fixture.drain();
+
+      expect(own.messages).toEqual([
+        expect.objectContaining({
+          reviewItemChange: { kind: "submitted", reviewItemId: item!.id },
+          text: expect.stringContaining('answered inbox item "Ship it?"'),
+        }),
+      ]);
+      expect(stranger.messages).toEqual([
+        {
+          createdAt: expect.any(String),
+          delivery: "defer",
+          inboundMessageId: expect.any(String),
+          messageId: expect.any(String),
+          receivedAt: expect.any(String),
+          redacted: true,
+          role: "user",
+          source: "web",
         },
       ]);
     });

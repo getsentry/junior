@@ -148,4 +148,15 @@ import Testing
         .updateThread, id(row.threadId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
     }
   }
+
+  @Test func savesNotificationHours() async throws {
+    let client = demo()
+    var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule
+    schedule.start = "08:00"
+    schedule.timezone = "Europe/Vienna"
+    _ = try await client.call(.saveNotificationSchedule, schedule.arguments, as: NotificationSettings.self)
+    let saved = try await client.call(.getNotificationSettings, as: NotificationSettings.self)
+    #expect(saved.schedule == schedule)
+    #expect(saved.timezone == "Europe/Vienna" && saved.automaticTimezone == nil)
+  }
 }

@@ -47,7 +47,6 @@ const metaFields = {
   explicitMention: z.union([z.boolean(), z.literal("false")]),
   trustedSummary: z.string(),
   imageFileIds: z.array(z.string()),
-  imagesHydrated: z.boolean(),
   replied: z.boolean(),
   reviewItemChanges: z.array(inboxItemChangeRecordSchema),
   slackTs: z.string(),
@@ -95,6 +94,10 @@ export const storedMessageMetaReadSchema = z.preprocess(
   (value) => readKnownFields(storedFieldReaders, value),
   storedMessageMetaSchema.optional(),
 );
+
+export function legacyImageFileIds(meta: StoredMessageMeta | undefined) {
+  return meta?.imageFileIds;
+}
 
 export function legacyMessageCards(meta: StoredMessageMeta | undefined) {
   return meta?.cards;

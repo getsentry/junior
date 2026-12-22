@@ -1,9 +1,15 @@
 import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
+import { createAcpBridge } from "@/cli/acp-bridge/bridge";
+import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
+import { attachClient, cuttableFetch } from "../fixtures/acp-bridge";
 import {
   ACP_TEST_URL,
   withAcpClient,
@@ -13,6 +19,8 @@ import {
   createEngineFixture,
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
+import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
+import { deferred } from "../fixtures/thread-work";
 
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
@@ -20,8 +28,13 @@ const ORIGIN = new URL(ACP_TEST_URL).origin;
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function acpFixture() {
-  const fixture = await createEngineFixture({ dashboardUrl: ORIGIN });
+async function acpFixture(
+  options: Omit<Parameters<typeof createEngineFixture>[0], "dashboardUrl"> = {},
+) {
+  const fixture = await createEngineFixture({
+    ...options,
+    dashboardUrl: ORIGIN,
+  });
   const app = new Hono();
   app.all("*", async (context) => {
     const request = context.req.raw;
@@ -32,6 +45,79 @@ async function acpFixture() {
     });
   });
   return { fixture, client: { app, email: VIEWER, state: fixture.state } };
+}
+
+async function bridgeStream(
+  fetch: typeof globalThis.fetch,
+): Promise<acp.Stream> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jacp-"));
+  const bridge = createAcpBridge({
+    fetch,
+    log: () => undefined,
+    signIn: () => Promise.reject(new Error("The bridge opened a browser")),
+    store: createFileAcpConnectionStore(path.join(dir, "connection.json")),
+    streamRetry: { delayMs: 10, maxWaitMs: 2_000 },
+    url: ACP_TEST_URL,
+  });
+  const client = attachClient(bridge);
+  onTestFinished(async () => {
+    client.end();
+    await client.attached;
+    bridge.close();
+    await fs.rm(dir, { force: true, recursive: true });
+  });
+  return acp.ndJsonStream(client.input, client.output);
+}
+
+async function signInFixture(
+  answer: string | ReturnType<typeof heldReply> = "ACP-DONE",
+) {
+  vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+  vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+  vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+  vi.stubEnv("GOOGLE_CLIENT_ID", "google-client");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
+  const fixture = await acpFixture({ plugins: [evalOAuthPlugin] });
+  fixture.fixture.model.reply(
+    {
+      text: "",
+      toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
+    },
+    answer,
+  );
+  return fixture;
+}
+
+const READS_PER_SIGN_IN_POLL = 2;
+
+async function reconnectSession(
+  fixture: Fixture,
+  connection: ReturnType<typeof cuttableFetch>,
+): Promise<void> {
+  await signInPolls(fixture);
+  const opened = connection.opened("session");
+  expect(connection.cut("session")).toBe(1);
+  await vi.waitFor(() => {
+    expect(connection.opened("session")).toBe(opened + 1);
+  });
+  await signInPolls(fixture);
+}
+
+async function signInPolls(fixture: Fixture): Promise<void> {
+  const reads = vi.spyOn(fixture.state, "getList");
+  await vi.waitFor(
+    () => {
+      expect(
+        reads.mock.calls.filter(
+          ([key]) =>
+            key.startsWith("junior:web_authorization:") &&
+            key.endsWith(":providers"),
+        ).length,
+      ).toBeGreaterThanOrEqual(3 * READS_PER_SIGN_IN_POLL);
+    },
+    { timeout: 20_000 },
+  );
+  reads.mockRestore();
 }
 
 const sessionSchema = z.object({ sessionId: z.string() });
@@ -201,6 +287,118 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         "assistant: ACP-DONE",
         "turn_completed",
       ]);
+    });
+  });
+
+  describe("turn-lifecycle:acp-sign-in-wait", () => {
+    it.each(["http", "stdio bridge", "reconnected stdio bridge"])(
+      "asks the client once to connect an account while the prompt waits for the sign-in, and finishes the prompt after it (%s)",
+      async (transport) => {
+        const { fixture, client } = await signInFixture();
+        const updates: acp.SessionUpdate[] = [];
+        const completed: string[] = [];
+        const asked: acp.CreateElicitationRequest[] = [];
+        const signIn = deferred<acp.CreateElicitationRequest>();
+        const connection = cuttableFetch(client.app);
+        const stream =
+          transport === "http"
+            ? undefined
+            : await bridgeStream(connection.fetch);
+        const run = withAcpClient(testApp(), {
+          ...client,
+          ...(stream ? { stream } : undefined),
+          onSignIn: async (params) => {
+            asked.push(params);
+            signIn.resolve(params);
+            return { action: "accept" };
+          },
+          onSignInComplete: (elicitationId) => completed.push(elicitationId),
+          onUpdate: (update) => updates.push(update),
+          run: (context) => promptInNewSession(context, () => undefined),
+        });
+
+        const params = await signIn.promise;
+        expect(params).toMatchObject({
+          message: "Connect your Eval OAuth account",
+          mode: "url",
+          url: expect.stringContaining("/_junior/connect/"),
+        });
+        const { elicitationId, url } = z
+          .object({ elicitationId: z.string(), url: z.string() })
+          .parse(params);
+        if (transport === "reconnected stdio bridge") {
+          await reconnectSession(fixture, connection);
+        }
+        expect(completed).not.toContain(elicitationId);
+        await fixture.approve(url);
+        await fixture.drain();
+
+        await expect(run).resolves.toEqual({ stopReason: "end_turn" });
+        expect(asked).toHaveLength(1);
+        expect(completed.filter((id) => id === elicitationId)).toHaveLength(1);
+        expect(
+          updates.flatMap((update) =>
+            update.sessionUpdate === "agent_message_chunk" &&
+            update.content.type === "text"
+              ? [update.content.text]
+              : [],
+          ),
+        ).toEqual([
+          expect.stringMatching(
+            /^Connect your Eval OAuth account to continue\./,
+          ),
+          "ACP-DONE",
+        ]);
+      },
+    );
+
+    it.each(["http", "stdio bridge"])(
+      "stops the prompt when the person declines the sign-in (%s)",
+      async (transport) => {
+        const { client } = await signInFixture();
+        const stream =
+          transport === "http"
+            ? undefined
+            : await bridgeStream(cuttableFetch(client.app).fetch);
+        const run = withAcpClient(testApp(), {
+          ...client,
+          ...(stream ? { stream } : undefined),
+          onSignIn: async () => ({ action: "decline" }),
+          run: (context) => promptInNewSession(context, () => undefined),
+        });
+
+        await expect(run).resolves.toEqual({ stopReason: "cancelled" });
+      },
+    );
+
+    it("keeps the prompt when the client dismisses the request after the sign-in", async () => {
+      const answer = heldReply("ACP-DONE");
+      const { fixture, client } = await signInFixture(answer);
+      const signIn = deferred<acp.CreateElicitationRequest>();
+      const dismissal = deferred<acp.CreateElicitationResponse>();
+      const dismissed = deferred<number>();
+      const { fetch } = cuttableFetch(client.app, (message, status) => {
+        if ("result" in message && String(message.id).startsWith("sign-in:"))
+          dismissed.resolve(status);
+      });
+      const run = withAcpClient(testApp(), {
+        ...client,
+        fetch,
+        onSignIn: async (params) => {
+          signIn.resolve(params);
+          return await dismissal.promise;
+        },
+        run: (context) => promptInNewSession(context, () => undefined),
+      });
+      const { url } = z.object({ url: z.string() }).parse(await signIn.promise);
+      await fixture.approve(url);
+      await answer.requested;
+      dismissal.resolve({ action: "cancel" });
+      await expect(dismissed.promise).resolves.toBe(202);
+      answer.release();
+      await fixture.drain();
+
+      await expect(run).resolves.toEqual({ stopReason: "end_turn" });
     });
   });
 

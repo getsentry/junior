@@ -1,3 +1,4 @@
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ManagedMcpToolDescriptor } from "@/chat/mcp/tool-manager";
 import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
 import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
@@ -11,10 +12,6 @@ export interface ExposedToolSummary {
   input_schema?: Record<string, unknown>;
   params?: string;
 }
-
-export type ActiveMcpCatalogSummary =
-  | { provider: string; available_tool_count: number }
-  | { provider: string; needs_sign_in: true };
 
 export function toExposedToolSummary(
   toolDef: ManagedMcpToolDescriptor,

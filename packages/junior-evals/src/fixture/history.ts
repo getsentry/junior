@@ -40,7 +40,6 @@ import { parseContent } from "@/chat/slack/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { coerceThreadState, type ThreadMessage } from "@/chat/state/thread";
-import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
 import type {
   AppMessage,
   HistoryItem,
@@ -385,7 +384,6 @@ async function historyUserMessage(
       id: ts,
       meta: {
         explicitMention,
-        imagesHydrated: true,
         slackFileIds: [],
         slackTs: ts,
         source: "slack",
@@ -525,10 +523,7 @@ export async function loadHistory(
           provenance: agentProvenance,
         });
       }
-      const replyId =
-        replyIndex === 0
-          ? buildDeterministicAssistantMessageId(turnId)
-          : `${turnId}:assistant:${replyIndex + 1}`;
+      const replyId = `${turnId}:assistant:${replyIndex + 1}`;
       const slackTs =
         conversation.surface === "slack"
           ? args.slack.addThreadMessage(conversation.channelId, {
@@ -584,7 +579,6 @@ export async function loadHistory(
       await appendThreadMessages(events, {
         conversation: state,
         threadId,
-        repliedAtMs,
       });
       args.replyMessages.set(historyReply, replyId);
     }

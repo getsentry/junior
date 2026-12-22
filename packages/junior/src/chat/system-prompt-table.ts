@@ -7,19 +7,12 @@ import {
   buildThreadSystemPromptSection,
   readSystemPromptFilesForBuild,
   type SystemPromptFiles,
-  type SystemPromptSection,
 } from "@/chat/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-
-export type SystemPromptTable = Record<
-  Platform,
-  Record<PromptMode, SystemPromptSection[]>
->;
-
-export type BuiltSystemPrompts = {
-  systemPrompts: SystemPromptTable;
-  personality: string;
-};
+import type {
+  BuiltSystemPrompts,
+  SystemPromptSection,
+} from "@/chat/system-prompt-types";
 
 export async function buildPluginSections(
   plugins: readonly PluginRegistration[],

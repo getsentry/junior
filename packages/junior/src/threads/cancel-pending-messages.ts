@@ -1,7 +1,6 @@
 import { cancelPendingInputs } from "./cancel-inputs";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import { throwApiError } from "@/api/http";
 import type {
   CancelThreadPendingMessagesBody,
@@ -43,11 +42,6 @@ export async function cancelThreadPendingMessagesForViewer(
       ...(body.receivedBefore
         ? { receivedBeforeMs: Date.parse(body.receivedBefore) }
         : undefined),
-    });
-    await clearSlackPendingReactions(app, {
-      state: app.state,
-      getSlackAdapter: () => app.slackAdapter(),
-      messages: result.cancelledMessages,
     });
     return {
       cancelledCount: result.cancelledInboundMessageIds.length,
