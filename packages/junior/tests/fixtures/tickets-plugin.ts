@@ -49,9 +49,16 @@ export const ticketsPlugin = defineJuniorPlugin({
         annotations: WRITES,
         outputSchema: pluginToolOutputSchema,
         description: "File a ticket.",
-        inputSchema: z.object({}),
-        execute: () => ({
-          objectAnnotations: [{ ...ticket, action: "created" as const }],
+        inputSchema: z.object({ key: z.string().default(ticket.key) }),
+        execute: ({ key }) => ({
+          objectAnnotations: [
+            {
+              ...ticket,
+              key,
+              url: `https://tickets.example.test/${key}`,
+              action: "created" as const,
+            },
+          ],
         }),
       }),
     }),
