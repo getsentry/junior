@@ -4,7 +4,7 @@ import {
   agentsInstructionsUpdatedEvent,
   JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/threads/structured-events";
-import type { RepositoryInstructions } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 
 type AgentsInstructionsTransitionArgs = {
   threadId: string;

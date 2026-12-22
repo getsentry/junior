@@ -13,10 +13,8 @@ import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
 import { createQueueProvider } from "@/chat/queue/provider";
-import type {
-  SandboxProvider,
-  SandboxProviderServices,
-} from "@/chat/sandbox/provider";
+import type { SandboxProviderServices } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import { createAppState } from "@/chat/state/adapter";
 
 export type { AppContext, AppPaths } from "@/app/context-types";

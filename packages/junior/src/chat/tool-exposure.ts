@@ -9,6 +9,14 @@ export interface PlannedToolExposure {
   scriptTools: Record<string, AnyToolDefinition>;
 }
 
+export interface ToolPlan extends PlannedToolExposure {
+  toolGuidance: Array<{
+    name: string;
+    promptGuidelines: AnyToolDefinition["promptGuidelines"];
+    promptSnippet: AnyToolDefinition["promptSnippet"];
+  }>;
+}
+
 export function effectiveToolExposure(
   definition: AnyToolDefinition,
 ): ToolExposure {
