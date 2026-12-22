@@ -494,6 +494,8 @@ const REST_ROUTES = [
   respond: respond ?? ((result) => result),
 }));
 
+const INBOX_ITEM_ACTIONS_PATH = /^\/api\/inbox-items\/[^/]+\/actions$/;
+
 function matchRoute(method, pathname) {
   const segments = pathname.split("/");
   for (const route of REST_ROUTES) {
@@ -628,6 +630,15 @@ async function handleApi(request, pathname) {
   }
   if (pathname === "/api/inbox-items/count" && request.method === "GET") {
     return restJson({ needsViewer: await countWaitingItems() });
+  }
+  if (INBOX_ITEM_ACTIONS_PATH.test(pathname) && request.method === "POST") {
+    return await app.fetch(
+      new Request(request.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: await request.text(),
+      }),
+    );
   }
   const match = matchRoute(request.method, pathname);
   return match

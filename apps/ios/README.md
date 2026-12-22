@@ -23,8 +23,8 @@ at `/api/oauth`.
 Each screen calls REST routes (`listThreads`, `getThread`, `sendThreadMessage`,
 …, in `RESTRoute.swift`); their result types mirror the result schemas in
 `packages/junior/src/api/mcp`, which the REST operations share.
-What the API lacks (answering an Inbox item, changing an Automation, the
-event log) opens the dashboard in the default browser.
+What the app has no screen for (acting in the Inbox, changing an Automation,
+the event log) opens the dashboard in the default browser.
 
 ## Run it
 
@@ -116,4 +116,4 @@ runs an older Junior rejects the app's client ID.
 The API has Messages but no tool calls. Like tool calls, Event messages
 (`events`) show only in the dashboard: each run of them is one link there. The
 app opens at the latest message. The API has no attachment downloads, no spend, and
-no way to answer an Inbox item or change an Automation; those open on the web.
+no way to change an Automation; those open on the web.
