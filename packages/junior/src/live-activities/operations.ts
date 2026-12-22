@@ -81,7 +81,9 @@ export const startLiveActivityOperation = defineOperation({
   name: "startLiveActivity",
   description:
     "Send the status and latest reasoning of one Thread to a Live Activity on an Apple device until its work ends.",
-  input: apnsTokenBodySchema.omit({ kind: true }).extend(threadIdInput),
+  input: apnsTokenBodySchema
+    .omit({ deviceName: true, kind: true })
+    .extend(threadIdInput),
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, { threadId, ...activity }, { app }) => {

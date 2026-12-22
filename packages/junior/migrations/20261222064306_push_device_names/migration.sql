@@ -1,0 +1,1 @@
+ALTER TABLE "junior_push_tokens" ADD COLUMN "device_name" text;

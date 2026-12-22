@@ -22,6 +22,7 @@ export const pushDeviceSchema = z
     endpoint: z.string().optional(),
     id: z.string().min(1),
     kind: z.enum(["web", "apns"]),
+    name: z.string().optional(),
   })
   .strict();
 
@@ -68,6 +69,7 @@ export const apnsTokenBodySchema = z
       .enum(["apns", "apns_widget", "apns_live_activity_start"])
       .default("apns"),
     bundleId: z.string().regex(/^[A-Za-z0-9.-]{1,155}$/, "Invalid bundle ID."),
+    deviceName: z.string().min(1).max(255).optional(),
     environment: z.enum(["development", "production"]),
     token: z.string().regex(/^[0-9a-f]{64,200}$/i, "Invalid device token."),
   })

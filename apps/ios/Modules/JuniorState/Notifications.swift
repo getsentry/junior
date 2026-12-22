@@ -21,7 +21,7 @@ extension AppModel {
   public func saveNotificationToken(_ token: Data) async {
     notificationToken = token
     guard signedIn else { return }
-    await sendToken(.saveApnsToken, token, ["kind": "apns"])
+    await sendToken(.saveApnsToken, token, ["kind": "apns", "deviceName": .string(UIDevice.current.name)])
   }
 
   /// Answer the item, or open it.
