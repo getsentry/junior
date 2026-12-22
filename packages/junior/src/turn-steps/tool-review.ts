@@ -13,8 +13,8 @@ import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
   type ToolActionReview,
-  type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
+import { type ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import {
   countToolActionRejections,
   type ToolActionRejectionCounts,

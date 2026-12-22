@@ -1,6 +1,6 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
   createProviderError,
@@ -18,8 +18,10 @@ import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { writeFailureNotice } from "@/delivery/turn-notices";
-import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-import { turnFailureLabels } from "@/threads/turn-failure-labels";
+import {
+  REPLY_REFUSED_FAILURE_REASON,
+  turnFailureLabels,
+} from "@/threads/turn-failure-labels";
 import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
 
