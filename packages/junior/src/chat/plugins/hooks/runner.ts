@@ -109,6 +109,7 @@ function normalizeEnv(value: unknown): Record<string, string> {
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"

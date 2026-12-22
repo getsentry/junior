@@ -119,6 +119,7 @@ async function refreshCards(
 async function act(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -281,6 +282,7 @@ async function openAnswerForm(
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -351,6 +353,7 @@ export async function handleSlackInboxItemClick(
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"

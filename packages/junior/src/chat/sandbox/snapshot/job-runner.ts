@@ -50,6 +50,7 @@ async function publishFinishedEvent(
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"
@@ -94,6 +95,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"

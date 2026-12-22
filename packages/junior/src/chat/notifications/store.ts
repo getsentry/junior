@@ -42,6 +42,8 @@ export type StoredPushToken = PushTokenInput & { id: string };
 
 export type StoredWebPushToken = Extract<StoredPushToken, { kind: "web" }>;
 
+export type StoredApnsToken = StoredPushToken & { kind: "apns" };
+
 const EMPTY_COLUMNS = {
   p256dh: null,
   auth: null,

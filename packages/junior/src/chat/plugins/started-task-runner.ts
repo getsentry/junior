@@ -89,6 +89,7 @@ function startedTaskContext(
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "queue"
