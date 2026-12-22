@@ -45,18 +45,23 @@ struct NotificationSettingsCard: View {
       }
       if let error { InlineError(text: error) }
     }
-    .task { await load() }
-    // The person can come back from iOS Settings.
+    .task { await loadSettings() }
+    .task { await checkPermission() }
     .onChange(of: app.isActive) { _, active in
-      if active { Task { await load() } }
+      guard active else { return }
+      Task { await loadSettings() }
+      Task { await checkPermission() }
     }
   }
 
-  private func load() async {
+  private func loadSettings() async {
+    await update { try await app.notificationSettings() }
+  }
+
+  private func checkPermission() async {
     let wasBlocked = blocked
     blocked = await AppModel.notificationsBlocked()
     if wasBlocked, !blocked { await app.registerForNotifications() }
-    await update { try await app.notificationSettings() }
   }
 
   private func devices(_ devices: [PushDevice]) -> some View {

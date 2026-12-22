@@ -21,19 +21,21 @@ final class ScreenshotUITests: XCTestCase {
     let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
     if allow.waitForExistence(timeout: 10) { allow.tap() }
     warmUp.terminate()
-    // A shot is `name|dashboard path|theme|swipes up`, separated by `;`.
+    // A shot is `name|dashboard path|theme|text`, separated by `;`. With a text,
+    // it waits for the text and swipes up the scroll view that has it.
     for shot in shots.split(separator: ";") {
       let parts = shot.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       let app = launch(server: server, path: parts[1], theme: parts.count > 2 ? parts[2] : "dark")
       sleep(3)
-      if parts.count > 3, let swipes = Int(parts[3]) {
-        // Left of the center, which is outside Settings on a half-open iPhone Duo.
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.7))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35))
-        for _ in 0..<swipes {
-          start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+      if parts.count > 3 {
+        let hasText = NSPredicate(format: "label == %@", parts[3])
+        let scrollView = app.scrollViews.containing(hasText).firstMatch
+        if scrollView.waitForExistence(timeout: 30) {
+          scrollView.swipeUp(velocity: .slow)
+          sleep(1)
+        } else {
+          XCTFail("\(parts[0]) does not show \(parts[3])")
         }
-        sleep(1)
       }
       let file = URL(fileURLWithPath: dir).appending(path: "\(parts[0]).png")
       try png(XCUIScreen.main.screenshot().image).write(to: file)
