@@ -469,7 +469,7 @@ describe("event automation management", () => {
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).not.toHaveProperty("objectCards");
     const threadId = "test:event-annotations";
-    await appContext.stores.events.append(threadId, [
+    const appended = await appContext.stores.events.append(threadId, [
       {
         createdAtMs: 1,
         data: {
@@ -491,7 +491,7 @@ describe("event automation management", () => {
     ]);
 
     await expect(
-      loadPendingMessageCards(appContext, threadId),
+      loadPendingMessageCards(appContext, threadId, appended.at(-1)!.seq + 1),
     ).resolves.toEqual([]);
     await expect(
       listThreadAnnotations(appContext.sql.db(), threadId),

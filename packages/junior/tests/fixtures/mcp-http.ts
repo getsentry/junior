@@ -1,8 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
+import {
+  Client as ModernClient,
+  StreamableHTTPClientTransport as ModernClientTransport,
+} from "@modelcontextprotocol/client";
+import { EventsClientExtension } from "@modelcontextprotocol/client/ext/events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Hono } from "hono";
 import type { JuniorApp, JuniorAppOptions } from "@/app";
+import { OAUTH_SERVERS, type OAuthServer } from "@/api/oauth/metadata";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { CreateDashboardApp } from "@/dashboard-routes";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
@@ -16,6 +22,10 @@ export const MCP_TEST_VIEWER = "mcp-viewer@example.com";
 export const MCP_TEST_OTHER_VIEWER = "mcp-other@example.com";
 export const MCP_TEST_REDIRECT_URI = "http://127.0.0.1:53682/callback";
 const TEST_VIEWER_COOKIE = "junior_test_viewer";
+
+export function mcpTestUrl(server: OAuthServer): string {
+  return `${MCP_TEST_ORIGIN}${OAUTH_SERVERS[server].resourcePath}`;
+}
 
 export const createCookieSignInDashboardApp: CreateDashboardApp = (
   dashboardOptions,
@@ -59,15 +69,45 @@ export async function withMcpClient<T>(
   app: Hono,
   accessToken: string,
   run: (client: Client) => Promise<T>,
+  server: OAuthServer = "mcp",
 ): Promise<T> {
   const client = new Client({ name: "junior-mcp-test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(MCP_TEST_URL), {
-    fetch: async (input, init) => await app.fetch(new Request(input, init)),
-    requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
-  });
+  const transport = new StreamableHTTPClientTransport(
+    new URL(mcpTestUrl(server)),
+    {
+      fetch: async (input, init) => await app.fetch(new Request(input, init)),
+      requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
+    },
+  );
   await client.connect(transport);
   try {
     return await run(client);
+  } finally {
+    await client.close();
+  }
+}
+
+export async function withModernMcpClient<T>(
+  app: Hono,
+  accessToken: string,
+  run: (client: ModernClient, events: EventsClientExtension) => Promise<T>,
+): Promise<T> {
+  const events = new EventsClientExtension({ pollIntervalFloorMs: 1 });
+  const client = new ModernClient(
+    { name: "junior-mcp-test", version: "1.0.0" },
+    {
+      versionNegotiation: { mode: { pin: "2026-07-28" } },
+      extensions: [events],
+    },
+  );
+  await client.connect(
+    new ModernClientTransport(new URL(MCP_TEST_URL), {
+      fetch: async (input, init) => await app.fetch(new Request(input, init)),
+      requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
+    }),
+  );
+  try {
+    return await run(client, events);
   } finally {
     await client.close();
   }
@@ -181,15 +221,20 @@ export async function approveMcpClient(
   app: Hono,
   email: string,
   scope = "conversations:read",
+  server: OAuthServer = "mcp",
 ): Promise<{ code: string; consentHtml: string; verifier: string }> {
   const pkce = createPkce();
   const authorize = await app.request(
-    mcpAuthorizeUrl({
-      client_id: MCP_CLIENT_ID,
-      code_challenge: pkce.challenge,
-      redirect_uri: MCP_TEST_REDIRECT_URI,
-      scope,
-    }),
+    mcpAuthorizeUrl(
+      {
+        client_id: MCP_CLIENT_ID,
+        code_challenge: pkce.challenge,
+        redirect_uri: MCP_TEST_REDIRECT_URI,
+        resource: mcpTestUrl(server),
+        scope,
+      },
+      OAUTH_SERVERS[server].authorizePath,
+    ),
   );
   const consentUrl = authorize.headers.get("location") ?? "";
   const page = await openMcpConsentPage(app, consentUrl, email);
@@ -207,25 +252,32 @@ export async function approveMcpClient(
 export function exchangeMcpCode(
   app: Hono,
   args: { code: string; verifier: string },
+  server: OAuthServer = "mcp",
 ): Promise<Response> {
-  return requestMcpTokens(app, {
-    client_id: MCP_CLIENT_ID,
-    code: args.code,
-    code_verifier: args.verifier,
-    grant_type: "authorization_code",
-    redirect_uri: MCP_TEST_REDIRECT_URI,
-    resource: MCP_TEST_URL,
-  });
+  return requestMcpTokens(
+    app,
+    {
+      client_id: MCP_CLIENT_ID,
+      code: args.code,
+      code_verifier: args.verifier,
+      grant_type: "authorization_code",
+      redirect_uri: MCP_TEST_REDIRECT_URI,
+      resource: mcpTestUrl(server),
+    },
+    OAUTH_SERVERS[server].tokenPath,
+  );
 }
 
 export async function connectMcpClient(
   app: Hono,
   email: string,
   scope = "",
+  server: OAuthServer = "mcp",
 ): Promise<string> {
   const response = await exchangeMcpCode(
     app,
-    await approveMcpClient(app, email, scope),
+    await approveMcpClient(app, email, scope, server),
+    server,
   );
   return ((await response.json()) as McpTokenBody).access_token;
 }
@@ -235,9 +287,13 @@ export async function callMcpTool(
   token: string,
   name: string,
   args: Record<string, unknown> = {},
+  server: OAuthServer = "mcp",
 ) {
-  return await withMcpClient(app, token, (client) =>
-    client.callTool({ name, arguments: args }),
+  return await withMcpClient(
+    app,
+    token,
+    (client) => client.callTool({ name, arguments: args }),
+    server,
   );
 }
 

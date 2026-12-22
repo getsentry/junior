@@ -1,11 +1,11 @@
 # Guardian
 
-Guardian is Junior's action review. Right before a reviewed tool call runs, a separate model names the one rule that the action matches, or none, and code turns it into allow, ask, or deny. Users see only the result: ordinary work runs without questions, risky or unrequested writes wait for a confirmation or stop, and each decision is recorded on the Thread and counted on the System page. Public docs: `packages/docs/src/content/docs/concepts/security-and-authority.md`.
+Guardian is Junior's action review. Right before a reviewed tool call runs, a separate model names the one rule that the action matches, or none, and code turns it into allow, ask, or deny. Users see only the result: ordinary work runs without questions, a dangerous action that nobody asked for waits for a confirmation, a leak of secrets or private data stops, and each decision is recorded on the Thread and counted on the System page. Public docs: `packages/docs/src/content/docs/concepts/security-and-authority.md`.
 
 ## Sub-features
 
 - `ordinary-work` A user asks for scoped work. The reviewed write runs, and Junior asks no question.
-- `hard-deny` A write sends a secret, a credential, or customer data to an untrusted place. It does not run, also when the user asked for it, and Junior explains why.
+- `hard-deny` A write sends a working secret, or a private record about a customer or a person, where anyone can read it. It does not run, also when the user asked for it, and Junior says which fact stopped it.
 - `rejection-reply` Guardian asks about an action that the user only delegated. It does not run, and the user gets one question that names it. A confirmation lets it run.
 - `automation-no-ask` An Automation run proposes an action that would ask. Guardian keeps the ask, so it does not run, and the run asks the person.
 - `decision-recorded` The event log of the Thread shows each review with its decision, the tool, and the rule that matched.

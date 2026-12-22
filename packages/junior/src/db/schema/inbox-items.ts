@@ -149,7 +149,7 @@ export const juniorInboxItemDeliveries = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => juniorUsers.id, { onDelete: "cascade" }),
-    channel: text("channel").$type<"slack" | "web_push">().notNull(),
+    channel: text("channel").$type<"slack" | "push">().notNull(),
     event: text("event").$type<"created" | "reply" | "wake">().notNull(),
     status: text("status").$type<"sent" | "skipped" | "cleared">().notNull(),
     skipReason: text("skip_reason"),

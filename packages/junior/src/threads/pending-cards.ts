@@ -81,11 +81,10 @@ async function selectTurnCards(
 
 async function selectChildResultCards(
   { events, executor }: CardSources,
-  turnId: string | undefined,
+  turn: { turnId: string; seq: number },
   selection: CardSelection,
 ): Promise<void> {
-  if (!turnId) return;
-  const senders = await turnAgentUpdateSenders({ executor }, turnId);
+  const senders = await turnAgentUpdateSenders({ executor }, turn);
   senders.reverse();
   const terminals = await mapBounded(senders, (sender) =>
     events.loadByIdempotencyKey(
@@ -128,7 +127,7 @@ async function readThreadOwner(
 export async function selectMessageCardRefs(
   sources: CardSources,
   threadId: string,
-  beforeSeq?: number,
+  beforeSeq: number,
 ): Promise<MessageCardRef[]> {
   const selection: CardSelection = { cards: new Map(), deleted: new Set() };
   const turnId = await selectTurnCards(
@@ -137,7 +136,13 @@ export async function selectMessageCardRefs(
     selection,
     beforeSeq,
   );
-  await selectChildResultCards(sources, turnId, selection);
+  if (turnId) {
+    await selectChildResultCards(
+      sources,
+      { turnId, seq: beforeSeq },
+      selection,
+    );
+  }
   return [...selection.cards.values()].reverse();
 }
 
@@ -155,7 +160,7 @@ export async function loadPendingMessageCards(
     | "stores"
   >,
   threadId: string,
-  beforeSeq?: number,
+  beforeSeq: number,
 ): Promise<MessageCard[]> {
   const refs = await selectMessageCardRefs(
     { events: app.stores.events, executor: app.sql, state: app.state },

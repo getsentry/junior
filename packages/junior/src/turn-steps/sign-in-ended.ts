@@ -1,39 +1,36 @@
 import {
+  deleteLegacyWebAuthorization,
   deleteWebAuthorization,
   getWebAuthorization,
 } from "@/threads/web-authorization";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { setThreadStatus } from "@/threads/sql/stored-status";
+import type { AuthorizationKind } from "@/threads/history";
 import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
-import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";
 
 export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,
   { threadId, turnId }: TurnEndedMessage,
 ): Promise<void> {
-  const turn = await findTurn(ctx, turnId);
-  if (!turn) return;
-  const users = await openRequestUsers(ctx, threadId, turnId);
-  if (users.size === 0) return;
-  await mapBounded([...users], (actorId) =>
-    closeWebPrompt(ctx, { actorId, threadId, turnId }),
+  const requests = await openRequests(ctx, threadId, turnId);
+  if (requests.size === 0) return;
+  await mapBounded([...requests.values()], (request) =>
+    closeWebPrompt(ctx, { ...request, threadId, turnId }),
   );
-  if (turn.state === "cancelled") {
-    await setThreadStatus(ctx.executor.db(), [threadId], {
-      status: "idle",
-      replaces: "needs_input",
-      endedTurnId: turnId,
-    });
-  }
 }
 
-async function openRequestUsers(
+type OpenRequest = {
+  actorId: string;
+  kind: AuthorizationKind;
+  provider: string;
+};
+
+async function openRequests(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
   turnId: string,
-): Promise<Set<string>> {
+): Promise<Map<string, OpenRequest>> {
   const store = createSqlThreadEventStore(executor, state);
   const [requested, completed] = await Promise.all([
     store.loadEventsOfType(threadId, "authorization_requested"),
@@ -45,29 +42,31 @@ async function openRequestUsers(
       completedAt.set(data.authorizationId, seq);
     }
   }
-  const users = new Set<string>();
+  const requests = new Map<string, OpenRequest>();
   for (const { data, seq } of requested) {
     if (
       data.type === "authorization_requested" &&
       data.turnId === turnId &&
       (completedAt.get(data.authorizationId) ?? -1) < seq
     ) {
-      users.add(data.actorId);
+      requests.set(`${data.actorId}:${data.kind}:${data.provider}`, {
+        actorId: data.actorId,
+        kind: data.kind,
+        provider: data.provider,
+      });
     }
   }
-  return users;
+  return requests;
 }
 
 async function closeWebPrompt(
   ctx: Pick<HostEngineContext, "state">,
-  args: {
-    actorId: string;
-    threadId: string;
-    turnId: string;
-  },
+  args: OpenRequest & { threadId: string; turnId: string },
 ): Promise<void> {
   const prompt = await getWebAuthorization(ctx, args);
-  if (!prompt) return;
-  if (prompt.turnId && prompt.turnId !== args.turnId) return;
-  await deleteWebAuthorization(ctx, args);
+  if (prompt && (!prompt.turnId || prompt.turnId === args.turnId)) {
+    await deleteWebAuthorization(ctx, args);
+  } else {
+    await deleteLegacyWebAuthorization(ctx, args);
+  }
 }

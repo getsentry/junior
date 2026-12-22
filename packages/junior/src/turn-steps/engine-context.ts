@@ -9,6 +9,8 @@ import {
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
   type TurnBackgroundCompactionDeps,
@@ -20,7 +22,6 @@ import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
 import { engineTracer } from "./tracer";
 import { turnEndTelemetry } from "./turn-end-telemetry";
-import { compat__engineLogRecords } from "./compat__engine-telemetry";
 import { turnWakeTopic } from "./wake-topic";
 
 export type HostEngineContext = EngineContext & {
@@ -30,9 +31,7 @@ export type HostEngineContext = EngineContext & {
 
 export const engineLogger: EngineLogger = {
   warn: (event, attributes) => {
-    for (const record of compat__engineLogRecords(event, attributes)) {
-      logWarn(record.event, record.attributes);
-    }
+    logWarn(event, attributes);
   },
   exception: (error, event, attributes) => {
     logException(error, event, attributes);
@@ -79,6 +78,8 @@ export function createEngineContext(
     owner: SERVICE_INSTANCE_ID,
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
       await telemetry(report);
       if (backgroundCompaction) {

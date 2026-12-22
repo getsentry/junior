@@ -1,6 +1,12 @@
 import type { AppContext } from "@/app/context-types";
 import { isHeldInputMessage } from "@/threads/held-input";
+import {
+  loadSlackFiles,
+  readMessageFiles,
+  type SlackFiles,
+} from "@/threads/message-attachments";
 import { loadThreadContextCursor } from "@/threads/thread-context";
+import { attachmentFactLines } from "@/chat/attachments/model-input";
 import { isEventThreadMessage } from "@/chat/events/actor";
 import { authorAttrs, renderThreadContext } from "@/chat/input-tags";
 import { setSpanAttributes } from "@/chat/logging";
@@ -17,6 +23,39 @@ const TRUNCATED_MESSAGE_NOTE =
 const THREAD_CONTEXT_MAX_CHARS = 60_000;
 const THREAD_CONTEXT_OMITTED_NOTE =
   "Older Messages of this thread are not shown. Find them with a searchThreadEvents query, then read them with readThreadEvent.";
+
+const LISTED_FILES_NOTE =
+  "You see only the names of the attachments above, not their contents. When the request may be about one of them, open it before you answer.";
+const OPEN_FILES_NOTE = {
+  image:
+    "Open an image with viewImage and any other file with loadAttachment, by attachment_id.",
+  text: "Open a file with loadAttachment, by attachment_id. You cannot view images here, so say so when the request needs one.",
+} as const;
+
+interface ThreadContextFiles {
+  canViewImages: boolean;
+  slackFiles: SlackFiles;
+}
+
+function renderMessageFiles(
+  message: ThreadMessage,
+  slackFiles: SlackFiles | undefined,
+): string[] {
+  if (!slackFiles) return [];
+  const { files, missing } = readMessageFiles(message.meta, slackFiles);
+  return [
+    ...files.map((file) =>
+      renderTag("attachment", {}, [
+        ...attachmentFactLines({
+          filename: file.filename,
+          mediaType: file.contentType,
+        }),
+        `attachment_id: ${file.id}`,
+      ]),
+    ),
+    ...(missing > 0 ? [`Attachments that you cannot open: ${missing}`] : []),
+  ];
+}
 
 function isTakeOrDismissOnly(message: ThreadMessage): boolean {
   const changes = message.meta?.reviewItemChanges;
@@ -37,10 +76,13 @@ function capMessageText(text: string): string {
 
 function renderThreadContextMessage(
   message: ThreadMessage,
-  thread: ThreadState,
   index: number,
-  assistantName: string,
+  options: {
+    assistantName: string;
+    files?: ThreadContextFiles | undefined;
+  },
 ): string {
+  const { assistantName, files } = options;
   return indentTagLines(
     renderTag(
       "message",
@@ -58,9 +100,9 @@ function renderThreadContextMessage(
         renderThreadMessageLine(
           message,
           assistantName,
-          thread,
           capMessageText(message.text),
         ),
+        ...renderMessageFiles(message, files?.slackFiles),
       ],
     ),
     "  ",
@@ -86,6 +128,7 @@ export function buildThreadContext(
   options: {
     assistantName: string;
     excludeMessageIds?: readonly string[];
+    files?: ThreadContextFiles | undefined;
     history?: { afterSeq?: number | undefined };
   },
 ): ThreadContextBlock {
@@ -106,24 +149,17 @@ export function buildThreadContext(
   while (first > 0) {
     const size = renderThreadContextMessage(
       candidates[first - 1]!,
-      thread,
       first,
-      options.assistantName,
+      options,
     ).length;
     if (chars + size > THREAD_CONTEXT_MAX_CHARS) break;
     chars += size;
     first -= 1;
   }
-  const shown = candidates
-    .slice(first)
-    .map((message, index) =>
-      renderThreadContextMessage(
-        message,
-        thread,
-        index + 1,
-        options.assistantName,
-      ),
-    );
+  const shownMessages = candidates.slice(first);
+  const shown = shownMessages.map((message, index) =>
+    renderThreadContextMessage(message, index + 1, options),
+  );
   const counts = {
     shownMessages: shown.length,
     omittedMessages: candidates.length - shown.length,
@@ -138,13 +174,25 @@ export function buildThreadContext(
   ) {
     lines.push(THREAD_CONTEXT_OMITTED_NOTE);
   }
+  const { files } = options;
+  if (
+    files &&
+    shownMessages.some(
+      ({ meta }) => readMessageFiles(meta, files.slackFiles).files.length > 0,
+    )
+  ) {
+    lines.push(
+      `${LISTED_FILES_NOTE} ${OPEN_FILES_NOTE[files.canViewImages ? "image" : "text"]}`,
+    );
+  }
   return { ...counts, text: lines.join("\n") };
 }
 
 export async function buildTurnThreadContext(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     assistantName: string;
+    canViewImages: boolean;
     conversation: ThreadState;
     threadId: string;
     excludeMessageIds: readonly string[];
@@ -161,6 +209,14 @@ export async function buildTurnThreadContext(
   const block = buildThreadContext(args.conversation, {
     assistantName: args.assistantName,
     excludeMessageIds: args.excludeMessageIds,
+    files: {
+      canViewImages: args.canViewImages,
+      slackFiles: await loadSlackFiles(
+        app.sql,
+        args.threadId,
+        args.conversation.messages.map(({ meta }) => meta),
+      ),
+    },
     ...(args.hasHistory ? { history: { afterSeq } } : undefined),
   });
   setSpanAttributes({

@@ -1,4 +1,5 @@
 import { instructionAuthor } from "@/threads/kind-behavior";
+import { isVerifiedPerson } from "@/chat/events/author-text";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
@@ -17,12 +18,6 @@ function isPerson(message: { author: string }): boolean {
 }
 
 type TurnWatch = NonNullable<ToolActionProposal["context"]["watch"]>;
-type EventFacts = TurnWatch["events"][number];
-
-function authorFrom(task: EventFacts): Message["from"] {
-  const author = task.authorText;
-  return author?.verified && author.authorId ? "instruction" : "context";
-}
 
 function watchMessages(watch: TurnWatch): Message[] {
   const plugin = watch.creator.plugin
@@ -44,7 +39,7 @@ function watchMessages(watch: TurnWatch): Message[] {
     }
     if (task.authorText) {
       messages.push({
-        from: authorFrom(task),
+        from: isVerifiedPerson(task.authorText) ? "instruction" : "context",
         text: task.authorText.text,
       });
     }
@@ -61,6 +56,12 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   const messages: Message[] = [];
   if (author === "automation") {
     messages.push({ from: "instruction", text: context.userIntent });
+    if (context.automationInput) {
+      messages.push({
+        from: "context",
+        text: `What started this run: ${context.automationInput}`,
+      });
+    }
   }
   if (context.lead) {
     messages.push({ from: "context", text: "[This Run is a Space's Lead.]" });
@@ -75,7 +76,6 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
   );
   const personLineFollows =
     !context.watch && author === "person" && !shown && !!context.userIntent;
-  const rootBriefs = context.source.kind === "parent_message";
   for (const [index, message] of root.entries()) {
     const next = root[index + 1];
     const answered = next ? isPerson(next) : personLineFollows;
@@ -83,9 +83,6 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
     messages.push({
       from: isPerson(message) ? "instruction" : "context",
       text: message.text,
-      ...(rootBriefs && message.author === "user"
-        ? { brief: true as const }
-        : undefined),
     });
   }
   if (context.watch) {
@@ -103,14 +100,13 @@ export function guardianMessages(proposal: ToolActionProposal): Message[] {
           from: "context",
           text: `[The agent of Thread ${brief.threadId ?? "unknown"} sent this brief:]`,
         },
-        { from: "instruction", text: brief.text, brief: true },
+        { from: "instruction", text: brief.text },
       );
     }
   } else if (!shown && author !== "automation" && context.userIntent) {
     messages.push({
       from: author === "event" ? "context" : "instruction",
       text: context.userIntent,
-      ...(author === "brief" ? { brief: true as const } : undefined),
     });
   }
   return messages;

@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
 import type { ThreadKind } from "@/threads/store";
@@ -30,7 +30,6 @@ export async function ensureThreadRow(
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
-      executionStatus: "idle",
       kind: "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });
@@ -85,4 +84,19 @@ export function threadKindSql(thread: {
   parentThreadId: AnyPgColumn;
 }): SQL<ThreadKind> {
   return sql<ThreadKind>`coalesce(${thread.kind}, case when ${thread.parentThreadId} is null then 'thread' else 'task' end)`;
+}
+
+export async function touchThreadActivity(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+  at: Date,
+): Promise<void> {
+  await executor
+    .db()
+    .update(juniorThreads)
+    .set({
+      lastActivityAt: sql`greatest(${juniorThreads.lastActivityAt}, ${at.toISOString()}::timestamptz)`,
+      detailVersion: nextDetailVersion,
+    })
+    .where(eq(juniorThreads.threadId, threadId));
 }

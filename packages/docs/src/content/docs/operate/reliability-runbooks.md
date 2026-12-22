@@ -26,7 +26,7 @@ Question: are messages enqueued and processed successfully?
 Check:
 
 - `event.name:conversation.work.failed`
-- `event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued`
+- `event.name:turn.sweep.requeued`
 - `event.name:conversation.work.dead_lettered`
 - `span.op:[queue.publish,queue.process]`
 

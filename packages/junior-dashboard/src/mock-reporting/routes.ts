@@ -61,6 +61,10 @@ import {
   DEFAULT_NOTIFICATION_SCHEDULE,
   notificationScheduleSchema,
   notificationSettingsSchema,
+  automationLiveActivitySchema,
+  liveActivitySettingsBodySchema,
+  liveActivitySettingsSchema,
+  threadLiveActivitySchema,
   type NotificationSchedule,
   updateThreadBodySchema,
   updateThreadResponseSchema,
@@ -68,6 +72,7 @@ import {
   type ArtifactComments,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
+import { mockHtmlPage } from "./html-page";
 import { errorResponse } from "./errors";
 import { mountMockPeopleRoutes } from "./people-routes";
 import { registerMockCodeChangeSearchRoutes } from "./code-change-search";
@@ -160,7 +165,7 @@ export function readMockNotificationSettings(
   schedule: NotificationSchedule = DEFAULT_NOTIFICATION_SCHEDULE,
 ) {
   return {
-    deviceCount: 0,
+    devices: [],
     schedule,
     timezone: schedule.timezone ?? "America/Los_Angeles",
     timezoneSource: schedule.timezone
@@ -176,6 +181,12 @@ function mockNotificationSettings(schedule: NotificationSchedule) {
   );
 }
 
+const MOCK_LIVE_ACTIVITY_SETTINGS = {
+  available: true,
+  pinnedThreads: false,
+  staleMinutes: 60,
+};
+
 export function createMockReportingApi(): Hono<{
   Variables: JuniorApiVariables;
 }> {
@@ -190,6 +201,43 @@ export function createMockReportingApi(): Hono<{
     );
     if (!parsed.success) return errorResponse("Invalid schedule.", 400);
     return mockNotificationSettings(parsed.data);
+  });
+
+  app.get("/threads/:threadId/live-activity", () =>
+    jsonResponse(threadLiveActivitySchema, { enabled: false, pinned: false }),
+  );
+  app.put("/threads/:threadId/live-activity", async (c) => {
+    const body = automationLiveActivitySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(threadLiveActivitySchema, {
+      enabled: body.data.enabled,
+      pinned: false,
+    });
+  });
+  app.get("/automations/:id/live-activity", () =>
+    jsonResponse(automationLiveActivitySchema, { enabled: false }),
+  );
+  app.put("/automations/:id/live-activity", async (c) => {
+    const body = automationLiveActivitySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(automationLiveActivitySchema, body.data);
+  });
+  app.get("/live-activities/settings", () =>
+    jsonResponse(liveActivitySettingsSchema, MOCK_LIVE_ACTIVITY_SETTINGS),
+  );
+  app.put("/live-activities/settings", async (c) => {
+    const body = liveActivitySettingsBodySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return errorResponse("Invalid request body.", 400);
+    return jsonResponse(liveActivitySettingsSchema, {
+      ...MOCK_LIVE_ACTIVITY_SETTINGS,
+      ...body.data,
+    });
   });
 
   app.get("/code", () =>
@@ -729,6 +777,17 @@ export function createMockReportingApi(): Hono<{
           "content-disposition": 'attachment; filename="README.md"',
           "content-type": "text/markdown",
           "content-length": String(Buffer.byteLength(body)),
+        },
+      });
+    }
+    if (attachmentId === "qa-options-html") {
+      return new Response(mockHtmlPage, {
+        headers: {
+          "cache-control": "private, no-store",
+          "content-disposition":
+            'attachment; filename="empty-state-options.html"',
+          "content-type": "text/html",
+          "content-length": String(mockHtmlPage.byteLength),
         },
       });
     }

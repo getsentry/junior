@@ -37,7 +37,7 @@ import {
   useSteerThreadPendingMessages,
   useStopThreadTurn,
 } from "./queries";
-import { MOBILE_LAYOUT_QUERY } from "../layoutMedia";
+import { isMobileLayout } from "../layoutMedia";
 import { getDashboardAgentName } from "../agentName";
 
 export type ReplyFocusRequest = {
@@ -58,9 +58,9 @@ function ReplyFooter(props: {
   conversation?: ComposerThread | undefined;
   onFocusRequestDone(key: string): void;
   onPinRequest: () => void;
-  pendingAuthorization?:
-    | ThreadPendingMessagesReport["authorization"]
-    | undefined;
+  pendingAuthorizations: NonNullable<
+    ThreadPendingMessagesReport["authorizations"]
+  >;
   pendingGeneratedAtRef: { current: string | undefined };
   pendingMessages: readonly ThreadMailboxMessage[];
   placeholder?: string | undefined;
@@ -107,7 +107,7 @@ function ReplyFooter(props: {
   useEffect(() => {
     if (pendingMessageVersionRef.current === pendingMessageVersion) return;
     pendingMessageVersionRef.current = pendingMessageVersion;
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, [pendingMessageVersion]);
   const committedIds = new Set(props.committedMessageIds);
@@ -299,11 +299,11 @@ function ReplyFooter(props: {
   }, []);
 
   const onMailboxLayoutChange = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
   const onComposerFocus = useCallback(() => {
-    if (!window.matchMedia(MOBILE_LAYOUT_QUERY).matches) return;
+    if (!isMobileLayout()) return;
     onPinRequestRef.current();
   }, []);
 
@@ -316,9 +316,12 @@ function ReplyFooter(props: {
             onOpenTask={props.onOpenTask}
             threadId={props.threadId}
           />
-          {props.pendingAuthorization ? (
-            <PendingAuthorization authorization={props.pendingAuthorization} />
-          ) : null}
+          {props.pendingAuthorizations.map((authorization) => (
+            <PendingAuthorization
+              authorization={authorization}
+              key={authorization.authorizationUrl}
+            />
+          ))}
           <PendingMailboxStack
             authors={props.authors}
             cancelError={cancelError}

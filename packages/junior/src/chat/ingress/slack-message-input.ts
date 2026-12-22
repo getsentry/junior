@@ -30,7 +30,6 @@ import {
   isInboundMessageSaved,
 } from "@/turn-steps/inbound-append";
 import type { AppContext } from "@/app/context-types";
-import { writeThreadTitle } from "@/turn-steps/turn-end-tasks";
 
 export function normalizeMessageSlackThreadId(message: Message): {
   message: Message;
@@ -136,8 +135,7 @@ export async function buildSlackInput(
   };
 }
 
-export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
-  Parameters<typeof writeThreadTitle>[0];
+export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0];
 
 export async function persistSlackMessage(
   app: PersistApp,
@@ -180,7 +178,6 @@ export async function persistSlackMessage(
     isInboundMessageSaved(app, {
       threadId,
       inboundMessageId: inbound.inboundMessageId,
-      messageId: args.message.id,
     });
   let receipt: ProcessingReaction | undefined;
   if ((args.route === "mention" || coreSubscribed) && !(await isSaved())) {
@@ -190,7 +187,7 @@ export async function persistSlackMessage(
       timeoutMs: 1_000,
     });
   }
-  const appended = await appendAndEnqueueInboundMessage(app, {
+  await appendAndEnqueueInboundMessage(app, {
     message: inbound,
     threadStore: args.threadStore,
     slackBotUserId: args.adapter.botUserId,
@@ -202,7 +199,4 @@ export async function persistSlackMessage(
     }
     throw new SlackEventPersistenceError(error, kept);
   });
-  if (appended.answered) {
-    await writeThreadTitle(app, threadId);
-  }
 }

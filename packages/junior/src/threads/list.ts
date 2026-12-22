@@ -40,10 +40,7 @@ import {
   threadRecordColumns,
   threadRecordJoins,
 } from "./record";
-import {
-  threadExecutionStatusSql,
-  threadIsActiveSql,
-} from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import { nestFeedThreads, readFeedThreadRecords } from "./threads";
 import {
   THREAD_FEED_WAITING_LIMIT,
@@ -269,12 +266,9 @@ function annotationMatch(
   );
 }
 
-function shownActivityMinute(
-  executionStatus: SQLWrapper,
-  lastActivityAt: SQLWrapper,
-) {
+function shownActivityMinute(active: SQLWrapper, lastActivityAt: SQLWrapper) {
   return sql`case
-    when ${executionStatus} in ('idle', 'failed')
+    when not ${active}
     then date_trunc('minute', ${lastActivityAt})
   end`;
 }
@@ -344,7 +338,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
       state: rowState(juniorThreads).as("state"),
       title: juniorThreads.title,
       activity: shownActivityMinute(
-        threadExecutionStatusSql(juniorThreads),
+        threadIsActiveSql(juniorThreads),
         juniorThreads.lastActivityAt,
       ).as("activity"),
       assistantSeq:
@@ -667,6 +661,7 @@ export async function readThreadFeedFromSql(
       const summary = threadSummaryFromStoredThread({
         ...(filter ? participantsByRoot.get(thread.threadId) : undefined),
         status: row.status,
+        turnActive: row.turnActive,
         automationTitle: automationTitleByThread.get(thread.threadId),
         conversation: thread,
         access,

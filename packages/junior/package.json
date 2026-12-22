@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.354.0",
+  "version": "0.362.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -70,7 +70,7 @@
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
     "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "tool-annotations:check": "node --test scripts/check-tool-annotations.test.mjs && node scripts/check-tool-annotations.mjs",
     "tool-key-casing:check": "node --test scripts/check-tool-key-casing.test.mjs && node scripts/check-tool-key-casing.mjs",
@@ -90,9 +90,11 @@
     "@hono/zod-validator": "^0.9.0",
     "@logtape/logtape": "^2.1.1",
     "@modelcontextprotocol/sdk": "1.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@neondatabase/serverless": "^1.1.0",
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
+    "@sentry/junior-mcp-gateway": "workspace:*",
     "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/node": "catalog:",
     "@sinclair/typebox": "^0.34.49",
@@ -135,6 +137,7 @@
     "@emnapi/core": "^1.10.0",
     "@emnapi/runtime": "^1.10.0",
     "@hono/node-server": "2.1.3",
+    "@modelcontextprotocol/client": "2.6.0",
     "@sentry/junior-github": "workspace:*",
     "@sentry/junior-linear": "workspace:*",
     "@sentry/junior-notion": "workspace:*",

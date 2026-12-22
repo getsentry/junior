@@ -6,6 +6,7 @@ import type {
   PluginThreadEventValue,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 
 function registeredDefinition(
@@ -76,7 +77,7 @@ export function createPluginThreadEvents(
 export function renderPluginThreadEvent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     content: Record<string, unknown>;

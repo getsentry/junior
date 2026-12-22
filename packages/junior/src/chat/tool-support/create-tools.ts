@@ -54,6 +54,9 @@ import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import { createSlackChannelListMessagesTool } from "@/chat/slack/tools/channel-list-messages";
+import { createOpenCodeChannelTool } from "@/chat/slack/tools/open-code-channel";
+import { createCloseCodeChannelTool } from "@/chat/slack/tools/close-code-channel";
+import { readCodeChannelOrigin } from "@/chat/slack/code-channel/open";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
@@ -62,11 +65,14 @@ import {
   type SlackPostTarget,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
+import type { ToolAttachments } from "@/chat/tool-support/attachments";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
+import { createShowHtmlPageTool } from "@/chat/tools/show-html-page";
+import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
@@ -421,6 +427,24 @@ const STATIC_TOOL_BINDERS = {
     }),
   slackChannelJoin: (run) =>
     createSlackChannelJoinTool(run.context.app, slackOf(run)),
+  openCodeChannel: (run) => {
+    const origin = readCodeChannelOrigin(run.context.source);
+    const { messageAgent, threadId, turnId } = run.context;
+    return origin && messageAgent && turnId && isPublic(run)
+      ? createOpenCodeChannelTool(run.context.app, {
+          threadId,
+          messageAgent,
+          origin,
+          turnId,
+        })
+      : undefined;
+  },
+  closeCodeChannel: (run) =>
+    isPublic(run)
+      ? createCloseCodeChannelTool(run.context.app, {
+          threadId: run.context.threadId,
+        })
+      : undefined,
   searchConversationMessages: (run) =>
     isPublic(run)
       ? createSlackThreadMessageSearchTool(
@@ -492,6 +516,14 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.noReply
       ? undefined
       : "An agent's Turn reports to its parent with its final text.",
+  openCodeChannel: (turnTools) =>
+    turnTools.postsToLocation
+      ? undefined
+      : "Only a Turn that posts to its Location can open a code channel.",
+  closeCodeChannel: (turnTools) =>
+    turnTools.postsToLocation
+      ? undefined
+      : "Only a Turn that posts to its Location can close a code channel.",
   saveUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
@@ -570,6 +602,16 @@ function attachmentStore(run: ToolRun) {
     : undefined;
 }
 
+function toolAttachments(run: ToolRun): ToolAttachments | undefined {
+  const attachments = attachmentStore(run);
+  return attachments && run.slack
+    ? {
+        ...attachments,
+        readAttachmentSource: slackAttachmentSourceReader(run.context.app),
+      }
+    : attachments;
+}
+
 const RUN_BUILT_TOOL_BUILDERS = {
   loadSkill: (run) =>
     createLoadSkillTool(run.context.app, run.availableSkills, {
@@ -621,6 +663,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           run.context.workspace,
           run.context.supportsImageInput,
           run.hooks.toolOverrides?.viewImage,
+          toolAttachments(run),
         )
       : undefined,
   imageGenerate: (run) =>
@@ -648,18 +691,24 @@ const RUN_BUILT_TOOL_BUILDERS = {
       attachments,
     );
   },
-  loadAttachment: (run) => {
+  showHtmlPage: (run) => {
     const attachments = attachmentStore(run);
+    if (!attachments) return undefined;
+    const post = run.slack?.post;
+    return createShowHtmlPageTool(
+      run.context.app,
+      run.state,
+      attachments,
+      post && resolveChannelCapabilities(post.locationChannelId).canSendFiles
+        ? slackFileDelivery(run.context.app, post, run.context.threadId, true)
+        : undefined,
+    );
+  },
+  loadAttachment: (run) => {
+    const attachments = toolAttachments(run);
     return attachments
       ? createLoadAttachmentTool({
           ...attachments,
-          ...(run.slack
-            ? {
-                readAttachmentSource: slackAttachmentSourceReader(
-                  run.context.app,
-                ),
-              }
-            : undefined),
           workspace: run.context.workspace,
         })
       : undefined;
@@ -700,22 +749,16 @@ const RUN_BUILT_TOOL_BUILDERS = {
         })
       : undefined,
   transcribeAudio: (run) => {
-    const storage = run.context.attachmentStorage;
-    const createDownloadUrl = storage?.createDownloadUrl?.bind(storage);
-    return storage && createDownloadUrl
+    const attachments = toolAttachments(run);
+    const createDownloadUrl = attachments?.storage.createDownloadUrl?.bind(
+      attachments.storage,
+    );
+    return attachments && createDownloadUrl
       ? createTranscribeAudioTool(run.context.app, {
-          threadId: run.context.threadId,
-          db: run.context.app.sql,
+          ...attachments,
           modelCost: run.modelCost,
           modelId: run.context.app.config.bot.transcriptionModelId,
-          ...(run.slack
-            ? {
-                readAttachmentSource: slackAttachmentSourceReader(
-                  run.context.app,
-                ),
-              }
-            : undefined),
-          storage: { ...storage, createDownloadUrl },
+          storage: { ...attachments.storage, createDownloadUrl },
           workspace: run.context.workspace,
         })
       : undefined;

@@ -180,7 +180,7 @@ function projectEventPage(
 async function projectThreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     canExposePayload: boolean;
@@ -273,7 +273,7 @@ async function projectThreadEvents(
 async function scanThreadEventPage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     afterSeq?: number | SQL;
@@ -349,7 +349,7 @@ async function scanThreadEventPage(
 export async function readThreadEventPage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     beforeSeq?: number | undefined;
@@ -389,7 +389,7 @@ export async function readThreadEventPage(
 export async function readThreadEventPageAround(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     canExposePayload: boolean;
@@ -430,7 +430,7 @@ export async function readThreadEventPageAround(
 export async function readThreadEventPageAfter(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     afterSeq: number;
@@ -452,6 +452,21 @@ export async function readThreadEventPageAfter(
     ...(projected.length > events.length
       ? { nextSeq: events.at(-1)!.seq }
       : undefined),
+  };
+}
+
+export function cutThreadEventPage<Item extends { seq: number }>(
+  page: { events: readonly ThreadReportEvent[]; nextSeq?: number },
+  afterSeq: number,
+  items: readonly Item[],
+  limit: number,
+): { items: Item[]; seq: number; hasMore: boolean } {
+  const sent = items.slice(0, limit);
+  const cut = items.length > sent.length;
+  return {
+    items: sent,
+    seq: cut ? sent.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    hasMore: cut || page.nextSeq !== undefined,
   };
 }
 

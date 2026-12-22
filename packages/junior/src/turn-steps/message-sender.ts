@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import type { EngineContext } from "@/core/engine-context";
-import { findTurnInputs } from "@/core/turn/inbox";
+import { findInputsReadBefore } from "@/core/turn/inbox";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 
@@ -27,10 +27,10 @@ const turnIdSchema = z.uuid();
 
 export async function turnAgentUpdateSenders(
   { executor }: Pick<EngineContext, "executor">,
-  turnId: string,
+  { turnId, seq }: { turnId: string; seq: number },
 ): Promise<InboundMessageSender[]> {
   if (!turnIdSchema.safeParse(turnId).success) return [];
-  const inputs = await findTurnInputs({ executor }, turnId);
+  const inputs = await findInputsReadBefore({ executor }, { turnId, seq });
   return inputs.flatMap(({ payload, source }) => {
     const update = turnInputPayloadSchema.parse(payload).agentUpdate;
     const parsed = inputSource(source);

@@ -17,12 +17,17 @@ import {
 import {
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   mentionedPeopleRegistration,
+  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/mentioned-people/registration";
 import {
   NOTIFICATIONS_REGISTRATION_NAME,
   notificationsTaskRegistration,
 } from "@/chat/notifications/task";
-import { readWebPushConfig } from "@/chat/notifications/web-push";
+import { readPushConfig } from "@/chat/notifications/push";
+import {
+  LIVE_ACTIVITIES_REGISTRATION_NAME,
+  liveActivitiesRegistration,
+} from "@/live-activities/registration";
 import {
   RELATED_THREADS_REGISTRATION_NAME,
   relatedThreadsRegistration,
@@ -31,12 +36,14 @@ import {
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   spaceInstructionsRegistration,
 } from "@/spaces/registration";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { todosRegistration } from "@/chat/todos/registration";
 import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
 
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   BASH_WAITS_REGISTRATION_NAME,
   EVENT_SEARCH_REGISTRATION_NAME,
+  LIVE_ACTIVITIES_REGISTRATION_NAME,
   MEMORY_REGISTRATION_NAME,
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   NOTIFICATIONS_REGISTRATION_NAME,
@@ -60,7 +67,7 @@ export function apiRoutePrefix(name: string): string {
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): PluginRegistration[] {
   return [
@@ -73,6 +80,7 @@ export function coreRegistrations(
     relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(app.apns ? [liveActivitiesRegistration(app)] : []),
   ];
 }

@@ -1,34 +1,21 @@
 import path from "node:path";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Destination, Source } from "@sentry/junior-plugin-api";
 import {
   getMcpAuthSession,
   getMcpStoredOAuthCredentials,
   putMcpAuthSession,
   putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
-import {
-  McpAuthorizationRequiredError,
-  PluginMcpClient,
-} from "@/chat/mcp/client";
-import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
-import { persistThreadRuntimeState } from "@/chat/runtime/thread-state";
-import { coerceThreadState } from "@/chat/state/thread";
 import { GET } from "@/handlers/mcp-oauth-callback";
 import {
   createWaitUntilCollector,
   type WaitUntilCollector,
 } from "../../fixtures/wait-until";
-import type { AppContext } from "@/app/context";
 import { useAppContext } from "../../fixtures/app-context";
+import { signInBrowserCookie } from "../../fixtures/oauth-gateway";
 import { useDatabase } from "../../fixtures/sql";
-import {
-  EVAL_MCP_AUTH_ORIGIN,
-  EVAL_MCP_AUTH_PROVIDER as PROVIDER,
-} from "../../msw/handlers/eval-mcp-auth";
-import { mswServer } from "../../msw/server";
+import { EVAL_MCP_AUTH_PROVIDER as PROVIDER } from "../../msw/handlers/eval-mcp-auth";
 
 useDatabase();
 
@@ -42,46 +29,30 @@ const testApp = useAppContext({
 });
 
 const SLACK_THREAD_ID = "slack:C123:1700000000.001";
-const TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 
 let waitUntil: WaitUntilCollector;
 
 async function callback(
   query: string,
-  app: AppContext = testApp(),
+  { openedLink = true } = {},
 ): Promise<Response> {
+  const app = testApp();
+  const state = new URLSearchParams(query).get("state");
+  const cookie =
+    state && openedLink ? await signInBrowserCookie(app, state) : "";
   return await GET(
     app,
     new Request(
       `https://junior.example.com/api/oauth/callback/mcp/${PROVIDER}?${query}`,
-      { method: "GET" },
+      { headers: { cookie } },
     ),
     PROVIDER,
     {
-      botName: testApp().config.bot.name,
+      botName: app.config.bot.name,
+      callback: "gateway",
       engineCtx: createEngineContext(app),
     },
   );
-}
-
-async function waitForSignIn(args: {
-  threadId: string;
-  authSessionId: string;
-  actorId?: string;
-  sessionId?: string;
-}): Promise<void> {
-  const thread = coerceThreadState({});
-  thread.processing.pendingAuth = {
-    authSessionId: args.authSessionId,
-    kind: "mcp",
-    provider: PROVIDER,
-    actorId: args.actorId ?? "U123",
-    sessionId: args.sessionId ?? "turn-1",
-    linkSentAtMs: 1,
-  };
-  await persistThreadRuntimeState(testApp(), args.threadId, {
-    conversation: thread,
-  });
 }
 
 async function putSlackAuthSession(authSessionId: string): Promise<void> {
@@ -98,42 +69,6 @@ async function putSlackAuthSession(authSessionId: string): Promise<void> {
     createdAtMs: 1,
     updatedAtMs: 1,
   });
-}
-
-async function approveSignIn(session: {
-  threadId: string;
-  userId?: string;
-  destination?: Destination;
-  source?: Source;
-  channelId?: string;
-  threadTs?: string;
-}): Promise<{ state: string; query: string }> {
-  const plugin = testApp().catalog.getDefinition(PROVIDER);
-  if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
-  const authProvider = await createMcpOAuthClientProvider(testApp(), {
-    provider: PROVIDER,
-    sessionId: "turn-1",
-    userId: "U123",
-    userMessage: "use MCP",
-    ...session,
-  });
-  const client = new PluginMcpClient(testApp(), plugin, { authProvider });
-  try {
-    await expect(client.listTools()).rejects.toBeInstanceOf(
-      McpAuthorizationRequiredError,
-    );
-  } finally {
-    await client.close();
-  }
-  const authSession = await getMcpAuthSession(
-    testApp(),
-    authProvider.authSessionId,
-  );
-  const approval = await fetch(authSession?.authorizationUrl ?? "", {
-    redirect: "manual",
-  });
-  const query = new URL(approval.headers.get("location") ?? "").searchParams;
-  return { state: authProvider.authSessionId, query: query.toString() };
 }
 
 describe("mcp oauth callback handler", () => {
@@ -174,11 +109,6 @@ describe("mcp oauth callback handler", () => {
       tokens: { access_token: "live-token", token_type: "Bearer" },
     };
     await putSlackAuthSession("state-123");
-    await waitForSignIn({
-      threadId: SLACK_THREAD_ID,
-      authSessionId: "state-newer",
-      sessionId: "turn-2",
-    });
     await putMcpStoredOAuthCredentials(
       testApp(),
       "U123",
@@ -198,10 +128,6 @@ describe("mcp oauth callback handler", () => {
 
   it("expires callbacks that do not match the current pending attempt", async () => {
     await putSlackAuthSession("state-123");
-    await waitForSignIn({
-      threadId: SLACK_THREAD_ID,
-      authSessionId: "newer-state",
-    });
 
     const response = await callback("code=auth-code&state=state-123");
 
@@ -212,31 +138,19 @@ describe("mcp oauth callback handler", () => {
     expect(await getMcpAuthSession(testApp(), "state-123")).toBeUndefined();
   });
 
-  it("rechecks the exact attempt inside shared credential mutations", async () => {
-    const signIn = await approveSignIn({
-      threadId: SLACK_THREAD_ID,
-      channelId: "C123",
-      threadTs: "1700000000.001",
-    });
-    await waitForSignIn({
-      threadId: SLACK_THREAD_ID,
-      authSessionId: signIn.state,
-    });
-    mswServer.use(
-      http.post(TOKEN_ENDPOINT, async () => {
-        await waitForSignIn({
-          threadId: SLACK_THREAD_ID,
-          authSessionId: "newer-state",
-        });
-      }),
-    );
+  it.each([
+    "code=auth-code&state=state-123",
+    "error=access_denied&state=state-123",
+  ])("refuses a browser that did not open the link: %s", async (query) => {
+    await putSlackAuthSession("state-123");
 
-    const response = await callback(signIn.query);
+    const response = await callback(query, { openedLink: false });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Not started in this browser");
+    expect(await getMcpAuthSession(testApp(), "state-123")).toBeDefined();
     expect(
-      (await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER))?.tokens,
+      await getMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER),
     ).toBeUndefined();
-    expect(await getMcpAuthSession(testApp(), signIn.state)).toBeUndefined();
   });
 });

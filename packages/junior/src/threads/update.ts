@@ -8,6 +8,7 @@ import { setThreadSpaceForViewer } from "./space";
 export async function updateThread(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "slackAdapter"

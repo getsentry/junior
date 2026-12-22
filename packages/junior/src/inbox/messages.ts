@@ -3,10 +3,10 @@ import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
+import { webActorFromUser } from "@/chat/actor";
 import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
@@ -165,6 +165,7 @@ async function recordInboxItemChange(
     });
   }
   const { authorIdentityId } = args;
+  const record = inboxItemChangeRecord(args.item, change);
   await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `message:${messageId}`,
@@ -183,7 +184,7 @@ async function recordInboxItemChange(
               : undefined),
           },
           replied: false,
-          reviewItemChanges: [inboxItemChangeRecord(args.item, change)],
+          ...(record ? { reviewItemChanges: [record] } : undefined),
         },
       },
     },
@@ -244,8 +245,10 @@ async function sendOne(
       return;
     }
   }
+  const requesterIdentityId = await args.authorIdentityId();
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(requesterIdentityId ? { requesterIdentityId } : undefined),
     event: {
       eventKey: key,
       eventType: `inbox_item.${args.change.kind}`,

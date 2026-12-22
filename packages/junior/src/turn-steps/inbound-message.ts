@@ -75,5 +75,4 @@ export type InboundMessageClaim = Pick<
 
 export interface AppendInboundMessageResult {
   status: "appended" | "duplicate";
-  answered: boolean;
 }

@@ -143,10 +143,12 @@ export async function startLocalOAuthCallbackServer(
       const response = mcpMatch
         ? await handleMcpOAuthCallback(app, request, provider, {
             botName,
+            callback: "loopback",
             engineCtx: options.engineCtx,
           })
         : await handlePluginOAuthCallback(app, request, provider, waitUntil, {
             botName,
+            callback: "loopback",
             catalog: app.catalog,
             engineCtx: options.engineCtx,
           });

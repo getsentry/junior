@@ -159,6 +159,29 @@ describe("skills", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("model-prompt:capability-sections-after-cold-cache", () => {
+    it("gives a Turn after the prompt cache goes cold the sections that a new Thread gets", async () => {
+      const fixture = await createEngineFixture({ skills: SKILLS });
+      fixture.model.reply("One.", "Two.", "Three.");
+      await fixture.mention({ text: "First.", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.deploySkill(TRIAGE);
+      await fixture.advanceTime(10 * 60);
+      await fixture.mention({
+        text: "Second.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({ text: "New Thread.", ts: "1712346.000100" });
+      await fixture.drain();
+      const [first, cold, fresh] = fixture.model.agentPrompts();
+
+      expect(first!.system).not.toContain("- triage: ");
+      expect(cold!.system).toBe(fresh!.system);
+    });
+  });
+
   describe("tools-guardian:skill-added-by-deploy", () => {
     it("loads a skill that a deploy added after the first Turn", async () => {
       const { loaded } = await deployBetweenTurns();

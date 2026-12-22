@@ -31,7 +31,10 @@ export function logTurnStarted(
   const messageTs = source.kind === "slack" ? source.messageTs : undefined;
   logInfo("agent.turn.started", {
     "app.message.id":
-      payload.compat__messageId ?? messageTs ?? requester.idempotencyKey,
+      payload.message?.messageId ??
+      payload.compat__messageId ??
+      messageTs ??
+      requester.idempotencyKey,
     ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
   });
 }
@@ -47,7 +50,6 @@ export async function logTurnEnded(
   const base = {
     "gen_ai.conversation.id": report.threadId,
     "app.turn.id": report.turnId,
-    "app.turn.engine": "core",
   };
   const { history, counts } = await load();
   logMessageGenerated(base, history, counts);
@@ -122,7 +124,6 @@ export async function logMissingAnswer(
     logWarn("agent.turn.answer.missing", {
       "gen_ai.conversation.id": report.threadId,
       "app.turn.id": report.turnId,
-      "app.turn.engine": "core",
     });
   }
 }
@@ -163,7 +164,6 @@ export async function logDeadLetteredInputs(
     logWarn("conversation.work.dead_lettered", {
       "gen_ai.conversation.id": report.threadId,
       "app.turn.id": report.turnId,
-      "app.turn.engine": "core",
       "app.conversation.source": inputSource(input.source).kind,
       "app.inbound.attempt_count": turn?.attempts ?? 0,
       "app.inbound.message_id": input.id,

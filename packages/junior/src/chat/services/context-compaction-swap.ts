@@ -237,7 +237,7 @@ async function swapPreparedCompaction(
 export async function swapPreparedCompactionOnIdle(args: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   threadId: string;
   modelId: string;

@@ -176,7 +176,11 @@ export function ServiceAccountsSection(props: {
                   {statusText(account)}
                 </p>
                 <p className="mt-1 mb-0 break-words font-mono text-xs text-dashboard-text-faint">
-                  {[...account.tools, ...account.operations].join(", ")}
+                  {[
+                    ...(account.readOnlyTools ? ["read-only tools"] : []),
+                    ...account.tools,
+                    ...account.operations,
+                  ].join(", ")}
                 </p>
               </div>
               {account.connected ? (

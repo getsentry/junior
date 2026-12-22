@@ -3,6 +3,7 @@ import type {
   PromptMessage,
 } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
 import { parentTodosField } from "./parent-agent";
 import {
@@ -38,7 +39,10 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
 }
 
 export function todosRegistration(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
 ): PluginRegistration {
   return {
     manifest: {

@@ -61,7 +61,7 @@ export async function insertLegacyThread(
       thread.createdAt,
       thread.lastActivityAt,
       thread.updatedAt,
-      thread.executionStatus,
+      "idle",
       thread.rootThreadId ?? thread.threadId,
     ],
   );

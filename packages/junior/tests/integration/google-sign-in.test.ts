@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
-import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
+import {
+  GOOGLE_RETRY_URL as RETRY_URL,
+  GOOGLE_SIGN_IN_BASE_URL as BASE_URL,
+  googleIdToken,
+  signInWithGoogle as signIn,
+  startGoogleSignIn as startSignIn,
+  useGoogleAccount,
+  useGoogleIdToken,
+} from "../fixtures/google-sign-in";
 
 const testApp = useAppContext();
-
-const BASE_URL = "https://junior.example.com";
-const RETRY_URL = `${BASE_URL}/auth/login?next=%2Fconversations`;
 
 function createAuth(allowedDomains: string[]) {
   return createSignInAuth(testApp(), {
@@ -23,69 +27,6 @@ function createAuth(allowedDomains: string[]) {
     sessionMaxAgeSeconds: 8 * 60 * 60,
     trustedOrigins: [],
   });
-}
-
-function useGoogleIdToken(idToken: string) {
-  mswServer.use(
-    http.post("https://oauth2.googleapis.com/token", () =>
-      HttpResponse.json({ id_token: idToken }),
-    ),
-  );
-}
-
-type GoogleTestClaims = { email: string; hd?: string; picture?: string };
-
-function googleIdToken(claims: GoogleTestClaims): string {
-  const payload = Buffer.from(
-    JSON.stringify({
-      aud: "google-client",
-      email_verified: true,
-      iss: "https://accounts.google.com",
-      sub: `google-${claims.email}`,
-      ...claims,
-    }),
-  ).toString("base64url");
-  return `e30.${payload}.sig`;
-}
-
-function useGoogleAccount(claims: GoogleTestClaims) {
-  useGoogleIdToken(googleIdToken(claims));
-}
-
-function cookieHeader(response: Response): string {
-  return response.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
-}
-
-async function startSignIn(auth: ReturnType<typeof createAuth>) {
-  const started = await auth.signInWithGoogle(
-    new Request(`${BASE_URL}/auth/login`),
-    `${BASE_URL}/`,
-    RETRY_URL,
-  );
-  return { google: new URL(started.headers.get("location")!), started };
-}
-
-async function signIn(
-  auth: ReturnType<typeof createAuth>,
-  otherTab?: Response,
-) {
-  const { google, started: thisTab } = await startSignIn(auth);
-  const started = otherTab ?? thisTab;
-  const callback = new URL(`${BASE_URL}/api/auth/callback/google`);
-  callback.searchParams.set("state", google.searchParams.get("state")!);
-  callback.searchParams.set("code", "google-code");
-  const response = await auth.handler(
-    new Request(callback, { headers: { cookie: cookieHeader(started) } }),
-  );
-  return {
-    location: response.headers.get("location") ?? "",
-    session: new Request(`${BASE_URL}/`, {
-      headers: { cookie: cookieHeader(response) },
-    }),
-  };
 }
 
 describe("Google sign-in", () => {

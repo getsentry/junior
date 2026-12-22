@@ -59,6 +59,7 @@ export const ANNOTATION_SUBJECT_KINDS = {
   artifact: "artifact",
   artifactPreview: "artifact_preview",
   automation: INBOX_SUBJECT_KINDS.automation,
+  htmlPage: "html_page",
   link: "link",
 } as const;
 

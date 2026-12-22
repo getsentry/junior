@@ -9,7 +9,7 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai/compat";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 
 export type AgentRequestStreamFn = (
   model: Model<Api>,
@@ -61,7 +61,7 @@ export function withAgentRequest(
     base(
       model,
       {
-        ...foldLeadingSystemMessages(
+        ...foldCurrentSystemMessage(
           request.systemPrompt,
           readAgentHistory(context.messages),
         ),

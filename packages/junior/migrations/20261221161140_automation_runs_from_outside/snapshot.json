@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4180980a-ecd5-4e0c-a386-edd75dd0a8d4",
+  "prevIds": ["a34609fa-fd0f-446d-abe5-03421c021dfd"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_automation_runs",
+        "from_outside"
+      ],
+      "writes": [
+        "s|col|public.junior_automation_runs.from_outside",
+        "n|col|public.junior_automation_runs.from_outside",
+        "e|col|public.junior_automation_runs.from_outside"
+      ],
+      "reads": ["n|tbl|public.junior_automation_runs", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_automation_runs",
+        "name": "from_outside",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

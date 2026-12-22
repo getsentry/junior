@@ -8,27 +8,15 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import { logInfo, logWarn } from "@/chat/logging";
+import { logInfo } from "@/chat/logging";
 import { pluginEnvValue } from "@/chat/plugins/plugin-env";
-import {
-  getSlackClient,
-  isDmChannel,
-  withSlackRetries,
-} from "@/chat/slack/client";
-import {
-  postSlackEphemeralMessage,
-  // ast-grep-ignore: no-raw-slack-turn-post -- private auth link, ephemeral or DM, not Turn output
-  postSlackMessage,
-} from "@/chat/slack/outbound";
 import type {
   OAuthAuthorization,
   OAuthAuthorizationRequest,
+  PrivateDeliveryResult,
 } from "@/chat/oauth-authorization";
-import { buildSlackOAuthAuthorizationMessage } from "@/chat/slack/oauth-authorization-message";
-import type { KnownBlock } from "@slack/types";
+import { createOAuthGatewayLink } from "@/chat/oauth-gateway";
 import * as z from "zod";
-
-type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 
 type OAuthStatePayload = {
   userId: string;
@@ -57,7 +45,7 @@ type OAuthFlowInput = {
   resumeThreadId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string;
-  authorization?: OAuthAuthorization | undefined;
+  authorization: OAuthAuthorization;
   coreTurn?: CoreTurnLink | undefined;
 };
 
@@ -100,105 +88,33 @@ export function formatProviderLabel(
   return displayName;
 }
 
-export async function deliverPrivateMessage(
-  app: Pick<AppContext, "config">,
-  input: {
-    channelId?: string | undefined;
-    threadTs?: string | undefined;
-    userId: string;
-    text: string;
-    blocks?: KnownBlock[];
-  },
-): Promise<PrivateDeliveryResult> {
-  let client: ReturnType<typeof getSlackClient>;
-  try {
-    client = getSlackClient(app);
-  } catch {
-    logWarn("oauth.private_delivery.skipped", {
-      "app.reason": "missing_bot_token",
-    });
-    return false;
-  }
-
-  if (input.channelId) {
-    try {
-      if (isDmChannel(input.channelId)) {
-        // ast-grep-ignore: no-raw-slack-turn-post -- private auth link, ephemeral or DM, not Turn output
-        await postSlackMessage(app, {
-          channelId: input.channelId,
-          text: input.text,
-          blocks: input.blocks,
-          threadTs: input.threadTs,
-        });
-      } else {
-        await postSlackEphemeralMessage(app, {
-          channelId: input.channelId,
-          userId: input.userId,
-          text: input.text,
-          blocks: input.blocks,
-          threadTs: input.threadTs,
-        });
-      }
-      return "in_context";
-    } catch (error) {
-      logWarn("oauth.private_delivery.failed", {
-        "app.slack.error":
-          error instanceof Error ? error.message : String(error),
-        "app.slack.channel": input.channelId,
-      });
-    }
-  }
-
-  try {
-    const dmChannelId = (
-      await withSlackRetries(
-        () => client.conversations.open({ users: input.userId }),
-        3,
-        {
-          action: "conversations.open",
-          spanAttributes: { "app.slack.user_id": input.userId },
-        },
-      )
-    ).channel?.id;
-    if (!dmChannelId) {
-      logWarn("oauth.dm.fallback.failed", { "app.reason": "no_dm_channel_id" });
-      return false;
-    }
-
-    // ast-grep-ignore: no-raw-slack-turn-post -- private auth link, ephemeral or DM, not Turn output
-    await postSlackMessage(app, {
-      channelId: dmChannelId,
-      text: input.text,
-      blocks: input.blocks,
-    });
-    return "fallback_dm";
-  } catch (error) {
-    logWarn("oauth.dm.fallback.failed", {
-      "app.slack.error": error instanceof Error ? error.message : String(error),
-    });
-    return false;
-  }
-}
-
 export async function deliverOAuthAuthorization(
-  app: Pick<AppContext, "config">,
-  request: OAuthAuthorizationRequest,
+  app: Pick<AppContext, "config" | "state">,
+  providerRequest: OAuthAuthorizationRequest,
   input: {
-    authorization?: OAuthAuthorization | undefined;
-    channelId?: string | undefined;
-    threadTs?: string | undefined;
+    authorization: OAuthAuthorization;
+    kind: "mcp" | "plugin";
+    provider: string;
+    state: string;
     userId: string;
   },
 ): Promise<PrivateDeliveryResult> {
-  if (input.authorization) {
-    await input.authorization.deliver(request);
-    return "in_context";
-  }
-  return await deliverPrivateMessage(app, {
-    channelId: input.channelId,
-    threadTs: input.threadTs,
-    userId: input.userId,
-    ...buildSlackOAuthAuthorizationMessage(request),
+  const request =
+    input.authorization.callback === "loopback"
+      ? providerRequest
+      : {
+          ...providerRequest,
+          authorizationUrl: await createOAuthGatewayLink(app, {
+            authorizationUrl: providerRequest.authorizationUrl,
+            credentialUserId: input.userId,
+            expiresInMs: providerRequest.expiresInMs,
+            provider: input.provider,
+            state: input.state,
+          }),
+        };
+  return await input.authorization.deliver(request, {
+    kind: input.kind,
+    provider: input.provider,
   });
 }
 
@@ -234,7 +150,7 @@ export async function startOAuthFlow(
     };
   }
 
-  const state = input.authorization
+  const state = input.authorization.createState
     ? await input.authorization.createState()
     : randomBytes(32).toString("hex");
   const requestedScope = input.scope ?? providerConfig.scope;
@@ -297,8 +213,9 @@ export async function startOAuthFlow(
     ok: true,
     delivery: await deliverOAuthAuthorization(app, authorizationRequest, {
       authorization: input.authorization,
-      channelId: input.channelId,
-      threadTs: input.threadTs,
+      kind: "plugin",
+      provider,
+      state,
       userId: input.actorId,
     }),
   };

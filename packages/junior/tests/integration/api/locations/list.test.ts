@@ -147,7 +147,6 @@ describe("locations API", () => {
         { threadId: "slack:C1:retried" },
         {
           threadId: "slack:C1:retried-child",
-          executionStatus: "failed",
           parentThreadId: "slack:C1:retried",
           rootThreadId: "slack:C1:retried",
         },

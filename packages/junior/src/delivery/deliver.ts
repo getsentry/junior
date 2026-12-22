@@ -14,12 +14,10 @@ import {
   answerDestinations,
   runAnswerReplyText,
 } from "@/turn-steps/run-answer";
-import {
-  compat__bindReplySlackThread,
-  compat__failureNoticeText,
-  compat__writeReplySettled,
-  compat__writeTurnEnded,
-} from "@/delivery/compat__turn-ended";
+import { writeSettledReplyMessage } from "@/delivery/reply-messages";
+import { bindSlackReplyThread } from "@/delivery/slack-thread-binding";
+import { writeTurnEnded } from "@/delivery/turn-end";
+import { noticeText } from "@/delivery/turn-notices";
 import { deliverToThread, type ThreadWake } from "@/delivery/thread";
 import {
   threadDestinationSchema,
@@ -249,7 +247,7 @@ async function deliverStream(
   }
   for (const turnId of settledTurnIds) {
     // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
-    await compat__writeTurnEnded(
+    await writeTurnEnded(
       { executor, state },
       { threadId: stream.threadId, turnId },
       botName,
@@ -389,18 +387,18 @@ async function sendNextRow(
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
-  const noticeText = event
-    ? (compat__failureNoticeText(event) ?? replyFailedNoticeText(app, event))
+  const notice = event
+    ? (noticeText(event) ?? replyFailedNoticeText(app, event))
     : undefined;
   const text =
-    noticeText ??
+    notice ??
     (event ? (replyText(event) ?? runAnswerReplyText(event)) : undefined);
   if (!text) {
     return markFailed("The event is not a reply");
   }
   const writeSettled = async (createdAtMs: number) => {
-    if (noticeText === undefined) {
-      await compat__writeReplySettled(
+    if (notice === undefined) {
+      await writeSettledReplyMessage(
         { executor, state },
         {
           botName,
@@ -420,9 +418,7 @@ async function sendNextRow(
       destination,
       text,
       turnId: row.turnId,
-      ...(noticeText === undefined
-        ? { replyEventSeq: row.eventSeq }
-        : undefined),
+      ...(notice === undefined ? { replyEventSeq: row.eventSeq } : undefined),
     });
   } catch (error) {
     const attempts = row.attempts + 1;
@@ -458,7 +454,7 @@ async function sendNextRow(
         updatedAt: new Date(),
       })
       .where(eq(juniorTurnOutbox.id, row.id));
-    if (noticeText === undefined) {
+    if (notice === undefined) {
       await recordReplyFailed(
         { executor, state },
         {
@@ -488,28 +484,17 @@ async function sendNextRow(
       providerMessageId: result.providerMessageId ?? null,
     })
     .where(eq(juniorTurnOutbox.id, row.id));
-  try {
-    await persistWithRetry(() =>
-      executor.transaction(async () => {
-        if (result.providerThreadId) {
-          await compat__bindReplySlackThread(
-            { executor, state },
-            {
-              threadId,
-              destination,
-              providerThreadId: result.providerThreadId,
-            },
-          );
-        }
-        await writeSettled(now.getTime());
-      }),
-    );
-  } catch (error) {
-    logException(error, "turn.delivery.settle_failed", {
-      "app.turn.id": row.turnId,
-      "gen_ai.conversation.id": threadId,
-    });
-  }
+  await persistWithRetry(() =>
+    executor.transaction(async () => {
+      if (result.providerThreadId) {
+        await bindSlackReplyThread(
+          { executor, state },
+          { threadId, destination, providerThreadId: result.providerThreadId },
+        );
+      }
+      await writeSettled(now.getTime());
+    }),
+  );
   return { kind: "settled", turnId: row.turnId };
 }
 

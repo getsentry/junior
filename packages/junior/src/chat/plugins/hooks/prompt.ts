@@ -18,7 +18,9 @@ import {
 } from "@/chat/plugins/prompt";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import * as z from "zod";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { invocationPluginContext, safeErrorMessage } from "./context";
 
 const PLUGIN_PROMPT_CONTEXT_MAX_BYTES = 8_000;
@@ -166,7 +168,7 @@ function missingContextNote(
 export async function getPluginUserPromptContributions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     context: Pick<

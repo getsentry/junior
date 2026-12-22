@@ -414,7 +414,8 @@ describe("Turn continuation", { timeout: 60_000 }, () => {
       ).toEqual({
         turnId: expect.any(String),
         eventId: expect.any(String),
-        failureCode: "agent_run_failed",
+        failureCode: "attempts_exhausted",
+        failureReason: "time_limit",
       });
     });
   });

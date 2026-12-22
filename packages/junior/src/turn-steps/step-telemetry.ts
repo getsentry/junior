@@ -44,9 +44,9 @@ import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { isTopLevel } from "@/threads/kind-behavior";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
-import { compat__turnFailureLabels } from "./compat__turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { inputSource } from "./input-source";
-import { modelFailureAttributes } from "./model-spans";
+import { modelFailureAttributes } from "./model-telemetry";
 import { findTurnRequester, type TurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
@@ -86,7 +86,7 @@ export function inThreadLogContext<
   handler: (message: M, ...args: A) => Promise<void>,
 ): (message: M, ...args: A) => Promise<void> {
   return (message, ...args) =>
-    withLogContext({ threadId: message.threadId, turnEngine: "core" }, () => {
+    withLogContext({ threadId: message.threadId }, () => {
       Sentry.getCurrentScope().setConversationId(message.threadId);
       return handler(message, ...args);
     });
@@ -192,7 +192,6 @@ export function stepTelemetry(
         threadId: turn.threadId,
         rootThreadId: root,
         turnId: turn.turnId,
-        turnEngine: "core",
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
         assistantUserName: bot.name,
@@ -304,7 +303,7 @@ export function reportStepFailure(
       );
     }
     case "host_failed": {
-      const failure = compat__turnFailureLabels(report.error.failure);
+      const failure = turnFailureLabels(report.error.failure);
       return logException(report.error, "agent.turn.execution.failed", {
         "app.ai.execution_failure_reason": failure.failureCode,
         ...(failure.failureReason

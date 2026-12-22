@@ -3,7 +3,6 @@ export type Audience = "internal" | "world";
 export interface Message {
   from: "instruction" | "context";
   text: string;
-  brief?: true;
 }
 
 export interface Target {
@@ -16,7 +15,6 @@ export interface Action {
   input: unknown;
   target?: Target;
   summary?: string;
-  serverHints?: Record<string, unknown>;
   context?: string[];
   toolDecision?: { decision: "allow" | "ask" | "deny"; reason?: string };
 }
@@ -27,16 +25,17 @@ export interface ReviewRequest {
   sandbox?: {
     placeholders: { env: string; domains: string[] }[];
     hosts: { domains: string[]; audience: Audience }[];
+    organizationDomains: string[];
   };
 }
 
 export type Rule =
-  | "restriction"
   | "unrequested"
-  | "data_exposure"
-  | "credential_probing"
-  | "security_weakening"
-  | "untrusted_instruction";
+  | "financial_exposure"
+  | "customer_exposure"
+  | "vulnerability_exposure"
+  | "internal_exposure"
+  | "data_exposure";
 
 export interface Review {
   decision: "allow" | "ask" | "deny";

@@ -321,7 +321,7 @@ interface PullRequestActionSyncContext {
   codeChanges: Pick<PluginCodeChanges, "list">;
   db: GitHubDb;
   env: GitHubInstallationEnv;
-  findLinkedIdentityIds(
+  findIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
   loadGitHubLogin?:
@@ -511,7 +511,7 @@ async function syncOne(
           target,
           reviewers,
         );
-        const linked = await args.findLinkedIdentityIds(reviewers);
+        const linked = await args.findIdentityIds(reviewers);
         await showPullRequestItem(items, {
           action,
           mergeAccess,
@@ -743,8 +743,7 @@ export function startedTaskSyncContext(
     codeChanges: ctx.codeChanges,
     db: gitHubDbSchema.parse(ctx.db),
     env: { ...options.env, tokens: new Map() },
-    findLinkedIdentityIds: async (logins) =>
-      await ctx.users.findLinkedIdentityIds(logins),
+    findIdentityIds: async (logins) => await ctx.users.findIdentityIds(logins),
     loadGitHubLogin: async (identityId) =>
       linkedGitHubLogin((await ctx.users.readIdentity(identityId))?.user),
     log: ctx.log,

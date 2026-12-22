@@ -36,6 +36,7 @@ export interface ServiceAccountStatus {
   displayName: string;
   userOAuth: boolean;
   tools: string[];
+  readOnlyTools: boolean;
   operations: string[];
   connected: boolean;
   connectedAt?: string;
@@ -65,6 +66,7 @@ export async function getServiceAccountStatus(
     displayName: manifest.displayName,
     userOAuth: !serviceAccountOnly(manifest),
     tools: serviceAccount.tools ?? [],
+    readOnlyTools: manifest.mcp?.trustReadOnlyHints === true,
     operations: serviceAccount.operations ?? [],
     connected: Boolean(credentials),
     ...(credentials

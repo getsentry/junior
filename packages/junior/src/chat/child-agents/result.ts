@@ -10,6 +10,8 @@ import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { resultAuthorId } from "./sender-actors";
 import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { childAgentStillWorks } from "./store";
+import { escapeTagText } from "@sentry/junior-plugin-api";
+import { listWatches } from "@/chat/events/store";
 import { renderDataTag } from "@/chat/input-tags";
 import { labelMentions } from "@/api/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
@@ -94,7 +96,19 @@ function senderEventMetadata(
   return { kind: "event", event, actor };
 }
 
-function renderMessageInput(sender: ChildAgentSender, text: string): string {
+const MESSAGE_USE =
+  "It may still be working, and its result comes later. If it needs an answer, message it.";
+
+function watchingUse(labels: readonly string[]): string {
+  const watches = labels.map((label) => `"${label}"`).join(", ");
+  return `It still works on this and acts on the Events of its ${labels.length > 1 ? "Watches" : "Watch"} ${watches}. Message it only to answer it or to give it new work.`;
+}
+
+function renderMessageInput(
+  sender: ChildAgentSender,
+  text: string,
+  watchLabels: readonly string[] = [],
+): string {
   return withNoReplyReminder(
     sender,
     renderDataTag(
@@ -107,9 +121,20 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
       },
       "A child agent that you started",
       text.trim(),
-      `It may still be working, and its result comes later. If it needs an answer, message it. ${MENTION_USE}`,
+      `${watchLabels.length ? watchingUse(watchLabels) : MESSAGE_USE} ${MENTION_USE}`,
     ),
   );
+}
+
+async function listWatchLabels(
+  app: Pick<AppContext, "state">,
+  threadId: string,
+): Promise<string[]> {
+  const watches = await listWatches(app, { threadId });
+  const labels = watches.map((watch) =>
+    escapeTagText(watch.label.replace(/\s+/g, " ").trim()),
+  );
+  return [...new Set(labels)];
 }
 
 type AgentMessageToParent = {
@@ -216,7 +241,11 @@ async function buildStarterUpdate(
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata,
       text: stillWorks
-        ? renderMessageInput(args.sender, rendered.output)
+        ? renderMessageInput(
+            args.sender,
+            rendered.output,
+            await listWatchLabels(app, senderId),
+          )
         : renderResultInput(args.sender, rendered, openSiblings),
     },
     receivedAtMs: nowMs,

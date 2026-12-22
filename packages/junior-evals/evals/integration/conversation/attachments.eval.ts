@@ -14,7 +14,11 @@ import {
   webMessage,
 } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
-import { completedToolCalls, toolOutput } from "@junior-evals/fixture/results";
+import {
+  completedToolCalls,
+  toolCallsOf,
+  toolOutput,
+} from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
 const SCREENSHOT = file("screenshot.png", "image/png", ticketScreenshotPng());
@@ -106,7 +110,54 @@ describe("Conversation Attachments", () => {
       slackMention("What is the ticket number in the screenshot above?"),
     );
 
+    expect(completedToolCalls("viewImage", conversation)).not.toHaveLength(0);
     expect(conversation.replies.at(-1)?.text).toContain(TICKET_NUMBER);
+  });
+
+  test("when a request points at an earlier thread image without naming it, Junior opens the image", async ({
+    run,
+  }) => {
+    const skipped = await run(
+      slackThreadMessage("Here is another one.", { files: [SCREENSHOT] }),
+      {
+        history: [
+          slackMention(
+            "I am collecting problems with the ticket page in this thread.",
+          ),
+          reply("Okay."),
+        ],
+      },
+    );
+    expect(skipped.turns).toEqual([]);
+
+    const conversation = await skipped.continue(
+      slackMention("can you fix this?"),
+    );
+
+    expect(completedToolCalls("viewImage", conversation)).not.toHaveLength(0);
+  });
+
+  test("when a request has nothing to do with an earlier thread image, Junior does not open it", async ({
+    run,
+  }) => {
+    const skipped = await run(
+      slackThreadMessage("Here is the screenshot.", { files: [SCREENSHOT] }),
+      {
+        history: [
+          slackMention("I will post a screenshot of the ticket for the team."),
+          reply("Okay."),
+        ],
+      },
+    );
+    expect(skipped.turns).toEqual([]);
+
+    const conversation = await skipped.continue(
+      slackMention("Separate question: how many minutes are in a day?"),
+    );
+
+    expect(toolCallsOf("viewImage", conversation)).toEqual([]);
+    expect(toolCallsOf("loadAttachment", conversation)).toEqual([]);
+    expect(conversation.replies.at(-1)?.text).toMatch(/1,?440/);
   });
 
   test("when the vision model cannot read an image, the reply says that Junior could not read it", async ({

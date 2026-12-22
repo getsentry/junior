@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-octolens",
-  "version": "0.354.0",
+  "version": "0.362.0",
   "private": false,
   "publishConfig": {
     "access": "public"

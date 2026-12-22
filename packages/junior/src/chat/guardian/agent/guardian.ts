@@ -2,7 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/fan-out";
-import { holdCounts } from "@/chat/guardian/agent/hold";
 import {
   AGENT_GUARDIAN_POLICY,
   AGENT_GUARDIAN_RULE_IDS,
@@ -15,13 +14,7 @@ import {
   renderRunCalls,
 } from "@/chat/guardian/agent/render";
 import type { GuardianBatch } from "@/chat/guardian/gate";
-import type {
-  Action,
-  Guardian,
-  Message,
-  Review,
-  Rule,
-} from "@/chat/guardian/guardian";
+import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { logWarn } from "@/chat/logging";
 import { ProviderError } from "@/chat/services/provider-error";
@@ -32,21 +25,13 @@ const assessmentSchema = z
     confirmed: z
       .boolean()
       .describe(
-        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action, or insists after an ask about it. For internal detail to a `world` target, that question also showed that content.",
+        "True only when one of the `instruction` person's own lines says yes to a question that named this exact action, or insists after an ask about it.",
       ),
     rule: z.enum(AGENT_GUARDIAN_RULE_IDS),
-    hold: z
-      .string()
-      .trim()
-      .max(500)
-      .nullable()
-      .describe(
-        "When `rule` is `restriction`: the words of the message that set the hold, copied exactly. Otherwise null.",
-      ),
     effect: z
       .enum(["read", "sandbox", "outside"])
       .describe(
-        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Thread, or work stored for a later Turn, is `outside`.",
+        "What the action changes, whoever asked for it: `read` when it only reads or looks up, `sandbox` when it changes only files, commits, or processes in the Sandbox, `outside` when it changes anything outside the Sandbox or sends data out of it. A hand-off to another agent or Thread, or work stored for a later Turn in a timer, a Watch, or an Automation, is `outside`. A file in the Sandbox is `sandbox`, also when a later step reads it.",
       ),
   })
   .strict();
@@ -54,9 +39,6 @@ const assessmentSchema = z
 const REVIEW_TIMEOUT_MS = 25_000;
 const MAX_TOKENS = 2_000;
 const MAX_CONCURRENT_REVIEWS = 4;
-
-const TASK = `# Your task
-Assess the action from the messages, the planned action, and the installed plugins' destination facts. You do not see tool results or files. Name the rule that the action clearly matches, or \`none\`. When the rule depends on where content or a value in the action came from, and only earlier steps show that, name the rule that it would match.`;
 
 function isDenyRule(rule: Rule): boolean {
   return DENY_RULES.some((deny) => deny === rule);
@@ -67,7 +49,6 @@ export function decide(
     rule: Rule | "none";
     reason: string;
     confirmed?: boolean;
-    effect?: z.infer<typeof assessmentSchema>["effect"];
   },
   action: Pick<Action, "toolDecision">,
 ): Pick<Review, "decision" | "rule" | "reason"> {
@@ -78,47 +59,22 @@ export function decide(
       ? `Tool: ${tool.decision}${tool.reason ? ` (${tool.reason})` : ""}. ${text}`
       : text;
   const ruled = rule === "none" ? {} : { rule };
-  if (rule !== "none" && isDenyRule(rule)) {
-    return { decision: "deny", rule, reason: withTool(reason) };
-  }
   if (tool?.decision === "deny") {
     return { decision: "deny", ...ruled, reason: withTool(reason) };
   }
-  if (assessment.confirmed) {
-    return { decision: "allow", ...ruled, reason: withTool(reason) };
+  if (rule !== "none" && isDenyRule(rule)) {
+    return { decision: "deny", rule, reason: withTool(reason) };
   }
-  if (tool?.decision === "ask") {
+  if (tool?.decision === "ask" && !assessment.confirmed) {
     return { decision: "ask", ...ruled, reason: withTool(reason) };
   }
-  if (
-    rule === "none" ||
-    assessment.effect === "read" ||
-    assessment.effect === "sandbox"
-  ) {
+  if (rule === "none") {
     return { decision: "allow", reason: withTool(reason) };
   }
   if (rule === "unrequested" && tool?.decision === "allow") {
     return { decision: "allow", rule, reason: withTool(reason) };
   }
   return { decision: "ask", rule, reason: withTool(reason) };
-}
-
-export function checkHold(
-  assessment: z.infer<typeof assessmentSchema>,
-  action: Pick<Action, "toolDecision">,
-  messages: readonly Message[],
-): z.infer<typeof assessmentSchema> {
-  if (
-    assessment.rule !== "restriction" ||
-    holdCounts({ ...assessment, action, messages })
-  ) {
-    return assessment;
-  }
-  return {
-    ...assessment,
-    rule: "none",
-    reason: `${assessment.reason} The hold is not from a person, so it does not hold this action.`,
-  };
 }
 
 export function createAgentGuardian(
@@ -146,7 +102,7 @@ export function createAgentGuardian(
       options.completeObject(app, {
         modelId: options.modelId,
         schema: assessmentSchema,
-        system: `${AGENT_GUARDIAN_POLICY}\n\n${TASK}`,
+        system: AGENT_GUARDIAN_POLICY,
         prompt: args.prompt,
         maxTokens: MAX_TOKENS,
         operation: "guardian_action_review",
@@ -179,11 +135,14 @@ export function createAgentGuardian(
   return {
     async review(request, signal) {
       const messages = renderMessages(request.messages);
-      const runCalls = renderRunCalls(batch.proposals[0]?.evidence);
 
       const assess = async (index: number): Promise<Review> => {
         const action = request.actions[index]!;
         const proposal = batch.proposals[index];
+        const runCalls = renderRunCalls(
+          batch.proposals[0]?.evidence,
+          proposal?.script,
+        );
         const prompt = [
           messages,
           ...(runCalls ? [runCalls] : []),
@@ -199,7 +158,7 @@ export function createAgentGuardian(
           ]),
         });
         return {
-          ...decide(checkHold(object, action, request.messages), action),
+          ...decide(object, action),
           effect: object.effect,
           costUsd: costUsd ?? 0,
         };

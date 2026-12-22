@@ -18,6 +18,10 @@ import {
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
 import {
+  runBeforeMcpToolHook,
+  type BeforeMcpToolHookInput,
+} from "@/chat/plugins/before-mcp-tool-hook";
+import {
   basePluginContext,
   createPluginWorkspaces,
   createSandboxCapability,
@@ -27,8 +31,7 @@ import { SANDBOX_JUNIOR_ROOT } from "@/chat/sandbox/paths";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { resolveWorkOwner, type WorkOwnerInput } from "@/threads/work-owner";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { resolveWorkOwner } from "@/threads/work-owner";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
@@ -71,13 +74,6 @@ export interface AfterMcpToolHookInput {
   toolName: string;
 }
 
-export interface BeforeMcpToolHookInput {
-  arguments: Record<string, unknown>;
-  threadId: string;
-  provider: string;
-  toolName: string;
-}
-
 export interface PluginHookRunner {
   afterMcpTool(input: AfterMcpToolHookInput): Promise<OwnedObjectAnnotation[]>;
   beforeMcpTool(
@@ -113,6 +109,7 @@ function normalizeEnv(value: unknown): Record<string, string> {
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"
@@ -125,7 +122,7 @@ export function createPluginHookRunner(
   input: {
     actor?: Actor | undefined;
     actors?: (() => Actor[]) | undefined;
-    resolveActorIdentity?: WorkOwnerInput["resolveActor"] | undefined;
+    requesterIdentityId?: string | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -147,35 +144,17 @@ export function createPluginHookRunner(
       });
     },
     async beforeMcpTool(tool) {
-      const plugin = loaded.find(
-        (candidate) => candidate.manifest.name === tool.provider,
-      );
-      const hook = plugin?.hooks?.beforeMcpTool;
-      if (!plugin || !hook) return tool.arguments;
-      const threadUrl = getDashboardThreadLink(app, tool.threadId);
-      const replaced = await withPluginHookSpan(
-        plugin.manifest.name,
-        "beforeMcpTool",
-        async () =>
-          await hook({
-            ...basePluginContext(app, plugin),
-            agentName: app.config.bot.name,
-            ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
-            resolveWorkOwner: async () =>
-              await resolveWorkOwner(app, {
-                actor: input.actor,
-                threadId: tool.threadId,
-                resolveActor:
-                  input.resolveActorIdentity ??
-                  (async () =>
-                    input.actor
-                      ? await readActorIdentity(app, input.actor)
-                      : undefined),
-              }),
-            tool: { arguments: tool.arguments, name: tool.toolName },
+      return await runBeforeMcpToolHook(app, {
+        agentName: app.config.bot.name,
+        plugins: loaded,
+        resolveWorkOwner: async () =>
+          await resolveWorkOwner(app, {
+            actor: input.actor,
+            requesterIdentityId: input.requesterIdentityId,
+            threadId: tool.threadId,
           }),
-      );
-      return replaced ?? tool.arguments;
+        tool,
+      });
     },
     async afterMcpTool(tool) {
       const cards: OwnedObjectAnnotation[] = [];
@@ -332,6 +311,12 @@ export function createPluginHookRunner(
               actor: input.actor,
               actors,
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              resolveWorkOwner: async () =>
+                await resolveWorkOwner(app, {
+                  actor: input.actor,
+                  requesterIdentityId: input.requesterIdentityId,
+                  threadId: input.toolRun?.threadId,
+                }),
               users: {
                 resolveActor: async () =>
                   input.actor

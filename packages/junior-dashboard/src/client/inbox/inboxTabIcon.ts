@@ -1,7 +1,8 @@
 import { useLocalStorage } from "@uidotdev/usehooks";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { useDocumentTitleCount } from "../documentTitle";
+import { useAppliedDashboardTheme } from "../theme";
 
 import faviconUrl from "../../assets/junior-favicon.png";
 
@@ -26,7 +27,7 @@ function useInboxTabIcon(count: number | undefined): void {
   const [original] = useState(
     () => iconLink()?.getAttribute("href") ?? undefined,
   );
-  const theme = useSyncExternalStore(subscribeTheme, readTheme);
+  const theme = useAppliedDashboardTheme();
   const label = !count ? undefined : count > 9 ? "9+" : String(count);
 
   useEffect(() => {
@@ -55,19 +56,6 @@ function iconLink() {
 
 function setIconHref(link: HTMLLinkElement, href: string) {
   if (link.getAttribute("href") !== href) link.setAttribute("href", href);
-}
-
-function subscribeTheme(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributeFilter: ["data-theme"],
-    attributes: true,
-  });
-  return () => observer.disconnect();
-}
-
-function readTheme() {
-  return document.documentElement.dataset["theme"];
 }
 
 async function drawBadgedIcon(src: string, label: string): Promise<string> {

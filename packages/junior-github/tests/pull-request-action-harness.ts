@@ -531,20 +531,16 @@ export async function markFeedback(
     githubPlugin().hooks!.tools!()["updatePullRequestFeedback"],
     {
       db: requesterWork?.db(),
-      resolveWorkOwner: async () =>
-        requesterWork
-          ? {
-              kind: "person",
-              ...(await requesterUsers.readIdentity("identity-requester")),
-            }
-          : undefined,
       egress: {
         fetch: async ({ request }: { request: Request }) =>
           await fetch(request),
       },
       log: { error() {}, info() {}, warn() {} },
       state,
-      users: { replaceSlackMentions: async (value: unknown) => value },
+      users: {
+        ...requesterUsers,
+        replaceSlackMentions: async (value: unknown) => value,
+      },
     } as never,
   );
   await tool.execute(
@@ -560,7 +556,7 @@ export async function markFeedback(
 }
 
 export const requesterUsers = {
-  findLinkedIdentityIds: async (): Promise<Map<string, string>> => new Map(),
+  findIdentityIds: async (): Promise<Map<string, string>> => new Map(),
   readIdentity: async (identityId: string) =>
     identityId === "identity-requester"
       ? {
@@ -687,7 +683,10 @@ export function route(
       warn() {},
     },
     plugin: { name: "github" },
-    events: { hasMatch: async () => false, async publish() {} },
+    events: {
+      hasMatch: async () => false,
+      publish: async () => ({ startedWork: false }),
+    },
     cache: {
       async update() {},
       delete: unused,
@@ -702,7 +701,7 @@ export function route(
     state,
     users: {
       ...requesterUsers,
-      findLinkedIdentityIds: async (logins: readonly string[]) =>
+      findIdentityIds: async (logins: readonly string[]) =>
         new Map(
           logins.flatMap((login) => {
             const identityId = linkedReviewers[login.toLowerCase()];

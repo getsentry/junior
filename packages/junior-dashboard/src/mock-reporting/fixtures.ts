@@ -43,6 +43,7 @@ import {
   mockSentAgentMessage,
 } from "./agent-messages";
 import { mockFeedLinks } from "./feed-links";
+import { mockHtmlPage } from "./html-page";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionThreads } from "./question-threads";
 import { mockObjectCardsThread } from "./object-cards-thread";
@@ -1157,6 +1158,12 @@ Run targeted tests before broad suites, and keep durable explanations beside the
             filename: "README.md",
             contentType: "text/markdown",
             bytes: 173,
+          },
+          {
+            id: "qa-options-html",
+            filename: "empty-state-options.html",
+            contentType: "text/html",
+            bytes: mockHtmlPage.byteLength,
           },
         ],
       }),

@@ -2,6 +2,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
+import type { ApnsClient } from "@/chat/notifications/apns";
 import type { ToolPlan } from "@/chat/agent/tools";
 import type { ChatConfig } from "@/chat/config";
 import type { AppStores } from "@/chat/db";
@@ -35,6 +36,7 @@ export interface Clock {
 }
 
 export interface AppContext {
+  apns: ApnsClient | undefined;
   builtSystemPrompts: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   paths: AppPaths;

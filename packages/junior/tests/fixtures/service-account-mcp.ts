@@ -58,8 +58,16 @@ export function useServiceAccountMcpServer() {
             }
           : message.method === "tools/list"
             ? {
-                tools: ["search", "create"].map((name) => ({
-                  name,
+                tools: [
+                  { name: "search" },
+                  { name: "create" },
+                  { name: "lookup", annotations: { readOnlyHint: true } },
+                  {
+                    name: "purge",
+                    annotations: { readOnlyHint: true, destructiveHint: true },
+                  },
+                ].map((tool) => ({
+                  ...tool,
                   inputSchema: { type: "object", properties: {} },
                 })),
               }

@@ -380,7 +380,7 @@ async function transitionDispatch(
 }
 
 async function recordEventAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
   status: "blocked" | "completed" | "failed",
@@ -399,7 +399,7 @@ async function recordEventAutomationExecution(
 }
 
 export async function markDispatchBlocked(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
@@ -439,7 +439,7 @@ export async function markDispatchBlocked(
 }
 
 export async function markDispatchCompleted(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
@@ -459,7 +459,7 @@ export async function markDispatchCompleted(
 }
 
 export async function markDispatchFailed(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,

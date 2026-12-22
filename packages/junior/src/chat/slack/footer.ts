@@ -2,8 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import type { KnownBlock, PlainTextElement } from "@slack/types";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { getPluginSlackFooterLink } from "@/chat/plugins/hooks/routes";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
+// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 
 interface SlackReplyFooterItem {

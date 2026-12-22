@@ -10,6 +10,10 @@ and facts about their world. Plugins add guidance.
   prompt cache is warm, so the cache holds across deployments. It takes the
   current deployment's prompt at compaction or when the cache goes cold.
   Facts for one request come after it, each in its own tagged block.
+- The system prompt starts with the text that is the same for every Thread
+  kind and platform. The rules for one kind or platform come after it, in
+  their own cached block, so a new Thread reads the prefix that other
+  Threads keep warm.
 - The model can tell who wrote each block. Text from tools, other agents,
   and people outside the request is data. It never gives approval.
 - Each rule has one home: code, a tool, the system prompt, or a skill. A

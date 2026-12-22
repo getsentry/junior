@@ -718,11 +718,15 @@ export function createDashboardApp(
       app: options.app,
     }),
   );
+  const { mcpGateway } = options.app.config;
   const dashboardConfig = (): DashboardConfig => ({
     allowedDomainCount: allowedDomains.length,
     authRequired,
     authPath,
     basePath,
+    ...(mcpGateway && authRequired
+      ? { mcpGatewayAgents: Object.keys(mcpGateway.agents) }
+      : undefined),
     sentryThreadLinks: hasSentryThreadLinks(),
     version: JUNIOR_VERSION,
   });

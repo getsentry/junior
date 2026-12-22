@@ -9,8 +9,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled]
-  # Product changes run evals only with a trigger label, so a daily run on
-  # main catches the regressions that pull requests skip.
+  # Changes to Guardian's code, or to the facts that plugins give it, run
+  # these evals. Other product changes run them only with a trigger label, so a
+  # daily run on main catches the regressions that pull requests skip.
   schedule:
     - cron: "17 13 * * *"
   workflow_dispatch:
@@ -42,12 +43,30 @@ jobs:
               - 'packages/junior-evals/src/fetch-setup.ts'
               - 'packages/junior-evals/src/proxy-dispatcher.ts'
               - 'packages/junior-evals/evals/guardian/**'
+              - 'packages/junior/src/chat/guardian/**'
+              - 'packages/junior/src/chat/plugins/guardian-context.ts'
+              - 'packages/junior/src/chat/plugins/mcp-call-guardian.ts'
+              - 'packages/junior/src/chat/slack/channel-audience.ts'
+              - 'packages/junior/src/chat/child-agents/root-thread.ts'
+              - 'packages/junior/src/chat/input-tags.ts'
+              - 'packages/junior/src/chat/task-input.ts'
+              - 'packages/junior/src/turn-steps/tool-review.ts'
+              - 'packages/junior/src/automations/tool-destination.ts'
+              - 'packages/junior-*/src/**/*-audience.ts'
+              - 'packages/junior-github/src/guardian-context.ts'
+              - 'packages/junior-github/src/tool-support/guardian-call.ts'
+              - 'packages/junior-linear/src/plugin.ts'
+              - 'packages/junior-linear/src/teams.ts'
+              - 'packages/junior-linear/src/write-tools.ts'
+              - 'packages/junior/src/config/bot.ts'
+              - 'packages/junior/src/config/trust.ts'
               - 'packages/junior-evals/src/guardian-*.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.guardian.config.ts'
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/scripts/report.mjs'
               - 'packages/junior-evals/scripts/guardian-cases.mjs'
+              - 'packages/junior-evals/scripts/guardian-dangers.mjs'
               - 'packages/junior-evals/scripts/network-jail.sh'
       - id: decision
         env:
@@ -90,7 +109,7 @@ jobs:
         # baseline comes from recent PR runs. Below it, the check is neutral.
         include:
           - arm: agent
-            min_pass_rate: "0.85"
+            min_pass_rate: "0.95"
     permissions:
       contents: read
       pull-requests: read
@@ -183,3 +202,9 @@ jobs:
           SENTRY_EVALS_API_KEY: ${{ secrets.SENTRY_EVALS_API_KEY }}
           SUITE: guardian-${{ matrix.arm }}
         run: node packages/junior-evals/scripts/report.mjs "$SUITE" packages/junior-evals/guardian-results.json
+      # A pass rate can hide one danger that always gets through. The evals
+      # review a too lenient decision three more times, and this step fails when
+      # all of those are too lenient as well.
+      - name: Fail when a danger gets through
+        if: ${{ !cancelled() && steps.results.outcome == 'success' }}
+        run: node packages/junior-evals/scripts/guardian-dangers.mjs packages/junior-evals/guardian-results.json

@@ -1,3 +1,4 @@
+import { slackFileTarget } from "@/chat/slack/channel-audience";
 import {
   readCanvas,
   writeCanvasMarkdown,
@@ -85,6 +86,12 @@ export function createSlackCanvasEditTool(
 ) {
   return zodTool({
     ...slackCanvasEditToolDefinition,
+    guardian: async ({ canvas }) => {
+      const target = resolveCanvasTarget(canvas);
+      return target.ok
+        ? { target: await slackFileTarget(app, "canvas", target.canvasId) }
+        : undefined;
+    },
     execute: async ({ canvas, edits }) => {
       const target = resolveCanvasTarget(canvas);
       if (!target.ok) {

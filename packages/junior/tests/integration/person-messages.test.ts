@@ -28,7 +28,6 @@ describe("person messages", { timeout: 120_000 }, () => {
             userName: "alice",
           },
           explicitMention: true,
-          replied: false,
           source: "web",
           trustedAuthor: true,
         },
@@ -45,7 +44,6 @@ describe("person messages", { timeout: 120_000 }, () => {
       await fixture.drain();
 
       const slackMeta = (ts: string) => ({
-        attachmentCount: 0,
         author: {
           fullName: "Test User",
           isBot: false,
@@ -53,7 +51,6 @@ describe("person messages", { timeout: 120_000 }, () => {
           userName: "testuser",
         },
         explicitMention: true,
-        imagesHydrated: true,
         slackFileIds: [],
         slackTs: fixture.slackTs(ts),
         source: "slack",

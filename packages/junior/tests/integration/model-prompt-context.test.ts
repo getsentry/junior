@@ -129,9 +129,9 @@ describe("Model prompt context", { timeout: 60_000 }, () => {
     it("gives a Slack Turn the Slack prompt and a dashboard Turn the local one", async () => {
       const { first, web } = await runTurns();
 
-      expect(first.system).toMatch(/^You are a Slack-based helper assistant/);
+      expect(first.system).toContain("Your Slack username is");
       expect(first.system).toContain("Use Slack-flavored Markdown");
-      expect(web.system).toMatch(/^You are a helper assistant/);
+      expect(web.system).not.toContain("Your Slack username is");
       expect(web.system).not.toContain("Slack-flavored Markdown");
     });
   });

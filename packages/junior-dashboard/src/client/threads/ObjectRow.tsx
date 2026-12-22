@@ -13,6 +13,7 @@ import { StatusChip } from "../components/StatusChip";
 import { MessageLink } from "../components/MessageLink";
 import {
   isArtifactPreviewCard,
+  isPublishedArtifactCard,
   OpenArtifactPreviewContext,
 } from "./ArtifactPreviewPanel";
 import { FeedThreads } from "./feedThreads";
@@ -66,7 +67,8 @@ export function ObjectRow(props: { card: OwnedObjectAnnotation }) {
         <ObjectIcon {...card} size={16} />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {openPreview && isArtifactPreviewCard(card) ? (
+        {openPreview &&
+        (isArtifactPreviewCard(card) || isPublishedArtifactCard(card)) ? (
           <button
             className="min-w-0 cursor-pointer truncate text-left font-medium text-dashboard-text after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-dashboard-focus"
             onClick={() => openPreview(card)}

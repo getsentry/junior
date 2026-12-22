@@ -104,6 +104,7 @@ export async function routeEmbeddings(): Promise<string[][]> {
 
 export interface AgentPrompt {
   system: string;
+  systemBlocks: string[];
   messages: Array<{
     role: string;
     content: string | Array<Record<string, unknown>>;
@@ -123,12 +124,13 @@ interface MessagesBody {
 }
 
 function agentPrompt(body: MessagesBody): AgentPrompt {
-  const system =
+  const systemBlocks =
     typeof body.system === "string"
-      ? body.system
-      : (body.system ?? []).map((block) => block.text ?? "").join("\n");
+      ? [body.system]
+      : (body.system ?? []).map((block) => block.text ?? "");
   return {
-    system,
+    system: systemBlocks.join("\n"),
+    systemBlocks,
     messages: body.messages ?? [],
     tools: body.tools ?? [],
     effort: body.output_config?.effort,
@@ -198,6 +200,7 @@ export function messageTexts(prompt: AgentPrompt): string[] {
 
 export interface AgentStep {
   text: string | ((prompt: AgentPrompt) => string);
+  reasoning?: string;
   toolCalls?: Array<{
     name: string;
     arguments:
@@ -246,6 +249,9 @@ function replyEvents(
 ): NonNullable<ModelRule["reply"]> {
   const text = typeof step.text === "string" ? step.text : step.text(prompt);
   return [
+    ...(step.reasoning
+      ? [{ type: "reasoning" as const, text: step.reasoning }]
+      : []),
     ...(text ? [{ type: "text" as const, text }] : []),
     ...(step.toolCalls ?? []).map((call, index) => ({
       type: "tool_call" as const,

@@ -1180,7 +1180,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async (_event: Event) => {});
+    const publish = vi.fn(async (_event: Event) => ({ startedWork: false }));
     const routes = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1239,7 +1239,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1308,7 +1308,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1350,7 +1350,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" has invalid method "TRACE"',
@@ -1385,7 +1385,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" must not combine ALL with explicit methods',
@@ -1425,7 +1425,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" conflicts with an ALL route for the same path',

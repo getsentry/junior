@@ -7,8 +7,12 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { eventCatalogEntry } from "@/chat/events/catalog";
-import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
-import type { WatchCreator } from "@/chat/events/watch-creator";
+import {
+  createWatch,
+  listWatches,
+  turnEvents,
+  type CreateWatchInput,
+} from "@/chat/events/store";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
@@ -16,7 +20,10 @@ export function createPluginWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   threadId: string,
-  creator?: WatchCreator,
+  {
+    creator,
+    requesterIdentityId,
+  }: Pick<CreateWatchInput, "creator" | "requesterIdentityId"> = {},
 ): PluginEventToolContext {
   const pluginName = plugin.manifest.name;
   const canSubscribe =
@@ -75,6 +82,7 @@ export function createPluginWatches(
           input.resource.identifier,
         ),
         quietEvents: input.quietEvents,
+        requesterIdentityId,
         resourceType: input.resource.type,
       });
       return {
