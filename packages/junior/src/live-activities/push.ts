@@ -5,6 +5,7 @@ import { juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 import type { ApnsClient } from "@/chat/notifications/apns";
 import { deletePushTokensById } from "@/chat/notifications/store";
+import { fallbackShortTitle } from "@/chat/services/short-title";
 import { notificationPreview } from "@/chat/notifications/preview";
 import type { PushOutcome } from "@/chat/notifications/push";
 import { logInfo } from "@/chat/logging";
@@ -12,6 +13,8 @@ import {
   threadStatusColumn,
   type StoredThreadStatus,
 } from "@/threads/sql/stored-status";
+import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { readTurnReasoning, type TurnReasoning } from "./reasoning";
 import {
   listLiveActivities,
@@ -37,17 +40,44 @@ async function readThread(db: JuniorDatabase, threadId: string) {
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
-  return row && { status: row.status, title: row.title?.trim() || undefined };
+  return (
+    row && {
+      status: row.status,
+      threadId,
+      title: row.title?.trim() || undefined,
+    }
+  );
 }
 
-function contentState(
-  thread: { status: StoredThreadStatus; title: string | undefined },
+async function readShownTitle(
+  app: Pick<AppContext, "sql">,
+  thread: { threadId: string; title: string | undefined },
+): Promise<string | undefined> {
+  if (thread.title) return thread.title;
+  const [automationTitles, firstTexts] = await Promise.all([
+    readAutomationTitlesByThreadId(app, [thread]),
+    readFirstHumanMessageTexts(app.sql.db(), [thread]),
+  ]);
+  return (
+    automationTitles.get(thread.threadId) ??
+    (fallbackShortTitle(firstTexts.get(thread.threadId) ?? "", "") || undefined)
+  );
+}
+
+async function contentState(
+  app: Pick<AppContext, "sql">,
+  thread: {
+    status: StoredThreadStatus;
+    threadId: string;
+    title: string | undefined;
+  },
   reasoning?: TurnReasoning,
 ) {
+  const title = await readShownTitle(app, thread);
   const preview = reasoning && notificationPreview(reasoning.text);
   return {
     status: thread.status,
-    ...(thread.title ? { title: thread.title } : undefined),
+    ...(title ? { title } : undefined),
     ...(preview ? { reasoning: preview } : undefined),
   };
 }
@@ -120,7 +150,7 @@ export async function startLiveActivities(
     "input-push-token": 1,
     "attributes-type": "ThreadActivityAttributes",
     attributes: { threadId },
-    "content-state": contentState(thread),
+    "content-state": await contentState(app, thread),
     alert: { title: "Working", body: thread.title ?? "A new thread" },
   });
   await deletePushTokensById(
@@ -159,7 +189,7 @@ export async function pushLiveActivityState(
     event === "update" ? await readTurnReasoning(app, threadId) : undefined;
   const outcomes = await send(apns, activities, {
     event,
-    "content-state": contentState(thread, reasoning),
+    "content-state": await contentState(app, thread, reasoning),
     ...(options.end
       ? { "dismissal-date": Math.floor(Date.now() / 1000) - 1 }
       : undefined),
@@ -198,7 +228,10 @@ export async function pushLiveActivityReasoning(
   const outcomes = await send(
     apns,
     activities,
-    { event: "update", "content-state": contentState(thread, reasoning) },
+    {
+      event: "update",
+      "content-state": await contentState(app, thread, reasoning),
+    },
     5,
   );
   await deletePushTokensById(

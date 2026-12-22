@@ -103,7 +103,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
       "attributes-type": "ThreadActivityAttributes",
       attributes: { threadId },
       "content-state": { status: "working" },
-      alert: expect.any(Object),
+      alert: { title: "Working", body: "A new thread" },
     });
     expect(apple[2]!.body.aps["content-state"]).toEqual({
       status: "done",
@@ -186,6 +186,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     ).toEqual({ enabled: true });
     await fixture.drain();
     const [runThreadId] = await fixture.automationRunThreads(automationId);
+    expect(apple[1]!.body.aps["content-state"].title).toBe("check the deploy");
     expect(apple.slice(1).map(({ body }) => body.aps.attributes)).toEqual([
       { threadId: runThreadId },
     ]);
@@ -217,6 +218,8 @@ describe("Live Activities", { timeout: 60_000 }, () => {
 
     await fixture.passTimeInStep(20);
     await vi.waitFor(() => expect(apple).toHaveLength(1));
+    expect((await fixture.threadMetadata(threadId))?.title).toBeUndefined();
+    expect(apple[0]!.body.aps["content-state"].title).toBe("check the deploy");
     answer.release();
     await fixture.drain();
     expect(

@@ -10,7 +10,8 @@ public struct ThreadActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable, Sendable {
     /// A `threadReportStatusSchema` value, such as `working`.
     public var status: String
-    /// Nil until Junior names the Thread.
+    /// The Thread's title, or until Junior names it, its automation's title
+    /// or its first message. Nil when it has none of these yet.
     public var title: String?
     /// A short preview of the latest reasoning while Junior works. Nil from
     /// servers older than this field.
