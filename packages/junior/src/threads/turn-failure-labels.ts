@@ -1,5 +1,4 @@
 import type { TurnFailureCode } from "@/db/schema/turns";
-import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
 import {
   threadTurnFailureCodeSchema,
   threadTurnFailureReasonSchema,
@@ -7,6 +6,8 @@ import {
   type ThreadTurnFailureCode,
   type ThreadTurnFailureReason,
 } from "@/threads/history";
+
+export const REPLY_REFUSED_FAILURE_REASON = "reply_refused";
 
 type TurnFailureLabels = {
   failureCode: ThreadTurnFailureCode;

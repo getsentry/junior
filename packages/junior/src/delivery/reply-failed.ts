@@ -15,8 +15,6 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type EventRow = typeof juniorThreadEvents.$inferSelect;
 
-export const REPLY_REFUSED_FAILURE_REASON = "reply_refused";
-
 export type ReplyFailure = z.output<typeof replyFailedContentSchema>;
 
 export async function recordReplyFailed(

@@ -47,7 +47,8 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
+import { turnPromptPlatform } from "./turn-prompt-platform";
 import { inputSource } from "./input-source";
 
 function inputText(

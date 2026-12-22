@@ -43,11 +43,11 @@ import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelTelemetry } from "./model-telemetry";
 import {
-  inThreadLogContext,
   recordWakeOutcome,
   stepTelemetry,
   withToolPayloadAttributes,
 } from "./step-telemetry";
+import { inThreadLogContext } from "./turn-log-context";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
