@@ -78,6 +78,7 @@ public struct InboxItemScreen: View {
       let loaded = try await app.call(.getInboxItem, ["id": .string(itemId.rawValue)], as: InboxItem.self)
       item = loaded
       error = nil
+      app.noteInboxItemRead(loaded.id)
       await loadTitles(loaded.threadIds)
     } catch let failure as JuniorAPIError {
       if item == nil { error = failure }

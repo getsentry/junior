@@ -58,6 +58,8 @@ public final class AppModel {
   public var requestedDashboardPath: String?
   /// This device's APNs token, which sign-out deletes from Junior.
   @ObservationIgnored var notificationToken: Data?
+  /// When this device last showed each Inbox item.
+  @ObservationIgnored var inboxItemReads: [InboxItemID: Date] = [:]
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
