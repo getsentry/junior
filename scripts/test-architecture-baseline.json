@@ -18,7 +18,6 @@
     "packages/junior/src/threads/access.ts": 2,
     "packages/junior/src/threads/agent-tree.ts": 3,
     "packages/junior/src/threads/events.ts": 3,
-    "packages/junior/src/threads/pending-messages.ts": 2,
     "packages/junior/src/threads/pin.ts": 1,
     "packages/junior/src/threads/summary.ts": 4,
     "packages/junior/src/threads/record.ts": 1,

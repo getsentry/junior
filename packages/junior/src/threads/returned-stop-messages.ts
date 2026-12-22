@@ -1,20 +1,19 @@
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { SourcedUnreadInput } from "@/core/turn/inbox";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { stopShowsWaitingInput } from "./kind-behavior";
 import type { StopThreadTurnResponse } from "./schema/stop";
-import { legacyWebMailboxMetadataSchema } from "./web-mailbox";
 
 export function returnedStopMessages(
-  messages: readonly InboundMessage[],
+  inputs: readonly SourcedUnreadInput[],
   userIds: readonly string[],
 ): StopThreadTurnResponse["stoppedMessages"] {
-  return messages.flatMap((message) => {
-    if (!stopShowsWaitingInput(message.source)) return [];
-    const metadata = legacyWebMailboxMetadataSchema.safeParse(
-      message.input.metadata,
-    );
-    if (!metadata.success) return [];
-    if (!userIds.includes(metadata.data.authorUserId)) return [];
-    const text = message.input.text.trim();
-    return text ? [{ inboundMessageId: message.inboundMessageId, text }] : [];
+  return inputs.flatMap((input) => {
+    if (!stopShowsWaitingInput(input.source.kind)) return [];
+    const { actor, text } = turnInputPayloadSchema.parse(input.payload);
+    if (actor.platform !== "web" || !userIds.includes(actor.userId)) return [];
+    const returned = text.trim();
+    return returned
+      ? [{ inboundMessageId: input.idempotencyKey, text: returned }]
+      : [];
   });
 }

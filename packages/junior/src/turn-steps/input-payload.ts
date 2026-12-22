@@ -133,8 +133,4 @@ export const turnInputPayloadSchema = z
     { message: "An input needs text, files, or comments" },
   );
 
-export const slackInputPayloadSchema = z.object({
-  compat__slackText: z.string(),
-});
-
 export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;
