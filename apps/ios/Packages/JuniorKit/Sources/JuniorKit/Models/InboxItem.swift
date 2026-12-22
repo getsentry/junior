@@ -1,6 +1,6 @@
 import Foundation
 
-/// One open Inbox item (`mcpInboxItemSchema`). Answers happen on the web.
+/// One Inbox item (`inboxItemSchema`).
 public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// Sent only when the subject has a web link. `id` can be an opaque
   /// provider id, such as GitHub's numeric pull request id, and `title` is
@@ -35,9 +35,15 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   public var title: String
   public var body: String
   public var question: String?
+  /// The question with its fields, and its answer once it has one. Nil when
+  /// the server sends only the question's text.
+  public var form: MessageQuestion?
   /// Names or emails. Empty when anyone can act.
   public var assignees: [String]
   public var canAct: Bool
+  /// You can answer its question. More people can answer than can act: a
+  /// question for someone else in a Thread still takes your answer.
+  public var canAnswer: Bool
   /// It waits on you: an open `action` item assigned to you that you did not
   /// snooze. The Inbox badge and "Needs you" count these, as the dashboard
   /// does.
@@ -49,24 +55,34 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   public var url: String?
 
   private enum CodingKeys: String, CodingKey {
-    case id, kind, status, title, body, question, assignees, assignedToEveryone, canAct, needsViewer
-    case threadIds, subject, createdAt, updatedAt, url, request
+    case id, kind, status, title, body, question, assignees, assignedToEveryone, canAct, canAnswer, needsViewer
+    case threadIds, subject, createdAt, updatedAt, url, request, answer, answeredBy
   }
 
   /// A person that a REST item names.
   private struct Person: Decodable {
     var displayName: String?
     var email: String
+
+    var name: String { displayName ?? email }
   }
 
   /// The question of a REST item: its text, else its fields.
   private struct Request: Decodable {
     struct Field: Decodable {
+      var id: QuestionFieldID
+      var kind: String
       var label: String
       var description: String?
+      var options: [MessageQuestion.Option]?
     }
     var question: String?
     var fields: [Field]?
+  }
+
+  private struct Answer: Decodable {
+    var values: [String: [String]]
+    var other: String?
   }
 
   /// A REST subject keeps its title on its card.
@@ -92,16 +108,25 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     } else if try container.decodeIfPresent(Bool.self, forKey: .assignedToEveryone) == true {
       assignees = []
     } else {
-      assignees = try container.decode([Person].self, forKey: .assignees).map { $0.displayName ?? $0.email }
+      assignees = try container.decode([Person].self, forKey: .assignees).map(\.name)
     }
     if let text = try container.decodeIfPresent(String.self, forKey: .question) {
       question = text
     } else if let request = try container.decodeIfPresent(Request.self, forKey: .request), let fields = request.fields {
       question = request.question ?? fields.map { $0.description ?? $0.label }.joined(separator: "\n\n")
-    } else {
-      question = nil
+      let answer = try container.decodeIfPresent(Answer.self, forKey: .answer)
+      form = MessageQuestion(
+        itemId: id, title: title, text: request.question,
+        fields: fields.map { field in
+          MessageQuestion.Field(
+            id: field.id, label: field.label, question: field.description, options: field.options,
+            multiple: field.kind == "multi_choice", answers: answer?.values[field.id.rawValue])
+        },
+        note: answer?.other, status: answer == nil ? .init(rawValue: status.rawValue) : .answered,
+        answeredBy: try container.decodeIfPresent(Person.self, forKey: .answeredBy)?.name)
     }
     canAct = try container.decode(Bool.self, forKey: .canAct)
+    canAnswer = try container.decodeIfPresent(Bool.self, forKey: .canAnswer) ?? canAct
     needsViewer = try container.decode(Bool.self, forKey: .needsViewer)
     threadIds = try container.decode([ThreadID].self, forKey: .threadIds)
     subject = try container.decodeIfPresent(WireSubject.self, forKey: .subject).flatMap { wire in

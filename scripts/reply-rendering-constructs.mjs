@@ -304,12 +304,8 @@ export const CONSTRUCTS = [
       dashboard: native(
         at(`${DASHBOARD}/inbox/InboxItemSheet.tsx`, "function InboxItemBody("),
       ),
-      ios: fallback(
-        "the question, with a button that opens it on the web to answer",
-        at(
-          `${IOS_MODULES}/JuniorInbox/InboxItemScreen.swift`,
-          '"answer-on-web"',
-        ),
+      ios: native(
+        at(`${IOS_MODULES}/JuniorInbox/InboxItemScreen.swift`, "QuestionCard("),
       ),
       mcp: fallback(
         "the title, body, and question as text, with a dashboard link to answer; no answer fields",

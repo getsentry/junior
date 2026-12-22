@@ -13,6 +13,7 @@ import {
   mcpToolMessages,
   mcpToolMessageSchema,
 } from "@/api/mcp/thread";
+import { readMcpQuestions } from "@/api/mcp/questions";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
@@ -72,10 +73,11 @@ export const listThreadMessagesOperation = defineOperation({
       threadId,
       limit: EVENT_SCAN_LIMIT,
     });
-    const scanned = mcpMessages(
-      page.events,
-      (await readThreadAuthors(app.sql.db(), threadId)).authors,
-    );
+    const [{ authors }, questions] = await Promise.all([
+      readThreadAuthors(app.sql.db(), threadId),
+      readMcpQuestions(app.sql.db(), threadId, page.events),
+    ]);
+    const scanned = mcpMessages(page.events, authors, questions);
     const messages = await withMcpReactions(
       app.sql.db(),
       threadId,

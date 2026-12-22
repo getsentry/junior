@@ -24,6 +24,34 @@ extension AppModel {
     await sendToken(.saveApnsToken, token, ["kind": "apns", "deviceName": .string(UIDevice.current.name)])
   }
 
+  /// Whether iOS blocks this app's notifications, which only iOS Settings
+  /// can change.
+  nonisolated public static func notificationsBlocked() async -> Bool {
+    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+  }
+
+  public func notificationSettings() async throws -> NotificationSettings {
+    try await call(.getNotificationSettings, as: NotificationSettings.self)
+  }
+
+  public func saveNotificationSchedule(_ schedule: NotificationSchedule) async throws -> NotificationSettings {
+    try await call(.saveNotificationSchedule, schedule.arguments, as: NotificationSettings.self)
+  }
+
+  public func removePushDevice(_ id: PushDeviceID) async throws -> NotificationSettings {
+    try await call(.deletePushDevice, ["id": .string(id.rawValue)], as: NotificationSettings.self)
+  }
+
+  /// Send a test to each of the person's devices. Returns how many got it.
+  public func sendTestNotification() async throws -> Int {
+    struct Sent: Decodable, Sendable { var delivered: Int }
+    return try await call(.sendTestNotification, as: Sent.self).delivered
+  }
+
+  public func isThisDevice(_ device: PushDevice) -> Bool {
+    device.token != nil && device.token == notificationToken?.hexText
+  }
+
   /// Remember that the app showed the item, so a push that was already on its
   /// way does not show.
   public func noteInboxItemRead(_ id: InboxItemID) {
@@ -51,29 +79,14 @@ extension AppModel {
     case .item(let id):
       requestedDashboardPath = "/inbox?item=\(id)"
     case .answer(let id, let fieldId, let label):
+      var answer = QuestionAnswer()
+      answer[QuestionFieldID(rawValue: fieldId)] = [label]
       do {
-        do {
-          try await submitAnswer(id, fieldId: fieldId, label: label)
-        } catch JuniorAPIError.offline {
-          // The first request after iOS suspended the app can use a connection
-          // that has since closed, and URLSession does not resend a POST.
-          // Junior accepts the same answer twice.
-          try await submitAnswer(id, fieldId: fieldId, label: label)
-        }
+        _ = try await submitAnswer(answer, to: InboxItemID(rawValue: id))
       } catch {
         await Self.notifyAnswerFailed(id)
       }
     }
-  }
-
-  private func submitAnswer(_ id: String, fieldId: String, label: String) async throws {
-    _ = try await call(
-      .actOnInboxItem,
-      [
-        "id": .string(id), "action": "submit",
-        "answer": .object(["values": .object([fieldId: .array([.string(label)])])]),
-      ],
-      as: JSONValue.self)
   }
 
   /// No question text, since a locked device shows no message content.
@@ -88,13 +101,14 @@ extension AppModel {
 }
 
 /// What a tap on a push asks for. The push's `tag` is its Inbox item, and
-/// action `answer.<n>` picks choice n of its `question`.
+/// action `answer.<n>` picks choice n of its `question`. A test push has no
+/// Inbox item, so its tap only opens the app.
 public enum NotificationTap: Sendable, Equatable {
   case item(String)
   case answer(id: String, fieldId: String, label: String)
 
   public init?(userInfo: [AnyHashable: Any], action: String) {
-    guard let id = userInfo["tag"] as? String else { return nil }
+    guard let id = userInfo["tag"] as? String, id != "junior-test" else { return nil }
     if action == UNNotificationDefaultActionIdentifier {
       self = .item(id)
       return
@@ -105,4 +119,9 @@ public enum NotificationTap: Sendable, Equatable {
     else { return nil }
     self = .answer(id: id, fieldId: fieldId, label: options[index])
   }
+}
+
+extension Data {
+  /// Lowercase hex, as Junior stores APNs tokens.
+  var hexText: String { map { String(format: "%02x", $0) }.joined() }
 }

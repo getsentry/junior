@@ -102,7 +102,7 @@ describe("Apple push tokens", () => {
     ).toHaveLength(1);
     signedIn = ana;
     expect(await removeBrowser()).toMatchObject([
-      { kind: "apns", name: "iPad" },
+      { kind: "apns", name: "iPad", token },
     ]);
 
     expect((await request("DELETE", { kind: "apns" })).status).toBe(200);

@@ -17,12 +17,26 @@ final class ScreenshotUITests: XCTestCase {
     let warmUp = launch(server: server, path: "/", theme: "dark")
     let row = warmUp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investigate checkout latency"))
     XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 30))
+    // iOS asks once, and its alert would cover the shots.
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 10) { allow.tap() }
     warmUp.terminate()
-    // A shot is `name|dashboard path|theme`, separated by `;`.
+    // A shot is `name|dashboard path|theme|text`, separated by `;`. With a text,
+    // it waits for the text and swipes up the scroll view that has it.
     for shot in shots.split(separator: ";") {
       let parts = shot.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       let app = launch(server: server, path: parts[1], theme: parts.count > 2 ? parts[2] : "dark")
       sleep(3)
+      if parts.count > 3 {
+        let hasText = NSPredicate(format: "label == %@", parts[3])
+        let scrollView = app.scrollViews.containing(hasText).firstMatch
+        if scrollView.waitForExistence(timeout: 30) {
+          scrollView.swipeUp(velocity: .slow)
+          sleep(1)
+        } else {
+          XCTFail("\(parts[0]) does not show \(parts[3])")
+        }
+      }
       let file = URL(fileURLWithPath: dir).appending(path: "\(parts[0]).png")
       try png(XCUIScreen.main.screenshot().image).write(to: file)
       app.terminate()

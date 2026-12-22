@@ -22,6 +22,15 @@ import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
+import { readAgentMessageText } from "@/chat/input-tags";
+import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
+import {
+  askItemIds,
+  mcpQuestionSchema,
+  questionChangeKind,
+  type McpQuestion,
+  type McpQuestions,
+} from "./questions";
 
 export const mcpThreadSchema = z
   .object({
@@ -205,6 +214,23 @@ const mcpAuthorAvatarUrlSchema = z
     "Path of the author's profile photo on this server. GET it with the same bearer token.",
   );
 
+const mcpMessageFromSchema = z
+  .object({
+    text: z.string().describe("The message without its wrapper."),
+    author: z
+      .string()
+      .optional()
+      .describe("The person who the sending agent works for."),
+    thread: z
+      .object({ threadId: z.string(), title: z.string() })
+      .strict()
+      .optional()
+      .describe("The sending Thread. Omitted when you cannot read it."),
+  })
+  .strict()
+  .optional()
+  .describe("Set when another agent sent this message.");
+
 export const mcpMessageSchema = z
   .object({
     seq: z
@@ -242,6 +268,21 @@ export const mcpMessageSchema = z
       .describe(
         "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
       ),
+    from: mcpMessageFromSchema,
+    questions: z
+      .array(mcpQuestionSchema)
+      .optional()
+      .describe(
+        "Questions that the agent asked, with their answers. `text` repeats them for an app that cannot show them.",
+      ),
+    questionChange: z
+      .object({
+        kind: z.enum(["answered", "dismissed", "taken"]),
+        question: mcpQuestionSchema,
+      })
+      .strict()
+      .optional()
+      .describe("Set when the author answered, dismissed, or took a question."),
   })
   .strict();
 
@@ -307,20 +348,41 @@ export function mcpToolMessages(
   messages: readonly McpMessage[],
 ): McpToolMessage[] {
   return messages
-    .filter((message) => message.text || message.attachments)
+    .filter(
+      (message) => !message.questions && (message.text || message.attachments),
+    )
     .map(mcpToolMessage);
 }
 
 export function mcpMessages(
   events: readonly ThreadReportEvent[],
   authors: McpAuthors,
+  questions: McpQuestions = new Map(),
 ): McpMessage[] {
-  return events.flatMap((event) => {
+  return events.flatMap((event): McpMessage[] => {
     const data = event.data;
+    if (data.type === "tool_calls") {
+      const asked = askedQuestions(data, questions);
+      return asked.length
+        ? [
+            {
+              seq: event.seq,
+              messageId: `questions:${event.seq}`,
+              createdAt: event.createdAt,
+              role: "assistant",
+              text: asked.map(questionText).join("\n\n"),
+              questions: asked,
+            },
+          ]
+        : [];
+    }
     if (data.type !== "message" || data.role === "system") return [];
+    const from = agentMessageFrom(event);
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
     if (!text && !attachments && !data.cards?.length) return [];
+    const [change] = data.reviewItemChanges ?? [];
+    const changed = change && questions.get(change.reviewItemId);
     return [
       {
         seq: event.seq,
@@ -336,9 +398,68 @@ export function mcpMessages(
         ...(isEventMessage(data)
           ? { events: data.events?.length || 1 }
           : undefined),
+        ...(from ? { from } : undefined),
+        ...(changed
+          ? {
+              questionChange: {
+                kind: questionChangeKind(change.kind),
+                question: changed,
+              },
+            }
+          : undefined),
       },
     ];
   });
+}
+
+function askedQuestions(
+  data: Extract<ThreadReportEvent["data"], { type: "tool_calls" }>,
+  questions: McpQuestions,
+): McpQuestion[] {
+  return askItemIds(data).flatMap((id) => {
+    const question = questions.get(id);
+    return question ? [question] : [];
+  });
+}
+
+function questionText(question: McpQuestion): string {
+  return [
+    question.title,
+    ...(question.text ? [question.text] : []),
+    ...question.fields.map((field) =>
+      [
+        field.question ?? field.label,
+        ...(field.options ?? []).map((option) => `- ${option.label}`),
+      ].join("\n"),
+    ),
+  ].join("\n\n");
+}
+
+function agentMessageFrom(
+  event: ThreadReportEvent,
+): z.output<typeof mcpMessageFromSchema> {
+  const { data } = event;
+  if (
+    data.type !== "message" ||
+    !data.eventType ||
+    !isAgentMessageEventType(data.eventType)
+  ) {
+    return undefined;
+  }
+  const text = data.text && readAgentMessageText(data.text);
+  if (!text) return undefined;
+  const peer = event.agentMessagePeers?.find(
+    (candidate) => candidate.threadId === data.eventIdentifier,
+  );
+  const author =
+    peer?.actor?.fullName ?? peer?.actor?.slackUserName ?? peer?.actor?.email;
+  return {
+    text,
+    ...(author ? { author } : undefined),
+    ...(peer
+      ? { thread: { threadId: peer.threadId, title: peer.title } }
+      : undefined),
+  };
 }
 
 export const mcpMessageTextSchema = z
