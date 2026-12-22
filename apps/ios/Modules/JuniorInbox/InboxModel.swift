@@ -52,9 +52,20 @@ public final class InboxModel {
       nextCursor = cursor
       error = nil
       moreFailed = false
+      if search.isEmpty { await updateBadge(app) }
     } catch let error as JuniorAPIError {
       self.error = error
     } catch {}
+  }
+
+  /// Keep the badge equal to "To do". A list with more pages can miss
+  /// waiting items, so then the server counts them.
+  private func updateBadge(_ app: AppModel) async {
+    if nextCursor == nil {
+      app.showInboxCount(items.filter(\.needsViewer).count)
+    } else {
+      await app.refreshInboxCount()
+    }
   }
 
   /// Read the page after the last one, when the reader reaches the end.
@@ -96,12 +107,12 @@ public final class InboxModel {
     return kept + page.filter { $0.status == .open && seen.insert($0.id).inserted }
   }
 
-  /// "Needs you" (the items that the badge counts) and "FYI", newest first.
+  /// "To do" (the items that the badge counts) and "FYI", newest first.
   public var groups: [(id: String, title: String, items: [InboxItem])] {
     let newest = items.sorted { ($0.createdAt.date ?? .distantPast) > ($1.createdAt.date ?? .distantPast) }
-    let needsYou = newest.filter(\.needsViewer)
+    let toDo = newest.filter(\.needsViewer)
     let fyi = newest.filter { !$0.needsViewer }
-    return [("needs-you", "Needs you", needsYou), ("fyi", "FYI", fyi)].filter { !$0.items.isEmpty }
+    return [("to-do", "To do", toDo), ("fyi", "FYI", fyi)].filter { !$0.items.isEmpty }
   }
 
   /// The next item after this one, in Inbox order.

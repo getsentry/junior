@@ -45,7 +45,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// question for someone else in a Thread still takes your answer.
   public var canAnswer: Bool
   /// It waits on you: an open `action` item assigned to you that you did not
-  /// snooze. The Inbox badge and "Needs you" count these, as the dashboard
+  /// snooze. The Inbox badge and "To do" count these, as the dashboard
   /// does.
   public var needsViewer: Bool
   public var threadIds: [ThreadID]

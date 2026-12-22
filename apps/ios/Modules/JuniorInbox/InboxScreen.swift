@@ -3,7 +3,7 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// Route `/inbox`: open Inbox items grouped as Needs you and FYI.
+/// Route `/inbox`: open Inbox items grouped as To do and FYI.
 public struct InboxScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(InboxModel.self) private var model
