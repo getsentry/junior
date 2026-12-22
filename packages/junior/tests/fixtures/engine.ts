@@ -452,6 +452,7 @@ export async function createEngineFixture({
     passTimeInStep: async (seconds: number) => {
       installTestClock().set(Date.now() + seconds * 1000);
       await moveCoreTimesBack(deployed.context, seconds);
+      await coreWakes.sendDue();
     },
     loseWorkerAfterEvent: (type: string) => {
       const events = deployed.context.stores.events;

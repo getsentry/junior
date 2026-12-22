@@ -1,12 +1,14 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
-import { pushLiveActivityState, startLiveActivities } from "./push";
+import {
+  pushLiveActivityState,
+  startLiveActivities,
+  type PushApp,
+} from "./push";
+import { updateReasoningTask } from "./reasoning-task";
 
 export const LIVE_ACTIVITIES_REGISTRATION_NAME = "live-activities";
 
-export function liveActivitiesRegistration(
-  app: Pick<AppContext, "apns" | "sql" | "state">,
-): PluginRegistration {
+export function liveActivitiesRegistration(app: PushApp): PluginRegistration {
   return {
     manifest: {
       name: LIVE_ACTIVITIES_REGISTRATION_NAME,
@@ -26,6 +28,7 @@ export function liveActivitiesRegistration(
           await pushLiveActivityState(app, context.threadId);
         },
       },
+      updateReasoning: updateReasoningTask(app),
     },
   };
 }

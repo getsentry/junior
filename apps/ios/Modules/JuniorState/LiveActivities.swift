@@ -7,12 +7,13 @@ import UserNotifications
 /// A Live Activity shows the work of each Thread that you follow: one that
 /// you turned on in Thread details, each run of an Automation that you
 /// turned on, or a pinned Thread when Settings shows pinned Threads. The
-/// choices live on Junior, so the web dashboard sets them too. Junior starts
-/// the Live Activity with a push when the work starts, and pushes its status
-/// when a Turn ends; while the app is in front, each read of the Thread or
-/// the home list updates it. When no push comes, for example because Junior
-/// is down, a background refresh at the stale date reads the Thread, and
-/// ends the Live Activity when Junior cannot be reached.
+/// choices live on Junior, so the web dashboard sets them too. Junior
+/// starts the Live Activity with a push when the work starts, pushes its
+/// latest reasoning while it runs, and pushes its status when a Turn ends;
+/// while the app is in front, each read of the Thread or the home list
+/// updates it. When no push comes, for example because Junior is down, a
+/// background refresh at the stale date reads the Thread, and ends the Live
+/// Activity when Junior cannot be reached.
 extension AppModel {
   /// The background refresh task of `checkLiveActivities`, which Info.plist
   /// permits (`BGTaskSchedulerPermittedIdentifiers`).
@@ -50,19 +51,28 @@ extension AppModel {
   }
 
   /// Show what a read of the Thread found: update its Live Activity while
-  /// it works, or end it.
-  public func followLiveActivity(_ thread: MCPThread, working: Bool) {
-    Task { await showLiveActivity(thread, working: working) }
+  /// it works, or end it. A read with no `reasoning`, such as the home list,
+  /// keeps the reasoning that shows.
+  public func followLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) {
+    Task { await showLiveActivity(thread, working: working, reasoning: reasoning) }
   }
 
-  private func showLiveActivity(_ thread: MCPThread, working: Bool) async {
+  private func showLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) async {
     guard liveActivity(thread.threadId) != nil else { return }
     if working { scheduleLiveActivityCheck() }
     let state = ThreadActivityAttributes.ContentState(
-      status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title)
+      status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title,
+      reasoning: working ? reasoning.map(Self.reasoningPreview) : nil)
     let staleDate = working ? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60)) : nil
     let content = ActivityContent(state: state, staleDate: staleDate)
     await Self.show(content, threadId: thread.threadId.rawValue, ending: !working)
+  }
+
+  /// One short line of plain text, like the preview that Junior pushes, since
+  /// iOS refuses content larger than 4 KB.
+  nonisolated private static func reasoningPreview(_ reasoning: String) -> String {
+    let text = plainText(fromMarkdown: reasoning).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return text.count > 180 ? "\(text.prefix(179))…" : text
   }
 
   /// Off the main actor, since an `Activity` is not `Sendable`: it looks the
@@ -74,7 +84,9 @@ extension AppModel {
     if ending {
       await activity.end(content, dismissalPolicy: .default)
     } else {
-      await activity.update(content)
+      var state = content.state
+      state.reasoning = state.reasoning ?? activity.content.state.reasoning
+      await activity.update(ActivityContent(state: state, staleDate: content.staleDate))
     }
   }
 
@@ -121,8 +133,9 @@ extension AppModel {
         continue
       }
       do {
-        let state = try await call(.getThread, ["threadId": .string(activity.threadId)], as: ThreadState.self)
-        await showLiveActivity(state.thread, working: state.isWorking)
+        let state = try await call(
+          .getThread, ["threadId": .string(activity.threadId), "includeReasoning": true], as: ThreadState.self)
+        await showLiveActivity(state.thread, working: state.isWorking, reasoning: state.reasoning)
       } catch is JuniorAPIError {
         let content = ActivityContent(
           state: ThreadActivityAttributes.ContentState(status: Self.unreachableStatus, title: activity.title),

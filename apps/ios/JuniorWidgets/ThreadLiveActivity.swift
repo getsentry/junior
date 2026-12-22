@@ -2,8 +2,8 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// The work of one Thread: its title and its status. A locked device hides
-/// the title.
+/// The work of one Thread: its title, its status, and its latest reasoning
+/// while Junior works. A locked device hides the title and the reasoning.
 struct ThreadLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: ThreadActivityAttributes.self) { context in
@@ -27,6 +27,10 @@ struct ThreadLiveActivity: Widget {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
+        DynamicIslandExpandedRegion(.bottom) {
+          Reasoning(state: context.state)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
       } compactLeading: {
         JuniorAvatar(size: 22)
       } compactTrailing: {
@@ -46,17 +50,20 @@ private struct LockScreenView: View {
 
   var body: some View {
     let status = ActivityStatus(state.status, stale: stale)
-    HStack(spacing: 12) {
-      JuniorAvatar(size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        ThreadTitle(state: state)
-        Text(status.label)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 12) {
+        JuniorAvatar(size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          ThreadTitle(state: state)
+          Text(status.label)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        StatusSymbol(status: status)
+          .font(.title2)
       }
-      Spacer(minLength: 0)
-      StatusSymbol(status: status)
-        .font(.title2)
+      Reasoning(state: state)
     }
     .padding(16)
   }
@@ -70,6 +77,20 @@ private struct ThreadTitle: View {
       .font(.headline)
       .lineLimit(1)
       .privacySensitive()
+  }
+}
+
+private struct Reasoning: View {
+  let state: ThreadActivityAttributes.ContentState
+
+  var body: some View {
+    if let reasoning = state.reasoning {
+      Text(reasoning)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .lineLimit(3)
+        .privacySensitive()
+    }
   }
 }
 

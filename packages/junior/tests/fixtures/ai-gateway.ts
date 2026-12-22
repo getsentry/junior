@@ -200,6 +200,7 @@ export function messageTexts(prompt: AgentPrompt): string[] {
 
 export interface AgentStep {
   text: string | ((prompt: AgentPrompt) => string);
+  reasoning?: string;
   toolCalls?: Array<{
     name: string;
     arguments:
@@ -248,6 +249,9 @@ function replyEvents(
 ): NonNullable<ModelRule["reply"]> {
   const text = typeof step.text === "string" ? step.text : step.text(prompt);
   return [
+    ...(step.reasoning
+      ? [{ type: "reasoning" as const, text: step.reasoning }]
+      : []),
     ...(text ? [{ type: "text" as const, text }] : []),
     ...(step.toolCalls ?? []).map((call, index) => ({
       type: "tool_call" as const,

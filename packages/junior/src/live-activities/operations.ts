@@ -12,9 +12,16 @@ import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
 import { apnsTokenBodySchema } from "@/api/schema/notification";
 import { savePushToken } from "@/chat/notifications/store";
+import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
+import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { automationIdInput } from "@/automations/operations/agent-tool";
 import { resolveViewerTaskCandidate } from "@/automations/read";
 import { pushLiveActivityState, startLiveActivities } from "./push";
+import { startReasoningUpdates } from "./reasoning-task";
+import {
+  LIVE_ACTIVITIES_REGISTRATION_NAME,
+  liveActivitiesRegistration,
+} from "./registration";
 import {
   automationLiveActivitySchema,
   liveActivitySettingsBodySchema,
@@ -73,7 +80,7 @@ async function readThreadLiveActivity(
 export const startLiveActivityOperation = defineOperation({
   name: "startLiveActivity",
   description:
-    "Send the status of one Thread to a Live Activity on an Apple device until its work ends.",
+    "Send the status and latest reasoning of one Thread to a Live Activity on an Apple device until its work ends.",
   input: apnsTokenBodySchema.omit({ kind: true }).extend(threadIdInput),
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
@@ -89,6 +96,14 @@ export const startLiveActivityOperation = defineOperation({
       Date.now(),
     );
     await pushLiveActivityState(app, threadId, { userId: viewer.id });
+    await startReasoningUpdates(
+      createPluginTaskStarter({
+        plugin: LIVE_ACTIVITIES_REGISTRATION_NAME,
+        send: createVercelPluginTaskSender(app),
+        tasks: liveActivitiesRegistration(app).tasks,
+      }),
+      { threadId },
+    );
     return { threadId };
   },
   api: { method: "POST", path: "/api/threads/:threadId/live-activities" },

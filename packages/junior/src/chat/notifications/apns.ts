@@ -12,6 +12,7 @@ export interface ApnsRequest {
   collapseId?: string;
   deviceToken: string;
   environment: ApnsEnvironment;
+  priority?: 5 | 10;
   pushType: "alert" | "liveactivity" | "widgets";
   topic: string;
 }
@@ -87,7 +88,7 @@ async function sendRequest(args: {
             "apns-expiration": String(
               Math.floor(Date.now() / 1000) + PUSH_TTL_SECONDS,
             ),
-            "apns-priority": "10",
+            "apns-priority": String(request.priority ?? 10),
             "apns-push-type": request.pushType,
             "apns-topic": request.topic,
           },
