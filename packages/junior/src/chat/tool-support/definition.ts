@@ -13,7 +13,6 @@ export type ToolInputSchema = TSchema | JsonSchemaObject;
 export type { ToolExposure };
 
 export interface ToolApprovalResolution {
-  serverHints?: ToolAnnotations;
   skipReview?: true;
   description?: string;
   name?: string;

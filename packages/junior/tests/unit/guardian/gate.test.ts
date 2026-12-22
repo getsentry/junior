@@ -377,7 +377,6 @@ describe("tool action review", () => {
     });
 
     const connected = {
-      serverHints: { readOnlyHint: false },
       name: "mcp__notes__update_page",
       source: { description: "Notes", id: "notes" },
     };
