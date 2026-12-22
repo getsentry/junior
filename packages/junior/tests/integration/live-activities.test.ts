@@ -2,6 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mswServer } from "../msw/server";
+import { heldReply } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 
 const START_TOKEN = "ab".repeat(32);
@@ -102,7 +103,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
       "attributes-type": "ThreadActivityAttributes",
       attributes: { threadId },
       "content-state": { status: "working" },
-      alert: expect.any(Object),
+      alert: { title: "Working", body: "A new thread" },
     });
     expect(apple[2]!.body.aps["content-state"]).toEqual({
       status: "done",
@@ -185,8 +186,51 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     ).toEqual({ enabled: true });
     await fixture.drain();
     const [runThreadId] = await fixture.automationRunThreads(automationId);
+    expect(apple[1]!.body.aps["content-state"].title).toBe("check the deploy");
     expect(apple.slice(1).map(({ body }) => body.aps.attributes)).toEqual([
       { threadId: runThreadId },
+    ]);
+  });
+
+  it("pushes new reasoning while the Thread works, once and at low priority", async () => {
+    const fixture = await createEngineFixture({});
+    const answer = heldReply("The deploy finished.");
+    fixture.model.reply(
+      {
+        text: "",
+        reasoning:
+          "**Checking the deploy**\n\nThe canary soak may have failed.",
+        toolCalls: [
+          { name: "reportProgress", arguments: { message: "Checking" } },
+        ],
+      },
+      answer.step,
+    );
+    const threadId = await fixture.webMessage({ text: "check the deploy" });
+    await request(
+      fixture,
+      "POST",
+      `/api/threads/${encodeURIComponent(threadId)}/live-activities`,
+      { bundleId: BUNDLE_ID, environment: "development", token: TOKEN },
+    );
+    await answer.requested;
+    apple.length = 0;
+
+    await fixture.passTimeInStep(20);
+    await vi.waitFor(() => expect(apple).toHaveLength(1));
+    expect((await fixture.threadMetadata(threadId))?.title).toBeUndefined();
+    expect(apple[0]!.body.aps["content-state"].title).toBe("check the deploy");
+    answer.release();
+    await fixture.drain();
+    expect(
+      apple.map(({ body, headers }) => [
+        body.aps.event,
+        headers.get("apns-priority"),
+        body.aps["content-state"].reasoning,
+      ]),
+    ).toEqual([
+      ["update", "5", "Checking the deploy The canary soak may have failed."],
+      ["end", "10", undefined],
     ]);
   });
 });

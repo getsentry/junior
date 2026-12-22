@@ -114,7 +114,7 @@ final class ThreadModel {
 
   private func followLiveActivity(_ app: AppModel) {
     guard let state else { return }
-    app.followLiveActivity(state.thread, working: state.isWorking)
+    app.followLiveActivity(state.thread, working: state.isWorking, reasoning: state.reasoning)
   }
 
   /// The page opens at the newest message, so reading it marks it read.

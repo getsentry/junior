@@ -12,6 +12,7 @@ import { gatewayModelTelemetry } from "@/turn-steps/model-telemetry";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
   | { type: "object"; value: unknown }
   | {
       type: "tool_call";
