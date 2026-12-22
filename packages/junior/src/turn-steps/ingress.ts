@@ -10,7 +10,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
 import { Message } from "chat";
-import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
+import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForThread,
@@ -31,7 +31,6 @@ import {
   turnBehavior,
 } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
-import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
@@ -324,19 +323,9 @@ async function webFacts(
   message: InboundMessage,
   { threadStore }: IngressContext,
 ): Promise<InputFacts> {
-  const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
+  const { actor } = message.input;
+  if (!actor) throw new Error("Web input requires an actor");
   const storedAttachments = readMessageAttachments(message.input.attachments);
-  const actor: WebActor = {
-    platform: "web",
-    userId: metadata.authorUserId,
-    email: metadata.authorEmail,
-    ...(metadata.authorFullName
-      ? { fullName: metadata.authorFullName }
-      : undefined),
-    ...(metadata.authorUserName
-      ? { userName: metadata.authorUserName }
-      : undefined),
-  };
   const visible = webVisibleMessage(message, actor);
   return {
     actor,

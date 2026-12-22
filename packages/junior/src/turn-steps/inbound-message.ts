@@ -1,4 +1,4 @@
-import { destinationSchema } from "@sentry/junior-plugin-api";
+import { destinationSchema, webActorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { artifactCommentsSchema } from "@/artifacts/comments";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
@@ -18,6 +18,7 @@ export type Source = z.output<typeof inboundMessageSourceSchema>;
 
 const agentInputSchema = z
   .object({
+    actor: webActorSchema.optional(),
     artifactComments: artifactCommentsSchema.optional(),
     attachments: z.array(z.unknown()).optional(),
     authorId: z.string().min(1).optional(),

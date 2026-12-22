@@ -11,7 +11,6 @@ import { createWebSource, type Destination } from "@sentry/junior-plugin-api";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
-import type { LegacyWebMailboxMetadata } from "@/threads/web-mailbox";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
@@ -153,7 +152,7 @@ export function buildWebInboundMessage(args: {
     ...(args.destination ? { destination: args.destination } : undefined),
     inboundMessageId: args.messageId,
     input: {
-      authorId: args.actor.userId,
+      actor: { ...args.actor, email: normalizeEmail(args.actor.email) },
       ...(args.authorIdentityId
         ? { authorIdentityId: args.authorIdentityId }
         : undefined),
@@ -167,18 +166,6 @@ export function buildWebInboundMessage(args: {
       ...(args.reviewItemChange
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
-      metadata: {
-        authorEmail: normalizeEmail(args.actor.email),
-        ...(args.actor.fullName && { authorFullName: args.actor.fullName }),
-        authorUserId: args.actor.userId,
-        ...(args.actor.userName && { authorUserName: args.actor.userName }),
-        /*
-         * TODO(dcramer): Remove api_turn after deployed mailbox readers use
-         * Inbound message Source.kind to identify web input.
-         */
-        kind: "api_turn",
-        messageId: args.messageId,
-      } satisfies LegacyWebMailboxMetadata,
     },
     receivedAtMs: nowMs,
     /*
