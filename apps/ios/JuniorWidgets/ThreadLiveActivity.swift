@@ -10,29 +10,32 @@ struct ThreadLiveActivity: Widget {
       LockScreenView(state: context.state, stale: context.isStale)
     } dynamicIsland: { context in
       let status = ActivityStatus(context.state, stale: context.isStale)
+      let rowHeight: CGFloat = 36
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          JuniorAvatar(size: 36)
+          HStack(spacing: 8) {
+            JuniorAvatar(size: rowHeight)
+            Text(status.label)
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+              .lineLimit(2)
+              .minimumScaleFactor(0.8)
+          }
         }
         DynamicIslandExpandedRegion(.trailing) {
           StatusSymbol(status: status)
             .font(.title2)
+            .frame(height: rowHeight)
         }
-        DynamicIslandExpandedRegion(.center) {
-          VStack(alignment: .leading, spacing: 2) {
+        DynamicIslandExpandedRegion(.bottom) {
+          VStack(alignment: .leading, spacing: 4) {
             ThreadTitle(state: context.state)
-            Text(status.label)
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
+            Reasoning(state: context.state)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        DynamicIslandExpandedRegion(.bottom) {
-          Reasoning(state: context.state)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
       } compactLeading: {
-        ThreadTitle(state: context.state, font: .caption2.weight(.semibold), lineLimit: 2)
+        JuniorAvatar(size: 22)
       } compactTrailing: {
         StatusSymbol(status: status)
       } minimal: {
@@ -71,13 +74,11 @@ private struct LockScreenView: View {
 
 private struct ThreadTitle: View {
   let state: ThreadActivityAttributes.ContentState
-  var font: Font = .headline
-  var lineLimit = 1
 
   var body: some View {
     Text(state.title ?? "Junior")
-      .font(font)
-      .lineLimit(lineLimit)
+      .font(.headline)
+      .lineLimit(1)
       .privacySensitive()
   }
 }
@@ -145,4 +146,26 @@ private struct ActivityStatus {
     symbol = shown.symbol
     tint = shown.tint
   }
+}
+
+#Preview("Compact", as: .dynamicIsland(.compact), using: ThreadActivityAttributes(threadId: "preview")) {
+  ThreadLiveActivity()
+} contentStates: {
+  ThreadActivityAttributes.ContentState.working
+  ThreadActivityAttributes.ContentState.waitingOnYou
+}
+
+#Preview("Expanded", as: .dynamicIsland(.expanded), using: ThreadActivityAttributes(threadId: "preview")) {
+  ThreadLiveActivity()
+} contentStates: {
+  ThreadActivityAttributes.ContentState.working
+  ThreadActivityAttributes.ContentState.waitingOnYou
+}
+
+extension ThreadActivityAttributes.ContentState {
+  fileprivate static let working = Self(
+    status: "working", title: "Fix the flaky checkout test in CI",
+    reasoning: "The test reads the cart before the write ends, so I will wait for the saved state first.")
+  fileprivate static let waitingOnYou = Self(
+    status: "needs_input", title: "Fix the flaky checkout test in CI", waitingOnYou: true)
 }
