@@ -216,18 +216,20 @@ const mcpAuthorAvatarUrlSchema = z
 
 const mcpMessageFromSchema = z
   .object({
-    threadId: z.string(),
-    title: z.string(),
+    text: z.string().describe("The message without its wrapper."),
     author: z
       .string()
       .optional()
       .describe("The person who the sending agent works for."),
+    thread: z
+      .object({ threadId: z.string(), title: z.string() })
+      .strict()
+      .optional()
+      .describe("The sending Thread. Omitted when you cannot read it."),
   })
   .strict()
   .optional()
-  .describe(
-    "Set when another agent sent this message: the Thread that it came from. `text` is the message without its wrapper.",
-  );
+  .describe("Set when another agent sent this message.");
 
 export const mcpMessageSchema = z
   .object({
@@ -271,7 +273,7 @@ export const mcpMessageSchema = z
       .array(mcpQuestionSchema)
       .optional()
       .describe(
-        "Questions that the agent asked, with their answers. `text` repeats them for a client that cannot show them.",
+        "Questions that the agent asked, with their answers. `text` repeats them for an app that cannot show them.",
       ),
     questionChange: z
       .object({
@@ -324,7 +326,6 @@ export const mcpToolMessageSchema = z
       .describe(
         "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
       ),
-    from: mcpMessageFromSchema,
   })
   .strict();
 
@@ -340,7 +341,6 @@ function mcpToolMessage(message: McpMessage): McpToolMessage {
     text: message.text,
     ...(message.attachments ? { attachments: message.attachments } : undefined),
     ...(message.reactions ? { reactions: message.reactions } : undefined),
-    ...(message.from ? { from: message.from } : undefined),
   };
 }
 
@@ -348,7 +348,9 @@ export function mcpToolMessages(
   messages: readonly McpMessage[],
 ): McpToolMessage[] {
   return messages
-    .filter((message) => message.text || message.attachments)
+    .filter(
+      (message) => !message.questions && (message.text || message.attachments),
+    )
     .map(mcpToolMessage);
 }
 
@@ -375,11 +377,8 @@ export function mcpMessages(
         : [];
     }
     if (data.type !== "message" || data.role === "system") return [];
-    const fromAgent =
-      data.eventType !== undefined && isAgentMessageEventType(data.eventType);
-    const from = fromAgent ? agentMessageFrom(event) : undefined;
+    const from = agentMessageFrom(event);
     const text = data.text ?? "";
-    const body = (fromAgent && readAgentMessageText(text)) || text;
     const attachments = mcpAttachments(data.attachments);
     if (!text && !attachments && !data.cards?.length) return [];
     const [change] = data.reviewItemChanges ?? [];
@@ -391,7 +390,7 @@ export function mcpMessages(
         createdAt: event.createdAt,
         role: data.role,
         ...mcpAuthor(data, authors),
-        text: body,
+        text,
         ...(attachments ? { attachments } : undefined),
         ...(data.cards?.length
           ? { cards: data.cards.map(({ key, plugin }) => ({ key, plugin })) }
@@ -440,17 +439,26 @@ function agentMessageFrom(
   event: ThreadReportEvent,
 ): z.output<typeof mcpMessageFromSchema> {
   const { data } = event;
-  if (data.type !== "message") return undefined;
+  if (
+    data.type !== "message" ||
+    !data.eventType ||
+    !isAgentMessageEventType(data.eventType)
+  ) {
+    return undefined;
+  }
+  const text = data.text && readAgentMessageText(data.text);
+  if (!text) return undefined;
   const peer = event.agentMessagePeers?.find(
     (candidate) => candidate.threadId === data.eventIdentifier,
   );
-  if (!peer) return undefined;
   const author =
-    peer.actor?.fullName ?? peer.actor?.slackUserName ?? peer.actor?.email;
+    peer?.actor?.fullName ?? peer?.actor?.slackUserName ?? peer?.actor?.email;
   return {
-    threadId: peer.threadId,
-    title: peer.title,
+    text,
     ...(author ? { author } : undefined),
+    ...(peer
+      ? { thread: { threadId: peer.threadId, title: peer.title } }
+      : undefined),
   };
 }
 

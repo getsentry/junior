@@ -132,9 +132,9 @@ final class ThreadModel {
     rows = transcriptRows(messages)
     var blocks: [MessageSeq: [MarkdownBlock]] = [:]
     var kept: [String: [MarkdownBlock]] = [:]
-    for case .message(let message) in rows where !message.text.isEmpty {
-      let parsed = parsedByText[message.text] ?? parseMarkdown(message.text)
-      kept[message.text] = parsed
+    for case .message(let message) in rows where !message.displayText.isEmpty {
+      let parsed = parsedByText[message.displayText] ?? parseMarkdown(message.displayText)
+      kept[message.displayText] = parsed
       blocks[message.seq] = parsed
     }
     parsedByText = kept
@@ -224,7 +224,7 @@ final class ThreadModel {
     for case .message(let message) in rows {
       lines.append("**\(message.isAssistant ? agentName : message.author ?? "User")**")
       lines.append("")
-      lines.append(message.text)
+      lines.append(message.displayText)
       lines.append("")
     }
     return lines.joined(separator: "\n")

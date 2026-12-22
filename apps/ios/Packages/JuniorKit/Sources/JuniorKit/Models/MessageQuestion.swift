@@ -44,10 +44,17 @@ public struct QuestionChange: Decodable, Sendable, Hashable {
   public var question: MessageQuestion
 }
 
-/// The Thread of the agent that sent a message (`mcpMessageSchema.from`).
+/// The agent that sent a message (`mcpMessageSchema.from`).
 public struct MessageSender: Decodable, Sendable, Hashable {
-  public var threadId: ThreadID
-  public var title: String
+  public struct SendingThread: Decodable, Sendable, Hashable {
+    public var threadId: ThreadID
+    public var title: String
+  }
+
+  /// The message without its wrapper.
+  public var text: String
   /// The person who the sending agent works for.
   public var author: String?
+  /// Absent when the viewer cannot read the sending Thread.
+  public var thread: SendingThread?
 }

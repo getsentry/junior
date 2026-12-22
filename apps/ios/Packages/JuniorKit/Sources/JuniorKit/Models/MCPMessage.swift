@@ -25,8 +25,7 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   /// How many Events delivered this message, such as Watch Events. Absent
   /// for chat messages.
   public var events: Int?
-  /// Set when another agent sent this message. `text` is the message
-  /// without its wrapper.
+  /// Set when another agent sent this message.
   public var from: MessageSender?
   /// Questions that the agent asked. `text` repeats them for an older app.
   public var questions: [MessageQuestion]?
@@ -35,6 +34,9 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
 
   public var id: MessageSeq { seq }
   public var isAssistant: Bool { role == .assistant }
+  /// The text that the transcript shows: without the wrapper that an
+  /// agent message has.
+  public var displayText: String { from?.text ?? text }
 }
 
 /// A message card's object (`mcpMessageSchema.cards`): the `plugin` and `key`

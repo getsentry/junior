@@ -516,11 +516,10 @@ describe("child agents", { timeout: 120_000 }, () => {
       ).json()) as { messages: unknown[] };
       expect(page.messages).toContainEqual(
         expect.objectContaining({
-          text: "CROSS-NOTE",
           from: {
-            threadId: sender,
-            title: expect.any(String),
+            text: "CROSS-NOTE",
             author: "Test User",
+            thread: { threadId: sender, title: expect.any(String) },
           },
         }),
       );

@@ -27,8 +27,8 @@ struct MessageRow: View {
           ForEach(questions, id: \.itemId) { QuestionCard(question: $0) }
         } else if let change = message.questionChange {
           QuestionChangeView(change: change)
-        } else if !message.text.isEmpty {
-          MarkdownView(blocks: blocks ?? parseMarkdown(message.text), step: .base, color: Tokens.text)
+        } else if !message.displayText.isEmpty {
+          MarkdownView(blocks: blocks ?? parseMarkdown(message.displayText), step: .base, color: Tokens.text)
         }
         if let attachments = message.attachments, !attachments.isEmpty {
           FlowRow(items: attachments.map(\.filename)) { name in
@@ -36,7 +36,7 @@ struct MessageRow: View {
           }
         }
         ForEach(knownObjects.cards(message.cards)) { work in ObjectRow(work) }
-        if showsActions, !message.text.isEmpty || messageLink != nil || ratingSender != nil {
+        if showsActions, !message.displayText.isEmpty || messageLink != nil || ratingSender != nil {
           actions
         }
       }
@@ -49,8 +49,8 @@ struct MessageRow: View {
   /// The icon row under a message (`MessageActions` on the web).
   private var actions: some View {
     HStack(spacing: 0) {
-      if !message.text.isEmpty {
-        CopyIconButton(icon: "copy", label: "Copy message", text: message.text)
+      if !message.displayText.isEmpty {
+        CopyIconButton(icon: "copy", label: "Copy message", text: message.displayText)
       }
       if let messageLink {
         CopyIconButton(icon: "link", label: "Copy link to message", text: messageLink)
@@ -117,13 +117,17 @@ struct MessageRow: View {
       } else {
         Text("From").type(.sm).foregroundStyle(Tokens.textMuted)
       }
-      Button {
-        window.path.append(.thread(from.threadId))
-      } label: {
-        Text(from.title).type(.sm, .semibold).foregroundStyle(Tokens.accentText).lineLimit(1)
+      if let thread = from.thread {
+        Button {
+          window.path.append(.thread(thread.threadId))
+        } label: {
+          Text(thread.title).type(.sm, .semibold).foregroundStyle(Tokens.accentText).lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the Thread")
+      } else {
+        Text("Thread").type(.sm, .semibold).foregroundStyle(Tokens.text)
       }
-      .buttonStyle(.plain)
-      .accessibilityHint("Opens the Thread")
     }
   }
 }
