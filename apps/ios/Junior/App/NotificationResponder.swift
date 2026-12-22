@@ -11,10 +11,19 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate, S
     self.app = app
   }
 
-  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+  /// Not the `async` form, which calls the completion handler off the main
+  /// thread, where UIKit aborts the app.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
     let content = response.notification.request.content
-    guard let tap = NotificationTap(userInfo: content.userInfo, action: response.actionIdentifier) else { return }
-    await app.open(tap)
+    let tap = NotificationTap(userInfo: content.userInfo, action: response.actionIdentifier)
+    nonisolated(unsafe) let completionHandler = completionHandler
+    Task { @MainActor in
+      if let tap { await app.open(tap) }
+      completionHandler()
+    }
   }
 
   func userNotificationCenter(
