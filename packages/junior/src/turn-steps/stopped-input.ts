@@ -31,6 +31,7 @@ export async function writeStoppedInputs(
       returnedToUserIds,
     ).map((message) => message.inboundMessageId),
   );
+  // TODO: Skip returned text also before a Turn starts, once every client gives it back; until then the skip loses the person's only copy.
   const skipsReturned =
     returnedIds.size > 0 && (await anyStarted(host.executor, turnIds));
   const written = skipsReturned

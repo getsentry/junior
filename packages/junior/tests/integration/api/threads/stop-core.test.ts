@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -10,6 +11,7 @@ import {
 } from "vitest";
 import { stopThreadTurnResponseSchema } from "@/api/schema";
 import { webActorFromUser } from "@/chat/actor";
+import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
@@ -412,7 +414,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toBe(cutoffMs);
   });
 
-  it("returns only the viewer's queued text from a running core Turn, and keeps another person's queued message in the transcript", async () => {
+  it("returns only the viewer's queued text from a running core Turn, and keeps the queued messages that it does not return in the transcript", async () => {
     const configured = patchConfig(testApp(), {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
@@ -436,6 +438,13 @@ describe("conversation stop API on the core Turn engine", () => {
     );
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
     let otherQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    let fileQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    const attachment = {
+      id: randomUUID(),
+      filename: "canary.png",
+      contentType: "image/png",
+      bytes: 4,
+    };
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
@@ -462,6 +471,28 @@ describe("conversation stop API on the core Turn engine", () => {
             },
             { threadStore, state },
           );
+          fileQueued = await appendAndEnqueueWebMessage(
+            configured,
+            {
+              actor,
+              threadId: created.threadId,
+              idempotencyKey: "core-stop-file-queued",
+              message: "",
+              uploads: [
+                {
+                  attachment,
+                  recorded: false,
+                  sha256: "0".repeat(64),
+                  storageKey: "uploads/canary.png",
+                },
+              ],
+            },
+            {
+              attachmentStorage: createMemoryAttachmentStorage(),
+              threadStore,
+              state,
+            },
+          );
           stopped = await (
             await stopRequest(configured, created.threadId, actor.email)
           ).json();
@@ -484,15 +515,24 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(
       projectThreadMessages(
         await configured.stores.events.loadMessageHistory(created.threadId),
-      ).map((message) => [message.text, message.author?.email]),
+      ).map((message) => [
+        message.text,
+        message.author?.email,
+        message.meta?.attachments,
+      ]),
     ).toEqual([
-      ["Check the deploy.", actor.email],
-      ["Bob's queued note.", bob.email],
+      ["Check the deploy.", actor.email, undefined],
+      ["Bob's queued note.", bob.email, undefined],
+      ["", actor.email, [attachment]],
     ]);
     expect(stopThreadTurnResponseSchema.parse(stopped)).toEqual({
       threadId: created.threadId,
       status: "requested",
-      stoppedInboundMessageIds: [queued!.messageId, otherQueued!.messageId],
+      stoppedInboundMessageIds: [
+        queued!.messageId,
+        otherQueued!.messageId,
+        fileQueued!.messageId,
+      ],
       stoppedMessages: [
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],
