@@ -16,7 +16,7 @@ import { publishTurnSettled } from "@/turn-steps/turn-settled";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded } from "@/threads/turn-lifecycle";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import {
   agentDispatchTestDestination,
@@ -99,7 +99,7 @@ async function runTurnEnd(threadId: string) {
     .where(eq(juniorTurns.threadId, threadId));
   return {
     handled: turn!.endHandledAt !== null,
-    written: await compat__hasWrittenTurnEnd(
+    written: await hasTurnEnded(
       { executor: testApp().sql },
       { threadId, turnId: turn!.turnId },
     ),

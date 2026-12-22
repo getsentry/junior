@@ -1,5 +1,5 @@
 import { type AppContext } from "@/app/context";
-import type { ThreadMessageMeta } from "@/chat/state/thread";
+import type { ThreadMessageMeta } from "@/threads/message-meta";
 import { createSqlStore } from "@/threads/sql/store";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/plugins/viewer";

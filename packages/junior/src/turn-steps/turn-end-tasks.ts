@@ -3,6 +3,7 @@ import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
+  scheduleTurnEndedPluginTasks,
   type SendPluginTask,
 } from "@/chat/plugins/task-runner";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
@@ -17,7 +18,7 @@ import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { logException, withLogContext } from "@/chat/logging";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded, hasTurnStarted } from "@/threads/turn-lifecycle";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
@@ -48,10 +49,10 @@ async function runCoreTurnEndTasks(
   send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  if (!turn?.startedAt) {
+  if (!turn || !(await hasTurnStarted(ctx, turn))) {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
+  if (!(await hasTurnEnded(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
   const [found, rootThreadId] = await Promise.all([
@@ -136,6 +137,16 @@ async function runTurnEndTasks(args: {
     (async (message: PluginTaskQueueMessage) => {
       await runTask(args.app, message, threadId, turnId);
     });
+  if (behavior.sessionTasks) {
+    try {
+      await scheduleTurnEndedPluginTasks(args.app, params, send);
+    } catch (error) {
+      logException(error, "conversation.plugin.turn_ended_task.failed", {
+        threadId,
+        turnId,
+      });
+    }
+  }
   if (args.completed && behavior.sessionTasks) {
     try {
       await scheduleSessionCompletedPluginTasks(args.app, params, send);

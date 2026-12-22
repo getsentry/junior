@@ -7,7 +7,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import {
   appendGitHubRequesterAttribution,
-  resolveGitHubRequester,
+  resolveGitHubReplyRequester,
 } from "../tool-support/attribution.js";
 import { repositoryCall } from "../tool-support/guardian-call.js";
 import * as z from "zod";
@@ -66,7 +66,7 @@ export const gitHubCommentOnIssueTool = definePluginTool({
       body: {
         body: appendGitHubRequesterAttribution(
           input.body,
-          await resolveGitHubRequester(ctx),
+          await resolveGitHubReplyRequester(ctx),
         ),
       },
     });

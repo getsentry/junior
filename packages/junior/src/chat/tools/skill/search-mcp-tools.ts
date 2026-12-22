@@ -3,6 +3,7 @@ import type {
   McpAuthorizationContext,
 } from "@/chat/mcp/tool-manager";
 import * as z from "zod";
+import { mcpAuthRequired } from "@/chat/services/auth-pause";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import {
   PARAMS_PREVIEW_HINT,
@@ -71,6 +72,7 @@ interface SearchMcpToolManager {
     provider?: string;
   }): ManagedMcpToolDescriptor[];
   getAvailableProviderCatalog(): ProviderSummary[];
+  isAuthorizationPending(provider: string): boolean;
 }
 
 interface RankedProvider {
@@ -321,6 +323,9 @@ export function createSearchMcpToolsTool(
           provider,
           intent ? { intent } : undefined,
         );
+        if (mcpToolManager.isAuthorizationPending(provider)) {
+          throw mcpAuthRequired(provider);
+        }
       }
       const catalog = mcpToolManager.getActiveToolCatalog(
         provider ? { provider } : {},

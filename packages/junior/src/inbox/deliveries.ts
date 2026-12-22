@@ -21,7 +21,7 @@ export async function listInboxItemPushUserIds(
     .where(
       and(
         eq(juniorInboxItemDeliveries.itemId, itemId),
-        eq(juniorInboxItemDeliveries.channel, "web_push"),
+        eq(juniorInboxItemDeliveries.channel, "push"),
         eq(juniorInboxItemDeliveries.event, "created"),
       ),
     );
@@ -39,7 +39,7 @@ export async function resetInboxItemPushes(
       and(
         eq(juniorInboxItemDeliveries.itemId, input.itemId),
         inArray(juniorInboxItemDeliveries.userId, [...input.userIds]),
-        eq(juniorInboxItemDeliveries.channel, "web_push"),
+        eq(juniorInboxItemDeliveries.channel, "push"),
       ),
     );
 }
@@ -85,7 +85,7 @@ export async function claimInboxItemPush(
   const inserted = await db
     .insert(juniorInboxItemDeliveries)
     .values({
-      channel: "web_push",
+      channel: "push",
       createdAt: now,
       event: "created",
       itemId: input.itemId,
@@ -154,7 +154,7 @@ export async function recordRepeatInboxItemPush(
   };
   const insert = db.insert(juniorInboxItemDeliveries).values({
     ...result,
-    channel: "web_push",
+    channel: "push",
     createdAt: now,
     event: input.event,
     itemId: input.itemId,
@@ -217,7 +217,7 @@ export async function listClearedInboxItemPushes(
     .where(
       and(
         eq(juniorInboxItemDeliveries.userId, userId),
-        eq(juniorInboxItemDeliveries.channel, "web_push"),
+        eq(juniorInboxItemDeliveries.channel, "push"),
         eq(juniorInboxItemDeliveries.status, "cleared"),
         gt(juniorInboxItemDeliveries.updatedAt, new Date(sinceMs)),
       ),

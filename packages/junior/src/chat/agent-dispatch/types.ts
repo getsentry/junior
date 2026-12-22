@@ -78,7 +78,6 @@ export interface DispatchCreateResult {
 }
 
 export interface DispatchTurnContext {
-  disabledFeatures: readonly ["interactive-auth"];
   locationConfiguration: LocationConfigurationService;
   credentialContext: CredentialContext;
   dispatch: AgentDispatch;

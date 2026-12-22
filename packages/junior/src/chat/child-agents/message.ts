@@ -36,7 +36,10 @@ export function bindMessageAgent(
   run: Pick<
     AgentRun,
     "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
-  > & { actorIdentityId?: string | undefined },
+  > & {
+    actorIdentityId?: string | undefined;
+    requesterIdentityId?: string | undefined;
+  },
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -74,6 +77,7 @@ export function bindMessageAgent(
     if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
+        requesterIdentityId: run.requesterIdentityId,
         senderActor: actor,
         senderThreadId: run.threadId,
         text: input.text,
@@ -91,6 +95,9 @@ export function bindMessageAgent(
         actor,
         ...(run.actorIdentityId
           ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
+        ...(run.requesterIdentityId
+          ? { requesterIdentityId: run.requesterIdentityId }
           : undefined),
         childThreadId,
         ...(run.credentialContext

@@ -8,22 +8,24 @@ export const trustSchema = z
   })
   .prefault({});
 
+function domainList(values: readonly string[]): string[] {
+  return [
+    ...new Set(
+      values.map((value) => value.trim().toLowerCase()).filter(Boolean),
+    ),
+  ];
+}
+
 export function deriveTrust(
   trust: z.output<typeof trustSchema>,
   allowedDomainsEnv: string | undefined,
 ) {
   return {
     allowedBotUserIds: trust.allowedBotUserIds,
-    allowedDomains: [
-      ...new Set(
-        (
-          trust.allowedDomains ??
-          parseEnvList("JUNIOR_ALLOWED_DOMAINS", allowedDomainsEnv) ??
-          []
-        )
-          .map((value) => value.trim().toLowerCase())
-          .filter(Boolean),
-      ),
-    ],
+    allowedDomains: domainList(
+      trust.allowedDomains ??
+        parseEnvList("JUNIOR_ALLOWED_DOMAINS", allowedDomainsEnv) ??
+        [],
+    ),
   };
 }

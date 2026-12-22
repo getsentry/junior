@@ -17,10 +17,9 @@ import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
+import { writeFailureNotice } from "@/delivery/turn-notices";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-import { turnFailureLabels } from "./turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { inputSource } from "./input-source";
 import type { HostEngineContext } from "./engine-context";
 
@@ -69,7 +68,7 @@ export async function recordFailureNotice(
   const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
   const place = await findTurnPlace({ executor }, turn.turnId);
-  const eventSeq = await compat__writeFailureNotice(
+  const eventSeq = await writeFailureNotice(
     { executor, state: engineCtx.state },
     {
       botName: bot.name,

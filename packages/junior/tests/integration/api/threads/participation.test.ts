@@ -1,3 +1,4 @@
+import { recordInputParticipants } from "@/threads/sql/history";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -191,6 +192,7 @@ async function say(someone: Person, mentionsJunior: boolean, text?: string) {
       idempotencyKey: `turn:${messageId}:started`,
     },
   ]);
+  await recordInputParticipants(testApp().sql, THREAD_ID, [messageId]);
 }
 
 async function sharedThread(

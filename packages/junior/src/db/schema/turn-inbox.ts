@@ -29,6 +29,9 @@ export const juniorTurnInbox = pgTable(
     actorIdentityId: text("actor_identity_id").references(
       () => juniorIdentities.id,
     ),
+    requesterIdentityId: text("requester_identity_id").references(
+      () => juniorIdentities.id,
+    ),
     source: jsonb("source").$type<TurnSource>().notNull(),
     groupKey: text("group_key").notNull(),
     destination: jsonb("destination").$type<TurnDestination>(),

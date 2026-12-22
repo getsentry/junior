@@ -303,7 +303,7 @@ export function answersInThread(source: string): boolean {
   return source === "web";
 }
 
-export function stopEndsWaitingInputAsTurn(source: string): boolean {
+export function stopShowsWaitingInput(source: string): boolean {
   return source === "web";
 }
 

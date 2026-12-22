@@ -40,7 +40,6 @@ const MAIN_MESSAGES: Record<
   slack: {
     writer: "person",
     keys: [
-      "attachmentCount",
       "author",
       "explicitMention",
       "imagesHydrated",
@@ -53,12 +52,12 @@ const MAIN_MESSAGES: Record<
   },
   web: {
     writer: "person",
-    keys: ["author", "explicitMention", "replied", "source", "trustedAuthor"],
+    keys: ["author", "explicitMention", "source", "trustedAuthor"],
     author: { email: "alice@example.com" },
   },
   "parent message": {
     writer: "system",
-    keys: ["author", "explicitMention", "replied", "requestText"],
+    keys: ["author", "explicitMention", "requestText"],
     author: { fullName: "Parent agent", isBot: true },
   },
   "agent message": {
@@ -105,7 +104,6 @@ const MAIN_MESSAGES: Record<
   automation: {
     writer: "none",
     keys: [
-      "attachmentCount",
       "author",
       "explicitMention",
       "imagesHydrated",

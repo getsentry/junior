@@ -12,10 +12,7 @@ import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
-import {
-  countPotentialImageAttachments,
-  hasPotentialImageAttachment,
-} from "@/chat/slack/vision-context";
+import { hasPotentialImageAttachment } from "@/chat/slack/vision-context";
 
 export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 
@@ -36,9 +33,6 @@ export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
   const messageHasPotentialImageAttachment = hasPotentialImageAttachment(
     args.entry.attachments,
   );
-  const imageAttachmentCount = messageHasPotentialImageAttachment
-    ? countPotentialImageAttachments(args.entry.attachments)
-    : 0;
   const authorIdentityId =
     args.entry.author.isMe || args.entry.author.isBot === true
       ? undefined
@@ -61,14 +55,11 @@ export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
           : undefined,
     },
     meta: {
-      attachmentCount: args.entry.attachments.length,
       slackFileIds: args.entry.attachments.flatMap((attachment) => {
         const id = getSlackFileId(attachment);
         return id ? [id] : [];
       }),
       explicitMention: args.explicitMention,
-      imageAttachmentCount:
-        imageAttachmentCount > 0 ? imageAttachmentCount : undefined,
       imagesHydrated: !messageHasPotentialImageAttachment,
       ...(reviewItemChange
         ? { reviewItemChanges: [reviewItemChange] }

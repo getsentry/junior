@@ -7,11 +7,7 @@ import {
 } from "@/chat/attachments/uploads";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
-import {
-  createWebSource,
-  type Destination,
-  type User,
-} from "@sentry/junior-plugin-api";
+import { createWebSource, type Destination } from "@sentry/junior-plugin-api";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
@@ -27,7 +23,6 @@ import {
 import {
   appendAndEnqueueInboundMessage,
   appendAndEnqueueExclusiveInboundMessage,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/turn-steps/inbound-append";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
@@ -122,19 +117,6 @@ export function acceptsWebMessages(
   const { threadId, destination } = thread;
   if (destination?.platform === "slack") return true;
   return destination?.platform === "local" && threadId.startsWith("local:web:");
-}
-
-export function webActorFromUser(
-  user: Pick<User, "displayName" | "email" | "id">,
-  profile?: { userName?: string | undefined },
-): WebActor {
-  return {
-    platform: "web",
-    userId: user.id,
-    email: normalizeEmail(user.email),
-    ...(user.displayName ? { fullName: user.displayName } : undefined),
-    ...(profile?.userName ? { userName: profile.userName } : undefined),
-  };
 }
 
 export function buildWebInboundMessage(args: {
@@ -254,6 +236,7 @@ export async function recordWebThreadActivity(
      */
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
+    ...(existing ? { activityAtMs: existing.lastActivityAtMs } : undefined),
     actor: storedActorFromWeb(args.actor),
     /*
      * TODO(dcramer): Remove the Thread source and sessionSource writes after

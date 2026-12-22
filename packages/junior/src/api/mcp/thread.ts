@@ -534,19 +534,23 @@ export function mcpToolPendingMessage(
   };
 }
 
-export const mcpAuthorizationSchema = z
-  .object({
-    label: z.string(),
-    url: z.string(),
-  })
-  .strict()
+export const mcpAuthorizationsSchema = z
+  .array(
+    z
+      .object({
+        label: z.string(),
+        url: z.string(),
+      })
+      .strict(),
+  )
+  .min(1)
   .describe(
-    "Set when a turn waits for you to connect an account. Open `url` in a browser to continue.",
+    "Set when a turn waits for you to connect accounts, one entry for each account. Open each `url` in a browser to continue.",
   );
 
 type McpPendingWork = {
   pendingMessages: z.output<typeof mcpPendingMessagesSchema>;
-  authorization?: z.output<typeof mcpAuthorizationSchema>;
+  authorizations?: z.output<typeof mcpAuthorizationsSchema>;
 };
 
 export async function readMcpPendingWork(
@@ -575,17 +579,12 @@ export async function readMcpPendingWork(
       },
     ];
   });
-  const authorization = report?.authorization;
+  const authorizations = report?.authorizations?.map(
+    ({ label, authorizationUrl }) => ({ label, url: authorizationUrl }),
+  );
   return {
     pendingMessages,
-    ...(authorization
-      ? {
-          authorization: {
-            label: authorization.label,
-            url: authorization.authorizationUrl,
-          },
-        }
-      : undefined),
+    ...(authorizations ? { authorizations } : undefined),
   };
 }
 
@@ -647,7 +646,7 @@ export const mcpAcceptedMessageSchema = {
   pendingMessages: mcpPendingMessagesSchema
     .optional()
     .describe(acceptedPendingMessagesDescription),
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
   url: z.string().optional().describe("Dashboard link."),
 };

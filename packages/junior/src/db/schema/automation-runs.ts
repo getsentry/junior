@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -42,6 +43,7 @@ export const juniorAutomationRuns = pgTable(
     completedAtMs: bigint("completed_at_ms", { mode: "number" }),
     errorMessage: text("error_message"),
     resultMessageTs: text("result_message_ts"),
+    fromOutside: boolean("from_outside").default(false).notNull(),
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }),
   },
   (table) => [

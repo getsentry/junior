@@ -140,7 +140,7 @@ export function memoryState(): PluginState {
 export function createPluginHarness(
   fixture: GitHubFixture,
   users: PluginStartedTaskContext["users"] = {
-    async findLinkedIdentityIds() {
+    async findIdentityIds() {
       return new Map();
     },
     async readIdentity() {
@@ -215,6 +215,7 @@ export function createPluginHarness(
         throw new Error("The event queue is down");
       }
       recorded.published.push(event);
+      return { startedWork: false };
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {

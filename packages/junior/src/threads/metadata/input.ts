@@ -35,7 +35,7 @@ export type ThreadMetadataInput = {
 async function readReportEventsThrough(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   throughSeq: number,
@@ -63,7 +63,7 @@ async function readReportEventsThrough(
 export async function threadMetadataInputFromSql(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   throughSeq: number,

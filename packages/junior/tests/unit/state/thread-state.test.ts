@@ -53,40 +53,16 @@ describe("conversation state", () => {
     });
   });
 
-  it("ignores legacy MCP pending auth without an attempt id", () => {
-    const thread = coerceThreadState({
-      conversation: {
-        processing: {
-          pendingAuth: {
-            kind: "mcp",
-            provider: "notion",
-            actorId: "U123",
-            sessionId: "turn-1",
-            linkSentAtMs: 1,
-          },
-        },
-      },
-    });
-
-    expect(thread.processing.pendingAuth).toBeUndefined();
-  });
-
   it.each([
     { label: "missing conversation", value: {} },
     { label: "invalid processing", value: { conversation: { processing: 5 } } },
   ])("gives each $label fallback its own processing state", ({ value }) => {
     const first = coerceThreadState(value);
-    first.processing.pendingAuth = {
-      kind: "plugin",
-      provider: "github",
-      actorId: "U123",
-      sessionId: "turn-1",
-      linkSentAtMs: 1,
-    };
+    first.processing.activeTurnId = "turn-1";
 
     const second = coerceThreadState(value);
 
-    expect(second.processing.pendingAuth).toBeUndefined();
+    expect(second.processing.activeTurnId).toBeUndefined();
   });
 
   it("coerces message image file ids and vision summaries", () => {
@@ -138,13 +114,6 @@ describe("conversation state", () => {
         ],
         processing: {
           activeTurnId: "turn-1",
-          pendingAuth: {
-            kind: "plugin",
-            provider: "github",
-            actorId: "U123",
-            sessionId: "turn-1",
-            linkSentAtMs: 10,
-          },
         },
         vision: {
           byFileId: {
@@ -160,10 +129,6 @@ describe("conversation state", () => {
     const patch = buildThreadStatePatch(state);
     expect(patch.conversation).not.toHaveProperty("vision");
     expect(patch.conversation.processing.activeTurnId).toBe("turn-1");
-    expect(patch.conversation.processing.pendingAuth).toMatchObject({
-      kind: "plugin",
-      provider: "github",
-    });
   });
 
   it("omits rebuildable transcript and stats mirrors from the persisted patch", () => {

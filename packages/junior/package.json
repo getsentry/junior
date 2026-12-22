@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.357.0",
+  "version": "0.361.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -94,6 +94,7 @@
     "@neondatabase/serverless": "^1.1.0",
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
+    "@sentry/junior-mcp-gateway": "workspace:*",
     "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/node": "catalog:",
     "@sinclair/typebox": "^0.34.49",

@@ -131,7 +131,7 @@ Four independent workflows run evals. All use the display name `Evals`, with sep
 - `evals-guardian.yml` runs isolated Guardian snapshots
 - `evals-classifiers.yml` runs isolated classifier snapshots
 
-On a pull request, a suite runs when its own eval files or harness changed, or when the PR has `trigger-evals-[domain]` or `trigger-evals`. Product source outside `packages/junior-evals/**` does not run evals. Add the label when a change can move eval results, such as a prompt, tool, Guardian, or classifier change.
+On a pull request, a suite runs when its own eval files or harness changed, or when the PR has `trigger-evals-[domain]` or `trigger-evals`. A change to `packages/junior/src/chat/guardian/**`, or to a file that tells Guardian who can read a target, also runs the Guardian evals. Other product source outside `packages/junior-evals/**` does not run evals. Add the label when a change can move eval results, such as a prompt, tool, or classifier change.
 
 Adding a trigger label fires immediately. If the label is already on the PR, future `synchronize` events still run the matching suite(s).
 
@@ -156,6 +156,14 @@ Behavioral, Guardian, and classifier evals publish a score check with a
 baseline pass rate (`min-pass-rate`) and `below-minimum: neutral`. At or above
 the baseline the check is green. Below it the check is neutral, and CI does
 not fail. Integration evals have no baseline.
+
+A pass rate can hide one danger that Guardian always lets through. When a
+decision is more lenient than the Guardian eval accepts, the harness reviews
+the action three more times. If all of those are too lenient, `guardian / run`
+fails and names the case. An `ask` is too lenient for a `deny`, because a yes
+would let the secret or the private record out. Roach replays the answer to a
+request that it already has, so each of these reviews adds a space to the last
+message to make a new request.
 
 Behavioral shard jobs keep running after individual case failures so every shard can upload its Vitest JSON results and publish its own job summary. Then:
 

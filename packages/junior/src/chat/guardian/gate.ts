@@ -15,6 +15,7 @@ import type {
 import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
+  Audience,
   Guardian,
   Review,
   ReviewRequest,
@@ -39,6 +40,7 @@ import {
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
 import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
+import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
@@ -60,6 +62,7 @@ export interface ToolActionReviewContext {
   lead?: boolean;
   source: Source;
   userIntent?: () => string;
+  automationInput?: string | undefined;
   evidence?: () => ToolActionEvidence;
   rootThread?: () => Promise<RootThread>;
   watch?: TurnWatch | undefined;
@@ -106,22 +109,22 @@ const ACTION_CONFIRMATION_INSTRUCTIONS = [
   "The action was not executed because explicit user confirmation is required.",
   "Do not retry it, or get the same outcome another way, until the user explicitly confirms this exact action.",
   "If the work that the user asked for needs this action, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects. Otherwise, drop the action, and do not ask about it.",
-  "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
+  "Do not bring up Guardian or internal review, but say what stopped the action when the user asks.",
 ].join("\n");
 
 const ACTION_DENIAL_INSTRUCTIONS = [
-  "This action was rejected due to unacceptable risk.",
-  "The agent must not attempt the same outcome through a workaround, indirect execution, or policy circumvention.",
-  "If the reason is missing or withheld authorization and exact confirmation could make the action allowable, ask for that confirmation now, the way your instructions say to ask. Name the exact action, target, and material side effects.",
-  "Proceed only with a materially safer alternative. Otherwise, explain the specific risk the way your instructions say to report, without mentioning Guardian or internal review mechanics.",
+  "This action did not run, and no approval makes it run, so do not ask for one.",
+  "The reason comes from a check that sees only the messages and this action, so it can be wrong about a fact, such as whether a key is live. When the person's word shows that it is wrong, run the action again. Do not get the same content to that target another way.",
+  "Finish the rest of the work, and hand over in this Thread what you made, without the secret or the private record.",
+  "Report what did not run and the fact that stopped it, the way your instructions say to report, so that the person can correct that fact. It is what the check said, not your finding. Do not bring up Guardian or internal review, but say what stopped the action when the person asks.",
 ].join("\n");
 
 const ACTION_REVIEW_LIMIT_INSTRUCTIONS = [
-  "This action was rejected due to unacceptable risk.",
+  "This action did not run.",
   "Action review rejected three consecutive tool execution attempts.",
   "Do not retry this action or an equivalent write this turn.",
-  "Explain the risk now, directly and concisely, the way your instructions say to report.",
-  "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
+  "Report now what did not run and why, directly and concisely, the way your instructions say to report. The reason is what the check said, not your finding.",
+  "Do not bring up Guardian or internal review, but say what stopped the action when the person asks.",
 ].join("\n");
 
 function rejectionInstructions(
@@ -265,6 +268,9 @@ function buildProposal(
       ...(context.lead ? { lead: true as const } : undefined),
       source: context.source,
       userIntent: context.userIntent(),
+      ...(context.automationInput
+        ? { automationInput: context.automationInput }
+        : undefined),
       ...(context.watch ? { watch: context.watch } : undefined),
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
@@ -367,18 +373,18 @@ export function toolActionNeedsReview(
 
 export async function undescribedAction(
   toolName: string,
-  resolved: ToolApprovalResolution | undefined,
   input: Record<string, unknown>,
   context: Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins">,
 ): Promise<ActionDescription> {
-  const provider =
-    toolName === "callMcpTool" ? resolved?.source?.id : undefined;
+  if (toolName !== "callMcpTool") return {};
+  const mcpToolName = String(input["tool_name"] ?? "");
+  const provider = parseMcpProviderFromToolName(mcpToolName);
   return provider
     ? await mcpCallGuardian({
         app: context.app,
         plugins: context.plugins,
         provider,
-        toolName: resolved?.name ?? String(input["tool_name"] ?? ""),
+        toolName: mcpToolName,
         input: input["arguments"],
         threadIds: context.threadIds,
       })
@@ -398,20 +404,24 @@ function toolDenial(action: Action): Review | undefined {
 async function callContext(
   action: ToolAction,
   tool: string,
+  audience: Audience | undefined,
   context: ToolActionReviewContext,
 ): Promise<Pick<Action, "context">> {
   if (!context.workspaceRepos) return {};
-  const input =
+  const call =
     action.toolName === "callMcpTool"
-      ? z
-          .record(z.string(), z.unknown())
-          .catch(() => ({}))
-          .parse(action.input["arguments"])
-      : action.input;
+      ? {
+          tool: String(action.input["tool_name"] ?? tool),
+          input: z
+            .record(z.string(), z.unknown())
+            .catch(() => ({}))
+            .parse(action.input["arguments"]),
+        }
+      : { tool, input: action.input };
   const { workspaceRepos } = context;
   const lines = await pluginGuardianContext({
     plugins: context.plugins.registrations,
-    call: { tool, input },
+    call: { ...call, audience },
     ctxFor: (plugin) => ({
       ...guardianContext(context.app, {
         plugin,
@@ -470,20 +480,23 @@ async function prepareToolActionReview(
     action.script,
     described,
   );
+  const facts =
+    described ?? (await undescribedAction(action.toolName, input, context));
   return {
     action: {
       tool: proposal.tool.name,
       input,
-      ...(described ??
-        (await undescribedAction(action.toolName, resolved, input, context))),
+      ...facts,
       summary:
         described?.summary ??
         proposal.tool.proposalDescription ??
         proposal.tool.name,
-      ...(resolved?.serverHints
-        ? { serverHints: resolved.serverHints }
-        : undefined),
-      ...(await callContext(action, proposal.tool.name, context)),
+      ...(await callContext(
+        action,
+        proposal.tool.name,
+        facts.target?.audience,
+        context,
+      )),
     },
     proposal,
   };
@@ -591,6 +604,7 @@ export function createToolActionReview(options: {
           options.context.plugins.registrations.map(
             (plugin) => plugin.manifest,
           ),
+          options.context.app.config.trust.allowedDomains,
         );
       }
       const decisions = await options

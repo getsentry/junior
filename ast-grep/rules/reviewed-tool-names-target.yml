@@ -1,0 +1,35 @@
+# Guardian treats an action with no target as one that anyone can see, so it
+# stops harmless writes. Each tool that always goes to review says where the
+# action goes, with `guardian`.
+id: reviewed-tool-names-target
+language: TypeScript
+severity: error
+message: A tool with approvalMode "review" gives Guardian its target. Add `guardian` to the tool.
+files:
+  - packages/*/src/**/tools/**/*.ts
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        regex: ^approvalMode$
+    - has:
+        field: value
+        regex: ^["']review["']$
+  not:
+    inside:
+      kind: program
+      stopBy: end
+      has:
+        stopBy: end
+        any:
+          - kind: pair
+            has:
+              field: key
+              regex: ^guardian$
+          - kind: method_definition
+            has:
+              field: name
+              regex: ^guardian$
+          - kind: shorthand_property_identifier
+            regex: ^guardian$

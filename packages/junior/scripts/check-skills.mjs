@@ -336,14 +336,26 @@ async function validateSkillDirectory(skillDir, duplicateNames) {
       errors.push(
         `${skillFile}: frontmatter field "metadata" must be an object when present`,
       );
-    } else if ("tools" in metadata) {
-      if (typeof metadata.tools !== "string") {
+    } else {
+      if ("tools" in metadata) {
+        if (typeof metadata.tools !== "string") {
+          errors.push(
+            `${skillFile}: frontmatter field "metadata.tools" must be a space-separated string when present`,
+          );
+        } else if (
+          metadata.tools.trim().split(/\s+/).length > MAX_SKILL_TOOLS
+        ) {
+          errors.push(
+            `${skillFile}: metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
+          );
+        }
+      }
+      if (
+        "mcp-gateway" in metadata &&
+        typeof metadata["mcp-gateway"] !== "boolean"
+      ) {
         errors.push(
-          `${skillFile}: frontmatter field "metadata.tools" must be a space-separated string when present`,
-        );
-      } else if (metadata.tools.trim().split(/\s+/).length > MAX_SKILL_TOOLS) {
-        errors.push(
-          `${skillFile}: metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
+          `${skillFile}: frontmatter field "metadata.mcp-gateway" must be a boolean when present`,
         );
       }
     }

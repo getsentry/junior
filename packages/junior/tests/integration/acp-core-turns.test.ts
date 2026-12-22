@@ -1,11 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createAcpConnection } from "@/api/acp/connection-state";
 import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
-import {
-  completeAcpRequest,
-  createAcpConnection,
-  openAcpSse,
-} from "@/api/acp/transport";
+import { completeAcpRequest, openAcpSse } from "@/api/acp/transport";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
@@ -73,7 +70,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const send = vi.spyOn(configured.queue, "send");
     const threadId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt",
@@ -95,7 +92,10 @@ describe("ACP prompts on the core Turn engine", () => {
       cursor: prompt.afterCursor,
       messages: [],
     });
-    const { connectionId } = await createAcpConnection(state, "0".repeat(64));
+    const { connectionId, credentialHash } = await createAcpConnection(
+      state,
+      new Request("https://junior.test/api/acp"),
+    );
     await completeAcpRequest({
       connectionId,
       receipt: {
@@ -114,23 +114,24 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     let turnReads = 0;
-    let itemReads = 0;
+    let versionReads = 0;
     const streamState: AcpState = {
       acquireLock: state.acquireLock.bind(state),
       appendToList: state.appendToList.bind(state),
       delete: state.delete.bind(state),
       extendLock: state.extendLock.bind(state),
       forceReleaseLock: state.forceReleaseLock.bind(state),
-      get: state.get.bind(state),
-      getList: async (key) => {
-        itemReads += 1;
-        return await state.getList(key);
+      get: async (key) => {
+        if (key.endsWith(":version")) versionReads += 1;
+        return await state.get(key);
       },
+      getList: state.getList.bind(state),
       releaseLock: state.releaseLock.bind(state),
       set: state.set.bind(state),
     };
     const openSessionStream = async (turnEnds = true) => {
       const response = await openAcpSse({
+        credentialHash,
         conversations: {
           ...threads,
           readTurn: async (args) => {
@@ -200,9 +201,9 @@ describe("ACP prompts on the core Turn engine", () => {
     await resumed.cancel();
     const finished = await openSessionStream();
     const streamed = await readSseUntil(finished, '"stopReason"');
-    const readsAfterResult = itemReads;
+    const readsAfterResult = versionReads;
     await vi.waitFor(() => {
-      expect(itemReads).toBeGreaterThan(readsAfterResult);
+      expect(versionReads).toBeGreaterThan(readsAfterResult);
     });
     await finished.cancel();
     const replaced = await openSessionStream();
@@ -228,7 +229,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt-stopped",
@@ -270,7 +271,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await threads.create({ threadId, user });
+    await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
       threadId,
       idempotencyKey: "core-prompt-queued",

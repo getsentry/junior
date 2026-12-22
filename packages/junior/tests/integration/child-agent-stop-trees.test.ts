@@ -324,7 +324,7 @@ describe("child agent stop trees", { timeout: 120_000 }, () => {
               {},
             )
           ).json(),
-        ).authorization;
+        ).authorizations?.[0];
       await fixture.webMessage({
         text: "/eval-auth SIGN-IN-ASK",
         threadId,

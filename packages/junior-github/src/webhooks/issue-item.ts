@@ -111,7 +111,7 @@ async function issueOwner(
 interface SyncArgs {
   annotations: PluginThreadAnnotations;
   event: GitHubIssueItemEvent;
-  findLinkedIdentityIds(
+  findIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
   inboxItems: PluginThreadInboxItems;
@@ -149,7 +149,7 @@ async function showIssueItem(args: SyncArgs): Promise<void> {
     });
     return;
   }
-  const linked = await args.findLinkedIdentityIds(event.assignees);
+  const linked = await args.findIdentityIds(event.assignees);
   const identityOf = (person: string) => linked.get(person.toLowerCase());
   const assigneeIdentityIds = event.assignees.flatMap(
     (person) => identityOf(person) ?? [],

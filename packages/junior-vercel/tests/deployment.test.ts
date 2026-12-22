@@ -222,7 +222,7 @@ describe("Vercel deployment", () => {
     expect(plugin.hooks?.tools?.()).toHaveProperty("deployment");
     expect(
       plugin.hooks?.routes?.({
-        events: { async publish() {} },
+        events: { publish: async () => ({ startedWork: false }) },
       } as never),
     ).toEqual([
       expect.objectContaining({

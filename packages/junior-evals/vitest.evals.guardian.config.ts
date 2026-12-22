@@ -34,7 +34,6 @@ process.env["JUNIOR_STATE_KEY_PREFIX"] ??=
   `junior:eval-guardian:${randomUUID()}`;
 process.env["REDIS_URL"] =
   process.env["JUNIOR_EVAL_REDIS_URL"]?.trim() || "redis://127.0.0.1:6382";
-process.env["AI_GUARDIAN_MODEL"] ??= "openai/gpt-6-luna";
 
 export default defineConfig({
   resolve: {
@@ -43,6 +42,7 @@ export default defineConfig({
       "@sentry/junior-github": pluginSource("junior-github"),
       "@sentry/junior-google": pluginSource("junior-google"),
       "@sentry/junior-linear": pluginSource("junior-linear"),
+      "@sentry/junior-mcp-gateway": pluginSource("junior-mcp-gateway"),
       "@sentry/junior-notion": pluginSource("junior-notion"),
       "@sentry/junior-plugin-api": path.resolve(
         pluginApiPackageRoot,

@@ -44,7 +44,7 @@ async function pendingAuthorization(fixture: Fixture, threadId: string) {
     {},
   );
   return threadPendingMessagesReportSchema.parse(await response.json())
-    .authorization;
+    .authorizations?.[0];
 }
 
 const TIME = calls({ name: "systemTime", arguments: {} });

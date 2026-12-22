@@ -31,7 +31,6 @@ export const eventTaskFactsSchema = z.object({
       verified: z.boolean(),
     })
     .optional(),
-  authorIsCreator: z.literal(true).optional(),
 });
 
 export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;

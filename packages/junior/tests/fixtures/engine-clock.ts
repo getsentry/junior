@@ -8,7 +8,12 @@ import { mswServer } from "../msw/server";
 export const wakeDelaySeconds = (request: Request) =>
   Number(request.headers.get("vqs-delay-seconds") ?? 0);
 
-const HELD_KEY_PREFIXES = ["hold:", WAIT_WAKE_KEY_PREFIX, "cache-warmup_"];
+const HELD_KEY_PREFIXES = [
+  "hold:",
+  WAIT_WAKE_KEY_PREFIX,
+  "cache-warmup_",
+  "plugin-task-start_",
+];
 
 export function holdCoreWakes(queueOrigin: string | undefined) {
   const held = new Set<{ dueAtMs: number; request: Request }>();

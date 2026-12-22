@@ -1,97 +1,22 @@
 import type { AppContext } from "@/app/context-types";
-import { Hono } from "hono";
-import type { User } from "@sentry/junior-plugin-api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
-import { authenticateMcpAccessToken } from "@/api/oauth/grants";
-import {
-  protectedResourceMetadata,
-  resolveOAuthUrls,
-  type OAuthUrls,
-} from "@/api/oauth/metadata";
-import { MCP_PATH, MCP_RESOURCE_METADATA_PATH } from "./paths";
-import { MCP_ALL_SCOPES, type McpScope } from "@/api/oauth/scopes";
+import { authenticateMcpRequest, unauthorized } from "@/api/oauth/bearer";
+import { resolveOAuthUrls } from "@/api/oauth/metadata";
 import { handleMcpServerRequest } from "./server";
-import type { OAuthState } from "@/api/oauth/state";
 
-export const MCP_ROUTE_PATHS = [MCP_PATH, MCP_RESOURCE_METADATA_PATH];
-
-type McpHttpHandlerOptions = {
-  allowedDomains: readonly string[];
-  app: AppContext;
-  attachmentStorage: AttachmentStorage;
-  baseURL?: string | undefined;
-  state: OAuthState;
-};
-
-function unauthorized(urls: OAuthUrls, sentToken: boolean): Response {
-  const error = sentToken ? 'error="invalid_token", ' : "";
-  return new Response(null, {
-    status: 401,
-    headers: {
-      "cache-control": "no-store",
-      "www-authenticate": `Bearer ${error}resource_metadata="${urls.resourceMetadata}", scope="${MCP_ALL_SCOPES}"`,
-    },
-  });
-}
-
-function bearerToken(request: Request): string | undefined {
-  const match = request.headers
-    .get("authorization")
-    ?.match(/^Bearer\s+(\S+)$/i);
-  return match?.[1];
-}
-
-export function createMcpHttpHandler(
-  options: McpHttpHandlerOptions,
-): (request: Request) => Response | Promise<Response> {
-  const app = new Hono();
-  const urls = (request: Request) =>
-    resolveOAuthUrls(request, "mcp", options.baseURL);
-
-  app.get(MCP_RESOURCE_METADATA_PATH, (c) =>
-    Response.json(protectedResourceMetadata(urls(c.req.raw))),
-  );
-  async function authenticate(
-    request: Request,
-  ): Promise<{ scopes: McpScope[]; user: User } | Response> {
-    const requestUrls = urls(request);
-    const token = bearerToken(request);
-    const grant = token
-      ? await authenticateMcpAccessToken({
-          resource: requestUrls.resource,
-          state: options.state,
-          token,
-        })
-      : undefined;
-    const email = grant ? parseEmail(grant.email) : undefined;
-    const user =
-      grant &&
-      email &&
-      isAllowedDomain(email.domain, {
-        allowedDomains: options.allowedDomains,
-        ifNoDomains: "deny",
-      })
-        ? await resolveViewerUser(options.app, grant.email)
-        : undefined;
-    if (!grant || !user) return unauthorized(requestUrls, token !== undefined);
-    return { scopes: grant.scopes, user };
+export async function handleMcpRequest(
+  app: AppContext,
+  request: Request,
+): Promise<Response> {
+  const urls = resolveOAuthUrls(request, "mcp", app.config.deployment.baseUrl);
+  const viewer = await authenticateMcpRequest(app, request, urls);
+  if (!viewer) return unauthorized(request, urls);
+  if (request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { allow: "POST" } });
   }
-
-  app.on(["GET", "POST", "DELETE"], MCP_PATH, async (c) => {
-    const viewer = await authenticate(c.req.raw);
-    if (viewer instanceof Response) return viewer;
-    if (c.req.method !== "POST") {
-      return new Response(null, { status: 405, headers: { allow: "POST" } });
-    }
-    return await handleMcpServerRequest(c.req.raw, {
-      app: options.app,
-      attachmentStorage: options.attachmentStorage,
-      scopes: viewer.scopes,
-      user: viewer.user,
-    });
+  return await handleMcpServerRequest(request, {
+    app,
+    attachmentStorage: app.attachmentStorage,
+    scopes: viewer.scopes,
+    user: viewer.user,
   });
-
-  return app.fetch;
 }

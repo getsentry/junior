@@ -4,13 +4,12 @@ import {
   type PluginLogger,
   type PluginState,
   type PluginToolOutput,
-  type PluginWorkOwner,
+  type ToolRegistrationHookContext,
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { gitHubDbSchema } from "../db/database.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
   ADD_REVIEW_REACTION,
@@ -35,15 +34,11 @@ import {
   markGitHubReviewAsked,
   readReviewAgainReadiness,
 } from "../pull-request-review-again.js";
-import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
+import { readPullRequestRequesterLogin } from "../pull-request-requesters/login.js";
 import {
   findReviewThread,
   resolveReviewThread,
 } from "../pull-request-review-threads.js";
-import {
-  linkedGitHubLogin,
-  requesterPerson,
-} from "../tool-support/attribution.js";
 import { botUserIdFromEmail } from "../webhooks/ownership.js";
 import {
   type GitHubApiResponse,
@@ -344,25 +339,18 @@ interface FeedbackContext {
   db: unknown;
   egress: PluginEgress;
   log: Pick<PluginLogger, "warn">;
-  resolveWorkOwner(): Promise<PluginWorkOwner | undefined>;
   state: PluginState;
+  users: Pick<ToolRegistrationHookContext["users"], "readIdentity">;
 }
 
 async function reviewerIsRequester(
-  ctx: Pick<FeedbackContext, "db" | "resolveWorkOwner">,
+  ctx: Pick<FeedbackContext, "db" | "users">,
   input: { name: string; owner: string; pullRequest: number; reviewer: string },
 ): Promise<boolean> {
-  const [opener, owner] = await Promise.all([
-    listGitHubPullRequestOpeners(gitHubDbSchema.parse(ctx.db), {
-      numbers: [input.pullRequest],
-      repositoryFullName: `${input.owner}/${input.name}`,
-    }).then((openers) => openers.get(input.pullRequest)),
-    ctx.resolveWorkOwner().then(requesterPerson),
-  ]);
-  const login =
-    opener?.threadId && owner?.identity?.id === opener.identityId
-      ? linkedGitHubLogin(owner.user)
-      : undefined;
+  const login = await readPullRequestRequesterLogin(ctx, {
+    number: input.pullRequest,
+    repositoryFullName: `${input.owner}/${input.name}`,
+  });
   return login?.toLowerCase() === input.reviewer.toLowerCase();
 }
 

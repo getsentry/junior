@@ -12,6 +12,9 @@ const REPO_ROOT = path.resolve(
 const EXAMPLE_ROOT = path.join(REPO_ROOT, "apps", "example");
 const JUNIOR_ROOT = path.join(REPO_ROOT, "packages", "junior");
 const STATS_VERSION = 1;
+const BASELINE_FILE = "scripts/prompt-tokens-baseline.json";
+const UPDATE_COMMAND = "pnpm prompt-tokens --update";
+const BUDGET_SLACK_TOKENS = 250;
 const LOCAL_DATABASE_URL = "postgresql://junior:junior@127.0.0.1:54322/junior";
 const MEASURE_ENCRYPTION_KEYS =
   "measure:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
@@ -26,6 +29,7 @@ const GROUP_LABELS = {
   "tool-guidance": "Tool guidance",
   workspaces: "Workspaces",
   "script-tools": "Code Mode script tools",
+  tools: "Tool definitions",
 };
 const MAX_CHANGED_ROWS = 15;
 
@@ -66,18 +70,20 @@ export function assertPromptTokenStats(stats) {
   return stats;
 }
 
-function parts(stats) {
-  const groups = new Map();
+export function promptTokenParts(stats) {
+  const tokens = {};
   for (const section of stats.sections) {
-    groups.set(section.group, [...(groups.get(section.group) ?? []), section]);
+    tokens[section.group] = (tokens[section.group] ?? 0) + section.tokens;
   }
-  return [
-    ...[...groups].map(([group, sections]) => ({
-      name: GROUP_LABELS[group] ?? group,
-      tokens: sum(sections),
-    })),
-    { name: "Tool definitions", tokens: sum(stats.tools) },
-  ];
+  tokens.tools = sum(stats.tools);
+  return tokens;
+}
+
+function parts(stats) {
+  return Object.entries(promptTokenParts(stats)).map(([part, tokens]) => ({
+    name: GROUP_LABELS[part] ?? part,
+    tokens,
+  }));
 }
 
 export function promptTokenTotal(stats) {
@@ -221,6 +227,29 @@ export function renderPromptTokensReport(stats, base, baseLabel = "base") {
   return `${lines.join("\n")}\n`;
 }
 
+export function checkPromptTokenBudget(stats, baseline) {
+  const measured = promptTokenParts(stats);
+  const total = promptTokenTotal(stats);
+  const budget = Object.values(baseline).reduce((a, b) => a + b, 0);
+  const delta = total - budget;
+  if (Math.abs(delta) <= BUDGET_SLACK_TOKENS) return [];
+  const names = new Set([...Object.keys(baseline), ...Object.keys(measured)]);
+  const changed = [...names].flatMap((part) => {
+    const before = baseline[part] ?? 0;
+    const after = measured[part] ?? 0;
+    if (before === after) return [];
+    return [
+      `  ${GROUP_LABELS[part] ?? part}: ${number.format(before)} -> ${number.format(after)} (${signed(after - before)})`,
+    ];
+  });
+  const headline = `The always-on prompt is ${number.format(total)} tokens, ${number.format(Math.abs(delta))} ${delta > 0 ? "over" : "under"} the ${number.format(budget)}-token budget in ${BASELINE_FILE} (slack ${BUDGET_SLACK_TOKENS}).`;
+  const fix =
+    delta > 0
+      ? `Cut the growth. If the growth is intentional, run \`${UPDATE_COMMAND}\` and commit the baseline.`
+      : `Run \`${UPDATE_COMMAND}\` and commit the baseline to keep the savings.`;
+  return [headline, "Change by part:", ...changed, fix];
+}
+
 function readStats(file) {
   return assertPromptTokenStats(JSON.parse(fs.readFileSync(file, "utf8")));
 }
@@ -262,7 +291,12 @@ function measure(outputPath) {
 
 function main() {
   const { values } = parseArgs({
-    options: { base: { type: "string" }, out: { type: "string" } },
+    options: {
+      base: { type: "string" },
+      check: { type: "boolean" },
+      out: { type: "string" },
+      update: { type: "boolean" },
+    },
   });
   const outputPath =
     values.out ??
@@ -271,8 +305,26 @@ function main() {
       "stats.json",
     );
   const stats = measure(path.resolve(outputPath));
+  if (values.update) {
+    fs.writeFileSync(
+      path.join(REPO_ROOT, BASELINE_FILE),
+      `${JSON.stringify(promptTokenParts(stats), null, 2)}\n`,
+    );
+    process.stdout.write(
+      `Wrote a ${number.format(promptTokenTotal(stats))}-token budget to ${BASELINE_FILE}.\n`,
+    );
+    return;
+  }
   const base = values.base ? readStats(values.base) : undefined;
   process.stdout.write(renderPromptTokensReport(stats, base, values.base));
+  if (!values.check) return;
+  const errors = checkPromptTokenBudget(
+    stats,
+    JSON.parse(fs.readFileSync(path.join(REPO_ROOT, BASELINE_FILE), "utf8")),
+  );
+  if (errors.length === 0) return;
+  process.stderr.write(`\n${errors.join("\n")}\n`);
+  process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
