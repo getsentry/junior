@@ -91,7 +91,7 @@ async function runEndedTurnTasks(
   });
 }
 
-export async function writeThreadTitle(
+async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
   threadId: string,
 ): Promise<void> {
