@@ -1,11 +1,18 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "composite": true,
     "noEmit": false,
-    "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "..",
     "outDir": ".tsbuild/declarations",
     "tsBuildInfoFile": ".tsbuild/typecheck.tsbuildinfo"
-  }
+  },
+  "include": [
+    "package.json",
+    "**/*.ts",
+    "**/*.tsx",
+    "../junior-linear/src/**/*.ts",
+    "../junior-testing/src/**/*.ts"
+  ]
 }
