@@ -11,7 +11,6 @@ import {
   appendAndEnqueueWebMessage,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
-import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { findViewerWebAuthorizations } from "@/threads/pending-messages";
@@ -148,18 +147,11 @@ export function createAcpThreads(
           ? "cancelled"
           : "not_found";
       }
-      const stopped = await stopThread(app, {
+      await stopThread(app, {
         threadId,
         threadStore: options.threadStore,
         state: options.state,
       });
-      if (stopped.status === "requested") {
-        await clearSlackPendingReactions(app, {
-          getSlackAdapter: () => app.slackAdapter(),
-          messages: stopped.pendingMessages,
-          state: options.state,
-        });
-      }
       return "cancelled";
     },
 
