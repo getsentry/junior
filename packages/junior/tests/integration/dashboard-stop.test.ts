@@ -123,7 +123,7 @@ describe("dashboard stop", { timeout: 60_000 }, () => {
   });
 
   describe("turn-lifecycle:unstarted-turn-no-rows", () => {
-    it("ends a first message that a stop drops before its Turn runs as cancelled", async () => {
+    it("keeps a first message that a stop drops before its Turn runs, with no Turn", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply("NEVER");
       let threadId = "";
@@ -139,14 +139,10 @@ describe("dashboard stop", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(fixture.model.agentPrompts()).toHaveLength(0);
-      expect(await transcript(fixture, threadId)).toEqual([
-        "user: WEB-FIRST",
-        "turn_started",
-        "turn_completed: cancelled",
-      ]);
+      expect(await transcript(fixture, threadId)).toEqual(["user: WEB-FIRST"]);
     });
-    it("still ends that message as cancelled when the stop's first try fails to save it", async () => {
-      await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
+    it("still keeps that message when the stop's first try fails to save it", async () => {
+      await failFirstEventInsert(testApp().sql, `new.type = 'message'`);
       const fixture = await createEngineFixture();
       fixture.model.reply("NEVER");
       let threadId = "";
@@ -168,11 +164,7 @@ describe("dashboard stop", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(fixture.model.agentPrompts()).toHaveLength(0);
-      expect(await transcript(fixture, threadId)).toEqual([
-        "user: WEB-FIRST",
-        "turn_started",
-        "turn_completed: cancelled",
-      ]);
+      expect(await transcript(fixture, threadId)).toEqual(["user: WEB-FIRST"]);
     });
   });
 
@@ -222,7 +214,7 @@ describe("dashboard stop", { timeout: 60_000 }, () => {
 
   describe("turn-lifecycle:stop-partial-failure-keeps-input", () => {
     it("runs a waiting message when the stop fails before it cancels", async () => {
-      await failFirstEventInsert(testApp().sql, `new.type = 'turn_started'`);
+      await failFirstEventInsert(testApp().sql, `new.type = 'message'`);
       const fixture = await createEngineFixture();
       fixture.model.reply("FIRST-DONE");
       let threadId = "";

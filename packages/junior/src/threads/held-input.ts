@@ -10,15 +10,18 @@ const LEGACY_HELD_INPUT_REASON = HELD_INPUT_REASONS.stop;
 
 export function heldInputMessageMeta(
   meta: StoredMessageMeta | undefined,
-  reason: keyof typeof HELD_INPUT_REASONS,
+  {
+    reason,
+    fromPerson,
+  }: { reason: keyof typeof HELD_INPUT_REASONS; fromPerson: boolean },
 ): StoredMessageMeta {
   const {
     author: _author,
     explicitMention: _explicitMention,
-    ...rest
+    ...automated
   } = meta ?? {};
   return {
-    ...rest,
+    ...(fromPerson ? meta : automated),
     replied: false,
     skippedReason: HELD_INPUT_REASONS[reason],
     heldInput: true,

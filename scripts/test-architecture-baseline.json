@@ -23,7 +23,6 @@
     "packages/junior/src/threads/summary.ts": 4,
     "packages/junior/src/threads/record.ts": 1,
     "packages/junior/src/threads/reporting.ts": 1,
-    "packages/junior/src/threads/viewer-stop.ts": 1,
     "packages/junior/src/chat/agent/tools.ts": 1,
     "packages/junior/src/automations/tool-access.ts": 1,
     "packages/junior/src/chat/child-agents/child-input.ts": 1,
