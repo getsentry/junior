@@ -175,6 +175,7 @@ export async function isThreadWaitingOnUser(
 export async function hasOpenQuestion(
   db: JuniorDatabase,
   threadId: string,
+  userId?: string,
 ): Promise<boolean> {
   const rows = await db
     .select({ id: juniorQuestions.id })
@@ -186,7 +187,13 @@ export async function hasOpenQuestion(
         eq(juniorInboxItems.subjectId, juniorQuestions.id),
       ),
     )
-    .where(and(eq(juniorQuestions.threadId, threadId), inboxItemNeedsInput()))
+    .where(
+      and(
+        eq(juniorQuestions.threadId, threadId),
+        inboxItemNeedsInput(),
+        userId ? inboxItemNeedsUser(userId) : undefined,
+      ),
+    )
     .limit(1);
   return rows.length > 0;
 }

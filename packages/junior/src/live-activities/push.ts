@@ -8,7 +8,10 @@ import { deletePushTokensById } from "@/chat/notifications/store";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import { notificationPreview } from "@/chat/notifications/preview";
 import type { PushOutcome } from "@/chat/notifications/push";
-import { logInfo } from "@/chat/logging";
+import { logInfo, runBestEffort } from "@/chat/logging";
+import { ownerThreadId, type InboxItem } from "@/inbox/store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import { hasOpenQuestion } from "@/inbox/waiting";
 import {
   threadStatusColumn,
   type StoredThreadStatus,
@@ -73,7 +76,7 @@ async function contentState(
     title: string | undefined;
   },
   reasoning?: TurnReasoning,
-) {
+): Promise<{ reasoning?: string; status: StoredThreadStatus; title?: string }> {
   const title = await readShownTitle(app, thread);
   const preview = reasoning && notificationPreview(reasoning.text);
   return {
@@ -177,8 +180,6 @@ export async function pushLiveActivityState(
   ]);
   if (!thread) return false;
   const working = !options.end && thread.status === "working";
-  const waiting = !options.end && thread.status === "needs_input";
-  const event = working || waiting ? "update" : "end";
   if (!working) {
     const userIds = options.userId
       ? [options.userId]
@@ -191,26 +192,86 @@ export async function pushLiveActivityState(
   const reasoning = working
     ? await readTurnReasoning(app, threadId)
     : undefined;
-  const outcomes = await send(apns, activities, {
-    event,
-    "content-state": await contentState(app, thread, reasoning),
+  const asked =
+    options.end || working || thread.status === "stopped"
+      ? new Set<string>()
+      : await listAskedUserIds(db, threadId, activities);
+  const state = await contentState(app, thread, reasoning);
+  const waiting = activities.filter(({ userId }) => asked.has(userId));
+  const others = activities.filter(({ userId }) => !asked.has(userId));
+  const live = working || (!options.end && thread.status === "needs_input");
+  await pushState(app, apns, waiting, {
+    event: "update",
+    "content-state": { ...state, status: "needs_input", waitingOnYou: true },
+  });
+  const updated = await pushState(app, apns, others, {
+    event: live ? "update" : "end",
+    "content-state": state,
     ...(options.end
       ? { "dismissal-date": Math.floor(Date.now() / 1000) - 1 }
       : undefined),
   });
+  return working && updated;
+}
+
+async function listAskedUserIds(
+  db: JuniorDatabase,
+  threadId: string,
+  activities: readonly StoredLiveActivity[],
+): Promise<Set<string>> {
+  const userIds = [...new Set(activities.map(({ userId }) => userId))];
+  const asked = await mapBounded(userIds, async (userId) =>
+    (await hasOpenQuestion(db, threadId, userId)) ? [userId] : [],
+  );
+  return new Set(asked.flat());
+}
+
+async function pushState(
+  app: Pick<AppContext, "sql">,
+  apns: ApnsClient,
+  activities: readonly StoredLiveActivity[],
+  aps: { event: "end" | "update" } & Record<string, unknown>,
+): Promise<boolean> {
+  if (activities.length === 0) return false;
+  const outcomes = await send(apns, activities, aps);
+  const ended = aps.event === "end";
   await deletePushTokensById(
-    db,
+    app.sql.db(),
     activities
-      .filter((_, index) => event === "end" || outcomes[index] === "gone")
+      .filter((_, index) => ended || outcomes[index] === "gone")
       .map((activity) => activity.id),
   );
   logInfo(
-    event === "end"
+    ended
       ? "notification.live_activity.ended"
       : "notification.live_activity.updated",
     outcomeAttributes(outcomes),
   );
-  return working && outcomes.some((outcome) => outcome !== "gone");
+  return outcomes.some((outcome) => outcome !== "gone");
+}
+
+export async function endDismissedQuestionLiveActivities(
+  app: PushApp,
+  item: InboxItem,
+): Promise<void> {
+  const threadId = ownerThreadId(item);
+  if (
+    !app.apns ||
+    !threadId ||
+    item.status !== "dismissed" ||
+    item.subject.kind !== INBOX_SUBJECT_KINDS.question
+  ) {
+    return;
+  }
+  await runBestEffort(async () => {
+    const db = app.sql.db();
+    const [workOpen, questionOpen] = await Promise.all([
+      threadWorkOpen(db, threadId),
+      hasOpenQuestion(db, threadId),
+    ]);
+    if (workOpen) return;
+    await pushLiveActivityState(app, threadId, { end: !questionOpen });
+  }, "notification.live_activity.failed");
 }
 
 export async function pushLiveActivityReasoning(

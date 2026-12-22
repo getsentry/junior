@@ -69,13 +69,16 @@ extension AppModel {
 
   /// Show what a read of the Thread found: update its Live Activity while it
   /// works or waits for you, or end it. A read with no `reasoning`, such as
-  /// the home list, keeps the reasoning that shows.
+  /// the home list, keeps the reasoning that shows. A read does not say
+  /// whether your question is still open, so "Waiting on you" stays until work
+  /// starts, the Thread stops, or Junior pushes that you closed the question.
   public func followLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) {
     Task { await showLiveActivity(thread, working: working, reasoning: reasoning) }
   }
 
   private func showLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) async {
-    guard liveActivity(thread.threadId) != nil else { return }
+    guard let shown = liveActivity(thread.threadId)?.content.state else { return }
+    if shown.waitingOnYou == true, !working, thread.status != .stopped { return }
     let live = working || thread.status == .needsInput
     if live { scheduleLiveActivityCheck() }
     let state = ThreadActivityAttributes.ContentState(

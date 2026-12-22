@@ -16,11 +16,15 @@ public struct ThreadActivityAttributes: ActivityAttributes {
     /// A short preview of the latest reasoning while Junior works. Nil from
     /// servers older than this field.
     public var reasoning: String?
+    /// True while you have an open question from this Thread. Nil when
+    /// nothing waits on you, and from servers older than this field.
+    public var waitingOnYou: Bool?
 
-    public init(status: String, title: String?, reasoning: String? = nil) {
+    public init(status: String, title: String?, reasoning: String? = nil, waitingOnYou: Bool? = nil) {
       self.status = status
       self.title = title
       self.reasoning = reasoning
+      self.waitingOnYou = waitingOnYou
     }
   }
 

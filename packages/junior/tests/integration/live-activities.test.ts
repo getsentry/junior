@@ -1,9 +1,14 @@
 import { generateKeyPairSync } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { juniorInboxItems, juniorThreads } from "@/db/schema";
 import { mswServer } from "../msw/server";
 import { heldReply } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
 import { createEngineFixture } from "../fixtures/engine";
+
+const testApp = useAppContext();
 
 const START_TOKEN = "ab".repeat(32);
 const TOKEN = "cd".repeat(32);
@@ -216,6 +221,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     await fixture.drain();
     expect(sent()).toEqual([]);
 
+    fixture.model.decide({ item_0: "answers" });
     await fixture.webMessage({ text: "ship it", threadId });
     await answer.requested;
     await vi.waitFor(async () => {
@@ -242,9 +248,76 @@ describe("Live Activities", { timeout: 60_000 }, () => {
         HttpResponse.json({ reason: "Unregistered" }, { status: 410 }),
       ),
     );
+    fixture.model.decide({ item_0: "answers" });
     await fixture.webMessage({ text: "hold it", threadId });
     await fixture.drain();
     expect(sent()).toEqual([[START_TOKEN, "start", "working"]]);
+  });
+
+  it("says that Junior waits on you through other Turns, until you answer or dismiss the question", async () => {
+    const fixture = await createEngineFixture({});
+    fixture.model.reply(
+      ASK,
+      NO_REPLY,
+      "The docs are ready.",
+      "Shipped.",
+      ASK,
+      NO_REPLY,
+    );
+    const threadId = await fixture.webMessage({ text: "can we ship" });
+    const showLiveActivity = async () =>
+      await request(
+        fixture,
+        "POST",
+        `/api/threads/${encodeURIComponent(threadId)}/live-activities`,
+        { bundleId: BUNDLE_ID, environment: "development", token: TOKEN },
+      );
+    const act = async (body: unknown) => {
+      const [item] = await testApp()
+        .sql.db()
+        .select({ id: juniorInboxItems.id })
+        .from(juniorInboxItems)
+        .where(eq(juniorInboxItems.status, "open"));
+      await request(
+        fixture,
+        "POST",
+        `/api/inbox-items/${encodeURIComponent(item!.id)}/actions`,
+        body,
+      );
+      await fixture.drain();
+    };
+    const last = () => {
+      const { event, "content-state": state } = apple.at(-1)!.body.aps;
+      return [event, state.status, state.waitingOnYou];
+    };
+    await showLiveActivity();
+    await fixture.drain();
+    expect(last()).toEqual(["update", "needs_input", true]);
+
+    fixture.model.decide({ item_0: "unrelated" });
+    await fixture.webMessage({ text: "are the docs ready?", threadId });
+    await fixture.drain();
+    expect(
+      await testApp()
+        .sql.db()
+        .select({ status: juniorThreads.status })
+        .from(juniorThreads)
+        .where(eq(juniorThreads.threadId, threadId)),
+    ).toEqual([{ status: "done" }]);
+    expect(last()).toEqual(["update", "needs_input", true]);
+
+    await act({ action: "submit", answer: { values: { q1: ["Ship"] } } });
+    expect(last()).toEqual(["end", "done", undefined]);
+
+    await fixture.webMessage({ text: "and the next one?", threadId });
+    await showLiveActivity();
+    await fixture.drain();
+    expect(last()).toEqual(["update", "needs_input", true]);
+    await act({ action: "dismiss" });
+    expect(last()).toEqual(["end", "needs_input", undefined]);
+    expect(apple.at(-1)!.body.aps["dismissal-date"]).toBeLessThan(
+      apple.at(-1)!.body.aps.timestamp,
+    );
   });
 
   it("starts Live Activities for pinned Threads and for followed automations, stale after the chosen minutes", async () => {
