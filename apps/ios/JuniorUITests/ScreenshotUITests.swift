@@ -27,7 +27,12 @@ final class ScreenshotUITests: XCTestCase {
       let app = launch(server: server, path: parts[1], theme: parts.count > 2 ? parts[2] : "dark")
       sleep(3)
       if parts.count > 3, let swipes = Int(parts[3]) {
-        for _ in 0..<swipes { app.swipeUp(velocity: .slow) }
+        // Left of the center, which is outside Settings on a half-open iPhone Duo.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35))
+        for _ in 0..<swipes {
+          start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         sleep(1)
       }
       let file = URL(fileURLWithPath: dir).appending(path: "\(parts[0]).png")

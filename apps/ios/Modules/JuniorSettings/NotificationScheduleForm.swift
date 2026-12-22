@@ -67,7 +67,11 @@ struct NotificationScheduleForm: View {
     settings.automaticTimezone.map { "Automatic: \($0)" } ?? "Automatic"
   }
 
-  private var timezoneLabel: String { schedule.timezone ?? automaticLabel }
+  /// Without the source of the timezone, which does not fit on a narrow
+  /// display. The picker shows it.
+  private var timezoneLabel: String {
+    schedule.timezone ?? (settings.automaticTimezone == nil ? "Automatic" : "Automatic: \(settings.timezone)")
+  }
 
   private func label(_ text: String) -> some View {
     Text(text).type(.sm).foregroundStyle(Tokens.text)

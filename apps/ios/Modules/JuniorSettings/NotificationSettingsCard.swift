@@ -45,13 +45,18 @@ struct NotificationSettingsCard: View {
       }
       if let error { InlineError(text: error) }
     }
-    .task(id: app.isActive) {
-      guard app.isActive else { return }
-      let wasBlocked = blocked
-      blocked = await AppModel.notificationsBlocked()
-      if wasBlocked, !blocked { await app.registerForNotifications() }
-      await update { try await app.notificationSettings() }
+    .task { await load() }
+    // The person can come back from iOS Settings.
+    .onChange(of: app.isActive) { _, active in
+      if active { Task { await load() } }
     }
+  }
+
+  private func load() async {
+    let wasBlocked = blocked
+    blocked = await AppModel.notificationsBlocked()
+    if wasBlocked, !blocked { await app.registerForNotifications() }
+    await update { try await app.notificationSettings() }
   }
 
   private func devices(_ devices: [PushDevice]) -> some View {
@@ -116,7 +121,7 @@ struct NotificationSettingsCard: View {
       settings = next
       error = nil
     } catch {
-      // The app went inactive, and the card loads again when it is active.
+      // The card went away while it loaded.
       if !Task.isCancelled { self.error = error.localizedDescription }
     }
   }
