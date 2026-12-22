@@ -43,6 +43,7 @@ import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { ConfigInput } from "@/config";
 import { useLogRecords } from "../../fixtures/logging";
 import { useSentryCapture } from "../../fixtures/sentry";
+import { withQueue } from "../../fixtures/config";
 
 const SANDBOX_PLUGIN_CONFIG: PluginCatalogConfig = {
   inlineManifests: [
@@ -3596,10 +3597,11 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const runtime = createSandboxRuntime(
-      { ...testApp(), queue },
-      { workspace, skills: [], referenceFiles: [] },
-    );
+    const runtime = createSandboxRuntime(withQueue(testApp(), queue), {
+      workspace,
+      skills: [],
+      referenceFiles: [],
+    });
 
     await expect(runtime.acquire()).rejects.toSatisfy(
       isWorkspaceSnapshotNotReadyError,
@@ -3621,10 +3623,11 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox(
-      { ...testApp(), queue },
-      { workspace, skills: [], referenceFiles: [] },
-    );
+    const sandbox = createSandbox(withQueue(testApp(), queue), {
+      workspace,
+      skills: [],
+      referenceFiles: [],
+    });
 
     await expect(
       sandbox.tools.execute({
@@ -3656,10 +3659,11 @@ describe("createTestSandbox", () => {
       snapshot: null,
       repos: [],
     };
-    const sandbox = createSandbox(
-      { ...testApp(), queue },
-      { workspace, skills: [], referenceFiles: [] },
-    );
+    const sandbox = createSandbox(withQueue(testApp(), queue), {
+      workspace,
+      skills: [],
+      referenceFiles: [],
+    });
 
     await expect(
       sandbox.workspace.readFileToBuffer({ path: "/vercel/sandbox/README.md" }),
@@ -3690,10 +3694,11 @@ describe("createTestSandbox", () => {
     );
     const missingError = new Error("Workspace snapshot not found");
     sandboxCreateMock.mockRejectedValueOnce(missingError);
-    const runtime = createSandboxRuntime(
-      { ...testApp(), queue },
-      { workspace, skills: [], referenceFiles: [] },
-    );
+    const runtime = createSandboxRuntime(withQueue(testApp(), queue), {
+      workspace,
+      skills: [],
+      referenceFiles: [],
+    });
 
     await expect(runtime.acquire()).rejects.toSatisfy(
       isWorkspaceSnapshotNotReadyError,

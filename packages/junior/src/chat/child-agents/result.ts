@@ -257,7 +257,14 @@ async function buildStarterUpdate(
 export async function enqueueStarterUpdate(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: StarterUpdate,
 ): Promise<void> {

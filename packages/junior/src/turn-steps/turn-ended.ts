@@ -76,6 +76,7 @@ export function turnEndedConsumer(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackAdapter"

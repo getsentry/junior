@@ -19,12 +19,13 @@ import {
 } from "../../fixtures/cache-warming-idle";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const testApp = (): QueuedApp => withQueue(baseApp(), queue());
 
 const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";

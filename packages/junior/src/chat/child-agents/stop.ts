@@ -20,6 +20,7 @@ export async function stopChildAgent(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
@@ -62,6 +63,7 @@ export async function stopChildAgentsOf(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
@@ -99,6 +101,7 @@ export async function stopChildAgentsBelow(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
@@ -162,6 +165,7 @@ async function finishStoppedTree(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
@@ -195,7 +199,14 @@ export async function cancelWaitingParentMessages(
 export async function reportPersonStopToParent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   options: { stoppedAtMs: number },

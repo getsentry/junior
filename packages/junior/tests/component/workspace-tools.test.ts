@@ -17,12 +17,13 @@ import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { useAppContext } from "../fixtures/app-context";
 import { useInProcessQueue } from "../fixtures/in-process-queue";
 import { useDatabase } from "../fixtures/sql";
+import { withQueue } from "../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = () => ({ ...baseApp(), queue: queue() });
+const testApp = () => withQueue(baseApp(), queue());
 
 const sentSnapshotJobs = () =>
   queue()

@@ -92,6 +92,7 @@ export async function ingestEventAutomations(
     AppContext,
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

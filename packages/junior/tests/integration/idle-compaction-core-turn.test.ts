@@ -22,12 +22,13 @@ import { hasJuniorPostgresTestDatabase, useDatabase } from "../fixtures/sql";
 import { mockTitleModel } from "../fixtures/title-model";
 import { signInCallReply, waitTool } from "../fixtures/turn-engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
+import { withQueue } from "../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const testApp = (): QueuedApp => withQueue(baseApp(), queue());
 
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");

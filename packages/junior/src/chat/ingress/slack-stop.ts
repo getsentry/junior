@@ -51,6 +51,7 @@ export async function handleSlackStop(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"

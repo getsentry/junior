@@ -39,7 +39,14 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type DeliveryApp = Pick<
   AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  | "config"
+  | "engine"
+  | "plugins"
+  | "queue"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
 >;
 
 export type Delivery = {

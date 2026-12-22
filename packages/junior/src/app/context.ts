@@ -18,6 +18,8 @@ import type {
   SandboxProviderServices,
 } from "@/chat/sandbox/provider";
 import { createAppState } from "@/chat/state/adapter";
+// ast-grep-ignore: no-engine-context-outside-root -- the composition root
+import { createEngineContext } from "@/turn-steps/engine-context";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
@@ -38,6 +40,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
   const apns = createApnsClient(input.config.apns);
+  const queue = createQueueProvider(input.config);
   const threadTitles = new Map<string, Promise<string | undefined>>();
   let slackAdapter: SlackAdapter | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
@@ -50,20 +53,28 @@ export function createAppContext(input: AppContextInput): AppContext {
     sql,
     state,
   });
+  const stores = createAppStores(sql, state, sortedPlugins);
   const app: Omit<AppContext, "coreRegistrations"> = {
     apns,
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
     paths: input.paths,
     sql,
-    stores: createAppStores(sql, state, sortedPlugins),
+    stores,
     state,
-    queue: createQueueProvider(input.config),
+    queue,
     attachmentStorage: createAttachmentStorage(input.config.attachmentStorage),
     sandboxProvider,
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
+    engine: createEngineContext({
+      config: input.config,
+      queue,
+      sql,
+      state,
+      stores,
+    }),
     slackAdapter: () =>
       (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
     slackTeamDomains: { entries: new Map(), inflight: new Map() },

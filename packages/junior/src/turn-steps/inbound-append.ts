@@ -1,7 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { ThreadStore } from "@/threads/store";
 import { hasInput } from "@/core/turn/inbox";
-import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   appendCoreInboundMessage,
   appendExclusiveCoreInboundMessage,
@@ -13,17 +12,24 @@ import type {
 
 type IngressApp = Pick<
   AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  | "config"
+  | "engine"
+  | "plugins"
+  | "queue"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
 >;
 
 export async function isInboundMessageSaved(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "engine">,
   args: {
     threadId: string;
     inboundMessageId: string;
   },
 ): Promise<boolean> {
-  return await hasInput(createEngineContext(app), {
+  return await hasInput(app.engine, {
     threadId: args.threadId,
     idempotencyKey: args.inboundMessageId,
   });

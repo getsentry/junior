@@ -99,7 +99,14 @@ export async function findUpdateWatches(
 export async function publishAgentUpdate(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   key: UpdateKey,

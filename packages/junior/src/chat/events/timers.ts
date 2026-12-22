@@ -7,6 +7,7 @@ export async function runTimerWatchHeartbeat(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

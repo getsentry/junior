@@ -43,6 +43,7 @@ export function createEventAppPublisher(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

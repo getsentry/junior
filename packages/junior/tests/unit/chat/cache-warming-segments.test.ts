@@ -44,12 +44,13 @@ import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { createTestApp } from "../../fixtures/test-app";
 import { useDatabase } from "../../fixtures/sql";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const testApp = (): QueuedApp => withQueue(baseApp(), queue());
 
 describe("cache warming gap segments", () => {
   afterEach(async () => {
@@ -215,7 +216,7 @@ describe("cache warming gap segments", () => {
         }),
       ]),
     });
-    const app: QueuedApp = { ...created.context, queue: queue() };
+    const app: QueuedApp = withQueue(created.context, queue());
     const store = app.stores.threads;
     await store.recordActivity({
       threadId: workThreadId,
@@ -275,7 +276,7 @@ describe("cache warming gap segments", () => {
         }),
       ]),
     });
-    const app: QueuedApp = { ...created, queue: queue() };
+    const app: QueuedApp = withQueue(created, queue());
     const { state } = app;
     await app.stores.threads.recordActivity({
       threadId: openWorkThreadId,
