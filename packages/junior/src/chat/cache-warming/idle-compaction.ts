@@ -19,7 +19,7 @@ type IdleCompactionOutcome =
 interface IdleCompactionInput {
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >;
   threadId: string;
   modelId: string;
@@ -42,7 +42,7 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
 };
 
 export function mayCompactOnIdle(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "coreRegistrations" | "config">,
   input: {
     modelId: string;
     prefixTokens: number;

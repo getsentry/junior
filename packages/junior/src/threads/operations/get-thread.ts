@@ -37,10 +37,7 @@ const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;
 
 async function readMessagesAfter(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   afterSeq: number,
   authors: McpAuthors,

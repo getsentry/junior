@@ -449,10 +449,7 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 }
 
 function findPluginTask(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   message: SessionPluginTaskMessage,
 ) {
   const plugin = getRegistrations(app).find(
@@ -468,7 +465,7 @@ function findPluginTask(
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   params: PluginTaskParams,
   send: SendPluginTask,
@@ -482,10 +479,7 @@ export async function scheduleSessionCompletedPluginTasks(
   await sendSessionTasks(tasks, coreParams, send);
 }
 
-type TaskSchedulingApp = Pick<
-  AppContext,
-  "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
->;
+type TaskSchedulingApp = Pick<AppContext, "coreRegistrations" | "plugins">;
 
 export async function scheduleTurnStartedPluginTasks(
   app: TaskSchedulingApp,

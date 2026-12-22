@@ -95,11 +95,10 @@ function logCacheWarmupRejected(
 function cacheWarmupCallback(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -126,11 +125,10 @@ function cacheWarmupCallback(
 export function createVercelCacheWarmupCallback(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

@@ -109,12 +109,11 @@ function normalizeEnv(value: unknown): Record<string, string> {
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
     | "sandboxProvider"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

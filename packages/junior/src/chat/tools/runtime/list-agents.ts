@@ -302,10 +302,7 @@ function listAgentsInputSchema(
 }
 
 export function listAgentsToolDefinition(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
   channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
@@ -343,7 +340,7 @@ type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
 export function createListAgentsTool(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   context: TeamContext & {
     channels?: ThreadSearchChannelPort;
@@ -438,7 +435,7 @@ type TeamContext = {
 async function listTeamWithRuns(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   context: TeamContext,
   db: JuniorDatabase,
@@ -476,7 +473,7 @@ async function listTeamWithRuns(
 async function listTeam(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {

@@ -201,13 +201,12 @@ async function recordGap(
 async function startIdlePeriod(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"
     | "plugins"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -352,14 +351,13 @@ async function recordSavings(
 export async function recordModelCall(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "builtSystemPrompts"
     | "catalog"
     | "config"
     | "paths"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -460,11 +458,10 @@ export interface CacheWarmingTurn {
 export async function runCacheWarmup(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

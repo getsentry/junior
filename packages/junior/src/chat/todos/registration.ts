@@ -3,7 +3,6 @@ import type {
   PromptMessage,
 } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
 import { parentTodosField } from "./parent-agent";
 import {

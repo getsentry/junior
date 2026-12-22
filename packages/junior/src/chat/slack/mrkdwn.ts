@@ -3,7 +3,6 @@ import { truncateStatusText } from "@/chat/slack/status-format";
 import {
   applyPluginFormatMarkdown,
   type PluginMarkdownFormat,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/plugins/hooks/prompt";
 
 export function escapeSlackMrkdwnText(text: string): string {

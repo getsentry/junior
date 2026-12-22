@@ -151,7 +151,13 @@ type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
 async function storeMetadataThroughTurn(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     threadId: string;
@@ -215,7 +221,7 @@ async function storeMetadataThroughTurn(
 export async function updateThreadMetadata(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"

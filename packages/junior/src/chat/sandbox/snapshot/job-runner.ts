@@ -50,14 +50,13 @@ async function publishFinishedEvent(
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
     | "queue"
     | "sandboxProvider"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -95,7 +94,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
-    | "apns"
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"

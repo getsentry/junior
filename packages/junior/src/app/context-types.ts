@@ -47,6 +47,7 @@ export interface AppContext {
   attachmentStorage: AttachmentStorage;
   sandboxProvider: SandboxProvider;
   plugins: PluginRegistration[];
+  coreRegistrations: PluginRegistration[];
   catalog: PluginCatalogRuntime;
   clock: Clock;
   slackAdapter(): SlackAdapter;

@@ -300,10 +300,7 @@ export async function selectExpiredRoots(
 }
 
 export async function purgeThreadTree(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
   args: {
     rootThreadId: string;
     scrubMetadata?: boolean;
