@@ -1,16 +1,18 @@
 import { mapBounded } from "@/fan-out";
-import { readMessageAttachments } from "@/chat/attachments/input";
-import type { User } from "@sentry/junior-plugin-api";
-import * as z from "zod";
+import type { SlackActor, User, WebActor } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
-import { slackDisplayText } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { throwApiError } from "@/api/http";
-import { findUnreadInputsWhere } from "@/core/turn/inbox";
-import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
+import {
+  findUnreadInputsWhere,
+  type SourcedUnreadInput,
+} from "@/core/turn/inbox";
+import { inputMessageId } from "@/turn-steps/input-message";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { isPersonInput } from "@/threads/kind-behavior";
+import { storedMessageMetaReadSchema } from "@/threads/message-meta";
 import { resolveMentions } from "@/api/mentions";
 import { type ActorIdentity } from "./schema/thread";
 import {
@@ -20,157 +22,65 @@ import {
 import { createThreadAccessReader, type ThreadAccessReader } from "./access";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { listWebAuthorizations } from "@/threads/web-authorization";
-import {
-  legacyWebMailboxMetadataSchema,
-  type LegacyWebMailboxMetadata,
-} from "@/threads/web-mailbox";
 
-const slackMailboxAuthorSchema = z
-  .object({
-    userId: z.string(),
-    userName: z.string().optional(),
-    fullName: z.string().optional(),
-    isMe: z.boolean().optional(),
-  })
-  .passthrough();
-
-const slackMailboxMessageSchema = z
-  .object({
-    author: slackMailboxAuthorSchema,
-    id: z.string().min(1),
-    raw: z.unknown().optional(),
-  })
-  .passthrough();
-
-const slackMailboxMetadataSchema = z
-  .object({
-    message: slackMailboxMessageSchema,
-    platform: z.literal("slack"),
-  })
-  .passthrough();
-
-function isoFromMs(value: number): string {
-  return new Date(value).toISOString();
-}
-
-function actorIdentityFromWebMetadata(
-  metadata: LegacyWebMailboxMetadata,
-): ActorIdentity {
-  return {
-    email: metadata.authorEmail.trim().toLowerCase(),
-    ...(metadata.authorFullName
-      ? { fullName: metadata.authorFullName }
-      : undefined),
-  };
-}
-
-async function actorIdentityFromSlackMetadata(
+async function pendingActorIdentity(
   app: Pick<AppContext, "config" | "slackUsers">,
-  metadata: z.output<typeof slackMailboxMetadataSchema>,
-  teamId: string | undefined,
-): Promise<ActorIdentity | undefined> {
-  if (metadata.message.author.isMe === true) return undefined;
-  const slackUserId = metadata.message.author.userId.trim();
-  if (!slackUserId) return undefined;
-  const profile = teamId
-    ? await lookupSlackUser(app, teamId, slackUserId)
-    : null;
-  const slackUserName =
-    profile?.userName?.trim() || metadata.message.author.userName?.trim();
-  const fullName =
-    profile?.fullName?.trim() || metadata.message.author.fullName?.trim();
-  const email = profile?.email?.trim().toLowerCase();
+  actor: SlackActor | WebActor,
+): Promise<ActorIdentity> {
+  if (actor.platform === "web") {
+    return {
+      ...(actor.email ? { email: actor.email } : undefined),
+      ...(actor.fullName ? { fullName: actor.fullName } : undefined),
+    };
+  }
+  const profile = await lookupSlackUser(app, actor.teamId, actor.userId);
+  const slackUserName = profile?.userName ?? actor.userName;
+  const fullName = profile?.fullName ?? actor.fullName;
   return {
-    slackUserId,
+    slackUserId: actor.userId,
     ...(slackUserName ? { slackUserName } : undefined),
     ...(fullName ? { fullName } : undefined),
-    ...(email ? { email } : undefined),
+    ...(profile?.email ? { email: profile.email.toLowerCase() } : undefined),
   };
 }
 
 async function projectPendingMessage(
   app: Pick<AppContext, "config" | "slackUsers">,
-  message: InboundMessage,
+  input: SourcedUnreadInput,
   canExposePayload: boolean,
 ): Promise<ThreadPendingMessage | undefined> {
-  if (message.source === "web") {
-    const metadata = legacyWebMailboxMetadataSchema.safeParse(
-      message.input.metadata,
-    );
-    if (!metadata.success) return undefined;
-    const text = message.input.text.trim();
-    const attachments = readMessageAttachments(message.input.attachments);
-    const { artifactComments } = message.input;
-    if (!text && !attachments.length && !artifactComments) return undefined;
-    return {
-      createdAt: isoFromMs(message.createdAtMs),
-      delivery: message.delivery,
-      inboundMessageId: message.inboundMessageId,
-      messageId: metadata.data.messageId,
-      receivedAt: isoFromMs(message.receivedAtMs),
-      role: "user",
-      source: "web",
-      ...(canExposePayload
-        ? {
-            actorIdentity: actorIdentityFromWebMetadata(metadata.data),
-            text,
-            ...(attachments.length ? { attachments } : undefined),
-            ...(artifactComments ? { artifactComments } : undefined),
-            ...(message.input.reviewItemChange
-              ? { reviewItemChange: message.input.reviewItemChange }
-              : undefined),
-          }
-        : { redacted: true as const }),
-    };
-  }
-
-  if (message.source === "slack") {
-    const metadata = slackMailboxMetadataSchema.safeParse(
-      message.input.metadata,
-    );
-    if (!metadata.success) return undefined;
-    if (metadata.data.message.author.isMe === true) return undefined;
-    const text = slackDisplayText(
-      metadata.data.message.raw,
-      message.input.text,
-    ).trim();
-    if (!text) return undefined;
-    if (!canExposePayload) {
-      return {
-        createdAt: isoFromMs(message.createdAtMs),
-        delivery: message.delivery,
-        inboundMessageId: message.inboundMessageId,
-        messageId: metadata.data.message.id,
-        receivedAt: isoFromMs(message.receivedAtMs),
-        redacted: true,
-        role: "user",
-        source: "slack",
-      };
-    }
-    const actorIdentity = await actorIdentityFromSlackMetadata(
-      app,
-      metadata.data,
-      message.destination?.platform === "slack"
-        ? message.destination.teamId
-        : undefined,
-    );
-    return {
-      createdAt: isoFromMs(message.createdAtMs),
-      delivery: message.delivery,
-      inboundMessageId: message.inboundMessageId,
-      messageId: metadata.data.message.id,
-      receivedAt: isoFromMs(message.receivedAtMs),
-      role: "user",
-      source: "slack",
-      ...(actorIdentity ? { actorIdentity } : undefined),
-      ...(message.input.reviewItemChange
-        ? { reviewItemChange: message.input.reviewItemChange }
-        : undefined),
-      text,
-    };
-  }
-
-  return undefined;
+  if (!isPersonInput(input.source.kind)) return undefined;
+  const payload = turnInputPayloadSchema.parse(input.payload);
+  const { actor, artifactComments, storedAttachments: attachments } = payload;
+  if (actor.platform !== "web" && actor.platform !== "slack") return undefined;
+  const text = (payload.message?.text ?? payload.text).trim();
+  if (!text && !attachments && !artifactComments) return undefined;
+  const shown = {
+    createdAt: input.sentAt.toISOString(),
+    delivery: input.delivery === "steer" ? "interrupt" : input.delivery,
+    inboundMessageId: input.idempotencyKey,
+    messageId: inputMessageId(input),
+    receivedAt: new Date(
+      payload.receivedAtMs ?? input.receivedAt.getTime(),
+    ).toISOString(),
+    role: "user",
+    source: actor.platform,
+  } satisfies ThreadPendingMessage;
+  if (!canExposePayload) return { ...shown, redacted: true };
+  const [reviewItemChange] =
+    storedMessageMetaReadSchema.parse(payload.message?.meta)
+      ?.reviewItemChanges ?? [];
+  return {
+    ...shown,
+    actorIdentity: await pendingActorIdentity(app, actor),
+    ...(input.actorIdentityId
+      ? { actorIdentityId: input.actorIdentityId }
+      : undefined),
+    text,
+    ...(attachments ? { attachments } : undefined),
+    ...(artifactComments ? { artifactComments } : undefined),
+    ...(reviewItemChange ? { reviewItemChange } : undefined),
+  };
 }
 
 async function attachPendingMentions(
@@ -241,26 +151,15 @@ export async function readThreadPendingMessages(
       ? await findViewerWebAuthorizations(app, threadId, options.viewer)
       : [];
 
-  const pendingMessages = compat__personInputMessages(
-    threadId,
-    await findUnreadInputsWhere({ executor: app.sql }, threadId),
-  );
-  const projectedMessages = await mapBounded(pendingMessages, (message) =>
-    projectPendingMessage(app, message, canExposePayload),
+  const inputs = await findUnreadInputsWhere({ executor: app.sql }, threadId);
+  const projected = await mapBounded(inputs, (input) =>
+    projectPendingMessage(app, input, canExposePayload),
   );
   const messages = await attachPendingMentions(
     app,
     app.sql,
     threadId,
-    projectedMessages.flatMap((message, index) => {
-      if (!message) return [];
-      const actorIdentityId = pendingMessages[index]!.input.authorIdentityId;
-      return [
-        canExposePayload && actorIdentityId
-          ? { ...message, actorIdentityId }
-          : message,
-      ];
-    }),
+    projected.flatMap((message) => message ?? []),
   );
 
   return {

@@ -4,7 +4,6 @@ import { juniorTurns } from "@/db/schema";
 import { stopShowsWaitingInput } from "@/threads/kind-behavior";
 import { recordInputParticipants } from "@/threads/sql/history";
 import { returnedStopMessages } from "@/threads/returned-stop-messages";
-import { compat__personInputMessages } from "./compat__person-input-messages";
 import type { HostEngineContext } from "./engine-context";
 import { writeHeldInputs } from "./held-input";
 import { inputMessageId } from "./input-message";
@@ -26,10 +25,9 @@ export async function writeStoppedInputs(
     stopShowsWaitingInput(input.source.kind),
   );
   const returnedIds = new Set(
-    returnedStopMessages(
-      compat__personInputMessages(threadId, shown),
-      returnedToUserIds,
-    ).map((message) => message.inboundMessageId),
+    returnedStopMessages(shown, returnedToUserIds).map(
+      (message) => message.inboundMessageId,
+    ),
   );
   // TODO: Skip returned text also before a Turn starts, once every client gives it back; until then the skip loses the person's only copy.
   const skipsReturned =

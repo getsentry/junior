@@ -59,11 +59,11 @@ export async function stopThreadTurnForViewer(
     return {
       threadId,
       status: "requested",
-      stoppedInboundMessageIds: result.pendingMessages.map(
-        (message) => message.inboundMessageId,
+      stoppedInboundMessageIds: result.droppedInputs.map(
+        (input) => input.idempotencyKey,
       ),
       stoppedMessages: returnedStopMessages(
-        result.pendingMessages,
+        result.droppedInputs,
         returnedToUserIds,
       ),
     };

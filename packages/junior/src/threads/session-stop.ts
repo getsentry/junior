@@ -5,10 +5,7 @@ import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import type { ThreadStore } from "@/threads/store";
 import { isPersonInput } from "@/threads/kind-behavior";
-import type {
-  AppendInboundMessageResult,
-  InboundMessage,
-} from "@/turn-steps/inbound-message";
+import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
@@ -27,9 +24,11 @@ import {
   resumeThreadTree,
 } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
 import { writeStoppedInputs } from "@/turn-steps/stopped-input";
-import { findSourcedInputsById } from "@/core/turn/inbox";
+import {
+  findSourcedInputsById,
+  type SourcedUnreadInput,
+} from "@/core/turn/inbox";
 import {
   type CoreStopRecord,
   deleteCoreStopRecord,
@@ -40,7 +39,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 
 export type StopThreadWorkResult =
   | { status: "no_work" }
-  | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
+  | { runId: string; status: "requested"; droppedInputs: SourcedUnreadInput[] };
 
 export async function enqueueAutomatedInput(
   app: Pick<
@@ -278,6 +277,8 @@ async function finishCoreStop(
   return {
     status: "requested",
     runId: owed.runId,
-    pendingMessages: compat__personInputMessages(threadId, unclaimed),
+    droppedInputs: unclaimed.filter((input) =>
+      isPersonInput(input.source.kind),
+    ),
   };
 }
