@@ -14,6 +14,7 @@ import {
   wrapSandboxSetupError,
 } from "@/chat/sandbox/errors";
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
+import { allowWorkspaceEnvrc } from "@/chat/sandbox/direnv";
 import { prepareWorkspaceSnapshot } from "@/chat/sandbox/prepare-workspace";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
@@ -525,6 +526,7 @@ export function createSandboxRuntime(
           networkPolicyKey = undefined;
         }
         await finalize?.();
+        await allowWorkspaceEnvrc(createdSandbox, workspace, signal);
       }
       await prepareSandbox(createdSandbox, signal);
     } catch (error) {

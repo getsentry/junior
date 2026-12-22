@@ -2,6 +2,7 @@ import {
   createCommandResourceProbe,
   MIN_MEASURED_COMMAND_MS,
 } from "@/chat/sandbox/command-resources";
+import { withDirenv } from "@/chat/sandbox/direnv";
 import { buildNonInteractiveShellScript } from "@/chat/sandbox/noninteractive-command";
 import {
   SANDBOX_AGENT_CGROUP,
@@ -124,7 +125,7 @@ export function createToolExecutors(
           return getCommandAbortedResult();
         }
         const script = `${JOIN_AGENT_CGROUP}\n${probe.startScript}\n${buildNonInteractiveShellScript(
-          input.command,
+          withDirenv(input.command),
           {
             env: { ...sandboxCommandEnv, ...(input.env ?? {}) },
             path: SANDBOX_COMMAND_PATH,
