@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuild/typecheck.tsbuildinfo"
+  },
+  "references": [{ "path": "../junior/tsconfig.typecheck.json" }]
+}
