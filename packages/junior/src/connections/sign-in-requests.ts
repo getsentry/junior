@@ -195,7 +195,12 @@ async function isConnected(
     const tokens = (
       await getMcpStoredOAuthCredentials(app, wait.userId, wait.provider)
     )?.tokens;
-    return await hasNewSignInTokens(app, wait, tokens?.access_token);
+    return (
+      tokens !== undefined &&
+      (tokens.scope === undefined ||
+        hasRequiredOAuthScope(tokens.scope, wait.scope)) &&
+      (await hasNewSignInTokens(app, wait, tokens.access_token))
+    );
   }
   const tokens = await createUserTokenStore(app).get(
     wait.userId,

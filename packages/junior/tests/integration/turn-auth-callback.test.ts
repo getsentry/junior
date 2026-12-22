@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { unlinkProvider } from "@/chat/credentials/unlink-provider";
+import { createEncryptedState } from "@/chat/encryption/state";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -558,7 +560,7 @@ describe("connecting a waiting sign-in from Settings", () => {
     });
   });
 
-  it("starts a new sign-in when the provider rejects the account's tokens", async () => {
+  async function waitWithRevokedTokens() {
     const providerRequests = captureIssueRequests("revoked-access-token");
     await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
       accessToken: "revoked-access-token",
@@ -567,6 +569,60 @@ describe("connecting a waiting sign-in from Settings", () => {
       scope: "read",
     });
     const key = await waitForSignIn();
+    return { key, providerRequests };
+  }
+
+  const signInTokensKey = ({ turnId }: { turnId: string }) =>
+    `junior:sign-in-tokens:${turnId}:plugin:${PROVIDER}:${ACTOR.userId}`;
+
+  it("keeps no readable copy of the account's tokens while the Turn waits", async () => {
+    const { key } = await waitWithRevokedTokens();
+    const stored = await testApp().state.get(signInTokensKey(key));
+
+    expect(stored).toEqual(expect.any(String));
+    expect(JSON.stringify(stored)).not.toContain("revoked-access-token");
+    await expect(
+      createEncryptedState(testApp(), testApp().state).get(
+        signInTokensKey(key),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("continues the Turn with no new link when the person signed in again elsewhere", async () => {
+    const { key } = await waitWithRevokedTokens();
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    const settings = await settingsSignIns(
+      harness.withAppQueue(testApp()),
+      EMAIL,
+    );
+
+    const response = await settings.connect(key);
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(testApp().state.get(signInTokensKey(key))).resolves.toBeNull();
+  });
+
+  it("forgets the account's tokens from the wait when the person disconnects", async () => {
+    const { key } = await waitWithRevokedTokens();
+    const tokens = createUserTokenStore(testApp());
+
+    await unlinkProvider(testApp(), ACTOR.userId, PROVIDER, tokens);
+
+    await expect(tokens.get(ACTOR.userId, PROVIDER)).resolves.toBeUndefined();
+    await expect(testApp().state.get(signInTokensKey(key))).resolves.toBeNull();
+  });
+
+  it("starts a new sign-in when the provider rejects the account's tokens", async () => {
+    const { key, providerRequests } = await waitWithRevokedTokens();
     const settings = await settingsSignIns(
       harness.withAppQueue(testApp()),
       EMAIL,
@@ -590,6 +646,7 @@ describe("connecting a waiting sign-in from Settings", () => {
       "Bearer revoked-access-token",
       "Bearer eval-oauth-access-token",
     ]);
+    await expect(testApp().state.get(signInTokensKey(key))).resolves.toBeNull();
   });
 
   it("closes a web Turn's sign-in prompt when it continues with no new link", async () => {

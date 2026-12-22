@@ -94,7 +94,13 @@ function keepingStoredTokens(
 ): OAuthClientProvider {
   const invalidateCredentials: OAuthClientProvider["invalidateCredentials"] =
     async (scope) => {
-      if (scope !== "tokens") await provider.invalidateCredentials?.(scope);
+      if (scope === "tokens") return;
+      if (scope !== "all") {
+        await provider.invalidateCredentials?.(scope);
+        return;
+      }
+      await provider.invalidateCredentials?.("client");
+      await provider.invalidateCredentials?.("discovery");
     };
   return new Proxy(provider, {
     get: (target, key: keyof OAuthClientProvider) =>

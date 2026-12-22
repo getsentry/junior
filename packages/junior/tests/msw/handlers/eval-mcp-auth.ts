@@ -42,6 +42,7 @@ let issuedTokens = 0;
 let issuesRefreshTokens = true;
 let namesTokenScope = true;
 let refreshFails = false;
+let rejectsClient = false;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
@@ -65,6 +66,10 @@ export function issueNoEvalMcpRefreshTokens(): void {
 
 export function failEvalMcpTokenRefresh(fails = true): void {
   refreshFails = fails;
+}
+
+export function rejectEvalMcpClient(): void {
+  rejectsClient = true;
 }
 
 export function issueEvalMcpTokensWithoutScope(): void {
@@ -151,6 +156,7 @@ export function resetEvalMcpAuthMockState(): void {
   issuesRefreshTokens = true;
   namesTokenScope = true;
   refreshFails = false;
+  rejectsClient = false;
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
@@ -800,6 +806,9 @@ export const evalMcpAuthHandlers = [
         refresh_token: grant.refreshToken,
         ...(namesTokenScope ? { scope: grant.scope } : undefined),
       });
+    }
+    if (rejectsClient) {
+      return HttpResponse.json({ error: "invalid_client" }, { status: 401 });
     }
     const code = params.get("code");
     const verifier = params.get("code_verifier");
