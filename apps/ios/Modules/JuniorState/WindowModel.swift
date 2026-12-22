@@ -44,13 +44,13 @@ public final class WindowModel {
     let item = components.queryItems?.first { $0.name == "item" }?.value
     drawerOpen = false
     switch parts.first {
-    case "conversations" where parts.count > 1:
+    case "conversations" where parts.count > 1 && parts[1] != "new":
       place = .threads
       path = [.thread(ThreadID(rawValue: parts[1]))]
     case "inbox":
       place = .inbox
       path = item.map { [.inboxItem(InboxItemID(rawValue: $0))] } ?? []
-    case "automations" where parts.count > 1 && parts[1] != "runs":
+    case "automations" where parts.count > 1 && !["list", "runs"].contains(parts[1]):
       place = .automations
       path = [.automation(AutomationID(rawValue: parts[1]))]
     case "automations":
