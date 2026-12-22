@@ -17,6 +17,8 @@ public struct AutomationScreen: View {
   }
   @State private var detail: (automation: Automation, runs: [AutomationRun])?
   @State private var error: JuniorAPIError?
+  @State private var liveActivity: Bool?
+  @State private var liveActivityError: String?
 
   public var body: some View {
     VStack(spacing: 0) {
@@ -52,6 +54,7 @@ public struct AutomationScreen: View {
       let automation = try await app.call(.getAutomation, id, as: Automation.self)
       let runs = try await app.call(.listAutomationExecutions, id, as: AutomationRunList.self).executions
       detail = (automation, Array(runs.prefix(Self.recentRunLimit)))
+      liveActivity = try? await app.automationLiveActivity(automationId.rawValue)
       error = nil
     } catch let failure as JuniorAPIError {
       if detail == nil { error = failure }
@@ -86,6 +89,7 @@ public struct AutomationScreen: View {
         fact("calendar-clock", automation.kind == .scheduled ? "Schedule" : "Trigger", automation.trigger)
         fact("hash", "Posts to", automation.destination)
         fact("user", "Created by", automation.ownedByYou ? "You" : automation.createdBy.rawValue)
+        liveActivityToggle
       }
       .padding(16)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,6 +103,36 @@ public struct AutomationScreen: View {
         Button("Edit on the web") { window.openLink(url) }
           .buttonStyle(.dashboard(.outline))
       }
+    }
+  }
+
+  /// The web dashboard sets the same choice.
+  private var liveActivityToggle: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Toggle(
+        isOn: Binding(
+          get: { liveActivity ?? false },
+          set: { enabled in Task { await setLiveActivity(enabled) } })
+      ) {
+        Text("Show each run in a Live Activity").type(.xs).foregroundStyle(Tokens.text)
+      }
+      .disabled(liveActivity == nil)
+      if let liveActivityError {
+        Text(liveActivityError).type(.xs).foregroundStyle(Tokens.textMuted)
+      }
+    }
+    .padding(.top, 4)
+  }
+
+  private func setLiveActivity(_ enabled: Bool) async {
+    let before = liveActivity
+    liveActivity = enabled
+    do {
+      liveActivity = try await app.setAutomationLiveActivity(automationId.rawValue, enabled: enabled)
+      liveActivityError = nil
+    } catch {
+      liveActivity = before
+      liveActivityError = "Could not save. Try again."
     }
   }
 

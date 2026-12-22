@@ -8,6 +8,7 @@ import type {
   PluginRunContext,
   PluginRunTranscriptEntry,
   PluginRunTranscriptProvenance,
+  PluginSessionTaskDefinition,
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
@@ -52,6 +53,7 @@ import {
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
+  createVercelPluginTaskSender,
   pluginTaskId,
   pluginTaskParamsSchema,
   type PluginTaskParams,
@@ -60,6 +62,7 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
+import { createPluginTaskStarter } from "./task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
@@ -307,14 +310,7 @@ async function withPluginTaskLock<T>(
 async function loadPluginRun(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
@@ -431,6 +427,12 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
+    tasks: createPluginTaskStarter({
+      plugin: pluginName,
+      send: options.sendPluginTask ?? createVercelPluginTaskSender(options.app),
+      tasks: plugin.tasks,
+    }),
+    threadId: sessionParams.threadId,
     turnEvents: createPluginTurnEventReader(options.app, {
       threadId: sessionParams.threadId,
       plugin,
@@ -484,25 +486,70 @@ export async function scheduleSessionCompletedPluginTasks(
   send: SendPluginTask,
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
-  const tasks = [
-    ...getRegistrations(app).flatMap((plugin) =>
-      Object.entries(plugin.tasks ?? {})
-        .filter(([, task]) => !task.payload)
-        .map(([name]) => ({ name, plugin: plugin.manifest.name })),
-    ),
-    THREAD_METADATA_TASK,
-  ];
+  const tasks = [...sessionTasks(app, "turn_completed"), THREAD_METADATA_TASK];
   const record = await readCompletedTurn(app, coreParams.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not ready");
   }
-  const messages = tasks.map(({ name, plugin }) => ({
-    name,
-    params: coreParams,
-    plugin,
-  }));
+  await sendSessionTasks(tasks, coreParams, send);
+}
+
+type TaskSchedulingApp = Pick<
+  AppContext,
+  | "coreRegistrations"
+  | "config"
+  | "plugins"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
+>;
+
+export async function scheduleTurnStartedPluginTasks(
+  app: TaskSchedulingApp,
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
+  await sendSessionTasks(
+    sessionTasks(app, "turn_started"),
+    pluginTaskParamsSchema.parse(params),
+    send,
+  );
+}
+
+export async function scheduleTurnEndedPluginTasks(
+  app: TaskSchedulingApp,
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
+  await sendSessionTasks(
+    sessionTasks(app, "turn_ended"),
+    pluginTaskParamsSchema.parse(params),
+    send,
+  );
+}
+
+function sessionTasks(
+  app: TaskSchedulingApp,
+  trigger: NonNullable<PluginSessionTaskDefinition["trigger"]>,
+): { name: string; plugin: string }[] {
+  return getRegistrations(app).flatMap((plugin) =>
+    Object.entries(plugin.tasks ?? {})
+      .filter(
+        ([, task]) =>
+          !task.payload && (task.trigger ?? "turn_completed") === trigger,
+      )
+      .map(([name]) => ({ name, plugin: plugin.manifest.name })),
+  );
+}
+
+async function sendSessionTasks(
+  tasks: readonly { name: string; plugin: string }[],
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
   await mapBounded(
-    messages,
+    tasks.map(({ name, plugin }) => ({ name, params, plugin })),
     async (message) => {
       await send(message);
     },

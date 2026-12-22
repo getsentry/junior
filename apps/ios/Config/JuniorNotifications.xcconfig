@@ -1,0 +1,10 @@
+// Build settings for the JuniorNotifications target, the notification service
+// extension that the app embeds.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).notifications
+PRODUCT_NAME = JuniorNotifications
+INFOPLIST_FILE = JuniorNotifications/Info.plist
+TARGETED_DEVICE_FAMILY = 1,2
+APPLICATION_EXTENSION_API_ONLY = YES
+// Signing.xcconfig names its profile with this suffix.
+JUNIOR_PROFILE_SUFFIX = .notifications

@@ -1,6 +1,7 @@
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   "bash-waits",
   "event-search",
+  "live-activities",
   "memory",
   "mentioned-people",
   "notifications",

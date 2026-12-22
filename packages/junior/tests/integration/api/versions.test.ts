@@ -25,6 +25,7 @@ import {
   recordRoot,
 } from "../../fixtures/dashboard-reporting";
 import { useAppContext } from "../../fixtures/app-context";
+import { recordThreadRun } from "../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -59,10 +60,10 @@ async function childAgentTurn(threadId: string, atMs: number) {
       createdAtMs: atMs,
     },
   ]);
-  await testApp().stores.threads.recordExecution({
+  await recordThreadRun(testApp().sql, testApp().state, {
     threadId,
     createdAtMs: atMs,
-    execution: { runId: `${threadId}:run` },
+    runId: `${threadId}:run`,
     lastActivityAtMs: atMs,
     metrics: { durationMs: 50 },
     source: "slack",
@@ -242,11 +243,11 @@ describe("versions API", () => {
       .from(juniorThreads)
       .where(eq(juniorThreads.threadId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
-    await testApp().stores.threads.recordExecution({
+    await recordThreadRun(testApp().sql, testApp().state, {
       actorIdentityId,
       threadId: OWN,
       createdAtMs: nowMs,
-      execution: { runId: "turn-1" },
+      runId: "turn-1",
       lastActivityAtMs: nowMs,
       metrics: { durationMs: 100, usage: { cost: { total: 0.5 } } },
       source: "slack",
@@ -259,11 +260,11 @@ describe("versions API", () => {
       "threads",
     ]);
 
-    await testApp().stores.threads.recordExecution({
+    await recordThreadRun(testApp().sql, testApp().state, {
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
-      execution: { runId: "task-turn" },
+      runId: "task-turn",
       lastActivityAtMs: nowMs,
       metrics: { durationMs: 100, usage: { cost: { total: 0.25 } } },
       source: "slack",
@@ -277,11 +278,11 @@ describe("versions API", () => {
     ]);
     expect(feedMoved(withTurn, withTaskCost)).toEqual(["threads"]);
 
-    await testApp().stores.threads.recordExecution({
+    await recordThreadRun(testApp().sql, testApp().state, {
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
-      execution: { runId: "task-turn" },
+      runId: "task-turn",
       lastActivityAtMs: nowMs,
       metrics: {
         durationMs: 400,
@@ -352,10 +353,10 @@ describe("versions API", () => {
         },
       ]);
       await setTurnState(threadId, status, atMs);
-      await testApp().stores.threads.recordExecution({
+      await recordThreadRun(testApp().sql, testApp().state, {
         threadId,
         createdAtMs: atMs,
-        execution: { runId: "thread-turn" },
+        runId: "thread-turn",
         lastActivityAtMs: atMs,
         metrics: { durationMs: 50 },
         source: "slack",
@@ -385,10 +386,10 @@ describe("versions API", () => {
 
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
       await setTurnState(`${OWN}:child`, status, atMs);
-      await testApp().stores.threads.recordExecution({
+      await recordThreadRun(testApp().sql, testApp().state, {
         threadId: `${OWN}:child`,
         createdAtMs: atMs,
-        execution: { runId: "task-turn-2" },
+        runId: "task-turn-2",
         lastActivityAtMs: atMs,
         metrics: { durationMs: 50 },
         source: "slack",

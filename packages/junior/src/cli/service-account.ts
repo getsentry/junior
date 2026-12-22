@@ -119,11 +119,10 @@ async function runConnect(
     loopback.close();
   }
   const serviceAccount = plugin.manifest.accounts?.serviceAccount;
-  const allowed = (
-    serviceAccount?.tools ??
-    serviceAccount?.operations ??
-    []
-  ).join(", ");
+  const allowed = [
+    ...(plugin.manifest.mcp?.trustReadOnlyHints ? ["read-only tools"] : []),
+    ...(serviceAccount?.tools ?? serviceAccount?.operations ?? []),
+  ].join(", ");
   console.log(
     plugin.manifest.accounts?.userOAuth === false
       ? `Connected the ${provider} service account. Everyone now uses it for: ${allowed}.`

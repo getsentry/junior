@@ -60,6 +60,7 @@ export interface AgentSandbox {
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
   switchWorkspace(workspace: Workspace, signal?: AbortSignal): Promise<void>;
+  recordWorkState(): Promise<void>;
   close(): void;
   writeGeneratedFiles(files: FileUpload[]): Promise<GeneratedFileRef[]>;
 }
@@ -206,6 +207,7 @@ export function createAgentSandbox(
     workspace: sandbox.workspace,
     sandboxRef: sandbox.sandboxRef,
     switchWorkspace: sandbox.switchWorkspace,
+    recordWorkState: sandbox.recordWorkState,
     close: sandbox.close,
     tools: {
       supports: sandbox.tools.supports,

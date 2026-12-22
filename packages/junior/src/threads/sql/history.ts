@@ -54,12 +54,13 @@ import {
 } from "@/thread-events/store";
 import { touchThreadDetail } from "./detail-version";
 import { writeMessageLinks } from "./message-links";
-import { recordThreadParticipant, rootThreadIsArchived } from "./participants";
+import { recordThreadParticipant, rootThreadArchivedAt } from "./participants";
 
 type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
 type PersistedThreadEvent = {
   data: ThreadEventData;
   idempotencyKey?: string | undefined;
+  turnId?: string | undefined;
   createdAtMs: number;
 };
 
@@ -69,6 +70,8 @@ const messageHistoryEventTypes = [
   "message",
   "message_updated",
   "message_handled",
+  "turn_started",
+  "turn_completed",
 ] as const;
 
 function eventAddressesJunior(data: ThreadEventData): boolean {
@@ -119,6 +122,7 @@ function rowFromEvent(
     payload: encoded.payload,
     idempotencyKey: event.idempotencyKey,
     actorIdentityId,
+    turnId: event.turnId,
     createdAtMs: event.createdAtMs,
   };
 }
@@ -151,6 +155,7 @@ export function eventFromRow(row: ThreadEventRow): ThreadEvent {
     ...(row.idempotencyKey
       ? { idempotencyKey: row.idempotencyKey }
       : undefined),
+    ...(row.turnId ? { turnId: row.turnId } : undefined),
     createdAtMs: row.createdAt.getTime(),
     type: row.type,
     payload,
@@ -167,6 +172,48 @@ function messagesSummarizedEventFromRow(
     );
   }
   return { ...event, schemaVersion: 1, data: event.data };
+}
+
+export async function recordInputParticipants(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+  inputMessageIds: readonly string[],
+): Promise<void> {
+  const rows = await executor
+    .db()
+    .select()
+    .from(juniorThreadEvents)
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, threadId),
+        eq(juniorThreadEvents.type, "message"),
+        inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
+          ...inputMessageIds,
+        ]),
+      ),
+    );
+  const archivedAt = await rootThreadArchivedAt(executor, threadId);
+  const rootArchived = Boolean(archivedAt);
+  let restores = false;
+  /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
+  for (const row of rows) {
+    const { data } = eventFromRow(row);
+    if (!row.actorIdentityId || data.type !== "message") continue;
+    if (data.meta?.["eventType"]) continue;
+    const unarchives = eventUnarchivesThread(data);
+    const isParticipant = await recordThreadParticipant(executor, {
+      actorIdentityId: row.actorIdentityId,
+      threadId,
+      atMs: row.createdAt.getTime(),
+      message: true,
+      rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
+    });
+    restores ||= isParticipant && unarchives;
+  }
+  /* oxlint-enable no-await-in-loop */
+  if (restores) {
+    await restoreArchivedPath(executor.db(), threadId);
+  }
 }
 
 class SqlThreadEventStore implements ThreadEventStore {
@@ -236,61 +283,11 @@ class SqlThreadEventStore implements ThreadEventStore {
       ) {
         await refreshLastMessageAt(this.executor, threadId);
       }
-      /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
-      for (const event of pending) {
-        if (event.data.type === "turn_started") {
-          await this.recordTurnInputParticipants(
-            threadId,
-            event.data.inputMessageIds,
-          );
-        }
-      }
-      /* oxlint-enable no-await-in-loop */
       return rows.map((row) => ({
         seq: row.seq,
         historyVersion: row.historyVersion,
       }));
     });
-  }
-
-  private async recordTurnInputParticipants(
-    threadId: string,
-    inputMessageIds: readonly string[],
-  ): Promise<void> {
-    const rows = await this.executor
-      .db()
-      .select()
-      .from(juniorThreadEvents)
-      .where(
-        and(
-          eq(juniorThreadEvents.threadId, threadId),
-          eq(juniorThreadEvents.type, "message"),
-          inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
-            ...inputMessageIds,
-          ]),
-        ),
-      );
-    const rootArchived = await rootThreadIsArchived(this.executor, threadId);
-    let restores = false;
-    /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
-    for (const row of rows) {
-      const { data } = eventFromRow(row);
-      if (!row.actorIdentityId || data.type !== "message") continue;
-      if (data.meta?.["eventType"]) continue;
-      const unarchives = eventUnarchivesThread(data);
-      const isParticipant = await recordThreadParticipant(this.executor, {
-        actorIdentityId: row.actorIdentityId,
-        threadId,
-        atMs: row.createdAt.getTime(),
-        message: true,
-        rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
-      });
-      restores ||= isParticipant && unarchives;
-    }
-    /* oxlint-enable no-await-in-loop */
-    if (restores) {
-      await restoreArchivedPath(this.executor.db(), threadId);
-    }
   }
 
   async replaceHistory(

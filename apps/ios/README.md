@@ -13,7 +13,7 @@ at `/api/oauth`.
 | `Packages/JuniorKit`    | Logic with no UI: the REST client and OAuth, result models, Markdown, display rules, and the demo.            |
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorThreads`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
-| `JuniorStickers`, `JuniorShare` | The extensions that the app embeds: the Messages sticker pack, which has no code, and the share sheet's Junior. |
+| `JuniorStickers`, `JuniorShare`, `JuniorWidgets`, `JuniorNotifications` | The extensions that the app embeds: the Messages sticker pack, which has no code, the share sheet's Junior, the Inbox widgets, the Live Activity of a Thread's work, and the notification service that adds answer buttons to questions. |
 | `JuniorUITests`         | Screenshots of the main screens against the mock server.                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
@@ -28,13 +28,12 @@ event log) opens the dashboard in the default browser.
 
 ## Run it
 
-1. Build the dashboard once, then start the mock server. It serves a mock of
+1. Build the dashboard and start the mock server. It serves a mock of
    the REST API and its OAuth endpoints on `http://127.0.0.1:4317`, backed
    by the dashboard's mock data:
 
    ```bash
-   pnpm --filter "@sentry/junior-dashboard..." run build
-   node apps/ios/scripts/mock-server.mjs
+   make -C apps/ios mock-server
    ```
 
 2. Run the logic tests on macOS. They need no simulator:

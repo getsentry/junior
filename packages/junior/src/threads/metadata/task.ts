@@ -56,14 +56,7 @@ function logSkip(threadId: string, reason: string): void {
 async function turnSkipReason(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   record: CompletedTurn,
@@ -94,14 +87,7 @@ async function turnSkipReason(
 async function readNewerTurnNeedingMetadata(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   db: JuniorDatabase,
   threadId: string,

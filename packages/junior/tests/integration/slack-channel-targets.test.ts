@@ -9,15 +9,25 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
+import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
+import { createSlackCanvasWriteTool } from "@/chat/slack/tools/canvas/write";
 import { createSlackChannelJoinTool } from "@/chat/slack/tools/channel-join";
 import type { EventCatalog } from "@/chat/events/catalog";
-import { threadsInfoOk } from "../fixtures/slack/factories/api";
-import { queueSlackApiResponse } from "../msw/handlers/slack-api";
+import { filesInfoOk, threadsInfoOk } from "../fixtures/slack/factories/api";
+import {
+  queueSlackApiError,
+  queueSlackApiResponse,
+} from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
 const NO_EVENTS: EventCatalog = {};
+
+const NO_STATE = {
+  getOperationResult: () => undefined,
+  setOperationResult: async () => {},
+};
 
 const context: AutomationToolContext = {
   threadId: "slack:TDELIVERY:CHOME",
@@ -48,7 +58,7 @@ describe("Slack channel targets", () => {
     });
   });
 
-  it("gives an update that keeps the destination no facts", async () => {
+  it("gives an update of an Automation that the caller cannot reach no facts", async () => {
     const tool = createUpdateAutomationTool(testApp(), context, NO_EVENTS);
 
     await expect(
@@ -76,16 +86,60 @@ describe("Slack channel targets", () => {
     const tool = createSlackCanvasCreateTool(
       testApp(),
       { destinationChannelId: "CHOME" } as never,
-      {
-        getOperationResult: () => undefined,
-        setOperationResult: async () => {},
-      },
+      NO_STATE,
     );
 
     await expect(
       tool.guardian?.({ title: "Plan", markdown: "x" }),
     ).resolves.toEqual({
       target: { ref: "Slack channel #partner-room", audience: "world" },
+    });
+  });
+
+  it("gives a canvas write the audience of the conversations that share it", async () => {
+    const write = createSlackCanvasWriteTool(testApp(), NO_STATE);
+    const edit = createSlackCanvasEditTool(testApp(), NO_STATE);
+    const canvas = "F0PLAN";
+    const file = { fileId: canvas, title: "Launch plan" };
+
+    queueSlackApiResponse("files.info", {
+      body: filesInfoOk({ ...file, channels: ["CENG"] }),
+    });
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "CENG", name: "eng" }),
+    });
+    await expect(write.guardian?.({ canvas, content: "x" })).resolves.toEqual({
+      target: { ref: "Slack canvas Launch plan", audience: "internal" },
+    });
+
+    queueSlackApiResponse("files.info", {
+      body: filesInfoOk({ ...file, channels: ["CEXT"] }),
+    });
+    queueSharedChannel("CEXT", "acme-shared");
+    await expect(
+      edit.guardian?.({ canvas, edits: [{ old_text: "a", new_text: "b" }] }),
+    ).resolves.toEqual({
+      target: { ref: "Slack canvas Launch plan", audience: "world" },
+    });
+
+    queueSlackApiResponse("files.info", {
+      body: filesInfoOk({ ...file, ims: ["DEXT"] }),
+    });
+    queueSharedChannel("DEXT", "partner");
+    await expect(write.guardian?.({ canvas, content: "x" })).resolves.toEqual({
+      target: { ref: "Slack canvas Launch plan", audience: "world" },
+    });
+
+    queueSlackApiResponse("files.info", {
+      body: filesInfoOk({ ...file, publicUrlShared: true }),
+    });
+    await expect(write.guardian?.({ canvas, content: "x" })).resolves.toEqual({
+      target: { ref: "Slack canvas Launch plan", audience: "world" },
+    });
+
+    queueSlackApiError("files.info", { error: "file_not_found" });
+    await expect(write.guardian?.({ canvas, content: "x" })).resolves.toEqual({
+      target: { ref: "Slack canvas F0PLAN", audience: "world" },
     });
   });
 

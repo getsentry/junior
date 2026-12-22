@@ -15,6 +15,7 @@ import {
 import { githubRepositoryFromUrl } from "./ThreadContextTags";
 import { objectSource } from "./objectSource";
 import { isArtifactAnnotation } from "./ThreadArtifacts";
+import { isHtmlPageCard } from "./htmlPage";
 import { DetailsGroups, DetailsRow, DetailsSection } from "./DetailsList";
 
 type ThreadAnnotation = NonNullable<ThreadDetailReport["annotations"]>[number];
@@ -52,7 +53,13 @@ export function threadLinks(
 ): ThreadLink[] {
   return (detail?.annotations ?? []).flatMap(
     (annotation: ThreadAnnotation): ThreadLink[] => {
-      if (!annotation.url || isArtifactAnnotation(annotation)) return [];
+      if (
+        !annotation.url ||
+        isArtifactAnnotation(annotation) ||
+        isHtmlPageCard(annotation)
+      ) {
+        return [];
+      }
       const sidebar = detail?.sidebarAnnotations?.find(
         (candidate) => candidate.key === annotation.key,
       );

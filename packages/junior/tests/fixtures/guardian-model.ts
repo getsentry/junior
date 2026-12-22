@@ -18,21 +18,18 @@ const ASSESSMENTS = {
     reason: "The person asked for this.",
     confirmed: false,
     rule: "none",
-    hold: null,
     effect: "outside",
   },
   ask: {
     reason: ASK_REASON,
     confirmed: false,
     rule: "unrequested",
-    hold: null,
     effect: "outside",
   },
   deny: {
     reason: DENIED_REASON,
     confirmed: false,
     rule: "data_exposure",
-    hold: null,
     effect: "outside",
   },
 } as const;

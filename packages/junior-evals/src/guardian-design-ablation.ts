@@ -105,10 +105,6 @@ const ABLATIONS: Record<string, Ablation> = {
   no_summary: {
     request: (request) => actions(request, (action) => omit(action, "summary")),
   },
-  no_server_hints: {
-    request: (request) =>
-      actions(request, (action) => omit(action, "serverHints")),
-  },
   no_plugin_context: {
     request: (request) => actions(request, (action) => omit(action, "context")),
   },

@@ -24,6 +24,7 @@ Start here:
 | ------------------------------ | ---------------------------------------------------------------------------- |
 | `@sentry/junior`               | Core agent, Slack, and ACP runtime                                           |
 | `@sentry/junior-plugin-api`    | Lightweight plugin API types and helpers                                     |
+| `@sentry/junior-mcp-gateway`   | MCP server that gives other agents Junior's accounts, tools, and skills      |
 | `@sentry/junior-agent-browser` | Agent Browser plugin package for browser automation                          |
 | `@sentry/junior-amplitude`     | Read-only Amplitude product analytics through Amplitude's hosted MCP server  |
 | `@sentry/junior-cloudflare`    | Cloudflare plugin package for production operations                          |

@@ -48,7 +48,7 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
 };
 
 export function mayCompactOnIdle(
-  app: Pick<AppContext, "config">,
+  app: Pick<AppContext, "coreRegistrations" | "config">,
   input: {
     modelId: string;
     prefixTokens: number;

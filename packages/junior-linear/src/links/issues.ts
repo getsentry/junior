@@ -2,6 +2,7 @@ import type {
   ObjectAnnotation,
   ObjectLinkContext,
   PluginObjectLinkDefinition,
+  PluginViewerMcpToolResult,
 } from "@sentry/junior-plugin-api";
 import { LINEAR_SUBJECT_KINDS } from "../inbox-subjects.js";
 import {
@@ -12,6 +13,33 @@ import {
 } from "../issue-card.js";
 
 const ISSUE_READ_TTL_MS = 30_000;
+const ISSUE_CARD_FIELDS = {
+  url: true,
+  identifier: true,
+  title: true,
+  description: true,
+  status: true,
+  priority: true,
+  assignee: true,
+  project: true,
+  cycle: true,
+  labels: true,
+  dueDate: true,
+  updatedAt: true,
+} as const;
+
+const ISSUE_READS = [
+  { name: "get_issue", arguments: (id: string) => ({ id }) },
+  {
+    name: "RetrieveEntities",
+    arguments: (id: string) => ({
+      entities: [{ type: "Issue", id }],
+      selectByType: { Issue: ISSUE_CARD_FIELDS },
+    }),
+  },
+] as const;
+
+export const LINEAR_ISSUE_READ_TOOLS = ISSUE_READS.map(({ name }) => name);
 
 interface IssueLink {
   identifier: string;
@@ -32,14 +60,34 @@ function issueWorkspace(issue: LinearIssue): string | undefined {
   return URL.parse(issue.url)?.pathname.split("/")[1]?.toLowerCase();
 }
 
+function missingViewerTool(error: unknown): boolean {
+  return error instanceof Error && error.message.endsWith(" is not read-only");
+}
+
+async function callIssueRead(
+  ctx: ObjectLinkContext,
+  identifier: string,
+): Promise<PluginViewerMcpToolResult> {
+  const [read, fallback] = ISSUE_READS;
+  try {
+    return await ctx.viewerMcp.callTool({
+      name: read.name,
+      arguments: read.arguments(identifier),
+    });
+  } catch (error) {
+    if (!missingViewerTool(error)) throw error;
+    return await ctx.viewerMcp.callTool({
+      name: fallback.name,
+      arguments: fallback.arguments(identifier),
+    });
+  }
+}
+
 async function fetchIssue(
   ctx: ObjectLinkContext,
   link: IssueLink,
 ): Promise<LinearIssue | null> {
-  const result = await ctx.viewerMcp.callTool({
-    name: "get_issue",
-    arguments: { id: link.identifier },
-  });
+  const result = await callIssueRead(ctx, link.identifier);
   if (result.status !== "success") return null;
   const issue = readLinearIssue(result).data;
   if (!issue || issueWorkspace(issue) !== link.workspace) return null;

@@ -216,6 +216,7 @@ export default defineConfig({
             { label: "Dashboard", link: "/operate/dashboard/" },
             { label: "Memory", link: "/operate/memory/" },
             { label: "MCP Server", link: "/operate/mcp-server/" },
+            { label: "MCP Gateway", link: "/operate/mcp-gateway/" },
             {
               label: "Sandbox Snapshots",
               link: "/operate/sandbox-snapshots/",

@@ -48,7 +48,7 @@ export function ThreadPageDock(props: {
       onOpenTask={props.onOpenTask}
       onFocusRequestDone={props.onFocusRequestDone}
       onPinRequest={props.onPinRequest}
-      pendingAuthorization={detail.pendingAuthorization}
+      pendingAuthorizations={detail.pendingAuthorizations}
       pendingGeneratedAtRef={pendingGeneratedAtRef}
       pendingMessages={detail.pendingMessages}
       placeholder={props.placeholder}

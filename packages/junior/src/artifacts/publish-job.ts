@@ -18,7 +18,7 @@ import {
   signQueueMessage,
   verifyQueueMessage,
 } from "@/queue/sign";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { openArtifactCheckout } from "./checkout";
 import { publishArtifactCheckout } from "./publish";
 import {

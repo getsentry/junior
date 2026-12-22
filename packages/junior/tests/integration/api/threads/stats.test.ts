@@ -22,6 +22,7 @@ import { useAppContext } from "../../../fixtures/app-context";
 import { context, execute } from "../../../fixtures/event-automations";
 import { linkSlackUser } from "../../../fixtures/slack-user";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 const VIEWER = "viewer@example.com";
@@ -53,7 +54,7 @@ describe("conversation stats API", () => {
         visibility: "public",
         nowMs: Date.parse("2026-06-15T11:50:00.000Z"),
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "Alice@Example.com",
           platform: "slack",
@@ -62,7 +63,7 @@ describe("conversation stats API", () => {
         }),
         threadId: "slack:C1:recent",
         createdAtMs: Date.parse("2026-06-15T11:50:00.000Z"),
-        execution: { runId: "turn-recent" },
+        runId: "turn-recent",
         lastActivityAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
         metrics: {
           durationMs: 1_500,
@@ -78,7 +79,7 @@ describe("conversation stats API", () => {
         source: "slack",
         updatedAtMs: Date.parse("2026-06-15T11:51:00.000Z"),
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId: await turnActorIdentityId(testApp(), fixture, {
           email: "bob@example.com",
           platform: "slack",
@@ -92,7 +93,7 @@ describe("conversation stats API", () => {
           teamId: "T1",
           channelId: "D1",
         },
-        execution: { runId: "turn-failed" },
+        runId: "turn-failed",
         lastActivityAtMs: Date.parse("2026-06-15T11:01:00.000Z"),
         metrics: {
           durationMs: 500,
@@ -118,10 +119,10 @@ describe("conversation stats API", () => {
         source: "scheduler",
         nowMs: Date.parse("2026-06-15T10:00:00.000Z"),
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         threadId: "local:test:scheduler-daily",
         createdAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
-        execution: { runId: "turn-scheduler" },
+        runId: "turn-scheduler",
         metrics: null,
         lastActivityAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
         source: "scheduler",
@@ -152,7 +153,6 @@ describe("conversation stats API", () => {
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
-        executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
         threadId: "slack:C1:stopped",
@@ -160,13 +160,12 @@ describe("conversation stats API", () => {
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
-        executionStatus: "failed",
         stoppedAt: childAt,
       });
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         threadId: "advisor:child",
         createdAtMs: childAt.getTime(),
-        execution: { runId: "turn-child" },
+        runId: "turn-child",
         lastActivityAtMs: childAt.getTime(),
         metrics: { durationMs: 4, usage: { totalTokens: 7 } },
         source: "internal",
@@ -240,12 +239,12 @@ describe("conversation stats API", () => {
           source: "internal",
           nowMs: atMs,
         });
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           threadId,
           createdAtMs: atMs,
           lastActivityAtMs: atMs,
           updatedAtMs: atMs,
-          execution: { runId: turnId },
+          runId: turnId,
           metrics: {
             durationMs: 100,
             usage: { totalTokens: 10, cost: { total: 0.001 } },
@@ -307,7 +306,6 @@ describe("conversation stats API", () => {
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
-            executionStatus: "idle",
           },
           {
             threadId: "automation:run:task",
@@ -317,7 +315,6 @@ describe("conversation stats API", () => {
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
-            executionStatus: "idle",
           },
         ]);
       for (const [threadId, costUsd] of [
@@ -325,10 +322,10 @@ describe("conversation stats API", () => {
         ["automation:run:task", 0.001],
         ["slack:C2:person-0", 0.002],
       ] as const) {
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           threadId,
           createdAtMs: overheadAt.getTime(),
-          execution: { runId: `turn-overhead-${threadId}` },
+          runId: `turn-overhead-${threadId}`,
           lastActivityAtMs: overheadAt.getTime(),
           metrics: { durationMs: 10, usage: { cost: { total: costUsd } } },
           updatedAtMs: overheadAt.getTime(),

@@ -29,6 +29,32 @@ const GATEWAY_MODEL_OVERRIDES: Readonly<Record<string, Model<Api>>> = {
       supportsTemperature: false,
     },
   },
+  "anthropic/claude-opus-5.6": {
+    id: "anthropic/claude-opus-5.6",
+    name: "Claude Opus 5.6",
+    api: "anthropic-messages",
+    provider: GATEWAY_PROVIDER,
+    baseUrl: GATEWAY_BASE_URL,
+    reasoning: true,
+    input: ["text", "image"],
+    cost: {
+      input: 4,
+      output: 20,
+      cacheRead: 0.2,
+      cacheWrite: 5,
+    },
+    contextWindow: 1_000_000,
+    maxTokens: 128_000,
+    thinkingLevelMap: {
+      xhigh: "xhigh",
+      max: "max",
+    },
+    compat: {
+      forceAdaptiveThinking: true,
+      supportsMidConvoSystemMessages: true,
+      supportsTemperature: false,
+    },
+  },
   "xai/grok-4.5": {
     id: "xai/grok-4.5",
     name: "Grok 4.5",

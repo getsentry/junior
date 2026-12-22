@@ -2,14 +2,11 @@ import type { StateAdapter } from "chat";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelThread } from "./listed";
-import {
-  assertThreadTakesDestination,
-  keepsStoredDestination,
-} from "../destination-rule";
+import { assertThreadTakesDestination } from "../destination-rule";
 import { rootSpaceIdSql } from "@/spaces/tree-space";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { recordThreadParticipant } from "./participants";
-import { readThreadRunMetrics, replaceThreadMetrics } from "../metrics";
+import { readThreadRunMetrics } from "../metrics";
 import type { StoredSlackActor } from "@/chat/actor";
 import {
   normalizeSessionSource,
@@ -163,11 +160,6 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
     lastActivityAtMs: requiredMsFromDate(row.lastActivityAt),
     updatedAtMs: requiredMsFromDate(row.updatedAt),
     execution,
-    executionMetrics: {
-      durationMs: row.executionDurationMs,
-      ...(row.metricRunId ? { runId: row.metricRunId } : undefined),
-      ...(row.executionUsage ? { usage: row.executionUsage } : undefined),
-    },
     kind: threadKindOf(row.kind, row.parentThreadId),
     ...(row.parentThreadId
       ? { parentThreadId: row.parentThreadId }
@@ -366,97 +358,6 @@ export class SqlStore implements ThreadStore {
         },
         stored,
       });
-    });
-  }
-  async recordExecution(args: {
-    actorIdentityId?: string | undefined;
-    channelName?: string;
-    threadId: string;
-    createdAtMs: number;
-    destination?: Destination | undefined;
-    execution: ThreadExecution;
-    lastActivityAtMs: number;
-    metrics: ThreadRunMetrics | null;
-    actor?: StoredSlackActor;
-    source?: ThreadSource;
-    title?: string;
-    updatedAtMs: number;
-    visibility?: ThreadPrivacy;
-  }): Promise<void> {
-    if (args.metrics && !args.execution.runId) {
-      throw new Error("Thread Run metrics require a Run id");
-    }
-    await this.withThreadMutation(args.threadId, async () => {
-      const existingRow = await this.readThreadRow(args.threadId);
-      const existing = existingRow ? threadFromRow(existingRow) : undefined;
-      if (!existing && !args.destination) {
-        return;
-      }
-      const incomingExecutionAt = args.updatedAtMs;
-      const existingExecutionAt = existing?.updatedAtMs ?? 0;
-      const latestMetricRunId = existing?.executionMetrics?.runId;
-      const olderRunFinished =
-        args.metrics !== null &&
-        args.execution.runId !== undefined &&
-        latestMetricRunId !== undefined &&
-        latestMetricRunId !== args.execution.runId &&
-        (await readThreadRunMetrics(this.executor, {
-          threadId: args.threadId,
-          runId: args.execution.runId,
-        })) !== undefined;
-      const incomingIsFresh =
-        !olderRunFinished && incomingExecutionAt >= existingExecutionAt;
-      const execution = incomingIsFresh
-        ? args.execution
-        : (existing?.execution ?? args.execution);
-      const actor = mergeActor(existing?.actor, args.actor);
-      const source = existing?.source ?? args.source;
-      await this.upsertThread({
-        conversation: {
-          schemaVersion: 1,
-          threadId: args.threadId,
-          createdAtMs: args.createdAtMs,
-          kind: existing?.kind ?? "thread",
-          lastActivityAtMs: args.lastActivityAtMs,
-          updatedAtMs: args.updatedAtMs,
-          ...(existing?.parentThreadId
-            ? { parentThreadId: existing.parentThreadId }
-            : undefined),
-          ...(existing?.location ? { location: existing.location } : undefined),
-          ...(args.channelName ? { channelName: args.channelName } : undefined),
-          ...(args.destination && !keepsStoredDestination(existing)
-            ? { destination: args.destination }
-            : undefined),
-          ...(actor ? { actor } : undefined),
-          ...(source ? { source } : undefined),
-          ...(args.title ? { title: args.title } : undefined),
-          ...(args.visibility ? { visibility: args.visibility } : undefined),
-          execution,
-        },
-        stored: existingRow,
-      });
-      if (args.metrics && args.execution.runId) {
-        await replaceThreadMetrics(this.executor, {
-          actorIdentityId: args.actorIdentityId,
-          threadId: args.threadId,
-          runId: args.execution.runId,
-          occurredAtMs: args.createdAtMs,
-          updatedAtMs: incomingExecutionAt,
-          ...args.metrics,
-        });
-        if (incomingIsFresh) {
-          await this.executor
-            .db()
-            .update(juniorThreads)
-            .set({
-              metricRunId: args.execution.runId,
-              executionDurationMs: args.metrics.durationMs,
-              executionUsage: args.metrics.usage ?? null,
-              detailVersion: nextDetailVersion,
-            })
-            .where(eq(juniorThreads.threadId, args.threadId));
-        }
-      }
     });
   }
   async listByActivity(

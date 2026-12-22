@@ -1,7 +1,10 @@
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { AgentStep } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
+import { usersInfoOk } from "../fixtures/slack/factories/api";
 import { TEST_CHANNEL_ID } from "../fixtures/slack/factories/ids";
+import { mswServer } from "../msw/server";
 
 const createTriage: AgentStep = {
   text: "",
@@ -80,6 +83,46 @@ describe("Channel-message Automations", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts("question")).toEqual([
         expect.stringMatching(/^Use the Jira app\./),
       ]);
+    });
+
+    it("does not run for a workspace member outside the allowed domains", async () => {
+      mswServer.use(
+        http.all("https://slack.com/api/users.info", async ({ request }) =>
+          HttpResponse.json(
+            usersInfoOk(
+              `${request.url} ${await request.text()}`.includes("U0GUEST")
+                ? { userId: "U0GUEST", email: "guest@elsewhere.test" }
+                : {},
+            ),
+          ),
+        ),
+      );
+      const fixture = await createEngineFixture({
+        allowedDomains: ["example.com"],
+      });
+      fixture.model.reply(createTriage, "Created.");
+      await fixture.mention({ text: "triage questions here", ts: "setup" });
+      await fixture.drain();
+      const question = (user: string, ts: string) =>
+        fixture.slackEvent({
+          type: "message",
+          channel_type: "channel",
+          channel: TEST_CHANNEL_ID,
+          user,
+          text: "How do I connect the Jira integration?",
+          ts: fixture.slackTs(ts),
+          event_ts: fixture.slackTs(ts),
+        });
+
+      await question("U0GUEST", "guest");
+      await fixture.drain();
+      const requestsBefore = fixture.model.agentRequests();
+      fixture.model.reply(ANSWER);
+      await question("U0TEST", "employee");
+      await fixture.drain();
+
+      expect(requestsBefore).toBe(2);
+      expect(fixture.slackPosts("employee")).toHaveLength(1);
     });
   });
 });

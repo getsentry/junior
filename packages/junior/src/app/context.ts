@@ -9,6 +9,7 @@ import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { validatePlugins } from "@/chat/plugins/hooks/registry";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
+import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
 import { createQueueProvider } from "@/chat/queue/provider";
@@ -36,6 +37,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
+  const apns = createApnsClient(input.config.apns);
   const threadTitles = new Map<string, Promise<string | undefined>>();
   let slackAdapter: SlackAdapter | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
@@ -49,6 +51,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     state,
   });
   const app: Omit<AppContext, "coreRegistrations"> = {
+    apns,
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
     paths: input.paths,
@@ -72,7 +75,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     stepToolPlans: new WeakMap(),
     close: async () => {
       await Promise.allSettled(threadTitles.values());
-      await Promise.all([state.close(), sql.close()]);
+      await Promise.all([state.close(), sql.close(), apns?.close()]);
     },
   };
   return { ...app, coreRegistrations: coreRegistrations(app) };

@@ -165,10 +165,7 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "slackUsers" | "state"
-  >,
+  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     threadId: string;

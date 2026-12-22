@@ -1,15 +1,18 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { expect } from "vitest";
 import type { AppContext } from "@/app/context-types";
-import { modelStreamFor } from "@/chat/pi/model-streams";
+import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
 import { modelClient, type ModelClient } from "@/core/model/client";
+import type { PromptLayout } from "@/core/prompt/layout";
+import { splitSystemPrompt } from "@/core/prompt/system-messages";
 import { startAiEmulator } from "./ai-emulator-server";
-import { gatewayModelSpans } from "@/turn-steps/model-spans";
-import { engineTracer } from "@/turn-steps/tracer";
+import { gatewayModelTelemetry } from "@/turn-steps/model-telemetry";
 
 type ModelReplyEvent =
   | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
   | { type: "object"; value: unknown }
   | {
       type: "tool_call";
@@ -67,8 +70,7 @@ export function emulatedModelClient(
   wrapSend: WrapModelSend = (send) => send,
 ): ModelClient {
   return modelClient({
-    spans: gatewayModelSpans(app.config.bot.name),
-    tracer: engineTracer,
+    telemetry: gatewayModelTelemetry(app.config.bot.name),
     apiKey: () => Promise.resolve("test-gateway-key"),
     resolveModel: (id) => {
       const model = resolveGatewayModel(id);
@@ -79,7 +81,7 @@ export function emulatedModelClient(
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
-    send: wrapSend(modelStreamFor(app)),
+    send: wrapSend(tracedModelStreamFor(app)),
   });
 }
 
@@ -104,6 +106,34 @@ export function systemPromptOf(
     .find((message) => message.role === "system")
     ?.parts.map((part) => part.text ?? "")
     .join("");
+}
+
+export function systemBlocksOf(call: ModelCall | undefined): string[] {
+  return (
+    call?.messages
+      .find((message) => message.role === "system")
+      ?.parts.map((part) => part.text ?? "") ?? []
+  );
+}
+
+function splitLayoutPrompt(layout: PromptLayout) {
+  return splitSystemPrompt(
+    layout.systemPrompt.map((section) => section.text).join("\n\n"),
+  );
+}
+
+export function threadSystemBlockOf(layout: PromptLayout): string | undefined {
+  return splitLayoutPrompt(layout)?.thread;
+}
+
+export function expectLayoutPrompt(
+  call: ModelCall | undefined,
+  layout: PromptLayout,
+): void {
+  const split = splitLayoutPrompt(layout);
+  const [shared, thread] = systemBlocksOf(call);
+  expect(shared?.startsWith(`${split?.shared}\n\n`)).toBe(true);
+  expect(thread).toBe(split?.thread);
 }
 
 export function modelOverloaded(): ModelRule {

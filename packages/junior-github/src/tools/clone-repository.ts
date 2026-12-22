@@ -2,12 +2,14 @@ import {
   definePluginTool,
   PluginToolInputError,
   pluginToolOutputSchema,
+  type PluginCache,
   type PluginLogger,
   type PluginSandbox,
   type PluginToolOutput,
   type PluginWorkspaceToolContext,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { recordCheckout } from "../checkouts.js";
 import { isReservedSandboxDirectory } from "../sandbox-paths.js";
 
 const inputSchema = z
@@ -163,8 +165,10 @@ export const gitHubCloneRepositoryTool = definePluginTool({
     input,
     options,
     ctx: {
+      cache: Pick<PluginCache, "update">;
       log: PluginLogger;
       sandbox: PluginSandbox;
+      threadId?: string;
       workspaces: PluginWorkspaceToolContext;
     },
   ): Promise<Result> {
@@ -254,6 +258,16 @@ export const gitHubCloneRepositoryTool = definePluginTool({
       throw new PluginToolInputError(
         `GitHub repository clone failed: ${clone.stderr.trim() || `exit ${clone.exitCode}`}. Check that repo names a repository that exists.`,
       );
+    }
+    if (ctx.threadId) {
+      try {
+        await recordCheckout(ctx.cache, ctx.threadId, repoId);
+      } catch (error) {
+        ctx.log.error("github.clone.checkout_record.failed", {
+          repo: repoId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
     return {
       target: "cloneRepository",

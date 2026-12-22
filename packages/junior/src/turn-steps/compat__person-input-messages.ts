@@ -2,7 +2,7 @@ import { parseDestination } from "@/chat/destination";
 import type { LegacyWebMailboxMetadata } from "@/threads/web-mailbox";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageId } from "./input-message";
 import {
   slackInputPayloadSchema,
   turnInputPayloadSchema,
@@ -58,7 +58,7 @@ export function compat__personInputMessages(
       message.input.metadata = {
         platform: "slack",
         message: {
-          id: compat__personMessageId(input),
+          id: inputMessageId(input),
           author: {
             userId: actor.userId,
             ...(actor.userName ? { userName: actor.userName } : undefined),

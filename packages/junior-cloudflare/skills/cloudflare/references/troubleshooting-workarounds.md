@@ -5,7 +5,7 @@
 **Symptom:** MCP returns 401 or "unauthorized" errors.
 
 - Stop and tell the user the session is not authorized for the Cloudflare MCP.
-- The Cloudflare MCP uses OAuth. If the user has not authorized yet, they will see an auth prompt — follow Junior's OAuth resume flow.
+- The Cloudflare MCP uses OAuth. If the user has not authorized yet, let them connect their account, then try again.
 - Do not attempt to bypass auth. Do not guess at token scopes.
 
 **Symptom:** API calls return 403 "Permission denied" or "Insufficient permissions".
@@ -20,7 +20,7 @@
 
 - Do not guess which account to use.
 - Show the user the list (name + ID) and ask them to specify.
-- Once identified, suggest they configure `cloudflare.account.id` for this channel.
+- Once identified, use that account for the rest of the conversation. In a Slack channel, suggest they configure `cloudflare.account.id`.
 
 ## Zone name ambiguity
 

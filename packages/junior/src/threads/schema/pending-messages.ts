@@ -61,7 +61,7 @@ export const threadPendingAuthorizationSchema = z
 
 export const threadPendingMessagesReportSchema = z
   .object({
-    authorization: threadPendingAuthorizationSchema.optional(),
+    authorizations: z.array(threadPendingAuthorizationSchema).min(1).optional(),
     threadId: z.string().min(1),
     generatedAt: z.string().datetime(),
     messages: z.array(threadPendingMessageSchema),

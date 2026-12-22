@@ -1,3 +1,4 @@
+import { mapBounded } from "@/fan-out";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 
@@ -13,6 +14,7 @@ export type WakeSandboxes = {
     hooks: SandboxHooks,
     open: (hooks: { current: SandboxHooks }) => Promise<AgentSandbox>,
   ): Promise<AgentSandbox>;
+  recordWorkState(): Promise<void>;
   close(): void;
 };
 
@@ -34,6 +36,11 @@ export function createWakeSandboxes(): WakeSandboxes {
       const sandbox = await open(ref);
       held.set(turnId, { key, sandbox, hooks: ref });
       return sandbox;
+    },
+    async recordWorkState() {
+      await mapBounded([...held.values()], ({ sandbox }) =>
+        sandbox.recordWorkState(),
+      );
     },
     close() {
       for (const { sandbox } of held.values()) sandbox.close();

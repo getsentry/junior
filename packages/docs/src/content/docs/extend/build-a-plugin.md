@@ -155,6 +155,14 @@ Calls of a listed tool skip review. Junior reviews every other tool, also one
 that the server adds or renames. When the plugin sets `mcp.allowed-tools`,
 each listed tool must be in it or in `mcp.wrapped-tools`.
 
+When you trust the provider to mark its tools correctly, set
+`mcp.trust-read-only-hints: true` (`trustReadOnlyHints` in TypeScript). Then
+each tool that the server marks `readOnlyHint: true`, and not
+`destructiveHint: true`, skips review, and a service account may call it. You
+do not list read tools, so a read tool that the provider adds or renames keeps
+working. Set it only for a provider that you trust: when the server marks a
+write as read-only, Junior does not review that write.
+
 ### Service accounts
 
 Per-user OAuth is the default. A plugin can also let Junior use one shared
@@ -182,8 +190,10 @@ accounts:
 - `accounts.service-account.tools` lists the MCP tools that the shared
   account may call. Each tool must be in `mcp.allowed-tools` or
   `mcp.wrapped-tools`. Junior calls MCP servers from the host, so it checks
-  each tool call against this list. Leave out `service-account` when the
-  plugin has no service account.
+  each tool call against this list. With `mcp.trust-read-only-hints`, the
+  shared account may also call each tool that the server marks read-only, so
+  list only its writes. Leave out `service-account` when the plugin has no
+  service account.
 - `accounts.user-oauth` is `true` by default. Set it to `false` when people
   must not use their own accounts. Then Junior uses only the service account,
   never asks a person to connect, and ignores connections that people already
@@ -409,12 +419,13 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `beforeToolExecute(ctx)` | Deny, redirect, or rewrite object-shaped tool input and set non-secret env values before a tool runs.                                                                                                                          |
 | `commandEnv(ctx)`        | Set non-secret env values, such as a git identity, for each command that Junior runs in the sandbox for the Actor: `bash`, and core tool steps such as an artifact's commit. Setup commands do not get them.                  |
 | `afterToolExecute(ctx)`  | Check a finished tool call, such as the files it changed. Add guidance to its result or reject the result.                                                                                                                     |
-| `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes.                            |
-| `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for Thread annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`.      |
+| `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes. For a call from the [MCP gateway](/operate/mcp-gateway/), `agentName` is the other agent and there is no `threadLink`. |
+| `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for Thread annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`. The MCP gateway does not run it. |
 | `tools()`                | Return the plugin's tool definitions. They take no Turn context. Tool names must be plugin-local camelCase names.                                                                                                              |
 | `disabledTools(ctx)`     | Return a reason for each tool that the current Turn cannot use, keyed by plugin-local tool name.                                                                                                                               |
 | `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                                                              |
 | `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person.                                   |
+| `findAccount(ctx)`       | Return the provider account of the exact login `ctx.handle`, with the `verifiedEmails` that the provider verified for it in your organization. Junior asks when it meets an account that no person linked. |
 | `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result.                                      |
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
@@ -554,8 +565,7 @@ async guardian(input, ctx) {
   person's yes to that exact call clears an ask. `allow` removes only
   Guardian's check that somebody asked for this exact step, such as an
   update of the text of Junior's own pull request. Every other check still
-  applies, so Guardian still asks or refuses for a restriction, for private
-  data, or for a search for credentials.
+  applies, so Guardian still stops private data that goes public.
 - `reason` is a short, stable label, such as `own-pr-text`. The decision
   record keeps it.
 - `ctx.codeChanges.list(...)` reads Junior's own code records, and
@@ -568,11 +578,12 @@ A plugin can also set `hooks.guardian`:
   defines as a tool is an error, and Junior logs a name that the MCP server
   does not list.
 - `context(call, ctx)` returns short fact lines for Guardian: general ones
-  when `call` is undefined, and ones about the call otherwise. Write each
-  line from a template, from plugin code and stored records, never from
-  text that outsiders can write, such as titles or comments. Lines are
-  facts, never permissions, and they never clear a refusal or a person's
-  hold.
+  when `call` is undefined, and ones about the call otherwise.
+  `call.audience` is the audience of the call's target, or undefined when
+  nothing says who can read it. Write each line from a template, from plugin
+  code and stored records, never from text that outsiders can write, such as
+  titles or comments. Lines are facts, never permissions, and they never
+  clear a refusal.
 
 Read facts from the input and from stored records only. Never use what a
 tool result or the input claims about who can read a target. `guardian` runs
@@ -977,12 +988,30 @@ Your plugin reports facts, and Junior decides trust:
   shows each part once.
 
 Junior trusts the author with the same check as `dispatchForIdentity`, or when
-`trusted` is set. A trusted person is the author of the Event's message in a
-watch. The author's `text` is never an instruction: the watch or event
-automation gives the job, and the text is context for it, shown with the same
-author name and ID as that author's messages. For any other author, Junior
-says that it could not verify the account. Leave `author` out when no person
-wrote the Event, such as a check result.
+`trusted` is set. In a watch, the `text` of a trusted person is their request.
+The text of a bot, and all text in an event automation, is context for the job.
+For any other author, Junior says that it could not verify the account. Leave
+`author` out when no person wrote the Event, such as a check result.
+
+People do not have to link their account when your plugin has a `findAccount`
+hook. When Junior meets an account that no person linked, it asks the hook for
+the emails that the provider verified, and links the account to the current
+Slack member with one of these emails on the allowed domains. Junior does this
+for an Event author and for the logins that you give to
+`ctx.users.findIdentityIds`. Never return an email that a person can set
+without proof, such as a commit email.
+
+Set `feedback: true` in the declaration of each event type that carries a
+person's feedback, such as a comment or a review. Junior then drops the Event
+when its author is missing or not trusted. `ctx.events.publish(event)` returns
+`{ startedWork }`. When your plugin shows that it saw the feedback, such as
+with a reaction, do it only after `startedWork` is `true`.
+
+When an Event is about an item that somebody opened, such as a new issue, set
+`openedBy` to that account, in the same shape as `author`. When Junior cannot
+trust it, an event automation runs without its creator's credentials, and the
+Work owner has `fromOutside: true`. Your plugin must then refuse to write to
+that person.
 
 ## Validate
 

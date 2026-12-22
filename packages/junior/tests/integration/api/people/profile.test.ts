@@ -28,6 +28,7 @@ import {
   turnActorIdentityId,
 } from "./fixture";
 import { useAppContext } from "../../../fixtures/app-context";
+import { recordThreadRun } from "../../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -144,11 +145,11 @@ describe("people profile API", () => {
         [ownerChildThreadId, owner, 500, 5],
       ] as const) {
         const nowMs = Date.now();
-        await store.recordExecution({
+        await recordThreadRun(fixture.sql, testApp().state, {
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
           threadId,
           createdAtMs: nowMs,
-          execution: { runId: `${threadId}:turn` },
+          runId: `${threadId}:turn`,
           lastActivityAtMs: nowMs,
           metrics: { durationMs, usage: { totalTokens } },
           updatedAtMs: nowMs,
@@ -430,7 +431,7 @@ describe("people profile API", () => {
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
-      await store.recordExecution({
+      await recordThreadRun(fixture.sql, testApp().state, {
         actorIdentityId: await resolveActorIdentityId(
           testApp(),
           fixture.sql,
@@ -438,7 +439,7 @@ describe("people profile API", () => {
         ),
         threadId: webThreadId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
-        execution: { runId: "web-turn" },
+        runId: "web-turn",
         lastActivityAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         metrics: { durationMs: 0 },
         updatedAtMs: Date.parse("2026-06-15T11:00:00.000Z"),

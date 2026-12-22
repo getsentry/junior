@@ -57,10 +57,16 @@ export const mcpScopeValueSchema = z
 
 export const API_SCOPE = "api";
 
-export const API_SCOPE_DESCRIPTION =
-  "Act as you, with the same access you have in the dashboard";
+export const MCP_GATEWAY_SCOPE = "tools";
+
+export const ONLY_SCOPE_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  [API_SCOPE]: "Act as you, with the same access you have in the dashboard",
+  [MCP_GATEWAY_SCOPE]:
+    "Use your connected accounts and the service accounts as you, to read and to make changes",
+};
 
 export const grantScopeValueSchema = z.union([
   mcpScopeValueSchema,
   z.literal(API_SCOPE),
+  z.literal(MCP_GATEWAY_SCOPE),
 ]);

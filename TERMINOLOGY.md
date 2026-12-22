@@ -118,10 +118,11 @@ Canonical words for Junior code and docs. One concept, one word.
   Leave also ends access until someone Invites them again. Nobody removes
   another person. Do not say subscribe or unsubscribe for Join or Leave.
 - **Work owner**: who a Turn's work is credited to, for attribution only: the
-  person Actor of the Turn, else the Trusted person who did the Event that
-  started it or the parent agent's Turn, else the root Actor if it is a
-  person, else the system record that started the root, such as an
-  Automation run.
+  person who asked for it, else the system record that started the root, such
+  as an Automation run. Each Turn input saves that person as its requester. A
+  Watch keeps the requester of the Turn that made it, and a child agent's
+  results keep the requester who started that child. A Trusted person's
+  comment has that person as its requester.
 - **Admin**: a User with the Junior-wide admin role, set only by
   `junior admin`. Plugins use it for restricted setup. No plugin admin lists.
 - **Service account**: a provider account Junior uses for one plugin, allowed
@@ -129,6 +130,10 @@ Canonical words for Junior code and docs. One concept, one word.
   `junior service-account connect`). It serves Actors with no own connection,
   for the MCP tools or `egress.fetch` operations that it lists;
   `accounts.user-oauth: false` makes it the only path.
+- **MCP gateway**: the MCP server that gives other agents, such as Claude
+  Code, the MCP tools, connected accounts, and skills of Junior's plugins.
+  It runs no agent. The **MCP server** (`/api/mcp`) gives access to Threads,
+  the Inbox, and Automations.
 - **Automation**: a saved instruction run later, with a creator, trigger,
   instruction, and ordered outcomes.
 - **Schedule**: a time trigger. **Scheduled** / **Event automation**: an
@@ -151,11 +156,12 @@ Canonical words for Junior code and docs. One concept, one word.
   ingest. `chat/identities/trust.ts` owns it and every other trust check
   (Slack ingress, Identity dispatch, allowed emails).
 - **Trusted author**: an Event author with `trusted` Author trust. Like a
-  Slack author, a linked person writes the Event's Message. Any other author
-  is an Untrusted author: the Event runs as system context, and the task
-  input says the account is not verified. Text from the person's own linked
-  account counts as their message. Any other author's text is context for
-  the Watch or Automation task, never an instruction.
+  Slack author, a verified person makes a request with their comment. It runs
+  with Junior's own access. Any other author is an Untrusted author. Text from
+  an Untrusted author or a bot, and all text in an Automation run, is context
+  for the task, never an instruction.
+- **Feedback Event**: an Event type that the plugin marks `feedback`, such as
+  a comment or a review. From an Untrusted author, it starts nothing.
 - **Stopped Thread**: a Thread with `stopped_at` set. Its Watch
   Events are saved as skipped Messages and start no Turn. A stop marks the
   Thread and its child agents, and drops the Parent messages that wait

@@ -538,10 +538,7 @@ export async function commitStep(
                         wait.untilMs === undefined
                           ? sql`'infinity'::timestamptz`
                           : afterMs(wait.untilMs - Date.now()),
-                      waitKind:
-                        step.outcome === "waiting_before_request"
-                          ? "before_request"
-                          : "tool_call",
+                      waitKind: "tool_call",
                     }
                   : {
                       ...next,
@@ -579,11 +576,13 @@ export async function commitStep(
       if (!wait && outcome === "completed") {
         await recordTurnEnd({ executor }, turn);
       }
-      if (wait) {
-        const cancelled = await cancelOlderWaits({ executor }, turn, wait);
-        await recordTurnsChanged({ executor }, turn.threadId);
-        return { cancelled };
-      }
+      const cancelled = wait
+        ? await cancelOlderWaits({ executor }, turn, wait)
+        : undefined;
+      await recordTurnsChanged({ executor }, turn.threadId, {
+        stepCommitted: true,
+      });
+      if (cancelled) return { cancelled };
       return outcome === "waiting" ? "continue" : outcome;
     }),
   );
@@ -601,16 +600,10 @@ async function commitOutcome(
         entry.source === "input" ? entry.inputIds : [],
       ),
     );
-    const readAll =
-      step.outcome === "waiting_before_request" ||
-      (await findUnreadInputs({ executor }, turnId)).every((input) =>
-        read.has(input.inputId),
-      );
-    if (
-      readAll &&
-      (step.outcome !== "waiting_before_request" ||
-        !(await isSuperseded({ executor }, turnId)))
-    ) {
+    const readAll = (await findUnreadInputs({ executor }, turnId)).every(
+      (input) => read.has(input.inputId),
+    );
+    if (readAll) {
       return step.outcome === "completed" ? "completed" : "waiting";
     }
   }

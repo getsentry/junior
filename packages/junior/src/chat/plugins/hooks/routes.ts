@@ -8,7 +8,9 @@ import {
   type PluginRouteApp,
   type Event,
   type EventData,
+  type EventInput,
   type EventPublisher,
+  type PublishResult,
   type SlackFooterLink,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
@@ -107,7 +109,7 @@ export interface AppEventPublisher {
     identifiers: string[];
     namespace: string;
   }): Promise<string[]>;
-  publish(event: Event): Promise<void>;
+  publish(event: Event): Promise<PublishResult>;
 }
 
 export function createPluginEventPublisher(
@@ -115,23 +117,19 @@ export function createPluginEventPublisher(
   appEvents: AppEventPublisher,
 ): EventPublisher {
   const pluginName = plugin.manifest.name;
+  const ownEvent = (event: EventInput): Event => {
+    const parsed = eventInputSchema.parse(event);
+    requirePublishedEvent(plugin, parsed.eventType);
+    return {
+      ...parsed,
+      identifier: normalizeEventIdentifier(plugin.events, parsed.identifier),
+      namespace: pluginName,
+    };
+  };
   return {
     async hasMatch(events) {
       if (!appEvents.hasMatch) return false;
-      return await appEvents.hasMatch(
-        events.map((event) => {
-          const parsed = eventInputSchema.parse(event);
-          requirePublishedEvent(plugin, parsed.eventType);
-          return {
-            ...parsed,
-            identifier: normalizeEventIdentifier(
-              plugin.events,
-              parsed.identifier,
-            ),
-            namespace: pluginName,
-          };
-        }),
-      );
+      return await appEvents.hasMatch(events.map(ownEvent));
     },
     async neededMatchKeys(input) {
       if (!appEvents.neededMatchKeys) return [];
@@ -157,13 +155,7 @@ export function createPluginEventPublisher(
       });
     },
     async publish(event) {
-      const parsed = eventInputSchema.parse(event);
-      requirePublishedEvent(plugin, parsed.eventType);
-      await appEvents.publish({
-        ...parsed,
-        identifier: normalizeEventIdentifier(plugin.events, parsed.identifier),
-        namespace: pluginName,
-      });
+      return await appEvents.publish(ownEvent(event));
     },
   };
 }
@@ -171,10 +163,10 @@ export function createPluginEventPublisher(
 export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
-    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
+    | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
     | "state"

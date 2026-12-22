@@ -22,9 +22,12 @@ import {
   serviceAccountAllows,
   serviceAccountOnly,
 } from "@/chat/credentials/service-account";
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
+import type {
+  PluginMcpConfig,
+  PluginRegistration,
+} from "@sentry/junior-plugin-api";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
@@ -38,6 +41,7 @@ import {
   getMcpAwareErrorType,
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
+  McpServiceAccountToolError,
   McpToolError,
   McpToolResultError,
 } from "./errors";
@@ -69,6 +73,39 @@ function logMissingToolAnnotations(
     "app.tool.count": unannotated.length,
     "app.tool.names": unannotated.map((tool) => tool.name),
   });
+}
+
+type McpToolMarks = Pick<PluginMcpListedTool, "name" | "annotations">;
+
+function trustedReadOnly(
+  mcp: PluginMcpConfig | undefined,
+  tool: McpToolMarks,
+): boolean {
+  return (
+    mcp?.trustReadOnlyHints === true &&
+    tool.annotations?.readOnlyHint === true &&
+    tool.annotations.destructiveHint !== true
+  );
+}
+
+export function mcpToolSkipsReview(
+  mcp: PluginMcpConfig | undefined,
+  tool: McpToolMarks,
+): boolean {
+  return (
+    mcp?.guardian?.skipReview?.includes(tool.name) === true ||
+    trustedReadOnly(mcp, tool)
+  );
+}
+
+function serviceAccountAllowsTool(
+  plugin: PluginDefinition,
+  tool: PluginMcpListedTool,
+): boolean {
+  return (
+    serviceAccountAllows(plugin.manifest, { tool: tool.name }) ||
+    trustedReadOnly(plugin.manifest.mcp, tool)
+  );
 }
 
 function describeMcpTool(provider: string, tool: PluginMcpListedTool): string {
@@ -227,6 +264,10 @@ export class McpToolManager {
       }));
   }
 
+  isAuthorizationPending(provider: string): boolean {
+    return this.authorizationPendingProviders.has(provider);
+  }
+
   async activateProvider(
     provider: string,
     authorizationContext?: McpAuthorizationContext,
@@ -370,9 +411,7 @@ export class McpToolManager {
     if (!serviceAccountOnly(plugin.manifest)) {
       return tools;
     }
-    return tools.filter((tool) =>
-      serviceAccountAllows(plugin.manifest, { tool: tool.name }),
-    );
+    return tools.filter((tool) => serviceAccountAllowsTool(plugin, tool));
   }
 
   private async getClient(plugin: PluginDefinition): Promise<PluginMcpClient> {
@@ -407,24 +446,24 @@ export class McpToolManager {
       await this.options.serviceAccountProviderFactory?.(plugin);
     if (serviceAccount) {
       this.serviceAccountProviders.add(plugin.manifest.name);
-    }
-    const client = await this.newClient(plugin, serviceAccount);
-    this.clientsByProvider.set(plugin.manifest.name, client);
-    return client;
-  }
-
-  private async newClient(
-    plugin: PluginDefinition,
-    serviceAccount?: OAuthClientProvider,
-  ): Promise<PluginMcpClient> {
-    if (!serviceAccount && serviceAccountOnly(plugin.manifest)) {
+    } else if (serviceAccountOnly(plugin.manifest)) {
       throw new McpServiceAccountRequiredError(
         plugin.manifest.name,
         plugin.manifest.displayName,
       );
     }
-    const authProvider =
-      serviceAccount ?? (await this.options.authProviderFactory?.(plugin));
+    const client = this.newClient(
+      plugin,
+      serviceAccount ?? (await this.options.authProviderFactory?.(plugin)),
+    );
+    this.clientsByProvider.set(plugin.manifest.name, client);
+    return client;
+  }
+
+  private newClient(
+    plugin: PluginDefinition,
+    authProvider: OAuthClientProvider | undefined,
+  ): PluginMcpClient {
     return new PluginMcpClient(this.app, plugin, {
       ...(authProvider ? { authProvider } : undefined),
       ...(this.options.fetch ? { fetch: this.options.fetch } : undefined),
@@ -434,37 +473,41 @@ export class McpToolManager {
   private async clientForTool(
     plugin: PluginDefinition,
     client: PluginMcpClient,
-    toolName: string,
+    tool: PluginMcpListedTool,
   ): Promise<PluginMcpClient> {
     const provider = plugin.manifest.name;
     if (
       !this.serviceAccountProviders.has(provider) ||
-      serviceAccountAllows(plugin.manifest, { tool: toolName })
+      serviceAccountAllowsTool(plugin, tool)
     ) {
       return client;
-    }
-    if (serviceAccountOnly(plugin.manifest)) {
-      throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${toolName} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
-      );
     }
     const existing = this.actorClientsByProvider.get(provider);
     if (existing) {
       return existing;
     }
-    const actorClient = await this.newClient(plugin);
+    const authProvider = serviceAccountOnly(plugin.manifest)
+      ? undefined
+      : await this.options.authProviderFactory?.(plugin);
+    if (!authProvider) {
+      throw new McpServiceAccountToolError(
+        plugin.manifest.displayName,
+        tool.name,
+      );
+    }
+    const actorClient = this.newClient(plugin, authProvider);
     this.actorClientsByProvider.set(provider, actorClient);
     return actorClient;
   }
 
   private logToolCallAudit(
     plugin: PluginDefinition,
-    toolName: string,
+    tool: PluginMcpListedTool,
     attributes: Record<string, string>,
   ): void {
     const usedServiceAccount =
       this.serviceAccountProviders.has(plugin.manifest.name) &&
-      serviceAccountAllows(plugin.manifest, { tool: toolName });
+      serviceAccountAllowsTool(plugin, tool);
     logAudit("mcp.tool_call.completed", {
       ...this.options.auditAttributes,
       ...attributes,
@@ -492,7 +535,7 @@ export class McpToolManager {
       ...(tool.title?.trim() ? { title: tool.title.trim() } : undefined),
       ...(outputSchema ? { outputSchema } : undefined),
       ...(annotations ? { annotations } : undefined),
-      ...(plugin.manifest.mcp?.guardian?.skipReview?.includes(tool.name)
+      ...(mcpToolSkipsReview(plugin.manifest.mcp, tool)
         ? { skipReview: true }
         : undefined),
       execute: async (args, options) => {
@@ -535,11 +578,7 @@ export class McpToolManager {
           {},
           async () => {
             try {
-              const callClient = await this.clientForTool(
-                plugin,
-                client,
-                tool.name,
-              );
+              const callClient = await this.clientForTool(plugin, client, tool);
               const result = await callClient.callTool(
                 tool.name,
                 resolvedArgs,
@@ -548,7 +587,7 @@ export class McpToolManager {
               if ("isError" in result && result.isError) {
                 throw new McpToolResultError(extractMcpErrorMessage(result));
               }
-              this.logToolCallAudit(plugin, tool.name, {
+              this.logToolCallAudit(plugin, tool, {
                 "gen_ai.tool.name": managedToolName,
                 ...(options?.toolCallId
                   ? { "gen_ai.tool.call.id": options.toolCallId }
@@ -698,7 +737,7 @@ export class McpToolManager {
   }
 
   getResolvedActiveTools(
-    options: { provider?: string } = {},
+    options: { provider?: string; withWrapped?: boolean } = {},
   ): ManagedMcpTool[] {
     const resolved: ManagedMcpTool[] = [];
 
@@ -712,7 +751,7 @@ export class McpToolManager {
       );
       resolved.push(
         ...(this.toolsByProvider.get(provider) ?? []).filter(
-          (tool) => !wrappedTools.has(tool.rawName),
+          (tool) => options.withWrapped || !wrappedTools.has(tool.rawName),
         ),
       );
     }

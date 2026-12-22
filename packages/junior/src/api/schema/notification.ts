@@ -16,6 +16,20 @@ const notificationTimezoneSourceSchema = z.enum([
   "default",
 ]);
 
+export const pushDeviceSchema = z
+  .object({
+    addedAt: z.string(),
+    endpoint: z.string().optional(),
+    id: z.string().min(1),
+    kind: z.enum(["web", "apns"]),
+    name: z.string().optional(),
+  })
+  .strict();
+
+export type PushDevice = z.output<typeof pushDeviceSchema>;
+
+export const pushDeviceParamsSchema = pushDeviceSchema.pick({ id: true });
+
 export const notificationSettingsSchema = z
   .object({
     publicKey: z.string().min(1).optional(),
@@ -23,7 +37,7 @@ export const notificationSettingsSchema = z
     timezone: z.string().min(1),
     timezoneSource: notificationTimezoneSourceSchema,
     slackPausedNow: z.boolean().optional(),
-    deviceCount: z.number().int().nonnegative(),
+    devices: z.array(pushDeviceSchema),
   })
   .strict();
 
@@ -48,6 +62,23 @@ export const pushSubscriptionBodySchema = z
 export const pushSubscriptionDeleteBodySchema = z
   .object({ endpoint: z.string().url().max(2048) })
   .strict();
+
+export const apnsTokenBodySchema = z
+  .object({
+    kind: z
+      .enum(["apns", "apns_widget", "apns_live_activity_start"])
+      .default("apns"),
+    bundleId: z.string().regex(/^[A-Za-z0-9.-]{1,155}$/, "Invalid bundle ID."),
+    deviceName: z.string().min(1).max(255).optional(),
+    environment: z.enum(["development", "production"]),
+    token: z.string().regex(/^[0-9a-f]{64,200}$/i, "Invalid device token."),
+  })
+  .strict();
+
+export const apnsTokenDeleteBodySchema = apnsTokenBodySchema.pick({
+  kind: true,
+  token: true,
+});
 
 export const testNotificationResponseSchema = z
   .object({ delivered: z.number().int().nonnegative() })

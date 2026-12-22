@@ -185,6 +185,8 @@ function taskContext(args: {
         return run;
       },
     },
+    tasks: { async start() {} },
+    threadId: runtime.threadId,
     state: {
       async delete(key) {
         values.delete(key);

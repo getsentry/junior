@@ -1,6 +1,7 @@
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import type { AppContext } from "@/app/context";
 import type { ChatConfig } from "@/chat/config";
+import { createApnsClient } from "@/chat/notifications/apns";
 import { createQueueProvider } from "@/chat/queue/provider";
 import { loadConfig, type ConfigInput } from "@/config";
 import type { Env } from "@/config/fields";
@@ -28,11 +29,15 @@ export function patchConfig(
 }
 
 function withConfig(app: AppContext, config: ChatConfig): AppContext {
+  const apns = createApnsClient(config.apns);
   const next = {
     ...app,
+    apns,
     config,
     queue: createQueueProvider(config),
-    close: async () => {},
+    close: async () => {
+      await apns?.close();
+    },
   };
   return { ...next, coreRegistrations: coreRegistrations(next) };
 }

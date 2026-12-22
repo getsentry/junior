@@ -169,6 +169,18 @@ export async function resolveGitHubRequester(ctx: {
   }
 }
 
+export async function resolveGitHubReplyRequester(
+  ctx: Parameters<typeof resolveGitHubRequester>[0],
+): Promise<PluginWorkOwner | undefined> {
+  const requester = await resolveGitHubRequester(ctx);
+  if (requester?.kind === "system" && requester.fromOutside) {
+    throw new PluginToolInputError(
+      "Someone outside the organization opened the item that started this run, so it cannot write to them on GitHub. Do not retry. Put the result in your reply to the team.",
+    );
+  }
+  return requester;
+}
+
 export function requesterPerson(
   requester: PluginWorkOwner | undefined,
 ): Extract<PluginWorkOwner, { kind: "person" }> | undefined {

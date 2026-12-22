@@ -5,9 +5,17 @@ export interface OAuthAuthorizationRequest {
   expiresInMs: number;
 }
 
+export type OAuthCallbackRoute = "gateway" | "loopback";
+
+export type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
+
 export interface OAuthAuthorization {
-  createState: () => Promise<string>;
-  deliver: (request: OAuthAuthorizationRequest) => void | Promise<void>;
+  callback: OAuthCallbackRoute;
+  createState?: (() => Promise<string>) | undefined;
+  deliver: (
+    request: OAuthAuthorizationRequest,
+    target: { kind: "mcp" | "plugin"; provider: string },
+  ) => Promise<PrivateDeliveryResult>;
 }
 
 export function authorizationId(args: {

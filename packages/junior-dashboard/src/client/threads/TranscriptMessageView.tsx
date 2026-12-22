@@ -35,6 +35,7 @@ import { formatMessageTimestamp } from "../time";
 import { threadPath } from "./threadRoutes";
 import { TranscriptArtifactComments } from "./artifactComments";
 import { TranscriptReactions } from "./TranscriptReactions";
+import { isHtmlPageCard } from "./htmlPage";
 
 export const TranscriptMessageView = memo(
   function TranscriptMessageView(props: {
@@ -109,6 +110,7 @@ export const TranscriptMessageView = memo(
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
+            pages={roleKind === "assistant"}
             threadId={props.conversation.threadId}
           />
         ) : null}
@@ -121,7 +123,7 @@ export const TranscriptMessageView = memo(
         {props.message.cards?.map((card) => {
           switch (card.kind) {
             case "object":
-              return (
+              return isHtmlPageCard(card) ? null : (
                 <ObjectRow key={`${card.plugin}:${card.key}`} card={card} />
               );
             case "automation":

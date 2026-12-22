@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assertPromptTokenStats,
+  checkPromptTokenBudget,
+  promptTokenParts,
   promptTokenTotal,
   promptTokensTitle,
   renderPromptTokensReport,
@@ -83,4 +85,39 @@ test("rejects data that is not prompt token stats", () => {
     /version 1/,
   );
   assert.equal(assertPromptTokenStats(stats()).model, "anthropic/claude-test");
+});
+
+test("passes a prompt within the slack of its budget", () => {
+  const budget = { rules: 300, "available-skills": 50, tools: 100 };
+  assert.deepEqual(promptTokenParts(stats()), budget);
+  assert.deepEqual(checkPromptTokenBudget(stats(), budget), []);
+  assert.deepEqual(
+    checkPromptTokenBudget(stats(), { ...budget, rules: 50 }),
+    [],
+  );
+});
+
+test("fails a prompt over its budget and names the parts that grew", () => {
+  const errors = checkPromptTokenBudget(
+    stats({ tools: [{ name: "bash", chars: 1000, tokens: 400 }] }),
+    { rules: 200, "available-skills": 50, tools: 100 },
+  );
+  assert.match(errors[0], /^The always-on prompt is 750 tokens, 400 over/);
+  assert.deepEqual(errors.slice(2, 4), [
+    "  Core rules: 200 -> 300 (+100)",
+    "  Tool definitions: 100 -> 400 (+300)",
+  ]);
+  assert.match(errors.at(-1), /pnpm prompt-tokens --update/);
+});
+
+test("fails a prompt under its budget so the savings stay", () => {
+  const errors = checkPromptTokenBudget(stats(), {
+    rules: 300,
+    "available-skills": 50,
+    tools: 500,
+  });
+  assert.match(errors[0], /400 under the 850-token budget/);
+  assert.deepEqual(errors.slice(2, 3), [
+    "  Tool definitions: 500 -> 100 (-400)",
+  ]);
 });

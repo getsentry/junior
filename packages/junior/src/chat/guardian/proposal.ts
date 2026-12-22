@@ -59,6 +59,7 @@ export interface ToolActionProposal {
     lead?: true;
     source: Source;
     userIntent: string;
+    automationInput?: string;
     watch?: TurnWatch;
   };
   evidence?: ToolActionEvidence;

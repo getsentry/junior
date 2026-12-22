@@ -7,6 +7,7 @@ import {
   authTestOk,
   chatPostEphemeralOk,
   chatPostMessageOk,
+  filesInfoOk,
   threadsRepliesPage,
   slackError,
   usersInfoOk,
@@ -87,6 +88,14 @@ export interface SlackMock {
   posts(): SlackPost[];
   registerAuthor(author: SlackAuthor): Required<SlackAuthor>;
   setReplyHook(hook: ((post: SlackPost) => Promise<void>) | undefined): void;
+}
+
+function fileKeyOf(fileId: string): string {
+  return `${SLACK_TEAM_ID}-${fileId}`;
+}
+
+function fileUrl(fileId: string, name: string): string {
+  return `https://files.slack.com/files-pri/${fileKeyOf(fileId)}/${encodeURIComponent(name)}`;
 }
 
 async function readSlackParams(
@@ -274,6 +283,22 @@ export function installSlackMock(testName: string): SlackMock {
         );
       },
     ),
+    http.post("https://slack.com/api/files.info", async ({ request }) => {
+      const params = await readSlackParams(request.clone());
+      const fileId = params["file"] ?? "";
+      const file = files.get(fileKeyOf(fileId));
+      return HttpResponse.json(
+        file
+          ? filesInfoOk({
+              fileId,
+              mimetype: file.mimeType,
+              name: file.name,
+              size: file.content?.byteLength ?? 0,
+              urlPrivate: fileUrl(fileId, file.name),
+            })
+          : slackError({ error: "file_not_found" }),
+      );
+    }),
     http.get(
       "https://files.slack.com/files-pri/:fileKey/:name",
       ({ params }) => {
@@ -309,9 +334,8 @@ export function installSlackMock(testName: string): SlackMock {
         .map((link) => link.url),
     addFile(file) {
       const id = `F${String(files.size + 1).padStart(8, "0")}`;
-      const fileKey = `${SLACK_TEAM_ID}-${id}`;
-      files.set(fileKey, file);
-      const url = `https://files.slack.com/files-pri/${fileKey}/${encodeURIComponent(file.name)}`;
+      files.set(fileKeyOf(id), file);
+      const url = fileUrl(id, file.name);
       return {
         id,
         mimetype: file.mimeType,

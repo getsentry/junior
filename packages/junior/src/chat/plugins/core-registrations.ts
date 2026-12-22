@@ -9,7 +9,8 @@ import {
 } from "@/chat/memory/registration";
 import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
-import { readWebPushConfig } from "@/chat/notifications/web-push";
+import { readPushConfig } from "@/chat/notifications/push";
+import { liveActivitiesRegistration } from "@/live-activities/registration";
 import { relatedThreadsRegistration } from "@/chat/related-threads/registration";
 import { spaceInstructionsRegistration } from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
@@ -21,7 +22,7 @@ export function coreCliRegistrations(): PluginRegistration[] {
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): PluginRegistration[] {
   return [
@@ -34,6 +35,7 @@ export function coreRegistrations(
     relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    ...(app.apns ? [liveActivitiesRegistration(app)] : []),
   ];
 }

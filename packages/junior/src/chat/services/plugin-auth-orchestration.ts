@@ -1,22 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import type { Actor, Destination, Source } from "@sentry/junior-plugin-api";
-import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { formatProviderLabel } from "@/chat/oauth-flow";
-import { AuthorizationPauseError } from "@/chat/services/auth-pause";
-import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
-import { type OAuthAuthorization } from "@/chat/oauth-authorization";
-
-export class PluginAuthorizationPauseError extends AuthorizationPauseError {
-  constructor(
-    provider: string,
-    providerDisplayName: string,
-    disposition: "link_already_sent" | "link_sent",
-    requestText?: string,
-  ) {
-    super("plugin", provider, providerDisplayName, disposition, requestText);
-  }
-}
 
 export class PluginCredentialFailureError extends Error {
   readonly provider: string;
@@ -26,31 +10,6 @@ export class PluginCredentialFailureError extends Error {
     this.name = "PluginCredentialFailureError";
     this.provider = provider;
   }
-}
-
-export interface PluginAuthOrchestrationInput {
-  abortAgent: () => void;
-  threadId?: string;
-  sessionId?: string;
-  actorId?: string | undefined;
-  actor?: Actor | undefined;
-  channelId?: string | undefined;
-  destination?: Destination;
-  source?: Source;
-  threadTs?: string | undefined;
-  userMessage?: string;
-  pendingAuth?: ThreadPendingAuthState | undefined;
-  recordPendingAuth?:
-    | ((pendingAuth: ThreadPendingAuthState) => void | Promise<void>)
-    | undefined;
-  interactiveAuthEnabled?: boolean;
-  userTokenStore?: UserTokenStore;
-  authorization?: OAuthAuthorization | undefined;
-}
-
-export interface PluginAuthOrchestration {
-  maybeHandleAuthSignal: (details: unknown) => Promise<void>;
-  getPendingPause: () => PluginAuthorizationPauseError | undefined;
 }
 
 type PluginAuthRequiredSignal = {

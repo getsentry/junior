@@ -9,7 +9,7 @@ import {
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
-import { inboxItemNeedsUser } from "./access";
+import { inboxItemNeedsInput, inboxItemNeedsUser } from "./access";
 import {
   inboxItemRequest,
   inboxItemTitle,
@@ -168,6 +168,32 @@ export async function isThreadWaitingOnUser(
     .select({ threadId: items.threadId })
     .from(items)
     .where(eq(items.threadId, threadId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function hasOpenQuestion(
+  db: JuniorDatabase,
+  threadId: string,
+  userId?: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: juniorQuestions.id })
+    .from(juniorQuestions)
+    .innerJoin(
+      juniorInboxItems,
+      and(
+        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
+        eq(juniorInboxItems.subjectId, juniorQuestions.id),
+      ),
+    )
+    .where(
+      and(
+        eq(juniorQuestions.threadId, threadId),
+        inboxItemNeedsInput(),
+        userId ? inboxItemNeedsUser(userId) : undefined,
+      ),
+    )
     .limit(1);
   return rows.length > 0;
 }

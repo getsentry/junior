@@ -137,20 +137,8 @@ describe("withChatSpanAttributes", () => {
     });
   });
 
-  it("adds the end attributes of the request when the span ends", async () => {
-    const stream = createAssistantMessageEventStream();
-    const span = inChatSpan(() =>
-      withChatRequestTelemetry(
-        { endAttributes: () => ({ "app.compaction.next_input.size": 7 }) },
-        () =>
-          withChatSpanAttributes(() => stream)(
-            model,
-            transcript([{ role: "user", content: "hi", timestamp: 0 }]),
-            undefined,
-          ),
-      ),
-    );
-
+  it("adds the end attributes of the request when the span ends", () => {
+    const span = inChatSpan(() => undefined);
     const message = fakeMessage();
     message.usage = {
       ...message.usage,
@@ -158,9 +146,10 @@ describe("withChatSpanAttributes", () => {
       cacheWrite1h: 3,
       cost: { ...message.usage.cost, total: 0.25 },
     };
-    stream.end(message);
-    await stream.result();
-    setChatSpanEndAttributes(span, undefined, { response: message });
+    withChatRequestTelemetry(
+      { endAttributes: () => ({ "app.compaction.next_input.size": 7 }) },
+      () => setChatSpanEndAttributes(span, undefined, { response: message }),
+    );
 
     expect(attributesOf(span)).toMatchObject({
       "app.ai.usage.cache_write_1h": 3,

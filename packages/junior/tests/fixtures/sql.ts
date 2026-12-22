@@ -159,7 +159,6 @@ export function buildJuniorSqlThread(
     createdAt: now,
     lastActivityAt: now,
     updatedAt: now,
-    executionStatus: "idle",
     ...overrides,
   };
 }

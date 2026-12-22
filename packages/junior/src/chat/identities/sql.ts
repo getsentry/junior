@@ -1,6 +1,6 @@
 import type { StateAdapter } from "chat";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -345,6 +345,45 @@ export async function findUserByVerifiedEmails(
     .where(inArray(juniorUsers.primaryEmailNormalized, Array.from(normalized)))
     .limit(2);
   return rows.length === 1 ? rows[0] : undefined;
+}
+
+export async function hasLinkedUser(
+  executor: JuniorSqlDatabase,
+  account: { provider: string; providerSubjectId: string },
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ userId: juniorIdentities.userId })
+    .from(juniorIdentities)
+    .where(
+      and(
+        eq(juniorIdentities.kind, "user"),
+        eq(juniorIdentities.provider, account.provider),
+        eq(juniorIdentities.providerTenantId, ""),
+        eq(juniorIdentities.providerSubjectId, account.providerSubjectId),
+        isNotNull(juniorIdentities.userId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function hasIdentityAt(
+  executor: JuniorSqlDatabase,
+  args: { provider: string; userId: string },
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ id: juniorIdentities.id })
+    .from(juniorIdentities)
+    .where(
+      and(
+        eq(juniorIdentities.provider, args.provider),
+        eq(juniorIdentities.userId, args.userId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 const linkedSlackIdentity = alias(juniorIdentities, "linked_slack_identity");

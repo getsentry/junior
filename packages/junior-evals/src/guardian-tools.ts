@@ -16,7 +16,10 @@ import { actionFromGuardian } from "@/chat/guardian/call-facts";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 import { describedProposal, proposalTool } from "@/chat/guardian/proposal-tool";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
-import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
+import {
+  mcpToolSkipsReview,
+  type ManagedMcpTool,
+} from "@/chat/mcp/tool-manager";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
@@ -160,10 +163,15 @@ export async function guardianEvalAgent(): Promise<EvalAgent> {
   return await evalAgent;
 }
 
+export async function guardianModelId(): Promise<string> {
+  return (await guardianEvalAgent()).app.config.bot.guardianModelId;
+}
+
 async function buildEvalAgent(): Promise<EvalAgent> {
   process.env["GOOGLE_CLIENT_ID"] ??= "guardian-eval";
   process.env["GOOGLE_CLIENT_SECRET"] ??= "guardian-eval";
   process.env["GOOGLE_WORKSPACE_ACCOUNT_EMAIL"] ??= "junior@example.com";
+  process.env["GITHUB_WEBHOOK_SECRET"] ??= "guardian-eval";
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
@@ -206,14 +214,23 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   };
 }
 
-export async function agentToolSpec(
+export async function agentTool(
   name: string,
   input: Record<string, unknown>,
-): Promise<ToolActionProposal["tool"]> {
+): Promise<AnyToolDefinition> {
   const tool = (await guardianEvalAgent()).tools[name];
   if (!tool) {
     throw new Error(`The agent has no tool named ${name}.`);
   }
+  tool.prepareArguments?.(input);
+  return tool;
+}
+
+export async function agentToolSpec(
+  name: string,
+  input: Record<string, unknown>,
+): Promise<ToolActionProposal["tool"]> {
+  const tool = await agentTool(name, input);
   const resolved = await tool.resolveApprovalMetadata?.(input);
   return proposalTool(
     name,
@@ -252,26 +269,25 @@ export async function agentActionFacts(
   }
   return (
     (await definition.guardian?.(input)) ??
-    (await undescribedAction(
-      name,
-      await definition.resolveApprovalMetadata?.(input),
-      input,
-      {
-        app,
-        threadIds: async () => [],
-        plugins: {
-          registrations: app.plugins,
-          catalog: app.catalog,
-        },
+    (await undescribedAction(name, input, {
+      app,
+      threadIds: async () => [],
+      plugins: {
+        registrations: app.plugins,
+        catalog: app.catalog,
       },
-    ))
+    }))
   );
 }
 
 function withSkipReview(app: AppContext, tool: ManagedMcpTool): ManagedMcpTool {
-  const skipReview = app.plugins
-    .find((plugin) => plugin.manifest.name === tool.provider)
-    ?.manifest.mcp?.guardian?.skipReview?.includes(tool.rawName);
+  const mcp = app.plugins.find(
+    (plugin) => plugin.manifest.name === tool.provider,
+  )?.manifest.mcp;
+  const skipReview = mcpToolSkipsReview(mcp, {
+    name: tool.rawName,
+    ...(tool.annotations ? { annotations: tool.annotations } : undefined),
+  });
   return skipReview ? { ...tool, skipReview: true } : tool;
 }
 

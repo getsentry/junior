@@ -138,6 +138,8 @@ targets:
       - target: JuniorSettings
       - target: JuniorStickers
       - target: JuniorShare
+      - target: JuniorWidgets
+      - target: JuniorNotifications
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
@@ -181,6 +183,34 @@ targets:
       Debug: Config/JuniorShare.xcconfig
       Test: Config/JuniorShare.xcconfig
       Release: Config/JuniorShare.xcconfig
+  # The home screen and Lock Screen widgets, which only show data with the
+  # app's sign-in, and the Live Activity of a Thread's work on the Lock Screen
+  # and in the Dynamic Island. It shares the activity attributes with the app.
+  JuniorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorWidgets
+      - path: Modules/JuniorState/ThreadActivityAttributes.swift
+    dependencies:
+      - package: JuniorKit
+      - package: Sentry
+        product: Sentry
+    configFiles:
+      Debug: Config/JuniorWidgets.xcconfig
+      Test: Config/JuniorWidgets.xcconfig
+      Release: Config/JuniorWidgets.xcconfig
+  # Runs before iOS shows a push: it adds a question's answer buttons and
+  # removes the pushes of closed items.
+  JuniorNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorNotifications
+    configFiles:
+      Debug: Config/JuniorNotifications.xcconfig
+      Test: Config/JuniorNotifications.xcconfig
+      Release: Config/JuniorNotifications.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS

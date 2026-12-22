@@ -485,7 +485,7 @@ export function renderCompactionSummary(summary: string): string {
 }
 
 async function loadLastInstruction(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "coreRegistrations" | "stores">,
   threadId: string,
 ) {
   const event = await app.stores.events.loadLatestInstruction(threadId);

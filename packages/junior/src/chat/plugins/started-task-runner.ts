@@ -35,10 +35,10 @@ interface StartedTaskOptions {
 function startedTaskContext(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
+    | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
     | "state"
@@ -93,6 +93,7 @@ export async function processStartedPluginTask(
     | "config"
     | "plugins"
     | "queue"
+    | "slackBotTeamIds"
     | "slackUsers"
     | "sql"
     | "state"

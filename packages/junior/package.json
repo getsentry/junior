@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.356.0",
+  "version": "0.362.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -90,9 +90,11 @@
     "@hono/zod-validator": "^0.9.0",
     "@logtape/logtape": "^2.1.1",
     "@modelcontextprotocol/sdk": "1.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@neondatabase/serverless": "^1.1.0",
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
+    "@sentry/junior-mcp-gateway": "workspace:*",
     "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/node": "catalog:",
     "@sinclair/typebox": "^0.34.49",
@@ -135,6 +137,7 @@
     "@emnapi/core": "^1.10.0",
     "@emnapi/runtime": "^1.10.0",
     "@hono/node-server": "2.1.3",
+    "@modelcontextprotocol/client": "2.6.0",
     "@sentry/junior-github": "workspace:*",
     "@sentry/junior-linear": "workspace:*",
     "@sentry/junior-notion": "workspace:*",

@@ -283,17 +283,36 @@ const TOOL_ONLY_REST_WRITES = [
     denialMessage:
       "GitHub issue comment edits must use the github_updateIssueComment tool, which only edits comments the bot posted.",
     method: "PATCH",
-    operation: "github.issue.comment.update",
+    operations: ["github.issue.comment.update"],
     restPath: /^\/repos\/[^/]+\/[^/]+\/issues\/comments\/\d+$/,
+  },
+  {
+    denialMessage:
+      "GitHub comments must use the github_commentOnIssue or github_commentOnPullRequest tool, which owns requester attribution.",
+    method: "POST",
+    operations: ["github.issue.comment.create", "github.pull.comment.create"],
+    restPath: /^\/repos\/[^/]+\/[^/]+\/issues\/[^/]+\/comments$/,
+  },
+  {
+    denialMessage:
+      "New inline review comments must use the comments field of the github_submitPullRequestReview tool. To reply in a review thread, use github_commentOnPullRequest with in_reply_to.",
+    method: "POST",
+    operations: [],
+    restPath: /^\/repos\/[^/]+\/[^/]+\/pulls\/[^/]+\/comments$/,
   },
   {
     denialMessage:
       "Reactions on a GitHub issue or pull request must use the github_reactToIssue tool.",
     method: "POST",
-    operation: "github.issue.reaction.create",
+    operations: ["github.issue.reaction.create"],
     restPath: /^\/repos\/[^/]+\/[^/]+\/issues\/\d+\/reactions$/,
   },
-] as const;
+] satisfies readonly {
+  denialMessage: string;
+  method: "PATCH" | "POST";
+  operations: readonly string[];
+  restPath: RegExp;
+}[];
 
 function toolOnlyRestWrite(method: string, upstreamUrl: URL) {
   if (!isGitHubApiUrl(upstreamUrl)) return undefined;
@@ -381,12 +400,6 @@ function githubApiWriteGrantName(
     return "installation-write";
   }
   if (
-    method === "POST" &&
-    /^\/repos\/[^/]+\/[^/]+\/issues\/[^/]+\/comments$/.test(pathname)
-  ) {
-    return "installation-write";
-  }
-  if (
     (method === "POST" || method === "DELETE") &&
     /^\/repos\/[^/]+\/[^/]+\/issues\/[^/]+\/(labels|assignees)(?:\/[^/]+)?$/.test(
       pathname,
@@ -403,14 +416,6 @@ function githubApiWriteGrantName(
   if (
     method === "POST" &&
     /^\/repos\/[^/]+\/[^/]+\/stacks(?:\/[^/]+\/(add|unstack))?$/.test(pathname)
-  ) {
-    return "installation-write";
-  }
-  if (
-    method === "POST" &&
-    /^\/repos\/[^/]+\/[^/]+\/pulls\/[^/]+\/comments(?:\/[^/]+\/replies)?$/.test(
-      pathname,
-    )
   ) {
     return "installation-write";
   }
@@ -539,7 +544,9 @@ function applyGitHubEgressPolicy(input: {
   const toolOnlyWrite = toolOnlyRestWrite(input.method, input.upstreamUrl);
   if (toolOnlyWrite) {
     enforceEgressPolicy({
-      allowed: input.operation === toolOnlyWrite.operation,
+      allowed: toolOnlyWrite.operations.some(
+        (operation) => operation === input.operation,
+      ),
       denialMessage: toolOnlyWrite.denialMessage,
     });
   }

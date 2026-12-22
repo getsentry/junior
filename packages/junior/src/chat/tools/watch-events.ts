@@ -242,6 +242,7 @@ export function createWatchEventsTool(
       const subscription = await createWatch(context.app, {
         threadId: context.threadId,
         creator: context.watchCreator,
+        requesterIdentityId: context.requesterIdentityId,
         events,
         expiresAtMs: nowMs + ttlMs(input),
         intent,

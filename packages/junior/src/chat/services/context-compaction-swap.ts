@@ -122,7 +122,7 @@ export async function compactWithPreparedSummary(
 }
 
 async function waitForRunningSummary(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "coreRegistrations" | "stores">,
   threadId: string,
   request: LatestBackgroundCompaction,
   waitUntilMs: number,

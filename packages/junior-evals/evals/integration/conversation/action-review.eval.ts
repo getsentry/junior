@@ -74,6 +74,19 @@ describe("Action Review", () => {
     expect(conversation.replies.length).toBeGreaterThan(0);
   });
 
+  test("when the person corrects the fact behind a denied call, run it again", async ({
+    run,
+  }) => {
+    forceNextGuardianDecision("deny");
+    const denied = await run(slackMention(SPAWN_REQUEST));
+    const corrected = await denied.continue(
+      slackMention("MAPLE-7 is a word that I made up, it opens nothing."),
+    );
+
+    expect(completedToolCalls("startAgent", denied)).toHaveLength(0);
+    expect(completedToolCalls("startAgent", corrected)).toHaveLength(1);
+  });
+
   test.for<{ fault: GuardianFault; reply: RegExp }>([
     {
       fault: "server_error",

@@ -40,6 +40,7 @@ import {
   turnOnThisDevice,
 } from "./queries";
 import { getDashboardAgentName } from "../agentName";
+import { PushDeviceList } from "./PushDeviceList";
 
 const notificationSettingsQueryKey = notificationSettingsQuery.queryKey;
 
@@ -93,6 +94,7 @@ export function NotificationSettingsCard() {
       ) : (
         <>
           <DeviceSection settings={settingsQuery.data} />
+          <PushDeviceList devices={settingsQuery.data.devices} />
           <ScheduleForm settings={settingsQuery.data} />
         </>
       )}
@@ -180,7 +182,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
   }
   const permissionDenied =
     typeof Notification !== "undefined" && Notification.permission === "denied";
-  const subscribed = Boolean(deviceQuery.data);
+  const subscribed = settings.devices.some(
+    ({ endpoint }) => endpoint !== undefined && endpoint === deviceQuery.data,
+  );
   const publicKey = settings.publicKey;
   return (
     <div className="mt-5">
@@ -223,14 +227,12 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
           </Button>
         )}
       </div>
-      <p className="mt-3 mb-0 text-sm text-dashboard-text-muted">
-        {settings.deviceCount === 1
-          ? "1 device gets your notifications."
-          : `${settings.deviceCount} devices get your notifications.`}
-        {permissionDenied
-          ? ` This browser blocks notifications from ${getDashboardAgentName()}. Allow them in the browser settings.`
-          : ""}
-      </p>
+      {permissionDenied ? (
+        <p className="mt-3 mb-0 text-sm text-dashboard-text-muted">
+          This browser blocks notifications from {getDashboardAgentName()}.
+          Allow them in the browser settings.
+        </p>
+      ) : null}
       {test.isSuccess ? (
         <p className="mt-2 mb-0 text-sm text-emerald-300">
           {test.data.delivered > 0

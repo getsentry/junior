@@ -225,7 +225,7 @@ describe("tool wait cache warming", () => {
       hits: 1,
       savedUsd: close(write - read),
       warmupCostUsd: close(warmupCost),
-      oracleSavingsUsd: close(write - 2.1 * read),
+      oracleSavingsUsd: close(write - 2 * read),
       unwarmedIdlePeriods: 0,
     });
   });

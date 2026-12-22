@@ -60,6 +60,7 @@ export function stubGitHubApp() {
   mswServer.use(
     http.get("https://api.github.com/app/installations/456", () =>
       HttpResponse.json({
+        account: { login: "getsentry", type: "Organization" },
         permissions: {
           issues: "read",
           metadata: "read",
