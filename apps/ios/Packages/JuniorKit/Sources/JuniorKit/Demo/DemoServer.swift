@@ -91,7 +91,7 @@ public actor DemoServer {
     case .startLiveActivity:
       let index = try threadIndex(arguments)
       return .object(["threadId": .string(threads[index].id)])
-    case .saveApnsToken: return .object([:])
+    case .saveApnsToken, .deleteApnsToken: return .object([:])
     case .getThreadLiveActivity, .setThreadLiveActivity:
       let id = try threads[threadIndex(arguments)].id
       if route == .setThreadLiveActivity { setLiveActivity(id, arguments.flag("enabled")) }
@@ -131,6 +131,7 @@ public actor DemoServer {
         throw DemoToolError("Inbox item not found.")
       }
       return .object(item)
+    case .actOnInboxItem: throw DemoToolError("The demo sends no notifications to answer.")
     case .searchAutomations: return searchAutomations(arguments)
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)

@@ -53,6 +53,11 @@ public final class AppModel {
   /// Thread by voice. The first window that sees it clears it and shows
   /// the dictation sheet.
   public var dictationRequested = LaunchArgument.askJunior.isOn
+  /// A tapped notification asks to open this dashboard path. The first
+  /// window that sees it clears it and opens it.
+  public var requestedDashboardPath: String?
+  /// This device's APNs token, which sign-out deletes from Junior.
+  @ObservationIgnored var notificationToken: Data?
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -217,7 +222,14 @@ public final class AppModel {
 
   public func signOut() {
     let client = client
-    Task { await client.signOut() }
+    let token = notificationToken.map { $0.map { String(format: "%02x", $0) }.joined() }
+    notificationToken = nil
+    Task {
+      if let token {
+        _ = try? await client.call(.deleteApnsToken, ["kind": "apns", "token": .string(token)], as: JSONValue.self)
+      }
+      await client.signOut()
+    }
     try? photoCache.clear()
     photos = [:]
     signedIn = false

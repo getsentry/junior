@@ -139,6 +139,7 @@ targets:
       - target: JuniorStickers
       - target: JuniorShare
       - target: JuniorWidgets
+      - target: JuniorNotifications
     configFiles:
       Debug: Config/Junior.xcconfig
       Test: Config/Junior.xcconfig
@@ -199,6 +200,17 @@ targets:
       Debug: Config/JuniorWidgets.xcconfig
       Test: Config/JuniorWidgets.xcconfig
       Release: Config/JuniorWidgets.xcconfig
+  # Runs before iOS shows a push: it adds a question's answer buttons and
+  # removes the pushes of closed items.
+  JuniorNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JuniorNotifications
+    configFiles:
+      Debug: Config/JuniorNotifications.xcconfig
+      Test: Config/JuniorNotifications.xcconfig
+      Release: Config/JuniorNotifications.xcconfig
   JuniorUITests:
     type: bundle.ui-testing
     platform: iOS

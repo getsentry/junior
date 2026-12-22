@@ -161,9 +161,9 @@ extension AppModel {
       UNNotificationRequest(identifier: "live-activity-unreachable:\(threadId)", content: content, trigger: nil))
   }
 
-  /// A failed send is ignored: the app still updates the Live Activity while
-  /// it is in front, and the next token tries again.
-  private func sendToken(_ route: RESTRoute, _ token: Data, _ arguments: [String: JSONValue]) async {
+  /// Save a push token with this build's bundle ID and APNs environment. A
+  /// failed send is ignored: the next token, or the next launch, tries again.
+  func sendToken(_ route: RESTRoute, _ token: Data, _ arguments: [String: JSONValue]) async {
     guard let bundleId = Bundle.main.bundleIdentifier else { return }
     let hex = token.map { String(format: "%02x", $0) }.joined()
     _ = try? await call(
