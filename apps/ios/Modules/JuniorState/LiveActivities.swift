@@ -9,7 +9,8 @@ import UserNotifications
 /// turned on, or a pinned Thread when Settings shows pinned Threads. The
 /// choices live on Junior, so the web dashboard sets them too. Junior
 /// starts the Live Activity with a push when the work starts, pushes its
-/// latest reasoning while it runs, and pushes its status when a Turn ends;
+/// latest reasoning while it runs, and pushes its status when a Turn ends.
+/// It stays while Junior waits for you, so your answer shows work again;
 /// while the app is in front, each read of the Thread or the home list
 /// updates it. When no push comes, for example because Junior is down, a
 /// background refresh at the stale date reads the Thread, and ends the Live
@@ -66,22 +67,26 @@ extension AppModel {
     }
   }
 
-  /// Show what a read of the Thread found: update its Live Activity while
-  /// it works, or end it. A read with no `reasoning`, such as the home list,
-  /// keeps the reasoning that shows.
+  /// Show what a read of the Thread found: update its Live Activity while it
+  /// works or waits for you, or end it. A read with no `reasoning`, such as
+  /// the home list, keeps the reasoning that shows. A read does not say
+  /// whether your question is still open, so "Waiting on you" stays until work
+  /// starts, the Thread stops, or Junior pushes that you closed the question.
   public func followLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) {
     Task { await showLiveActivity(thread, working: working, reasoning: reasoning) }
   }
 
   private func showLiveActivity(_ thread: MCPThread, working: Bool, reasoning: String? = nil) async {
-    guard liveActivity(thread.threadId) != nil else { return }
-    if working { scheduleLiveActivityCheck() }
+    guard let shown = liveActivity(thread.threadId)?.content.state else { return }
+    if shown.waitingOnYou == true, !working, thread.status != .stopped { return }
+    let live = working || thread.status == .needsInput
+    if live { scheduleLiveActivityCheck() }
     let state = ThreadActivityAttributes.ContentState(
       status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title,
       reasoning: working ? reasoning.map(Self.reasoningPreview) : nil)
-    let staleDate = working ? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60)) : nil
+    let staleDate = live ? Date().addingTimeInterval(TimeInterval(liveActivityStaleMinutes * 60)) : nil
     let content = ActivityContent(state: state, staleDate: staleDate)
-    await Self.show(content, threadId: thread.threadId.rawValue, ending: !working)
+    await Self.show(content, threadId: thread.threadId.rawValue, ending: !live)
   }
 
   /// One short line of plain text, like the preview that Junior pushes, since
@@ -101,7 +106,9 @@ extension AppModel {
       await activity.end(content, dismissalPolicy: .default)
     } else {
       var state = content.state
-      state.reasoning = state.reasoning ?? activity.content.state.reasoning
+      if state.status == ThreadStatus.working.rawValue {
+        state.reasoning = state.reasoning ?? activity.content.state.reasoning
+      }
       await activity.update(ActivityContent(state: state, staleDate: content.staleDate))
     }
   }
@@ -136,14 +143,15 @@ extension AppModel {
     try? BGTaskScheduler.shared.submit(request)
   }
 
-  /// The background refresh: for each Live Activity that still shows work
-  /// past its stale date, read its Thread to update or end it. When Junior
-  /// cannot be reached, no push will end it either, so it ends as
-  /// unreachable and, when notifications are on, a notification says so.
+  /// The background refresh: for each Live Activity that still shows work, or
+  /// that Junior waits for you, past its stale date, read its Thread to update
+  /// or end it. When Junior cannot be reached, no push will end it either, so
+  /// it ends as unreachable and, when notifications are on, a notification
+  /// says so.
   private func checkLiveActivities() async {
     let now = Date()
     var nextCheck: Date?
-    for activity in Self.workingLiveActivities() {
+    for activity in Self.openLiveActivities() {
       if let staleDate = activity.staleDate, staleDate > now {
         nextCheck = min(nextCheck ?? staleDate, staleDate)
         continue
@@ -167,10 +175,11 @@ extension AppModel {
   private static let unreachableStatus = "unreachable"
 
   /// A stale Live Activity counts as past its stale date.
-  nonisolated private static func workingLiveActivities() -> [(threadId: String, title: String?, staleDate: Date?)] {
+  nonisolated private static func openLiveActivities() -> [(threadId: String, title: String?, staleDate: Date?)] {
     Activity<ThreadActivityAttributes>.activities.compactMap { activity in
       let content = activity.content
-      guard [.active, .stale].contains(activity.activityState), content.state.status == ThreadStatus.working.rawValue
+      let open = [ThreadStatus.working.rawValue, ThreadStatus.needsInput.rawValue]
+      guard [.active, .stale].contains(activity.activityState), open.contains(content.state.status)
       else { return nil }
       let staleDate = activity.activityState == .stale ? Date.distantPast : content.staleDate
       return (threadId: activity.attributes.threadId, title: content.state.title, staleDate: staleDate)

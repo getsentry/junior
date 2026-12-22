@@ -9,7 +9,7 @@ struct ThreadLiveActivity: Widget {
     ActivityConfiguration(for: ThreadActivityAttributes.self) { context in
       LockScreenView(state: context.state, stale: context.isStale)
     } dynamicIsland: { context in
-      let status = ActivityStatus(context.state.status, stale: context.isStale)
+      let status = ActivityStatus(context.state, stale: context.isStale)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           JuniorAvatar(size: 36)
@@ -49,7 +49,7 @@ private struct LockScreenView: View {
   let stale: Bool
 
   var body: some View {
-    let status = ActivityStatus(state.status, stale: stale)
+    let status = ActivityStatus(state, stale: stale)
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 12) {
         JuniorAvatar(size: 40)
@@ -117,7 +117,8 @@ private struct StatusSymbol: View {
   }
 }
 
-/// A status as the app's Thread rows name it. Work with no update for the
+/// A status as the app's Thread rows name it, except that an open question
+/// for you shows as "Waiting on you". Work with no update for the
 /// time that Junior's Live Activity settings choose shows as stale, since
 /// Junior may have stopped without a push, for example when a push failed.
 private struct ActivityStatus {
@@ -127,11 +128,13 @@ private struct ActivityStatus {
   let symbol: String
   let tint: Color
 
-  init(_ status: String, stale: Bool) {
+  init(_ state: ThreadActivityAttributes.ContentState, stale: Bool) {
     let shown: (label: String, symbol: String, tint: Color) =
-      switch status {
+      switch state.status {
       case "working" where stale: ("No recent update", "clock.badge.questionmark.fill", .secondary)
       case "working": ("Working", "ellipsis.circle.fill", Self.accent)
+      case "needs_input" where state.waitingOnYou == true:
+        ("Waiting on you", "exclamationmark.circle.fill", .orange)
       case "needs_input": ("Needs input", "exclamationmark.circle.fill", .orange)
       case "failed": ("Failed", "xmark.circle.fill", .red)
       case "unreachable": ("Couldn't reach Junior", "wifi.exclamationmark", .secondary)
