@@ -29,6 +29,9 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate, S
   func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification
   ) async -> UNNotificationPresentationOptions {
-    [.banner, .list, .sound]
+    if let id = AppModel.inboxItem(ofPush: notification.request.content.userInfo), await app.hasJustRead(id) {
+      return []
+    }
+    return [.banner, .list, .sound]
   }
 }

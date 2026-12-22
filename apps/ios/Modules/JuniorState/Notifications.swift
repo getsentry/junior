@@ -24,6 +24,28 @@ extension AppModel {
     await sendToken(.saveApnsToken, token, ["kind": "apns"])
   }
 
+  /// Tell Junior that the person read the item, so it does not send the
+  /// item's push later. It outlives the screen that calls it.
+  public func markInboxItemRead(_ id: InboxItemID) {
+    inboxItemReads[id] = Date()
+    Task { _ = try? await call(.markInboxItemRead, ["id": .string(id.rawValue)], as: JSONValue.self) }
+  }
+
+  /// Whether the person read the item in the last 30 seconds. Its push can
+  /// then be one that Junior sent before it knew of the read.
+  public func hasJustRead(_ id: InboxItemID) -> Bool {
+    inboxItemReads[id].map { Date().timeIntervalSince($0) < 30 } ?? false
+  }
+
+  /// The Inbox item that a push opens. A reply's push opens its Thread, so it
+  /// has none.
+  nonisolated public static func inboxItem(ofPush userInfo: [AnyHashable: Any]) -> InboxItemID? {
+    guard let url = userInfo["url"] as? String, let components = URLComponents(string: url),
+      components.path.hasSuffix("/inbox"), let id = components.queryItems?.first(where: { $0.name == "item" })?.value
+    else { return nil }
+    return InboxItemID(rawValue: id)
+  }
+
   /// Answer the item, or open it.
   public func open(_ tap: NotificationTap) async {
     switch tap {

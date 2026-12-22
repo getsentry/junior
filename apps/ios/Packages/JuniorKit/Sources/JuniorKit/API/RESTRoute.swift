@@ -10,7 +10,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case startLiveActivity, saveApnsToken, deleteApnsToken
   case getThreadLiveActivity, setThreadLiveActivity, getAutomationLiveActivity, setAutomationLiveActivity
   case getLiveActivitySettings, saveLiveActivitySettings
-  case searchInboxItems, countInboxItems, getInboxItem, actOnInboxItem
+  case searchInboxItems, countInboxItems, getInboxItem, markInboxItemRead, actOnInboxItem
   case searchAutomations, getAutomation, listAutomationExecutions
 
   var method: String {
@@ -18,7 +18,9 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads,
       .startLiveActivity, .saveApnsToken, .actOnInboxItem:
       "POST"
-    case .markThreadRead, .setThreadLiveActivity, .setAutomationLiveActivity, .saveLiveActivitySettings: "PUT"
+    case .markThreadRead, .markInboxItemRead, .setThreadLiveActivity, .setAutomationLiveActivity,
+      .saveLiveActivitySettings:
+      "PUT"
     case .pinThread, .updateThread: "PATCH"
     case .cancelQueuedMessages, .leaveThread, .deleteApnsToken: "DELETE"
     default: "GET"
@@ -48,6 +50,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .searchInboxItems: "/api/inbox-items"
     case .countInboxItems: "/api/inbox-items/count"
     case .getInboxItem: "/api/inbox-items/:id"
+    case .markInboxItemRead: "/api/inbox-items/:id/read"
     case .actOnInboxItem: "/api/inbox-items/:id/actions"
     case .searchAutomations: "/api/automations"
     case .getAutomation: "/api/automations/:id"

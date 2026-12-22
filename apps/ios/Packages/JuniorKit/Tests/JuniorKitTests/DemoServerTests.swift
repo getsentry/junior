@@ -49,6 +49,7 @@ import Testing
     #expect(todo.question == nil && todo.needsViewer)
     for item in items.items {
       _ = try await client.call(.getInboxItem, ["id": .string(item.id.rawValue)], as: InboxItem.self)
+      _ = try await client.call(.markInboxItemRead, ["id": .string(item.id.rawValue)], as: JSONValue.self)
       for threadId in item.threadIds {
         _ = try await client.call(.getThread, id(threadId), as: ThreadState.self)
       }

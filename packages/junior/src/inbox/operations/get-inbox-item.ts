@@ -1,12 +1,10 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { inboxItemParamsSchema, inboxItemSchema } from "@/inbox/schema";
 import { inboxItemReaderForUser } from "@/inbox/access";
-import { InboxItemActionError, readInboxItemForUser } from "@/inbox/actions";
 import { inboxItemPayloads } from "../payload";
-import { INBOX_ITEM_ERROR_STATUS } from "@/inbox/actions";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
+import { viewerInboxItem } from "./viewer-inbox-item";
 
 export const getInboxItemOperation = defineOperation({
   name: "getInboxItem",
@@ -15,25 +13,14 @@ export const getInboxItemOperation = defineOperation({
   output: inboxItemSchema,
   annotations: readAnnotations,
   run: async (viewer, { id }, { app }) => {
-    try {
-      const item = await readInboxItemForUser(app, viewer, id);
-      const [payload] = await inboxItemPayloads(
-        app,
-        [item],
-        viewer,
-        inboxItemReaderForUser(viewer),
-      );
-      return payload!;
-    } catch (error) {
-      if (error instanceof InboxItemActionError) {
-        throwApiError(
-          INBOX_ITEM_ERROR_STATUS[error.code],
-          error.message,
-          error,
-        );
-      }
-      throw error;
-    }
+    const item = await viewerInboxItem(app, viewer, id);
+    const [payload] = await inboxItemPayloads(
+      app,
+      [item],
+      viewer,
+      inboxItemReaderForUser(viewer),
+    );
+    return payload!;
   },
   api: { method: "GET", path: "/api/inbox-items/:id" },
   mcp: {

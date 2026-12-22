@@ -714,6 +714,21 @@ describe("inbox item push", () => {
     expect(pushes).toHaveLength(1);
     expect(getCapturedSlackApiCalls("users.getPresence")).toHaveLength(2);
     expect(await webPushes(dismissed.item.id)).toEqual([]);
+
+    const read = await execute(tools.add, ASK);
+    const ben = await person(appContext, "ben@example.com");
+    expect((await api(appContext, ben).markRead(read.item.id)).status).toBe(
+      200,
+    );
+    expect(await webPushes(read.item.id)).toEqual([]);
+    expect((await api(appContext, ana).markRead(read.item.id)).status).toBe(
+      200,
+    );
+    await later(5 * 60_000);
+    expect(pushes).toHaveLength(1);
+    expect(await webPushes(read.item.id)).toEqual([
+      { skipReason: "read", status: "skipped" },
+    ]);
   });
   it("pushes an item that Slack shows at once when its Conversation detaches from or attaches to Slack", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
