@@ -15,7 +15,7 @@ import {
   WORKSPACE_SNAPSHOT_READY_EVENT,
   workspaceSnapshotWatch,
 } from "@/chat/sandbox/snapshot/events";
-import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/job-runner";
+import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { mapBounded } from "@/fan-out";
 import { incrementStat } from "@/stats";

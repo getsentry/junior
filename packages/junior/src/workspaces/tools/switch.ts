@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
-import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/job-runner";
+import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

@@ -22,6 +22,14 @@ export type ThreadKind =
   | "task"
   | "quick_question";
 
+export type StoredThreadStatus =
+  | "working"
+  | "needs_input"
+  | "failed"
+  | "stopped"
+  | "idle"
+  | "done";
+
 export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
 
 export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;

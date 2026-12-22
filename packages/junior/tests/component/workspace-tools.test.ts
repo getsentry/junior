@@ -45,7 +45,7 @@ describe("Workspace tools", () => {
   it("records successful Workspace switches in daily stats", async () => {
     const ensureReady = vi
       .spyOn(
-        await import("@/chat/sandbox/snapshot/job-runner"),
+        await import("@/chat/sandbox/snapshot/ensure-build"),
         "ensureWorkspaceSnapshotBuild",
       )
       .mockResolvedValue("ready");
@@ -122,7 +122,7 @@ describe("Workspace tools", () => {
     const enqueueError = new Error("Queue unavailable");
     const ensureSnapshot = vi
       .spyOn(
-        await import("@/chat/sandbox/snapshot/job-runner"),
+        await import("@/chat/sandbox/snapshot/ensure-build"),
         "ensureWorkspaceSnapshotBuild",
       )
       .mockResolvedValueOnce("ready")
