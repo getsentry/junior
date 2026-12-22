@@ -8,6 +8,27 @@ import { createEngineFixture } from "../fixtures/engine";
 const START_TOKEN = "ab".repeat(32);
 const TOKEN = "cd".repeat(32);
 const BUNDLE_ID = "io.sentry.junior";
+const ASK = {
+  text: "",
+  toolCalls: [
+    {
+      name: "askUserQuestion",
+      arguments: {
+        questions: [
+          {
+            question: "Ship it?",
+            header: "Ship",
+            options: [
+              { label: "Ship", description: "Ship now." },
+              { label: "Hold", description: "Wait a day." },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -97,6 +118,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     expect(apple.map(({ token, body }) => [token, body.aps.event])).toEqual([
       [START_TOKEN, "start"],
       [TOKEN, "update"],
+      [TOKEN, "update"],
       [TOKEN, "end"],
     ]);
     expect(apple[0]!.body.aps).toMatchObject({
@@ -105,7 +127,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
       "content-state": { status: "working" },
       alert: { title: "Working", body: "A new thread" },
     });
-    expect(apple[2]!.body.aps["content-state"]).toEqual({
+    expect(apple[3]!.body.aps["content-state"]).toEqual({
       status: "done",
       title,
     });
@@ -117,7 +139,7 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     await fixture.webMessage({ text: "and now?", threadId });
     await fixture.drain();
     expect(
-      apple.slice(3).map(({ token, body }) => [token, body.aps.event]),
+      apple.slice(4).map(({ token, body }) => [token, body.aps.event]),
     ).toEqual([[START_TOKEN, "start"]]);
 
     await fixture.webMessage({ text: "retry it", threadId });
@@ -128,19 +150,101 @@ describe("Live Activities", { timeout: 60_000 }, () => {
     });
     await fixture.drain();
     expect(
-      apple.slice(4).map(({ token, body }) => [token, body.aps.event]),
+      apple.slice(5).map(({ token, body }) => [token, body.aps.event]),
     ).toEqual([
+      [TOKEN, "update"],
       [TOKEN, "update"],
       [TOKEN, "end"],
     ]);
-    expect(apple[5]!.body.aps["content-state"]).toMatchObject({
+    expect(apple[7]!.body.aps["content-state"]).toMatchObject({
       status: "failed",
     });
 
     await request(fixture, "PUT", `${path}/live-activity`, { enabled: false });
     await fixture.webMessage({ text: "once more", threadId });
     await fixture.drain();
-    expect(apple).toHaveLength(6);
+    expect(apple).toHaveLength(8);
+  });
+
+  it("keeps the Live Activity while Junior waits for an answer, and starts another only when it is gone", async () => {
+    const fixture = await createEngineFixture({});
+    const answer = heldReply("Shipped.");
+    fixture.model.reply(
+      ASK,
+      NO_REPLY,
+      {
+        text: "",
+        reasoning: "Shipping it now.",
+        toolCalls: [
+          { name: "reportProgress", arguments: { message: "Shipping" } },
+        ],
+      },
+      answer.step,
+      ASK,
+      NO_REPLY,
+      "Held.",
+    );
+    await saveStartToken(fixture);
+    const threadId = await fixture.webMessage({ text: "can we ship" });
+    const path = `/api/threads/${encodeURIComponent(threadId)}`;
+    const showLiveActivity = async () =>
+      await request(fixture, "POST", `${path}/live-activities`, {
+        bundleId: BUNDLE_ID,
+        environment: "development",
+        token: TOKEN,
+      });
+    const sent = () =>
+      apple
+        .splice(0)
+        .map(({ token, body }) => [
+          token,
+          body.aps.event,
+          body.aps["content-state"].status,
+        ]);
+    await request(fixture, "PUT", `${path}/live-activity`, { enabled: true });
+    await showLiveActivity();
+    await fixture.drain();
+    expect(sent()).toEqual([
+      [START_TOKEN, "start", "working"],
+      [TOKEN, "update", "working"],
+      [TOKEN, "update", "working"],
+      [TOKEN, "update", "needs_input"],
+    ]);
+    await fixture.passTimeInStep(20);
+    await fixture.drain();
+    await fixture.passTimeInStep(20);
+    await fixture.drain();
+    expect(sent()).toEqual([]);
+
+    await fixture.webMessage({ text: "ship it", threadId });
+    await answer.requested;
+    await vi.waitFor(async () => {
+      await fixture.passTimeInStep(20);
+      expect(apple).toHaveLength(2);
+    });
+    expect(apple[1]!.body.aps["content-state"].reasoning).toBe(
+      "Shipping it now.",
+    );
+    answer.release();
+    await fixture.drain();
+    expect(sent()).toEqual([
+      [TOKEN, "update", "working"],
+      [TOKEN, "update", "working"],
+      [TOKEN, "end", "done"],
+    ]);
+
+    await fixture.webMessage({ text: "and the next one?", threadId });
+    await showLiveActivity();
+    await fixture.drain();
+    expect(sent().at(-1)).toEqual([TOKEN, "update", "needs_input"]);
+    mswServer.use(
+      http.post(`https://api.sandbox.push.apple.com/3/device/${TOKEN}`, () =>
+        HttpResponse.json({ reason: "Unregistered" }, { status: 410 }),
+      ),
+    );
+    await fixture.webMessage({ text: "hold it", threadId });
+    await fixture.drain();
+    expect(sent()).toEqual([[START_TOKEN, "start", "working"]]);
   });
 
   it("starts Live Activities for pinned Threads and for followed automations, stale after the chosen minutes", async () => {

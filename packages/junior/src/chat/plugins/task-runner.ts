@@ -53,6 +53,7 @@ import {
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
+  createVercelPluginTaskSender,
   pluginTaskId,
   pluginTaskParamsSchema,
   type PluginTaskParams,
@@ -61,6 +62,7 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
+import { createPluginTaskStarter } from "./task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
@@ -425,6 +427,11 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
+    tasks: createPluginTaskStarter({
+      plugin: pluginName,
+      send: options.sendPluginTask ?? createVercelPluginTaskSender(options.app),
+      tasks: plugin.tasks,
+    }),
     threadId: sessionParams.threadId,
     turnEvents: createPluginTurnEventReader(options.app, {
       threadId: sessionParams.threadId,

@@ -15,6 +15,7 @@ import {
 } from "@/threads/sql/stored-status";
 import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
+import { threadWorkOpen } from "@/threads/sql/status";
 import { readTurnReasoning, type TurnReasoning } from "./reasoning";
 import {
   listLiveActivities,
@@ -166,17 +167,19 @@ export async function pushLiveActivityState(
   app: PushApp,
   threadId: string,
   options: { end?: boolean; userId?: string } = {},
-): Promise<void> {
+): Promise<boolean> {
   const { apns } = app;
-  if (!apns) return;
+  if (!apns) return false;
   const db = app.sql.db();
   const [activities, thread] = await Promise.all([
     listLiveActivities(db, threadId, options.userId),
     readThread(db, threadId),
   ]);
-  if (!thread) return;
-  const event = !options.end && thread.status === "working" ? "update" : "end";
-  if (event === "end") {
+  if (!thread) return false;
+  const working = !options.end && thread.status === "working";
+  const waiting = !options.end && thread.status === "needs_input";
+  const event = working || waiting ? "update" : "end";
+  if (!working) {
     const userIds = options.userId
       ? [options.userId]
       : await listTrackingUserIds(db, threadId);
@@ -184,9 +187,10 @@ export async function pushLiveActivityState(
       app.state.delete(startKey(userId, threadId)),
     );
   }
-  if (activities.length === 0) return;
-  const reasoning =
-    event === "update" ? await readTurnReasoning(app, threadId) : undefined;
+  if (activities.length === 0) return false;
+  const reasoning = working
+    ? await readTurnReasoning(app, threadId)
+    : undefined;
   const outcomes = await send(apns, activities, {
     event,
     "content-state": await contentState(app, thread, reasoning),
@@ -206,6 +210,7 @@ export async function pushLiveActivityState(
       : "notification.live_activity.updated",
     outcomeAttributes(outcomes),
   );
+  return working && outcomes.some((outcome) => outcome !== "gone");
 }
 
 export async function pushLiveActivityReasoning(
@@ -221,7 +226,9 @@ export async function pushLiveActivityReasoning(
     readThread(db, threadId),
   ]);
   if (activities.length === 0) return undefined;
-  if (thread?.status === "needs_input") return { pushedSeq };
+  if (thread?.status === "needs_input") {
+    return (await threadWorkOpen(db, threadId)) ? { pushedSeq } : undefined;
+  }
   if (thread?.status !== "working") return undefined;
   const reasoning = await readTurnReasoning(app, threadId);
   if (!reasoning || reasoning.seq === pushedSeq) return { pushedSeq };
