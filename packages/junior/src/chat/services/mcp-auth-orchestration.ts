@@ -3,6 +3,7 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
+import { recordSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
@@ -144,11 +145,15 @@ export function createMcpAuthOrchestration(
       getMcpAuthSession(app, authSessionId),
       getMcpStoredOAuthCredentials(app, actorId, provider),
     ]);
-    const scope =
-      credentials?.tokens && authSession?.authorizationUrl
-        ? (new URL(authSession.authorizationUrl).searchParams.get("scope") ??
-          undefined)
-        : undefined;
+    const scope = authSession?.authorizationUrl
+      ? (new URL(authSession.authorizationUrl).searchParams.get("scope") ??
+        undefined)
+      : undefined;
+    await recordSignInTokens(
+      app,
+      { turnId: sessionId, kind: "mcp", provider, userId: actorId },
+      credentials?.tokens?.access_token,
+    );
     const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))

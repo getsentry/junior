@@ -41,6 +41,7 @@ let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
 let namesTokenScope = true;
+let refreshFails = false;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
@@ -60,6 +61,10 @@ export function requireEvalMcpWriteScope(required = true): void {
 
 export function issueNoEvalMcpRefreshTokens(): void {
   issuesRefreshTokens = false;
+}
+
+export function failEvalMcpTokenRefresh(fails = true): void {
+  refreshFails = fails;
 }
 
 export function issueEvalMcpTokensWithoutScope(): void {
@@ -145,6 +150,7 @@ export function resetEvalMcpAuthMockState(): void {
   issuedTokens = 0;
   issuesRefreshTokens = true;
   namesTokenScope = true;
+  refreshFails = false;
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
@@ -775,6 +781,9 @@ export const evalMcpAuthHandlers = [
     const bodyText = await request.text();
     const params = new URLSearchParams(bodyText);
     if (params.get("grant_type") === "refresh_token") {
+      if (refreshFails) {
+        return HttpResponse.json({ error: "server_error" }, { status: 500 });
+      }
       if (
         !grant?.refreshToken ||
         params.get("client_id") !==

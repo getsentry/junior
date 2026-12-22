@@ -10,6 +10,7 @@ import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { serviceAccountOnly } from "@/chat/credentials/service-account";
 import { credentialUserIds } from "@/chat/credentials/owner";
+import { hasNewSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { captureAuthorization } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
@@ -194,9 +195,7 @@ async function isConnected(
     const tokens = (
       await getMcpStoredOAuthCredentials(app, wait.userId, wait.provider)
     )?.tokens;
-    return (
-      tokens !== undefined && hasRequiredOAuthScope(tokens.scope, wait.scope)
-    );
+    return await hasNewSignInTokens(app, wait, tokens?.access_token);
   }
   const tokens = await createUserTokenStore(app).get(
     wait.userId,
@@ -207,7 +206,8 @@ async function isConnected(
     hasRequiredOAuthScope(
       tokens.scope,
       wait.scope ?? wait.plugin.manifest.oauth?.scope,
-    )
+    ) &&
+    (await hasNewSignInTokens(app, wait, tokens.accessToken))
   );
 }
 

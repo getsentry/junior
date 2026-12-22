@@ -10,6 +10,8 @@ import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
+  expireEvalMcpAccessToken,
+  failEvalMcpTokenRefresh,
   issueEvalMcpTokensWithoutScope,
   issueNoEvalMcpRefreshTokens,
   requireEvalMcpWriteScope,
@@ -117,19 +119,22 @@ describe(
       await expect(signInRequests(fixture)).resolves.toEqual([]);
     });
 
-    it("makes the Thread's link expire when Settings sends a new one", async () => {
+    it("makes the Thread's link expire when Settings sends a new one for the same scope", async () => {
       const fixture = await waitingFixture();
       const threadLink = links().at(-1)!;
 
       const connected = await connect(fixture);
       if (connected.status !== "redirect") throw new Error("no link");
-      const stale = await fixture.finishSignIn(
-        await fixture.openLink(threadLink),
-      );
+      const threadSignIn = await fixture.openLink(threadLink);
+      const stale = await fixture.finishSignIn(threadSignIn);
 
       expect(stale.status).toBe(400);
       expect(await stale.text()).toContain("Authorization expired");
-      await fixture.approve(connected.authorizationUrl);
+      const opened = await fixture.openLink(connected.authorizationUrl);
+      const scope = ({ providerUrl }: { providerUrl: string }) =>
+        new URL(providerUrl).searchParams.get("scope");
+      expect(scope(opened)).toBe(scope(threadSignIn));
+      await fixture.finishSignIn(opened);
       await fixture.drain();
       expect(fixture.slackPosts(FIRST_TS).at(-1)).toBe(DONE);
     });
@@ -160,6 +165,65 @@ describe(
       expect(links()).toHaveLength(2);
     });
 
+    it("asks for more scope with a new sign-in when the account could refresh its tokens", async () => {
+      requireEvalMcpWriteScope();
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(["allow", "allow", "allow"]);
+      fixture.model.reply(callBudget, callBudget, callBudget, DONE);
+      await fixture.mention({ text: "Look up the Q3 budget.", ts: FIRST_TS });
+      await fixture.drain();
+      await fixture.linkSlackUser();
+      failEvalMcpTokenRefresh();
+      await fixture.approve(links().at(-1)!);
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
+      failEvalMcpTokenRefresh(false);
+
+      const connected = await connect(fixture);
+      if (connected.status !== "redirect") throw new Error("no link");
+      const opened = await fixture.openLink(connected.authorizationUrl);
+      expect(
+        new URL(opened.providerUrl).searchParams.get("scope")?.split(" "),
+      ).toContain("mcp:write");
+      await fixture.finishSignIn(opened);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(FIRST_TS).at(-1)).toBe(DONE);
+      expect(links()).toHaveLength(2);
+    });
+
+    it("starts a new sign-in when the account's tokens stopped working", async () => {
+      issueNoEvalMcpRefreshTokens();
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(["allow", "allow", "allow", "allow"]);
+      fixture.model.reply(
+        callBudget,
+        callBudget,
+        DONE,
+        callBudget,
+        callBudget,
+        DONE,
+      );
+      await fixture.mention({ text: "Look up the Q3 budget.", ts: FIRST_TS });
+      await fixture.drain();
+      await fixture.approve(links().at(-1)!);
+      await fixture.drain();
+      expect(fixture.slackPosts(FIRST_TS).at(-1)).toBe(DONE);
+      expireEvalMcpAccessToken();
+      await fixture.mention({ text: "Look up the Q3 budget.", ts: SECOND_TS });
+      await fixture.drain();
+      await fixture.linkSlackUser();
+      const sent = links().length;
+
+      const connected = await connect(fixture, SECOND_TS);
+      if (connected.status !== "redirect") throw new Error("no link");
+      await fixture.approve(connected.authorizationUrl);
+      await fixture.drain();
+
+      expect(links()).toHaveLength(sent);
+      expect(fixture.slackPosts(SECOND_TS).at(-1)).toBe(DONE);
+    });
+
     it("continues the Turn with no new link when the account's tokens do not name their scope", async () => {
       issueEvalMcpTokensWithoutScope();
       const fixture = await waitingFixture([FIRST_TS, SECOND_TS]);
@@ -177,7 +241,7 @@ describe(
       expect(fixture.slackPosts(SECOND_TS).at(-1)).toBe(DONE);
     });
 
-    it("keeps the account's tokens when the person leaves the new sign-in unfinished", async () => {
+    it("keeps the account's tokens when the new sign-in does not finish", async () => {
       requireEvalMcpWriteScope();
       issueNoEvalMcpRefreshTokens();
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
@@ -192,7 +256,15 @@ describe(
       await fixture.drain();
 
       const connected = await connect(fixture);
-      expect(connected.status).toBe("redirect");
+      if (connected.status !== "redirect") throw new Error("no link");
+      const opened = await fixture.openLink(connected.authorizationUrl);
+      const approval = await fetch(opened.providerUrl, { redirect: "manual" });
+      const callback = new URL(approval.headers.get("location")!);
+      callback.searchParams.set("code", "expired-code");
+      const failed = await fixture.request(callback.toString(), {
+        headers: { cookie: opened.cookie },
+      });
+      expect(failed.ok).toBe(false);
       requireEvalMcpWriteScope(false);
 
       await expect(connect(fixture, SECOND_TS)).resolves.toEqual({

@@ -558,6 +558,40 @@ describe("connecting a waiting sign-in from Settings", () => {
     });
   });
 
+  it("starts a new sign-in when the provider rejects the account's tokens", async () => {
+    const providerRequests = captureIssueRequests("revoked-access-token");
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "revoked-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    const key = await waitForSignIn();
+    const settings = await settingsSignIns(
+      harness.withAppQueue(testApp()),
+      EMAIL,
+    );
+
+    const response = await settings.connect(key);
+    const body = await response.json();
+    expect(body).toEqual({
+      status: "redirect",
+      authorizationUrl: expect.any(String),
+    });
+    await completeSignIn(
+      await openSignInLink(testApp(), body.authorizationUrl),
+    );
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(providerRequests).toEqual([
+      "Bearer revoked-access-token",
+      "Bearer eval-oauth-access-token",
+    ]);
+  });
+
   it("closes a web Turn's sign-in prompt when it continues with no new link", async () => {
     app = patchConfig(app, {
       dashboard: { baseURL: "https://junior.example.com" },
