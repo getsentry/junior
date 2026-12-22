@@ -1,9 +1,7 @@
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
-import type {
-  CreateDashboardApp,
-  JuniorDashboardOptions,
-} from "@/dashboard-routes";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
+import type { JuniorDashboardOptions } from "@/dashboard-options";
+import type { CreateDashboardApp } from "@/dashboard-routes";
 import type { JuniorPluginSet } from "@/plugins";
 import { isMissingVirtualModule } from "@/virtual-module";
 
@@ -20,7 +18,7 @@ export interface JuniorBuild {
 }
 
 export async function readBuild(): Promise<JuniorBuild | undefined> {
-  let config: Omit<JuniorBuild, "systemPrompts">;
+  let config: typeof import("#junior/config");
   try {
     config = await import("#junior/config");
   } catch (error) {
@@ -29,8 +27,7 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
     }
     return undefined;
   }
-  const { personality, systemPrompts }: BuiltSystemPrompts =
-    await import("#junior/system-prompts");
+  const { personality, systemPrompts } = await import("#junior/system-prompts");
   return {
     botName: config.botName,
     botSlackName: config.botSlackName,

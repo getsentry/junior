@@ -11,7 +11,7 @@ import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
 import { createQueueProvider } from "@/chat/queue/provider";
 import type {
   SandboxProvider,
