@@ -14,6 +14,7 @@ export async function stopThreadTurnForViewer(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"

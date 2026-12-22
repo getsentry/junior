@@ -215,7 +215,10 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
         session.provider,
         {
           ...credentials,
-          tokens,
+          tokens: {
+            ...tokens,
+            scope: tokens.scope ?? credentials.tokens?.scope,
+          },
         },
       );
     });

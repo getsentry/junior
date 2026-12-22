@@ -14,7 +14,14 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 export async function deliverToWatch(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   row: {

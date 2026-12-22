@@ -86,6 +86,7 @@ export async function handleSlackInteractivePayload(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

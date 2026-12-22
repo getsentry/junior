@@ -7,12 +7,13 @@ import { type QueuedApp } from "../../fixtures/cache-warming-idle";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const testApp = (): QueuedApp => withQueue(baseApp(), queue());
 const sentry = useSentryCapture();
 
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");

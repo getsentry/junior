@@ -16,6 +16,7 @@ export async function runPluginInboxItemAction(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

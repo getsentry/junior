@@ -280,6 +280,7 @@ export async function runScheduledAutomationHeartbeat(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

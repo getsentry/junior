@@ -199,7 +199,14 @@ async function recordInboxItemChange(
 async function sendOne(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     authorIdentityId: () => Promise<string | undefined>;
@@ -279,7 +286,14 @@ async function sendOne(
 export async function sendInboxItemMessages(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "engine"
+    | "plugins"
+    | "queue"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   args: {
     change: InboxItemChange;

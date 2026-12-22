@@ -114,6 +114,7 @@ export function createAcpThreads(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"

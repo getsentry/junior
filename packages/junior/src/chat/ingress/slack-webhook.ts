@@ -188,6 +188,7 @@ async function routeParsedMessage(
     | "attachmentStorage"
     | "catalog"
     | "config"
+    | "engine"
     | "threadTitles"
     | "paths"
     | "plugins"

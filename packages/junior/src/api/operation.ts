@@ -77,6 +77,7 @@ export interface ApiOverrides {
   status?: 201 | 204;
   bodyLimit?: number;
   headers?: Record<string, string>;
+  jsonBody?: true;
 }
 
 export interface McpOverrides<
@@ -192,11 +193,19 @@ async function readJsonBody(
   }
 }
 
+function isJsonRequest(context: Context<AuthenticatedApiEnv>): boolean {
+  const mediaType = context.req.header("content-type")?.split(";")[0];
+  return mediaType?.trim().toLowerCase() === "application/json";
+}
+
 function apiOperationHandler<
   TInput extends z.ZodObject,
   TOutput extends OperationOutput,
 >(operation: SignedInOperation<TInput, TOutput>, services: OperationServices) {
   return async (context: Context<AuthenticatedApiEnv>): Promise<Response> => {
+    if (operation.api?.jsonBody && !isJsonRequest(context)) {
+      throwApiError(415, "Send the request body as application/json.");
+    }
     const body = await readJsonBody(context);
     const input = operation.input.safeParse(
       typeof body === "object" && body !== null && !Array.isArray(body)

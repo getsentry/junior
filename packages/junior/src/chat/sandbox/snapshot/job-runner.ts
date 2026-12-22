@@ -33,6 +33,7 @@ async function publishFinishedEvent(
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
@@ -97,6 +98,7 @@ export async function processWorkspaceSnapshotJob(
     | "coreRegistrations"
     | "catalog"
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "sandboxProvider"

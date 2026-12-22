@@ -26,12 +26,13 @@ import {
 import { useAppContext } from "../../fixtures/app-context";
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
 const baseApp = useAppContext();
 const queue = useInProcessQueue();
-const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
+const testApp = (): QueuedApp => withQueue(baseApp(), queue());
 
 describe("cache warming of idle periods that wait on other work", () => {
   afterEach(async () => {

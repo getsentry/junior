@@ -116,6 +116,7 @@ export async function recoverPendingDispatchMailboxAppends(
     AppContext,
     | "apns"
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackUsers"

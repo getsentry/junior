@@ -38,6 +38,7 @@ export async function handleSlackForm(
     | "apns"
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

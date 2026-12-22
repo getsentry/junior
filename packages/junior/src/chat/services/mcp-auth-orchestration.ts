@@ -3,10 +3,12 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
+import { recordSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
+  getMcpStoredOAuthCredentials,
   MCP_AUTH_SESSION_TTL_MS,
   patchMcpAuthSession,
 } from "@/chat/mcp/auth-store";
@@ -36,6 +38,7 @@ export type McpSignInPause = {
 export type CoreMcpTurn = CoreTurnLink & {
   reusableLink(
     provider: string,
+    scope: string | undefined,
   ): Promise<{ authSessionId: string; expiresAtMs: number } | undefined>;
 };
 
@@ -138,7 +141,20 @@ export function createMcpAuthOrchestration(
       await deleteMcpAuthSession(app, authSessionId);
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
-    const link = await coreTurn.reusableLink(provider);
+    const [authSession, credentials] = await Promise.all([
+      getMcpAuthSession(app, authSessionId),
+      getMcpStoredOAuthCredentials(app, actorId, provider),
+    ]);
+    const scope = authSession?.authorizationUrl
+      ? (new URL(authSession.authorizationUrl).searchParams.get("scope") ??
+        undefined)
+      : undefined;
+    await recordSignInTokens(
+      app,
+      { turnId: sessionId, kind: "mcp", provider, userId: actorId },
+      credentials?.tokens?.access_token,
+    );
+    const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))
         ? link
@@ -152,7 +168,6 @@ export function createMcpAuthOrchestration(
     if (reused) {
       await deleteMcpAuthSession(app, authSessionId);
     } else {
-      const authSession = await getMcpAuthSession(app, authSessionId);
       if (!authSession?.authorizationUrl) {
         throw new Error(
           `Missing MCP authorization URL for plugin "${provider}"`,
@@ -195,6 +210,7 @@ export function createMcpAuthOrchestration(
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
+        ...(scope ? { scope } : undefined),
         expiresAtMs: linkExpiresAtMs,
         authSessionId: activeAuthSessionId,
       },

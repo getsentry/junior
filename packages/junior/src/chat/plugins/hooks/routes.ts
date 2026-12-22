@@ -164,6 +164,7 @@ export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
     | "config"
+    | "engine"
     | "plugins"
     | "queue"
     | "slackBotTeamIds"

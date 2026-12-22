@@ -40,6 +40,9 @@ let clientRegistered = false;
 let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
+let namesTokenScope = true;
+let refreshFails = false;
+let rejectsClient = false;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
@@ -53,12 +56,24 @@ export function expireEvalMcpAccessToken(): void {
   grant.accessToken = issueToken("access");
 }
 
-export function requireEvalMcpWriteScope(): void {
-  requiresWriteScope = true;
+export function requireEvalMcpWriteScope(required = true): void {
+  requiresWriteScope = required;
 }
 
 export function issueNoEvalMcpRefreshTokens(): void {
   issuesRefreshTokens = false;
+}
+
+export function failEvalMcpTokenRefresh(fails = true): void {
+  refreshFails = fails;
+}
+
+export function rejectEvalMcpClient(): void {
+  rejectsClient = true;
+}
+
+export function issueEvalMcpTokensWithoutScope(): void {
+  namesTokenScope = false;
 }
 
 export function useEvalMcpClientMetadataDocument(clientId: string): void {
@@ -139,6 +154,9 @@ export function resetEvalMcpAuthMockState(): void {
   grant = undefined;
   issuedTokens = 0;
   issuesRefreshTokens = true;
+  namesTokenScope = true;
+  refreshFails = false;
+  rejectsClient = false;
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
@@ -769,6 +787,9 @@ export const evalMcpAuthHandlers = [
     const bodyText = await request.text();
     const params = new URLSearchParams(bodyText);
     if (params.get("grant_type") === "refresh_token") {
+      if (refreshFails) {
+        return HttpResponse.json({ error: "server_error" }, { status: 500 });
+      }
       if (
         !grant?.refreshToken ||
         params.get("client_id") !==
@@ -783,8 +804,11 @@ export const evalMcpAuthHandlers = [
         token_type: "Bearer",
         expires_in: 3600,
         refresh_token: grant.refreshToken,
-        scope: grant.scope,
+        ...(namesTokenScope ? { scope: grant.scope } : undefined),
       });
+    }
+    if (rejectsClient) {
+      return HttpResponse.json({ error: "invalid_client" }, { status: 401 });
     }
     const code = params.get("code");
     const verifier = params.get("code_verifier");
@@ -822,7 +846,7 @@ export const evalMcpAuthHandlers = [
       ...(grant.refreshToken
         ? { refresh_token: grant.refreshToken }
         : undefined),
-      scope: grant.scope,
+      ...(namesTokenScope ? { scope: grant.scope } : undefined),
     });
   }),
 ];

@@ -19,6 +19,7 @@ import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 export interface JuniorAppPaths {
   cwd: string;
@@ -50,6 +51,7 @@ export interface AppContext {
   coreRegistrations: PluginRegistration[];
   catalog: PluginCatalogRuntime;
   clock: Clock;
+  engine: HostEngineContext;
   slackAdapter(): SlackAdapter;
   slackTeamDomains: SlackTeamDomainCache;
   slackBotTeamIds: Map<string, Promise<string>>;

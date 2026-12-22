@@ -13,6 +13,7 @@ export async function ingestChannelMessage(
     AppContext,
     | "catalog"
     | "config"
+    | "engine"
     | "paths"
     | "plugins"
     | "queue"

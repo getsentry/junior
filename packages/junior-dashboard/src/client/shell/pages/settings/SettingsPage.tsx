@@ -46,6 +46,7 @@ import type { DashboardCoreData } from "../../../types";
 import { AutoArchiveSettings } from "../../../pages/settings/AutoArchiveSettings";
 import { ConnectionsSettings } from "../../../pages/settings/ConnectionsSettings";
 import { McpSettings } from "../../../pages/settings/McpSettings";
+import { PendingSignInsSettings } from "../../../pages/settings/PendingSignInsSettings";
 import { PersonalTokensSettings } from "../../../pages/settings/PersonalTokensSettings";
 import { SettingFrame } from "../../../pages/settings/SettingFrame";
 import { TranscriptScrollerSetting } from "../../../pages/settings/TranscriptScrollerSetting";
@@ -66,6 +67,7 @@ export function SettingsPage({ identity }: SettingsPageProps) {
       <GeneralSettings identity={identity} />
       <InterfaceSettings />
       <PersonalTokensSettings />
+      <PendingSignInsSettings />
       <ConnectionsSettings />
       <McpSettings />
     </SettingsPageLayout>

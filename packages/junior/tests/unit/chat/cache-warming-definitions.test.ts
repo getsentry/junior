@@ -26,6 +26,7 @@ import {
 import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useDatabase } from "../../fixtures/sql";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
@@ -107,7 +108,7 @@ function deploy(
     plugins: pluginRuntimeRegistrationsFromPluginSet(pluginSet),
     pluginConfig: pluginCatalogConfigFromPluginSet(pluginSet),
   });
-  return { ...context, queue: queue() };
+  return withQueue(context, queue());
 }
 
 async function endTurn(
