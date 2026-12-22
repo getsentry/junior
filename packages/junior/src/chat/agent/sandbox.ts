@@ -14,7 +14,7 @@ import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { RepositoryInstructions } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
   createSandbox,
   type SandboxAccess,

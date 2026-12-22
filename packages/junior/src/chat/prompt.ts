@@ -15,7 +15,7 @@ import {
 } from "@/chat/sandbox/paths";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { SkillMetadata } from "@/chat/skills";
-import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import {
   escapeClosingTag,

@@ -4,11 +4,11 @@ import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
 import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
 import { writeVercelFileStream } from "@/chat/sandbox/vercel/stream-write";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type {
   CreateWorkspaceSnapshotBuilderInput,
+  SandboxProvider,
   WorkspaceSnapshotBuilder,
-} from "@/chat/sandbox/snapshot/workspace";
+} from "@/chat/sandbox/provider-types";
 import type {
   CreateSandboxSessionInput,
   SandboxFileSystem,

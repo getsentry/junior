@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { RuntimeInstructionInput } from "@/chat/agent/types";
+import type { RuntimeInstructionInput } from "@/chat/agent/instruction-input";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import {
   formatUserInputAnswer,

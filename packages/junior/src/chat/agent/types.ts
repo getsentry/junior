@@ -1,3 +1,4 @@
+import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { SwitchSandbox } from "@/workspaces/pending-switch";
@@ -99,15 +100,6 @@ export type MessageAgent = (
   input: MessageAgentInput,
   options: { signal?: AbortSignal; toolCallId: string },
 ) => Promise<MessageAgentResult>;
-
-type AgentInstructionInput =
-  | { kind: "person"; text: string }
-  | { kind: "runtime"; text: string; requestText?: string };
-
-export type RuntimeInstructionInput = Extract<
-  AgentInstructionInput,
-  { kind: "runtime" }
->;
 
 type AgentInstruction = {
   text: string;

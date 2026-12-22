@@ -20,42 +20,11 @@ import {
   setWorkspaceSnapshotBuild,
 } from "@/chat/sandbox/snapshot/store";
 import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import type {
-  SandboxCommandInput,
-  SandboxSession,
-} from "@/chat/sandbox/workspace";
+import type { SandboxSession } from "@/chat/sandbox/workspace";
 import { sleep } from "@/chat/sleep";
 import { fenceLock, withLock } from "@/chat/state/locks";
 import { getWorkspace } from "@/workspaces/store";
 import type { Workspace, WorkspaceSnapshotBuild } from "@/workspaces/types";
-
-export interface CreateWorkspaceSnapshotBuilderInput {
-  name: string;
-  runtime: string;
-  timeoutMs: number;
-  resources?: { vcpus: number };
-  signal?: AbortSignal | undefined;
-}
-
-export interface WorkspaceSnapshotCommand {
-  wait(options: { signal: AbortSignal }): Promise<{
-    exitCode: number;
-    stdout(options?: { signal?: AbortSignal | undefined }): Promise<string>;
-    stderr(options?: { signal?: AbortSignal | undefined }): Promise<string>;
-  }>;
-}
-
-export interface WorkspaceSnapshotBuilder {
-  session(): SandboxSession;
-  startDetachedCommand(input: SandboxCommandInput): Promise<string>;
-  getCommand(
-    commandId: string,
-    options?: { signal?: AbortSignal | undefined },
-  ): Promise<WorkspaceSnapshotCommand>;
-  snapshot(options?: {
-    signal?: AbortSignal | undefined;
-  }): Promise<{ snapshotId: string; sizeBytes?: number }>;
-}
 
 const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
 const BUILD_TIMEOUT_ERROR = "Workspace snapshot build timed out after 1 hour";

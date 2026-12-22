@@ -22,10 +22,8 @@ import {
   createMcpAuthOrchestration,
   type McpSignInPause,
 } from "@/chat/services/mcp-auth-orchestration";
-import {
-  toActiveMcpCatalogSummaries,
-  type ActiveMcpCatalogSummary,
-} from "@/chat/tool-support/skill/mcp-tool-summary";
+import { toActiveMcpCatalogSummaries } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
 import type { McpSignIn } from "./mcp-sign-in";
