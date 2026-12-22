@@ -144,7 +144,7 @@ For local/demo dashboard visual QA, set `JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=tru
 
 ## Push notifications
 
-Set both keys to turn on Web Push notifications for dashboard replies.
+Set both keys to turn on Web Push notifications for Inbox items that wait on a person.
 See [Dashboard](/operate/dashboard/#configure-push-notifications).
 
 | Variable                      | Required    | Purpose                                                                                                                                 |

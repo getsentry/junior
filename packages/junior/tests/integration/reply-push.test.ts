@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
-import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATIONS_REGISTRATION_NAME } from "@/chat/notifications/task";
 import { juniorThreadEvents } from "@/db/schema";
+import { inboxItemListSchema } from "@/inbox/schema";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
@@ -35,7 +35,7 @@ const ASK = {
 };
 const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
-describe("Reply pushes", { timeout: 60_000 }, () => {
+describe("Inbox pushes", { timeout: 60_000 }, () => {
   const phone = createWebPushPhone();
   let pushes: unknown[];
 
@@ -69,27 +69,30 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
     return fixture;
   }
 
-  describe("delivery:reply-push-notification", () => {
-    it("pushes a dashboard reply to the starter's phone", async () => {
+  async function inbox(fixture: Awaited<ReturnType<typeof subscribed>>) {
+    const response = await fixture.webRequest("/api/inbox-items", {
+      method: "GET",
+    });
+    return inboxItemListSchema.parse(await response.json()).items;
+  }
+
+  describe("delivery:reply-sends-no-push", () => {
+    it("adds a notice for a dashboard reply and sends no push", async () => {
       const fixture = await subscribed();
       fixture.model.reply("The deploy finished.");
-      const threadId = await fixture.webMessage({
-        text: "check the deploy",
-      });
+      await fixture.webMessage({ text: "check the deploy" });
       await fixture.drain();
 
-      const title = (await fixture.threadMetadata(threadId))?.title;
-      expect(title).toBeTruthy();
-      expect(pushes).toEqual([
+      expect(await inbox(fixture)).toEqual([
         expect.objectContaining({
           body: "The deploy finished.",
-          title,
-          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
+          kind: "notice",
         }),
       ]);
+      expect(pushes).toEqual([]);
     });
 
-    it("pushes a reply stored before replies named their Turn", async () => {
+    it("adds a notice for a reply stored before replies named their Turn", async () => {
       const fixture = await subscribed();
       fixture.model.reply("The old reply.");
       let threadId = "";
@@ -114,14 +117,14 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(legacyReplies).toBe(1);
-      expect(pushes).toEqual([
-        expect.objectContaining({ body: "The old reply." }),
+      expect(await inbox(fixture)).toEqual([
+        expect.objectContaining({ body: "The old reply.", kind: "notice" }),
       ]);
     });
   });
 
   describe("product-features:inbox-push-new-ask-once", () => {
-    it("pushes a new ask once to its assignee, and clears it once answered", async () => {
+    it("pushes a new ask once to its assignee, and not the reply after it", async () => {
       const fixture = await subscribed();
       fixture.model.reply(ASK, NO_REPLY, "Again.");
       const threadId = await fixture.webMessage({ text: "can we ship" });
@@ -132,7 +135,6 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       });
       await fixture.drain();
 
-      const [ask] = pushes;
       expect(pushes).toEqual([
         {
           body: "Ship it?",
@@ -140,10 +142,6 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
           title: "Ship",
           url: expect.stringMatching(/\/inbox\?item=/),
         },
-        expect.objectContaining({
-          body: "Again.",
-          close: [z.object({ tag: z.string() }).parse(ask).tag],
-        }),
       ]);
     });
   });

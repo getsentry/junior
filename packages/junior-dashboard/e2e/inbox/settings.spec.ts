@@ -181,7 +181,7 @@ test.describe("new UI", () => {
       .getByRole("dialog")
       .filter({ hasText: "Push notifications" });
     await expect(tip).toContainText(
-      "Get a push notification when Junior replies.",
+      "Get a push notification when Junior needs you.",
     );
     await screenshot(page, "push-notifications-tip", { view: "desktop" });
     await tip.getByRole("button", { name: "Turn on" }).click();
@@ -213,7 +213,7 @@ test.describe("new UI", () => {
     await startThread("Second question");
     await expect(page.getByText("Second question")).toBeVisible();
     await expect(
-      page.getByText("Get a push notification when Junior replies."),
+      page.getByText("Get a push notification when Junior needs you."),
     ).toHaveCount(0);
   });
 
