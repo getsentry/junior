@@ -68,8 +68,14 @@ struct RootView: View {
       app.requestedDashboardPath = nil
       window.open(dashboardPath: path)
     }
+    // Links from the widgets (AppLink), and universal links to the dashboard
+    // (Junior.entitlements).
     .onOpenURL { url in
-      if let path = AppLink.dashboardPath(url) { window.open(dashboardPath: path) }
+      if let path = AppLink.dashboardPath(url) {
+        window.open(dashboardPath: path)
+      } else if url.scheme == "https" {
+        window.open(webpageURL: url)
+      }
     }
     .environment(window)
     .environment(inbox)
