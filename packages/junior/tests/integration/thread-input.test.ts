@@ -55,6 +55,49 @@ describe("thread input", { timeout: 60_000 }, () => {
         "It names checkout.",
       ]);
     });
+
+    it("keeps an earlier message that has only a file, and skips one with no content", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply("Looking.");
+
+      await fixture.threadMessage({
+        text: "",
+        ts: THREAD_TS,
+        threadTs: THREAD_TS,
+        files: [
+          {
+            id: "F1",
+            name: "notes.txt",
+            mimetype: "text/plain",
+            url_private: "https://files.slack.com/files-pri/T1-F1/notes.txt",
+          },
+        ],
+      });
+      await fixture.threadMessage({
+        text: "",
+        ts: MENTION_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.mention({
+        text: "Can you read this?",
+        ts: REPLY_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
+      expect(messageTextsOf(events)).toEqual([
+        "[non-text message]",
+        "Can you read this?",
+        "Looking.",
+      ]);
+      expect(
+        events.find((event) => event.type === "message")?.payload["meta"],
+      ).toMatchObject({ slackFileIds: ["F1"] });
+      expect(
+        messageTexts(fixture.model.agentPrompts()[0]!).join("\n"),
+      ).toContain("[non-text message]");
+    });
   });
 
   describe("delivery:reader-person-message-text", () => {

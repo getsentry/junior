@@ -26,11 +26,6 @@ export interface PrepareTurnStateDeps {
   >;
 }
 
-function getBackfillText(entry: Message): string | undefined {
-  const text = normalizeThreadText(parseContent(entry).text);
-  return text || undefined;
-}
-
 export async function fetchSlackThreadBackfill(
   messages: AsyncIterable<Message>,
   resolveMessageActors: (messages: Message[]) => Promise<void>,
@@ -49,7 +44,9 @@ export async function fetchSlackThreadBackfill(
   const oldestFirst = fetched.reverse();
   await resolveMessageActors(oldestFirst);
   return oldestFirst.flatMap((entry) => {
-    const text = getBackfillText(entry);
-    return text ? [toThreadMessage({ entry, text })] : [];
+    const text = normalizeThreadText(parseContent(entry).text);
+    return text || entry.attachments.length > 0
+      ? [toThreadMessage({ entry, text })]
+      : [];
   });
 }
