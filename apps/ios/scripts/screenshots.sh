@@ -34,6 +34,8 @@ set -- \
   "automation__dark|/automations/scheduled-1|dark" \
   "drawer__dark|/?drawer=1|dark" \
   "settings__dark|/settings|dark" \
+  "settings-notifications__dark|/settings|dark|Working hours" \
+  "settings-notifications__light|/settings|light|Working hours" \
   "changelog__dark|/?changelog=1|dark"
 
 case "$orientation" in

@@ -224,7 +224,7 @@ public final class AppModel {
 
   public func signOut() {
     let client = client
-    let token = notificationToken.map { $0.map { String(format: "%02x", $0) }.joined() }
+    let token = notificationToken?.hexText
     notificationToken = nil
     Task {
       if let token {
