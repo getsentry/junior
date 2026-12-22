@@ -15,6 +15,7 @@ struct AutomationsWidget: Widget {
     .configurationDisplayName("Automations")
     .description("Which of your Automations need a look, and what runs next.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .pushHandler(WidgetPushTokens.self)
   }
 }
 

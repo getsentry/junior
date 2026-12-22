@@ -13,6 +13,7 @@ struct InboxWidget: Widget {
     .configurationDisplayName("Inbox")
     .description("What needs you, and how Junior feels about it.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .pushHandler(WidgetPushTokens.self)
   }
 }
 
