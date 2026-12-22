@@ -455,7 +455,7 @@ export async function holdsLease(
 
 type CommittableStep = Exclude<
   StepResult,
-  { outcome: "failed" | "failed_after_batch" | "history_replaced" }
+  { outcome: "failed" | "history_replaced" }
 >;
 
 export async function commitStep(

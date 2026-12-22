@@ -11,7 +11,7 @@ import {
   ToolActionReviewUnavailableError,
   type ToolAction,
 } from "@/chat/guardian/gate";
-import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
+import type { ReviewRequest } from "@/chat/guardian/guardian";
 import { countToolActionRejections } from "@/chat/guardian/rejection-counts";
 import type { ToolActionDecision } from "@/chat/guardian/proposal";
 import { defineJuniorPlugins } from "@/app";
@@ -186,42 +186,6 @@ describe("tool action review", () => {
     );
   });
 
-  it("escalates a review that cannot run to the run boundary", async () => {
-    const failure = new Error("provider unavailable");
-    const onFatal = vi.fn();
-    const guardian: Guardian = {
-      review: async () => {
-        throw failure;
-      },
-    };
-    const actionReview = createToolActionReview({
-      context: {
-        actor: { platform: "local", userId: "local-user" },
-        threadId: "local:approval-test",
-        ...guardianAppDeps(testApp(), "local:approval-test"),
-        source: LOCAL_SOURCE,
-        userIntent: () => "Generate the report.",
-      },
-      guardian: () => guardian,
-      onFatal,
-      onDecision: vi.fn(async () => undefined),
-    });
-
-    await expect(
-      reviewToolAction(
-        "tool-call",
-        "generateReport",
-        definition({ approvalMode: "review" }),
-        { reportId: "weekly" },
-        actionReview,
-      ),
-    ).rejects.toMatchObject({
-      cause: failure,
-      name: "ToolActionReviewUnavailableError",
-    });
-    expect(onFatal).toHaveBeenCalledOnce();
-  });
-
   it("keeps the agent's last message only when the person's current line answers it", async () => {
     const sent = async (
       actor: Parameters<typeof createToolActionReview>[0]["context"]["actor"],
@@ -251,7 +215,6 @@ describe("tool action review", () => {
             }));
           },
         }),
-        onFatal: () => undefined,
         onDecision: vi.fn(async () => undefined),
       });
       await reviewToolAction(
@@ -304,7 +267,6 @@ describe("tool action review", () => {
           }));
         },
       }),
-      onFatal: () => undefined,
       onDecision: vi.fn(async () => undefined),
     });
 
@@ -372,7 +334,6 @@ describe("tool action review", () => {
           }));
         },
       }),
-      onFatal: () => undefined,
       onDecision: vi.fn(async () => undefined),
     });
 
@@ -426,7 +387,6 @@ describe("tool action review", () => {
           }));
         },
       }),
-      onFatal: () => undefined,
       onDecision: vi.fn(async () => undefined),
     });
 
@@ -474,7 +434,6 @@ describe("tool action review", () => {
             }));
           },
         }),
-        onFatal: () => undefined,
         onDecision: vi.fn(async () => undefined),
       });
       await reviewToolAction(
@@ -524,7 +483,6 @@ describe("tool action review", () => {
           }));
         },
       }),
-      onFatal: () => undefined,
       onDecision: vi.fn(async () => undefined),
     });
     const tool = definition({ approvalMode: "review" });
@@ -564,7 +522,6 @@ describe("tool action review", () => {
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
       },
-      onFatal: () => undefined,
       onDecision: async () => {
         throw failure;
       },
@@ -687,7 +644,6 @@ describe("tool action review", () => {
             reason: "Decided by the test.",
           })),
       }),
-      onFatal: () => undefined,
       onDecision: vi.fn(async () => undefined),
     });
     const reviewed = definition({ approvalMode: "review" });

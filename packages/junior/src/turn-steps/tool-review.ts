@@ -13,20 +13,13 @@ import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
   type ToolActionReview,
-  type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 import {
   countToolActionRejections,
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
-import { logException } from "@/chat/logging";
-import {
-  findProviderError,
-  getProviderErrorAttributes,
-} from "@/chat/services/provider-error";
-import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
-import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
+import type { ClaimedTurn } from "@/core/turn/state";
 import { getWorkspace } from "@/workspaces/store";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { juniorThreadEvents } from "@/db/schema";
@@ -39,24 +32,6 @@ import {
 } from "./requester";
 import { readTurnThread } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
-
-function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
-  const providerError = findProviderError(error);
-  const failureReason = providerError?.kind ?? "unknown";
-  const eventId = logException(error, "agent.turn.provider_error", {
-    ...(providerError ? getProviderErrorAttributes(providerError) : undefined),
-    "app.ai.failure_reason": failureReason,
-    "app.turn.id": turnId,
-  });
-  const failure: TurnFailure = {
-    failureCode: "step_failed",
-    failureReason: "action_review_unavailable",
-    ...(eventId ? { eventId } : undefined),
-  };
-  const failed = new TurnFailedError(failureReason, failure);
-  failed.cause = error;
-  throw failed;
-}
 
 const reviewedSchema = z.object({
   toolCallId: z.string().min(1),
@@ -185,7 +160,6 @@ export async function createTurnToolReview(
         rule: decision.rule,
         reason: decision.reason,
       }),
-    onFatal: (error) => failTurn(turn.turnId, error),
     rejectionCounts,
     guardian: appGuardian(app),
   });

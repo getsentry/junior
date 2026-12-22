@@ -209,12 +209,12 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
-  it("fails the Turn when Guardian cannot review a script's call", async () => {
+  it("does not run a script's call that Guardian cannot review, and the Turn goes on", async () => {
     await startHarness([scriptPlugin]);
     mockGuardianModel(["unavailable"]);
     await setModelReplies([
       script(
-        'try { await tools.scripted_post({ channel: "public" }); } catch {} return "posted";',
+        'try { await tools.scripted_post({ channel: "public" }); } catch {} return "done";',
       ),
       done,
     ]);
@@ -223,10 +223,20 @@ describe("Code Mode on a core Turn", () => {
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-      failureCode: "step_failed",
-      failureReason: "action_review_unavailable",
+      state: "completed",
     });
+    await expect(toolResults()).resolves.toMatchObject([
+      {
+        details: {
+          calls: [
+            {
+              status: "error",
+              error: expect.stringContaining("This action did not run"),
+            },
+          ],
+        },
+      },
+    ]);
   });
 
   it("stops a script whose call needs a sign-in, and the Turn waits with its calls counted", async () => {

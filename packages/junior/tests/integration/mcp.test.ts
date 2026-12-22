@@ -583,155 +583,67 @@ describe("MCP", { timeout: 30_000 }, () => {
   });
 
   describe("tools-guardian:review-unavailable-fails-closed", () => {
-    it("does not run a call whose review cannot run", async () => {
+    it("runs the other call of the batch, tells the model that the unreviewed call did not run, and still answers", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       mockGuardianModel(["unavailable"]);
-      fixture.model.reply(searchCi, callRerun);
-
-      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-      await fixture.drain();
-
-      expect(reruns).toEqual([]);
-      expect(fixture.model.agentPrompts()).toHaveLength(2);
-      const [reply] = fixture.slackPosts(THREAD_TS);
-      expect(reply).toContain("used for action review");
-      expect(reply).toContain("rejected this request as invalid");
-      expect(reply).toMatch(/event_id=\w+/);
-
-      fixture.model.reply(DONE);
-      await fixture.mention({
-        text: "Did it rerun?",
-        ts: NEXT_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      const next = fixture.model.agentPrompts().at(-1)!.messages;
-      expect(next).toContainEqual(
-        expect.objectContaining({
-          role: "user",
-          content: [
-            expect.objectContaining({
-              type: "tool_result",
-              content: '{"aborted":true,"target":"callMcpTool"}',
-              is_error: false,
-            }),
-          ],
-        }),
-      );
-    });
-    it("names an executeTool call's catalog tool as its target", async () => {
-      const reruns = serveCiMcp();
-      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
-      mockGuardianModel(["unavailable"]);
-      const rerun = callRerun.toolCalls[0]!;
-      fixture.model.reply(searchCi, {
-        text: "",
-        toolCalls: [
-          {
-            name: "executeTool",
-            arguments: { tool_name: rerun.name, arguments: rerun.arguments },
-          },
-        ],
-      });
-
-      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-      await fixture.drain();
-      fixture.model.reply(DONE);
-      await fixture.mention({
-        text: "Did it rerun?",
-        ts: NEXT_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(reruns).toEqual([]);
-      expect(
-        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
-      ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
-    });
-    it("runs no call of its step", async () => {
-      const reruns = serveCiMcp();
-      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
-      mockGuardianModel(["unavailable"]);
-      const rerun = callRerun.toolCalls[0]!;
-      fixture.model.reply(searchCi, {
-        text: "",
-        toolCalls: [rerun, { ...rerun, arguments: { ...rerun.arguments } }],
-      });
-
-      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-      await fixture.drain();
-      fixture.model.reply(DONE);
-      await fixture.mention({
-        text: "Did it rerun?",
-        ts: NEXT_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(reruns).toEqual([]);
-      const aborted = expect.objectContaining({
-        content: '{"aborted":true,"target":"callMcpTool"}',
-        is_error: false,
-      });
-      const next = fixture.model.agentPrompts().at(-1)!.messages;
-      expect(next).toContainEqual(
-        expect.objectContaining({ role: "user", content: [aborted, aborted] }),
-      );
-    });
-  });
-
-  describe("tools-guardian:review-unavailable-fails-closed", () => {
-    describe("tools-guardian:mcp-provider-kept-after-failed-turn", () => {
-      it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
-        const reruns = serveCiMcp();
-        const fixture = await createEngineFixture({ plugins: [ciPlugin] });
-        mockGuardianModel(["unavailable"]);
-        fixture.model.reply(searchCi, {
+      fixture.model.reply(
+        searchCi,
+        {
           text: "",
           toolCalls: [
             { name: "systemTime", arguments: {} },
             callRerun.toolCalls[0]!,
           ],
-        });
+        },
+        DONE,
+      );
 
-        await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-        await fixture.drain();
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
 
-        expect(reruns).toEqual([]);
-        expect(fixture.model.agentPrompts()).toHaveLength(2);
-        const [reply] = fixture.slackPosts(THREAD_TS);
-        expect(reply).toContain("used for action review");
-
-        fixture.model.reply(DONE);
-        await fixture.mention({
-          text: "Did it rerun?",
-          ts: NEXT_TS,
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-        expect(fixture.model.agentPrompts().at(-1)!.messages).toContainEqual({
-          role: "user",
-          content: [
-            expect.objectContaining({
-              content: expect.stringContaining('"unix_ms":'),
-              is_error: false,
-            }),
-            expect.objectContaining({
-              content: '{"aborted":true,"target":"callMcpTool"}',
-              is_error: false,
-            }),
-          ],
-        });
-        expect(
-          messageTexts(fixture.model.agentPrompts().at(-1)!).some((text) =>
-            text.includes(
-              'Updated system prompt section "active-mcp-catalogs"',
-            ),
-          ),
-        ).toBe(true);
+      expect(reruns).toEqual([]);
+      expect(fixture.model.agentPrompts().at(-1)!.messages).toContainEqual({
+        role: "user",
+        content: [
+          expect.objectContaining({
+            content: expect.stringContaining('"unix_ms":'),
+            is_error: false,
+          }),
+          expect.objectContaining({
+            content: expect.stringContaining("This action did not run"),
+            is_error: true,
+          }),
+        ],
       });
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
+    });
+  });
+
+  describe("tools-guardian:mcp-provider-kept-after-failed-turn", () => {
+    it("keeps a connected provider's catalog for the Turn after a failed one", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
+      fixture.model.reply(searchCi, {
+        text: "",
+        error: { status: 400, message: "Invalid request" },
+      });
+      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      fixture.model.reply(DONE);
+      await fixture.mention({
+        text: "Did it rerun?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(
+        messageTexts(fixture.model.agentPrompts().at(-1)!).some((text) =>
+          text.includes("<provider>ci</provider>"),
+        ),
+      ).toBe(true);
     });
   });
 

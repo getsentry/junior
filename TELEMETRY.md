@@ -77,6 +77,9 @@ attributes. Nested logs and spans inherit them.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
   `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
   `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.
+- `guardian.action_review.unavailable` (exception) is a review that could not
+  run, so its action did not run, with `gen_ai.tool.call.id` and, when the
+  review model failed, `app.ai.provider_error.*`. The Turn goes on.
 
 ## Domains
 
@@ -92,7 +95,7 @@ attributes. Nested logs and spans inherit them.
 | Artifact tool slow or failed | spans `artifact.step` (`app.artifact.step`: `clone`, `fetch`, `merge`, `install`, `scaffold`, `check`, `commit`, `draft`, `push`, `build`; `process.exit.code`), and on `gen_ai.execute_tool`: `app.artifact.default_branch_merge` (`merged`, `up_to_date`) and `app.tool_error.reason` (`artifact_*`) | `artifacts/checkout.ts` |
 | Draft build slow, missing, or failed | span `artifact.draft_build` (`app.artifact.slug`; `app.artifact.draft_build.outcome`: `built`, `unchanged`, `unsupported`, `build_failed`, `changed_during_build`, `superseded`, `failed`; `app.artifact.draft_build.files`, `app.artifact.draft_build.uploaded_files`) around the `artifact.step` span `build`, `artifact.draft_build.failed` (exception; a failed build is not one) | `artifacts/draft-builds.ts` |
 | Dev preview Publish slow or failed | span `artifact.publish_job` (`app.artifact.slug`, `app.artifact.publish.outcome`: `published`, `failed`; `app.tool_error.reason`; `app.artifact.publish.queue_wait_ms` from the queued message to the job start; `app.queue.delivery_count`) around the `artifact.step` spans (`clone`, then the publish steps), `artifact.publish_job.failed` (exception; a failed check or build is not one), `artifact.publish_job.rejected`, `artifact.publish_job.sandbox_stop_failed` | `artifacts/publish-job.ts` |
-| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
+| Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
 | Core step stopped at the invocation deadline | `turn.step.deadline_reached` (warning; `app.turn.id`) | `core/turn/advance.ts` |
 | Core wake, Turn-ended, Turn-settled or delivery retry message refused | `turn.wake.queue_message.rejected`, `turn.ended.queue_message.rejected`, `turn.settled.queue_message.rejected`, `delivery.retry.queue_message.rejected` (warnings; bad or expired signature) | `core/turn/wake.ts`, `core/turn/ended.ts`, `turn-steps/turn-settled.ts`, `delivery/retry.ts` |

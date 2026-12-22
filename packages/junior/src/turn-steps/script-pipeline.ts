@@ -21,7 +21,6 @@ import type {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { withSpan } from "./tracer";
-import { TurnFailedError } from "@/core/turn/failure";
 import type { PreparedCall } from "./tool-hooks";
 
 export type StepToolRun = {
@@ -156,9 +155,7 @@ async function runScriptCall(
         .join("\n"),
     );
   } catch (error) {
-    if (error instanceof ScriptCallWait || error instanceof TurnFailedError) {
-      throw error;
-    }
+    if (error instanceof ScriptCallWait) throw error;
     await observe(errorResult(error));
     if (signal.aborted) return { status: "preempted" };
     return {
