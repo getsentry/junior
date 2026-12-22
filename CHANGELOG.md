@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.361.0
+
+### New Features ✨
+
+#### iOS
+
+- Answer Junior's questions from their notifications by @armcknight with @sentry-junior in [#5930](https://github.com/getsentry/junior/pull/5930)
+- Send Junior the widgets' push token by @armcknight with @sentry-junior in [#5927](https://github.com/getsentry/junior/pull/5927)
+- Add read-only Inbox and Automations widgets with a moody Junior by @armcknight with @sentry-junior in [#5841](https://github.com/getsentry/junior/pull/5841)
+- Show a Thread's work in a Live Activity by @armcknight with @sentry-junior in [#5922](https://github.com/getsentry/junior/pull/5922)
+
+#### Notifications
+
+- Reload iPhone widgets with WidgetKit pushes by @armcknight with @sentry-junior in [#5935](https://github.com/getsentry/junior/pull/5935)
+- Push Thread/Automation updates to iOS Live Activities by @armcknight with @sentry-junior in [#5837](https://github.com/getsentry/junior/pull/5837)
+- Send Inbox pushes to iOS devices through APNs by @armcknight with @sentry-junior in [#5834](https://github.com/getsentry/junior/pull/5834)
+- Store every push token kind and keep a warm APNs connection by @armcknight with @sentry-junior in [#5939](https://github.com/getsentry/junior/pull/5939)
+
 ## 0.360.1
 
 ### Bug Fixes 🐛

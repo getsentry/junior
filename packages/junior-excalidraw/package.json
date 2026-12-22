@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-excalidraw",
-  "version": "0.360.1",
+  "version": "0.361.0",
   "private": false,
   "publishConfig": {
     "access": "public"
