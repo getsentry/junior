@@ -8,14 +8,17 @@ import { DEFAULT_SQL_STATEMENT_TIMEOUT_MS } from "@/config/sql";
 export function createJuniorSqlExecutor(args: {
   connectionString: string;
   driver: SqlDriver;
+  migrationSession?: boolean;
   onInfo?: (message: string) => void;
   statementTimeoutMs?: number | false;
 }): JuniorSqlExecutor {
-  const statementTimeoutMs =
-    args.statementTimeoutMs ?? DEFAULT_SQL_STATEMENT_TIMEOUT_MS;
+  const statementTimeoutMs = args.migrationSession
+    ? false
+    : (args.statementTimeoutMs ?? DEFAULT_SQL_STATEMENT_TIMEOUT_MS);
   if (args.driver === "postgres") {
     return createPostgresJuniorSqlExecutor({
       connectionString: args.connectionString,
+      migrationSession: args.migrationSession,
       onInfo: args.onInfo,
       statementTimeoutMs,
     });
@@ -23,6 +26,7 @@ export function createJuniorSqlExecutor(args: {
   return createNeonJuniorSqlExecutor({
     connectionString: args.connectionString,
     Client,
+    migrationSession: args.migrationSession,
     onInfo: args.onInfo,
     statementTimeoutMs,
   });
