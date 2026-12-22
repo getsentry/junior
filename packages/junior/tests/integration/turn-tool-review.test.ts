@@ -244,7 +244,7 @@ describe("core Turn tool review", () => {
 
   it("does not run a call whose review cannot run, and lets the Turn go on and try again", async () => {
     const { harness, executed } = await startHarness(testApp());
-    mockGuardianModel(["unavailable", "allow"]);
+    const guardian = mockGuardianModel(["unavailable", "allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
       callReply("send", "call-2"),
@@ -257,6 +257,7 @@ describe("core Turn tool review", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
+    expect(guardian).toHaveLength(2);
     expect(executed).toEqual(["call-2"]);
     expect(await harness.history()).toContainEqual(
       expect.objectContaining({
@@ -267,7 +268,7 @@ describe("core Turn tool review", () => {
           {
             type: "text",
             text: expect.stringMatching(
-              /^This action did not run, [^]*\nReason: OpenAI \(gpt-6-luna, used for action review\) /,
+              /^This action did not run, [^]*\nReason: The model that runs the check \(openai\/gpt-6-luna\) failed: /,
             ),
           },
         ],

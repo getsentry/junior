@@ -292,20 +292,14 @@ const PROVIDER_NAMES: Record<string, string> = {
   xai: "xAI",
 };
 
-function providerSubject(
-  modelId: string | undefined,
-  purpose: string | undefined,
-): string {
+function providerSubject(modelId: string | undefined): string {
   const slash = modelId?.indexOf("/") ?? -1;
   if (!modelId || slash <= 0) {
-    return purpose
-      ? `The model provider used for ${purpose}`
-      : "The model provider";
+    return "The model provider";
   }
   const vendor = modelId.slice(0, slash);
   const model = modelId.slice(slash + 1);
-  const details = purpose ? `${model}, used for ${purpose}` : model;
-  return `${PROVIDER_NAMES[vendor] ?? vendor} (${details})`;
+  return `${PROVIDER_NAMES[vendor] ?? vendor} (${model})`;
 }
 
 const UPSTREAM =
@@ -333,11 +327,8 @@ const PROVIDER_ERROR_MESSAGES = {
   unknown: (subject) => `${subject} returned an error. ${UPSTREAM}`,
 } satisfies Record<ProviderErrorKind, (subject: string) => string>;
 
-export function getProviderErrorUserMessage(
-  error: ProviderError,
-  options: { purpose?: string } = {},
-): string {
-  const subject = providerSubject(error.modelId, options.purpose);
+export function getProviderErrorUserMessage(error: ProviderError): string {
+  const subject = providerSubject(error.modelId);
   if (error.kind === "rate_limit" && error.retryAfterMs) {
     const seconds = Math.max(1, Math.ceil(error.retryAfterMs / 1_000));
     return `${subject} is rate-limiting requests right now. Please try again in about ${seconds} seconds.`;

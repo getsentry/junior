@@ -53,7 +53,6 @@ import { logException, logInfo, withSpan } from "@/chat/logging";
 import {
   findProviderError,
   getProviderErrorAttributes,
-  getProviderErrorUserMessage,
 } from "@/chat/services/provider-error";
 import { AgentGuardianActionTooLargeError } from "@/chat/guardian/agent/render";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -183,9 +182,7 @@ export class ToolActionRejectedError extends Error {
 function unavailableReason(cause: unknown): string | undefined {
   const providerError = findProviderError(cause);
   if (providerError) {
-    return getProviderErrorUserMessage(providerError, {
-      purpose: "action review",
-    });
+    return `The model that runs the check (${providerError.modelId ?? "unknown"}) failed: ${providerError.kind}.`;
   }
   return cause instanceof AgentGuardianActionTooLargeError
     ? cause.message

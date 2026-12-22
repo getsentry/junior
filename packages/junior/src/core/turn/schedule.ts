@@ -9,10 +9,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
-import type {
-  AssistantMessage,
-  ToolResultMessage,
-} from "@earendil-works/pi-ai";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
   agentTurnCostUsd,
   agentTurnTotalTokens,
@@ -52,7 +49,6 @@ import { cancelTurns, findStoppableTurns } from "@/core/turn/cancel";
 import {
   promptHistoryEntries,
   promptInputReadEvents,
-  stepHistoryEntries,
 } from "@/core/turn/history-entries";
 import {
   createTurn,
@@ -512,12 +508,10 @@ export async function endFailedTurn(
   {
     discarded,
     prompt,
-    messages,
     facts = [],
   }: {
     discarded?: AgentTurnUsage;
     prompt: PromptMessage[];
-    messages: ToolResultMessage[];
     facts?: readonly StepFact[];
   },
 ): Promise<boolean> {
@@ -526,15 +520,12 @@ export async function endFailedTurn(
       if (!(await holdsLease({ executor }, lease))) {
         return false;
       }
-      if (prompt.length > 0 || messages.length > 0 || facts.length > 0) {
+      if (prompt.length > 0 || facts.length > 0) {
         await appendTurnHistory(
           executor,
           lease.threadId,
           lease.turnId,
-          [
-            ...promptHistoryEntries(lease, prompt),
-            ...stepHistoryEntries(lease, messages),
-          ],
+          promptHistoryEntries(lease, prompt),
           [
             ...promptHostEvents(prompt),
             ...promptInputReadEvents(prompt),

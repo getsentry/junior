@@ -641,7 +641,7 @@ describe("MCP", { timeout: 30_000 }, () => {
 
       expect(
         messageTexts(fixture.model.agentPrompts().at(-1)!).some((text) =>
-          text.includes('Updated system prompt section "active-mcp-catalogs"'),
+          text.includes("<provider>ci</provider>"),
         ),
       ).toBe(true);
     });

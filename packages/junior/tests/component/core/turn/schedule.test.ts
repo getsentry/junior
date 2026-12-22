@@ -593,7 +593,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
         claimed,
         "overloaded",
         { failureCode: "model_failed" },
-        { prompt: [], messages: [] },
+        { prompt: [] },
       );
 
     await expect(fail()).resolves.toBe(true);
@@ -658,7 +658,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
               events: [],
             },
           ],
-          messages: [],
         },
       ),
     ).resolves.toBe(false);
@@ -683,7 +682,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       claimed,
       "overloaded",
       { failureCode: "model_failed" },
-      { prompt: [], messages: [] },
+      { prompt: [] },
     );
     await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
 
@@ -723,7 +722,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
             events: [event],
           },
         ],
-        messages: [],
       },
     );
 
