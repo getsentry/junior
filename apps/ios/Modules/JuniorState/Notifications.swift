@@ -24,15 +24,14 @@ extension AppModel {
     await sendToken(.saveApnsToken, token, ["kind": "apns"])
   }
 
-  /// Tell Junior that the person read the item, so it does not send the
-  /// item's push later. It outlives the screen that calls it.
-  public func markInboxItemRead(_ id: InboxItemID) {
+  /// Remember that the app showed the item, so a push that was already on its
+  /// way does not show.
+  public func noteInboxItemRead(_ id: InboxItemID) {
     inboxItemReads[id] = Date()
-    Task { _ = try? await call(.markInboxItemRead, ["id": .string(id.rawValue)], as: JSONValue.self) }
   }
 
-  /// Whether the person read the item in the last 30 seconds. Its push can
-  /// then be one that Junior sent before it knew of the read.
+  /// Whether the person read the item in the last 30 seconds. A later push of
+  /// the item can be a new one, such as when its snooze ends.
   public func hasJustRead(_ id: InboxItemID) -> Bool {
     inboxItemReads[id].map { Date().timeIntervalSince($0) < 30 } ?? false
   }

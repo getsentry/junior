@@ -280,10 +280,6 @@ export function api(appContext: AppContext, viewer: User) {
         headers: { "content-type": "application/json" },
         method: "DELETE",
       }),
-    markRead: (inboxItemId: string) =>
-      app.request(`http://localhost/api/inbox-items/${inboxItemId}/read`, {
-        method: "PUT",
-      }),
     act: (inboxItemId: string, body: unknown) =>
       app.request(`http://localhost/api/inbox-items/${inboxItemId}/actions`, {
         body: JSON.stringify(body),

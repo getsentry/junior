@@ -5,7 +5,6 @@ import { juniorInboxItemDeliveries, juniorInboxSnoozes } from "@/db/schema";
 
 export type InboxItemDeliverySkipReason =
   | NotificationPause
-  | "read"
   | "slack_active"
   | "snoozed"
   | "taken";
