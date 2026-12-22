@@ -114,7 +114,6 @@ export function createPluginHookRunner(
     | "config"
     | "plugins"
     | "sandboxProvider"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

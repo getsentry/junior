@@ -9,13 +9,7 @@ import { findUserByEmail } from "@/chat/plugins/viewer";
 export async function readPeoplePluginReports(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   args: {
     email: string;

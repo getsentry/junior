@@ -74,16 +74,7 @@ export function createPluginThreadEvents(
 }
 
 export function renderPluginThreadEvent(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   args: {
     content: Record<string, unknown>;
     name: string;

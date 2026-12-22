@@ -32,7 +32,6 @@ export function createCacheWarmingRecorder(
     | "paths"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

@@ -21,16 +21,7 @@ function viewerCanSeePage(
 }
 
 export function readPluginUserPageLinks(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
@@ -63,13 +54,7 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 export async function readPluginUserPage(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   input: {
     email: string;

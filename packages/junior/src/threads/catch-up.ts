@@ -13,16 +13,7 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   range: ThreadCatchUpBody,
 ): Promise<{ events: ThreadReportEvent[]; omittedEarlierRows: boolean }> {
@@ -55,7 +46,6 @@ export async function catchUpOnThread(
     | "coreRegistrations"
     | "config"
     | "plugins"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

@@ -19,13 +19,7 @@ type IdleCompactionOutcome =
 interface IdleCompactionInput {
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >;
   threadId: string;
   modelId: string;

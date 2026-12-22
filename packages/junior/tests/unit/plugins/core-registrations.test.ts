@@ -39,8 +39,15 @@ describe("core registrations", () => {
   });
 
   it("reserves the name of every core registration", () => {
-    const names = createTestAppContext().coreRegistrations.map(
-      (registration) => registration.manifest.name,
+    const names = createTestAppContext({
+      env: {
+        JUNIOR_APNS_KEY_ID: "KEY1234567",
+        JUNIOR_APNS_PRIVATE_KEY: "test-private-key",
+        JUNIOR_APNS_TEAM_ID: "TEAM123456",
+      },
+    }).coreRegistrations.map((registration) => registration.manifest.name);
+    expect(names).toEqual(
+      expect.arrayContaining(["live-activities", "notifications"]),
     );
     expect(names.filter((name) => !isCoreRegistrationName(name))).toEqual([]);
   });

@@ -57,7 +57,6 @@ function createSnapshotBuildHelpers(
     | "queue"
     | "sandboxProvider"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

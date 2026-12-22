@@ -273,13 +273,7 @@ export function getPluginRoutes(options: {
 export function getPluginApiRoutes(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
 ): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];

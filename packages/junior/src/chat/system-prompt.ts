@@ -16,15 +16,7 @@ import {
 export async function buildDeploymentSystemPrompt(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
-    | "builtSystemPrompts"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "builtSystemPrompts" | "paths" | "plugins"
   >,
   platform: Platform,
   mode: PromptMode,
