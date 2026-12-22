@@ -128,7 +128,6 @@ import {
   validateDashboardRouteOwnership,
   type AuthenticatedRoute,
   type HostRouteRegistration,
-  type JuniorDashboardOptions,
 } from "./dashboard-routes";
 
 export { defineJuniorPlugins } from "./plugins";
@@ -139,8 +138,9 @@ export type {
   JuniorPluginSetOptions,
 } from "./plugins";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
+import type { JuniorDashboardOptions } from "@/dashboard-options";
 export type { JuniorBuild } from "@/app/build";
-export type { JuniorDashboardOptions } from "./dashboard-routes";
+export type { JuniorDashboardOptions } from "./dashboard-options";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {

@@ -14,7 +14,7 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 import type {
   BuiltSystemPrompts,
   SystemPromptTable,
-} from "@/chat/system-prompt-table";
+} from "@/chat/system-prompt-types";
 import { setupJuniorNitro } from "@/build/nitro-setup";
 import type { Env } from "@/config/fields";
 import type { JuniorNitroOptions } from "@/nitro";

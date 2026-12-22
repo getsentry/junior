@@ -13,7 +13,7 @@ import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool
 import type { QueueProvider } from "@/queue/contract";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type { SkillDiscoveryCache } from "@/chat/skills";
-import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
