@@ -32,7 +32,7 @@ struct ThreadLiveActivity: Widget {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       } compactLeading: {
-        JuniorAvatar(size: 22)
+        ThreadTitle(state: context.state, font: .caption2.weight(.semibold), lineLimit: 2)
       } compactTrailing: {
         StatusSymbol(status: status)
       } minimal: {
@@ -71,11 +71,13 @@ private struct LockScreenView: View {
 
 private struct ThreadTitle: View {
   let state: ThreadActivityAttributes.ContentState
+  var font: Font = .headline
+  var lineLimit = 1
 
   var body: some View {
     Text(state.title ?? "Junior")
-      .font(.headline)
-      .lineLimit(1)
+      .font(font)
+      .lineLimit(lineLimit)
       .privacySensitive()
   }
 }
