@@ -182,7 +182,7 @@ async function deliverPush(
     db,
     kind: args.kind,
     payload: {
-      ...(await pushText(db, item, userId)),
+      ...(await pushText(app, db, item, userId)),
       ...(question ? { question } : undefined),
       tag: item.id,
       url: args.url,
@@ -207,6 +207,7 @@ async function visibleOwnerTitle(
 }
 
 async function pushText(
+  app: Pick<AppContext, "config">,
   db: JuniorDatabase,
   item: InboxItem,
   userId: string,
@@ -222,9 +223,13 @@ async function pushText(
       title: item.ask,
     };
   }
-  const title = inboxItemHeadline(item);
-  const repeatsTitle = title === cutInboxItemTitle(item.body);
-  return { body: repeatsTitle ? "" : notificationPreview(item.body), title };
+  const headline = inboxItemHeadline(item);
+  const title =
+    headline === cutInboxItemTitle(item.body)
+      ? (inboxItemQuestion(item.request)?.fields[0]?.label ??
+        app.config.bot.name)
+      : headline;
+  return { body: notificationPreview(item.body), title };
 }
 
 function pushQuestion(item: InboxItem): PushNotificationQuestion | undefined {

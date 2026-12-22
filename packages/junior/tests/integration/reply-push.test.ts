@@ -135,9 +135,9 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       const [ask] = pushes;
       expect(pushes).toEqual([
         {
-          body: "",
+          body: "Ship it?",
           tag: expect.any(String),
-          title: "Ship it?",
+          title: "Ship",
           url: expect.stringMatching(/\/inbox\?item=/),
         },
         expect.objectContaining({
@@ -174,7 +174,7 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
 
       expect(beforeWait).toEqual([]);
       expect(afterAway).toEqual([
-        expect.objectContaining({ title: "Ship it?" }),
+        expect.objectContaining({ body: "Ship it?" }),
       ]);
       expect(pushes).toEqual(afterAway);
     });
