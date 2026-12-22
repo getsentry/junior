@@ -160,18 +160,45 @@ describe(
       expect(links()).toHaveLength(2);
     });
 
-    it("sends a new link when the account's tokens do not name their scope", async () => {
+    it("continues the Turn with no new link when the account's tokens do not name their scope", async () => {
       issueEvalMcpTokensWithoutScope();
       const fixture = await waitingFixture([FIRST_TS, SECOND_TS]);
       await fixture.approve(links().at(0)!);
       await fixture.drain();
       expect(fixture.slackPosts(FIRST_TS).at(-1)).toBe(DONE);
+      const sent = links().length;
 
-      const connected = await connect(fixture, SECOND_TS);
-      if (connected.status !== "redirect") throw new Error("no link");
-      await fixture.approve(connected.authorizationUrl);
+      await expect(connect(fixture, SECOND_TS)).resolves.toEqual({
+        status: "resumed",
+      });
       await fixture.drain();
 
+      expect(links()).toHaveLength(sent);
+      expect(fixture.slackPosts(SECOND_TS).at(-1)).toBe(DONE);
+    });
+
+    it("keeps the account's tokens when the person leaves the new sign-in unfinished", async () => {
+      requireEvalMcpWriteScope();
+      issueNoEvalMcpRefreshTokens();
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(["allow", "allow", "allow", "allow"]);
+      fixture.model.reply(callBudget, callBudget, callBudget, callBudget, DONE);
+      for (const ts of [FIRST_TS, SECOND_TS]) {
+        await fixture.mention({ text: "Look up the Q3 budget.", ts });
+        await fixture.drain();
+      }
+      await fixture.linkSlackUser();
+      await fixture.approve(links().at(0)!);
+      await fixture.drain();
+
+      const connected = await connect(fixture);
+      expect(connected.status).toBe("redirect");
+      requireEvalMcpWriteScope(false);
+
+      await expect(connect(fixture, SECOND_TS)).resolves.toEqual({
+        status: "resumed",
+      });
+      await fixture.drain();
       expect(fixture.slackPosts(SECOND_TS).at(-1)).toBe(DONE);
     });
 

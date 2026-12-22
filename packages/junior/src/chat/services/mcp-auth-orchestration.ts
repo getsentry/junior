@@ -7,6 +7,7 @@ import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
+  getMcpStoredOAuthCredentials,
   MCP_AUTH_SESSION_TTL_MS,
   patchMcpAuthSession,
 } from "@/chat/mcp/auth-store";
@@ -139,11 +140,15 @@ export function createMcpAuthOrchestration(
       await deleteMcpAuthSession(app, authSessionId);
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
-    const authSession = await getMcpAuthSession(app, authSessionId);
-    const scope = authSession?.authorizationUrl
-      ? (new URL(authSession.authorizationUrl).searchParams.get("scope") ??
-        undefined)
-      : undefined;
+    const [authSession, credentials] = await Promise.all([
+      getMcpAuthSession(app, authSessionId),
+      getMcpStoredOAuthCredentials(app, actorId, provider),
+    ]);
+    const scope =
+      credentials?.tokens && authSession?.authorizationUrl
+        ? (new URL(authSession.authorizationUrl).searchParams.get("scope") ??
+          undefined)
+        : undefined;
     const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))

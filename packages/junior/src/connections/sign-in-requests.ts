@@ -1,4 +1,7 @@
-import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
+import {
+  auth,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -208,6 +211,15 @@ async function isConnected(
   );
 }
 
+function withoutStoredTokens(
+  provider: OAuthClientProvider,
+): OAuthClientProvider {
+  return new Proxy(provider, {
+    get: (target, key: keyof OAuthClientProvider) =>
+      key === "tokens" ? async () => undefined : target[key],
+  });
+}
+
 async function startSignIn(
   app: AppContext,
   wait: WaitingSignIn,
@@ -262,10 +274,12 @@ async function startSignIn(
   });
   const provider = await mcp.authProviderFactory(wait.plugin);
   const serverUrl = wait.plugin.manifest.mcp!.url;
-  await provider?.invalidateCredentials?.("tokens");
   if (
     !provider ||
-    (await auth(provider, { serverUrl, scope: wait.scope })) !== "REDIRECT"
+    (await auth(withoutStoredTokens(provider), {
+      serverUrl,
+      scope: wait.scope,
+    })) !== "REDIRECT"
   ) {
     throw new Error(`${wait.provider} did not start an OAuth sign-in`);
   }

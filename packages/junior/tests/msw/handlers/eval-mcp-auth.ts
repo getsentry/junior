@@ -54,8 +54,8 @@ export function expireEvalMcpAccessToken(): void {
   grant.accessToken = issueToken("access");
 }
 
-export function requireEvalMcpWriteScope(): void {
-  requiresWriteScope = true;
+export function requireEvalMcpWriteScope(required = true): void {
+  requiresWriteScope = required;
 }
 
 export function issueNoEvalMcpRefreshTokens(): void {
