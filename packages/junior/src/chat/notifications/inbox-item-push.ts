@@ -166,22 +166,35 @@ async function deliverPush(
     });
     return;
   }
-  const title = inboxItemHeadline(item);
-  const repeatsTitle = title === cutInboxItemTitle(item.body);
   const question = pushQuestion(item);
   await sendPushNotificationToUser({
     config: args.config,
     db,
     kind: args.kind,
     payload: {
-      body: repeatsTitle ? "" : notificationPreview(item.body),
+      ...pushText(item),
       ...(question ? { question } : undefined),
       tag: item.id,
-      title,
       url: args.url,
     },
     userId,
   });
+}
+
+const LINK_LINE = /^https?:\/\/\S+$/gm;
+
+function pushText(item: InboxItem): { body: string; title: string } {
+  if (item.ask) {
+    const name = item.subjectName ?? item.title;
+    const text = notificationPreview(item.body.replace(LINK_LINE, ""));
+    return {
+      body: [name, text].filter(Boolean).join("\n"),
+      title: item.ask,
+    };
+  }
+  const title = inboxItemHeadline(item);
+  const repeatsTitle = title === cutInboxItemTitle(item.body);
+  return { body: repeatsTitle ? "" : notificationPreview(item.body), title };
 }
 
 function pushQuestion(item: InboxItem): PushNotificationQuestion | undefined {

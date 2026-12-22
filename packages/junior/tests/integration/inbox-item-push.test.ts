@@ -39,6 +39,7 @@ import {
   saveNotificationSchedule,
   savePushToken,
 } from "@/chat/notifications/store";
+import { recordCodeChange } from "@/chat/code/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -462,6 +463,7 @@ describe("inbox item push", () => {
           inboxSubjects: [
             {
               ask: { label: "Review requested" },
+              codeChange: true,
               kind: "change",
               label: "Change",
               owner: TEST_PLUGIN_INBOX_OWNER,
@@ -491,10 +493,20 @@ describe("inbox item push", () => {
       plugin: "reviews",
       show: (itemId) => syncInboxItemPush(patched, itemId),
     });
+    await recordCodeChange(patched.sql.db(), "reviews", {
+      number: 946,
+      openedAt: new Date(),
+      providerId: "1001",
+      repository: { name: "getsentry/junior", providerId: "1" },
+      state: "open",
+      threadIds: [threadId],
+      title: "fix: Load __init__ once",
+      updatedAt: new Date(),
+    });
     const review = {
       askedIdentityIds: [identityId!],
       assigneeIdentityIds: [identityId!],
-      body: "GitHub asks you to review #946.",
+      body: "https://github.com/getsentry/junior/pull/946",
       subject: { id: "1001", kind: "change" },
       waitsOnAssignees: true,
     };
@@ -504,7 +516,13 @@ describe("inbox item push", () => {
       .db()
       .select({ id: juniorInboxItems.id })
       .from(juniorInboxItems);
-    expect(pushes).toEqual([expect.objectContaining({ tag: item!.id })]);
+    expect(pushes).toEqual([
+      expect.objectContaining({
+        body: "getsentry/junior#946 fix: Load __init__ once",
+        tag: item!.id,
+        title: "Review requested",
+      }),
+    ]);
     await items.upsert({
       ...review,
       askedIdentityIds: [],
@@ -518,9 +536,9 @@ describe("inbox item push", () => {
     expect(pushes).toEqual([
       expect.objectContaining({ tag: item!.id }),
       expect.objectContaining({
-        body: "#946 is approved. Merge it.",
+        body: "getsentry/junior#946 fix: Load __init__ once\n#946 is approved. Merge it.",
         tag: item!.id,
-        title: "Review requested · Change",
+        title: "Review requested",
       }),
     ]);
     expect(
@@ -564,7 +582,7 @@ describe("inbox item push", () => {
     expect(pushes.at(-1)).toEqual(
       expect.objectContaining({
         tag: item!.id,
-        title: "Review requested · Change",
+        title: "Review requested",
       }),
     );
     expect(pushes.at(-1)).not.toHaveProperty("close");
