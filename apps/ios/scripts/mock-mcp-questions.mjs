@@ -27,10 +27,12 @@ export function mcpQuestion(question) {
     title: question.title,
     text: request ? request.question : question.body,
     fields: (request?.fields ?? []).map((field) => ({
+      id: field.id,
       label: field.label,
       question: field.description,
-      options: field.options?.map((option) => option.label),
-      answer: answer?.values[field.id]?.join(", "),
+      options: field.options,
+      multiple: field.kind === "multi_choice" || undefined,
+      answers: answer?.values[field.id],
     })),
     note: answer?.other,
     status: question.answer

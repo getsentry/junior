@@ -17,6 +17,8 @@ struct MessageRow: View {
   var blocks: [MarkdownBlock]? = nil
   /// The dashboard URL of the Thread, for "Copy link to message".
   var threadURL: String? = nil
+  /// Sends the answer to one of the message's questions. False when it failed.
+  let answer: @MainActor (MessageQuestion, QuestionAnswer) async -> Bool
 
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
@@ -24,7 +26,9 @@ struct MessageRow: View {
       VStack(alignment: .leading, spacing: 8) {
         header
         if let questions = message.questions, !questions.isEmpty {
-          ForEach(questions, id: \.itemId) { QuestionCard(question: $0) }
+          ForEach(questions, id: \.itemId) { question in
+            QuestionCard(question: question) { await answer(question, $0) }
+          }
         } else if let change = message.questionChange {
           QuestionChangeView(change: change)
         } else if !message.displayText.isEmpty {

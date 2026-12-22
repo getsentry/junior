@@ -10,12 +10,22 @@ public struct MessageQuestion: Decodable, Sendable, Hashable {
     public static let dismissed = Self(rawValue: "dismissed")
   }
 
+  public struct Option: Decodable, Sendable, Hashable {
+    public var label: String
+    public var description: String?
+    public var recommended: Bool?
+  }
+
   public struct Field: Decodable, Sendable, Hashable {
+    public var id: QuestionFieldID
     public var label: String
     public var question: String?
     /// The choices. Absent for a typed answer.
-    public var options: [String]?
-    public var answer: String?
+    public var options: [Option]?
+    /// An answer can pick more than one choice.
+    public var multiple: Bool?
+    /// The picked choices, or the typed answer.
+    public var answers: [String]?
   }
 
   public var itemId: InboxItemID

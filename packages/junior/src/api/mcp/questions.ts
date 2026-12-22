@@ -23,13 +23,31 @@ export const mcpQuestionSchema = z
     fields: z.array(
       z
         .object({
+          id: z
+            .string()
+            .describe("Key of this field in the `values` of an answer."),
           label: z.string(),
           question: z.string().optional(),
           options: z
-            .array(z.string())
+            .array(
+              z
+                .object({
+                  label: z.string(),
+                  description: z.string().optional(),
+                  recommended: z.boolean().optional(),
+                })
+                .strict(),
+            )
             .optional()
             .describe("Choices. Omitted for a typed answer."),
-          answer: z.string().optional(),
+          multiple: z
+            .boolean()
+            .optional()
+            .describe("True when an answer can pick more than one choice."),
+          answers: z
+            .array(z.string())
+            .optional()
+            .describe("The picked choices, or the typed answer."),
         })
         .strict(),
     ),
@@ -153,12 +171,12 @@ function mcpQuestion(
     fields: (request?.fields ?? []).map((field) => {
       const values = answer?.values[field.id];
       return {
+        id: field.id,
         label: field.label,
         ...(field.description ? { question: field.description } : undefined),
-        ...(field.kind === "text"
-          ? undefined
-          : { options: field.options.map((option) => option.label) }),
-        ...(values?.length ? { answer: values.join(", ") } : undefined),
+        ...(field.kind === "text" ? undefined : { options: field.options }),
+        ...(field.kind === "multi_choice" ? { multiple: true } : undefined),
+        ...(values?.length ? { answers: values } : undefined),
       };
     }),
     ...(answer?.other ? { note: answer.other } : undefined),

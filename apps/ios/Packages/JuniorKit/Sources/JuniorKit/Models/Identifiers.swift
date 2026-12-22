@@ -16,6 +16,10 @@ public typealias MessageSeq = Tagged<MessageSeqTag, Int>
 public enum InboxItemIDTag {}
 public typealias InboxItemID = Tagged<InboxItemIDTag, String>
 
+/// A question field's id: its key in the `values` of an answer.
+public enum QuestionFieldIDTag {}
+public typealias QuestionFieldID = Tagged<QuestionFieldIDTag, String>
+
 public enum AutomationIDTag {}
 public typealias AutomationID = Tagged<AutomationIDTag, String>
 

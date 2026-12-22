@@ -106,6 +106,7 @@ public actor DemoServer {
         throw DemoToolError("Inbox item not found.")
       }
       return .object(item)
+    case .actOnInboxItem: throw DemoToolError("The demo cannot answer questions.")
     case .searchAutomations: return searchAutomations(arguments)
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)

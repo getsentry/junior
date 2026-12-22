@@ -429,7 +429,7 @@ function questionText(question: McpQuestion): string {
     ...question.fields.map((field) =>
       [
         field.question ?? field.label,
-        ...(field.options ?? []).map((option) => `- ${option}`),
+        ...(field.options ?? []).map((option) => `- ${option.label}`),
       ].join("\n"),
     ),
   ].join("\n\n");

@@ -173,6 +173,29 @@ final class ThreadModel {
     }
   }
 
+  /// Answer a question from its card. The first answer closes it for
+  /// everyone, so a failure reads the newest messages: the card then shows an
+  /// answer that came first. Returns false when it failed.
+  func answer(_ question: MessageQuestion, with answer: QuestionAnswer, app: AppModel) async -> Bool {
+    do {
+      let item = try await app.call(
+        .actOnInboxItem, answer.arguments(itemId: question.itemId), as: AnsweredItem.self)
+      messages = showing([question.answered(answer, by: item.answeredByName)], in: messages)
+      rebuild()
+      app.didWrite()
+      await refresh(app)
+      return true
+    } catch {
+      if let newest = try? await app.call(
+        .listThreadMessages, ["threadId": id, "limit": 30], as: MessagePage.self)
+      {
+        messages = mergeMessages(messages, newest.messages)
+        rebuild()
+      }
+      return false
+    }
+  }
+
   /// `stopThread`: stop the running Turn and drop waiting messages.
   func stop(_ app: AppModel) async {
     struct Stopped: Decodable, Sendable { var status: String }

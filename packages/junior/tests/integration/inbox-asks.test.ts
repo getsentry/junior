@@ -500,9 +500,13 @@ describe("Inbox asks", { timeout: 120_000 }, () => {
         title: expect.any(String),
         fields: [
           {
+            id: "q1",
             label: "Ship",
             question: "Ship it?",
-            options: ["Ship", "Hold"],
+            options: [
+              { label: "Ship", description: "Ship now.", recommended: true },
+              { label: "Hold", description: "Wait a day." },
+            ],
           },
         ],
         status: "open",
@@ -532,7 +536,7 @@ describe("Inbox asks", { timeout: 120_000 }, () => {
 
       const answered = {
         ...question,
-        fields: [{ ...question.fields[0], answer: "Ship" }],
+        fields: [{ ...question.fields[0], answers: ["Ship"] }],
         status: "answered",
         answeredBy: "Test User",
       };
