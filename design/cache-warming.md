@@ -8,12 +8,11 @@ not for a new write of the full history.
 
 - Each warmup must pay for itself. Junior sends the next warmup only while
   the expected saved cache writes cost more than the warmup.
-- The breakeven uses the measured cost of a warmup, about 1.1 cache reads of
-  the prefix, because a warmup also pays for its output and the request
-  overhead. On Anthropic Opus, a read costs $0.2/MTok, a warmup about
-  $0.22/MTok, and a 5-minute write $5/MTok. So a warmup pays when the chance
-  of a return in the next 280-second interval is at least 0.22/4.8, about
-  4.6%.
+- The breakeven uses the measured cost of a warmup, about one cache read of
+  the prefix: a warmup asks for one output token and writes nothing. On
+  Anthropic Opus, a read and a warmup cost about $0.2/MTok, and a 5-minute
+  write $5/MTok. So a warmup pays when the chance of a return in the next
+  280-second interval is at least 0.2/4.8, about 4.2%.
 - The chance of a return decides when warming stops. No fixed time decides
   it. A fixed warming time of 20, 30, 55, or 90 minutes saves less than this
   rule, and a longer fixed time saves less again.

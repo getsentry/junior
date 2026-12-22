@@ -201,6 +201,7 @@ async function recordGap(
 async function startIdlePeriod(
   app: Pick<
     AppContext,
+    | "apns"
     | "builtSystemPrompts"
     | "catalog"
     | "config"
@@ -351,6 +352,7 @@ async function recordSavings(
 export async function recordModelCall(
   app: Pick<
     AppContext,
+    | "apns"
     | "builtSystemPrompts"
     | "catalog"
     | "config"
@@ -458,6 +460,7 @@ export interface CacheWarmingTurn {
 export async function runCacheWarmup(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "queue"

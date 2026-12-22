@@ -25,9 +25,7 @@ export interface PluginUsers {
   readIdentity(
     identityId: string,
   ): Promise<{ identity: Identity; user?: User } | undefined>;
-  findLinkedIdentityIds(
-    handles: readonly string[],
-  ): Promise<Map<string, string>>;
+  findIdentityIds(handles: readonly string[]): Promise<Map<string, string>>;
 }
 
 export interface HeartbeatHookContext extends PluginContext {

@@ -109,14 +109,16 @@ describe("mid-Turn delivery", { timeout: 60_000 }, () => {
           event.type === "turn_started"
             ? ["turn_started"]
             : event.type === "turn_failed"
-              ? [`turn_failed:${String(event.payload["failureCode"])}`]
+              ? [
+                  `turn_failed:${String(event.payload["failureCode"])}:${String(event.payload["failureReason"])}`,
+                ]
               : event.type === "turn_completed"
                 ? [`turn_completed:${String(event.payload["outcome"])}`]
                 : [],
         ),
       ).toEqual([
         "turn_started",
-        "turn_failed:delivery_failed",
+        "turn_failed:step_failed:reply_refused",
         "turn_started",
         "turn_completed:success",
       ]);

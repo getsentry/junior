@@ -72,7 +72,7 @@ async function allSent(
   return rows.length > 0 && rows.every((row) => row.state === "sent");
 }
 
-async function compatReplyEvents(harness: TurnHarness) {
+async function replyEvents(harness: TurnHarness) {
   return (await harness.events())
     .map((event) => event.data)
     .filter(
@@ -135,11 +135,14 @@ describe("Turn delivery", () => {
 
     const { turnId } = await sendForReply("Three.");
     await harness.runUntilIdle();
-    await expect(compatReplyEvents(harness)).resolves.toEqual([]);
+    await expect(replyEvents(harness)).resolves.toEqual([]);
     await runAfterBackoff();
 
     const assistantMessageId = expect.stringMatching(
       new RegExp(`^${turnId}:assistant:`),
+    );
+    const source = (await harness.events()).find(
+      (event) => event.data.type === "assistant_message",
     );
     const ended = [
       {
@@ -147,6 +150,7 @@ describe("Turn delivery", () => {
         messageId: assistantMessageId,
         role: "assistant",
         text: "Three.",
+        sourceSeq: source!.seq,
         meta: expect.objectContaining({
           source: "slack",
           slackTs: "message-2",
@@ -154,12 +158,12 @@ describe("Turn delivery", () => {
       },
       { type: "turn_completed", turnId, outcome: "success" },
     ];
-    await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
+    await expect(replyEvents(harness)).resolves.toEqual(ended);
     await runAfterBackoff();
     expect(handledDeliveries(queue, turnId)).toBe(1);
     await publishTurnEnded(engineCtx, { threadId, turnId });
     await harness.runUntilIdle();
-    await expect(compatReplyEvents(harness)).resolves.toEqual(ended);
+    await expect(replyEvents(harness)).resolves.toEqual(ended);
     await expect(
       engineCtx.executor
         .db()
@@ -255,7 +259,7 @@ describe("Turn delivery", () => {
 
     await expect(readOutbox(engineCtx, threadId)).resolves.toEqual([]);
     expect(harness.sends()).toEqual([]);
-    await expect(compatReplyEvents(harness)).resolves.toEqual([
+    await expect(replyEvents(harness)).resolves.toEqual([
       expect.objectContaining({ role: "assistant", text: "Three." }),
       { type: "turn_completed", turnId, outcome: "success" },
     ]);
@@ -269,7 +273,7 @@ describe("Turn delivery", () => {
 
     const turn = await harness.turn(turnId);
     expect(turn.state).toBe("failed");
-    await expect(compatReplyEvents(harness)).resolves.toEqual([
+    await expect(replyEvents(harness)).resolves.toEqual([
       expect.objectContaining({
         type: "message",
         messageId: `${turnId}:assistant:failure`,
@@ -277,7 +281,7 @@ describe("Turn delivery", () => {
       {
         type: "turn_failed",
         turnId,
-        failureCode: "model_execution_failed",
+        failureCode: "model_failed",
         failureReason: "invalid_request",
         eventId: turn.failureEventId,
       },
@@ -439,7 +443,7 @@ describe("Turn delivery", () => {
         text: expect.stringContaining("I ran into an internal error"),
       }),
     ]);
-    await expect(compatReplyEvents(harness)).resolves.toEqual([
+    await expect(replyEvents(harness)).resolves.toEqual([
       expect.objectContaining({
         type: "turn_failed",
         failureCode: "delivery_failed",
@@ -566,7 +570,7 @@ describe("Turn delivery", () => {
         destination,
       },
     ]);
-    const ends = (await compatReplyEvents(harness)).flatMap((data) =>
+    const ends = (await replyEvents(harness)).flatMap((data) =>
       data.type === "message" || data.type === "turn_failed"
         ? [data.type === "turn_failed" ? "ended" : data.messageId]
         : [],
@@ -673,7 +677,7 @@ describe("Turn delivery", () => {
         error: "The Turn's end work gave up",
       }),
     ]);
-    await expect(compatReplyEvents(harness)).resolves.toEqual([
+    await expect(replyEvents(harness)).resolves.toEqual([
       expect.objectContaining({
         type: "turn_failed",
         turnId,
@@ -764,7 +768,7 @@ describe("Turn delivery", () => {
       endHandledAt: expect.any(Date),
     });
     expect(harness.sends()).toEqual([{ text: "Three.", destination }]);
-    await expect(compatReplyEvents(harness)).resolves.toContainEqual(
+    await expect(replyEvents(harness)).resolves.toContainEqual(
       expect.objectContaining({ type: "turn_completed", turnId }),
     );
   });

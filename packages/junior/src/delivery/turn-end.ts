@@ -19,10 +19,9 @@ import {
   threadDestinationSchema,
   watchDestinationSchema,
 } from "@/delivery/destination";
-import { compat__undeliveredReplyEvents } from "@/delivery/compat__turn-ended";
+import { undeliveredReplyMessageEvents } from "@/delivery/reply-messages";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
-import { turnFailureLabels } from "@/turn-steps/turn-failure";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { findTurnRequesterSource } from "@/turn-steps/requester";
 import { readTurnThread } from "@/turn-steps/turn-behavior";
@@ -98,7 +97,7 @@ export async function writeTurnEnded(
     blocked,
     replyFailure,
   );
-  const copies = await compat__undeliveredReplyEvents(
+  const copies = await undeliveredReplyMessageEvents(
     { executor, state },
     turn,
     replies,
@@ -164,7 +163,10 @@ function turnEndEvent(
       data: {
         type: "turn_failed",
         turnId: turn.turnId,
-        ...turnFailureLabels(turn),
+        failureCode: turn.failureCode ?? "step_failed",
+        ...(turn.failureReason
+          ? { failureReason: turn.failureReason }
+          : undefined),
         ...(turn.failureEventId && SENTRY_EVENT_ID.test(turn.failureEventId)
           ? { eventId: turn.failureEventId }
           : undefined),

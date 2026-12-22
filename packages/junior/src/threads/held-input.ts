@@ -1,7 +1,36 @@
 import type { ThreadMessage } from "@/chat/state/thread";
+import type { StoredMessageMeta } from "./message-meta";
 
-export const STOPPED_THREAD_SKIP_REASON = "stopped conversation";
+const HELD_INPUT_REASONS = {
+  stop: "stopped conversation",
+  limit: "automated Turn limit",
+} as const;
+
+const LEGACY_HELD_INPUT_REASON = HELD_INPUT_REASONS.stop;
+
+export function heldInputMessageMeta(
+  meta: StoredMessageMeta | undefined,
+  {
+    reason,
+    fromPerson,
+  }: { reason: keyof typeof HELD_INPUT_REASONS; fromPerson: boolean },
+): StoredMessageMeta {
+  const {
+    author: _author,
+    explicitMention: _explicitMention,
+    ...automated
+  } = meta ?? {};
+  return {
+    ...(fromPerson ? meta : automated),
+    replied: false,
+    skippedReason: HELD_INPUT_REASONS[reason],
+    heldInput: true,
+  };
+}
 
 export function isHeldInputMessage(message: ThreadMessage): boolean {
-  return message.meta?.skippedReason === STOPPED_THREAD_SKIP_REASON;
+  return (
+    message.meta?.heldInput === true ||
+    message.meta?.skippedReason === LEGACY_HELD_INPUT_REASON
+  );
 }

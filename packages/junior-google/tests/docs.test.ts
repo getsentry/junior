@@ -524,27 +524,70 @@ describe("Google Docs write tools for Guardian", () => {
     ).toEqual({ target: `Google Doc ${DOC_ID}`, audience: "internal" });
   });
 
-  it("counts a Doc that anyone or an outside person can open as world", async () => {
-    expect((await audience(permissions({ type: "anyone" }))).audience).toBe(
-      "world",
-    );
+  it("says whose Doc it is and who outside the company can open it", async () => {
+    expect(await audience(permissions({ type: "anyone" }))).toEqual({
+      target: `Google Doc ${DOC_ID}, shared with anyone with the link`,
+      audience: "world",
+    });
     expect(
-      (
-        await audience(
-          permissions({ type: "user", emailAddress: "bob@partner.test" }),
-        )
-      ).audience,
-    ).toBe("world");
+      await audience(
+        permissions(
+          { type: "user", role: "owner", emailAddress: REQUESTER },
+          { type: "user", role: "writer", emailAddress: "bob@partner.test" },
+          { type: "user", role: "reader", emailAddress: "eve@partner.test" },
+        ),
+      ),
+    ).toEqual({
+      target: `the organization's own Google Doc ${DOC_ID}, shared with people at partner.test`,
+      audience: "world",
+    });
+    expect(
+      await audience(
+        permissions(
+          { type: "user", role: "writer", emailAddress: REQUESTER },
+          { type: "user", role: "owner", emailAddress: "bob@partner.test" },
+        ),
+      ),
+    ).toEqual({
+      target: `Google Doc ${DOC_ID}, shared with people at partner.test`,
+      audience: "world",
+    });
+    expect(
+      await audience(
+        Response.json({
+          nextPageToken: "page-2",
+          permissions: [{ type: "user", emailAddress: "bob@partner.test" }],
+        }),
+        permissions({ type: "user", role: "owner", emailAddress: REQUESTER }),
+      ),
+    ).toEqual({
+      target: `the organization's own Google Doc ${DOC_ID}, shared with people at partner.test`,
+      audience: "world",
+    });
+    expect(
+      await audience(
+        permissions(
+          ...["a", "b", "c", "d", "e", "f"].map((name) => ({
+            type: "user",
+            emailAddress: `bob@${name}.test`,
+          })),
+        ),
+      ),
+    ).toEqual({
+      target: `Google Doc ${DOC_ID}, shared with people at a.test, people at b.test, people at c.test, people at d.test, people at e.test, others`,
+      audience: "world",
+    });
   });
 
   it("counts a Doc shared with a Google Group as world, even in the company's domain", async () => {
     expect(
-      (
-        await audience(
-          permissions({ type: "group", emailAddress: "team@example.com" }),
-        )
-      ).audience,
-    ).toBe("world");
+      await audience(
+        permissions({ type: "group", emailAddress: "team@example.com" }),
+      ),
+    ).toEqual({
+      target: `Google Doc ${DOC_ID}, shared with the group team@example.com`,
+      audience: "world",
+    });
   });
 
   it("counts a reference that is not a Google file as world", async () => {

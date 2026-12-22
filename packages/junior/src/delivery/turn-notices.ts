@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import * as z from "zod";
+import {
+  threadNoticeKindSchema,
+  type ThreadNoticeKind,
+} from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
@@ -16,15 +20,25 @@ const signInNoticeMessageId = (
 ) =>
   `${turnId}:assistant:sign-in:${link.kind}:${link.provider}:${link.expiresAtMs}`;
 
-export const isNoticeMessageId = (messageId: string) =>
+const legacyIsNoticeMessageId = (messageId: string) =>
   messageId.endsWith(":assistant:failure") ||
   messageId.includes(":assistant:sign-in:");
 
-const noticePayloadSchema = z.object({
-  messageId: z.string().refine(isNoticeMessageId),
-  role: z.literal("assistant"),
-  text: z.string().min(1),
-});
+export const isNoticeMessage = (message: {
+  id: string;
+  noticeKind?: ThreadNoticeKind;
+}) => message.noticeKind !== undefined || legacyIsNoticeMessageId(message.id);
+
+const noticePayloadSchema = z
+  .object({
+    messageId: z.string(),
+    role: z.literal("assistant"),
+    text: z.string().min(1),
+    noticeKind: threadNoticeKindSchema.optional(),
+  })
+  .refine((payload) =>
+    isNoticeMessage({ id: payload.messageId, noticeKind: payload.noticeKind }),
+  );
 
 export async function hasFailureNotice(
   { executor }: Pick<EngineContext, "executor">,
@@ -57,8 +71,9 @@ export async function writeFailureNotice(
     slack: boolean;
   },
 ): Promise<number> {
-  return await writeNotice(ctx, args.threadId, {
+  return await writeNotice(ctx, args, {
     id: failureNoticeMessageId(args.turnId),
+    kind: "failure",
     botName: args.botName,
     text: args.text,
     createdAtMs: args.createdAtMs,
@@ -76,8 +91,9 @@ export async function writeSignInNotice(
     text: string;
   },
 ): Promise<number> {
-  return await writeNotice(ctx, args.threadId, {
+  return await writeNotice(ctx, args, {
     id: signInNoticeMessageId(args.turnId, args.link),
+    kind: "sign_in",
     botName: args.botName,
     text: args.text,
     createdAtMs: Date.now(),
@@ -95,9 +111,10 @@ export function noticeText(
 
 async function writeNotice(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  threadId: string,
+  { threadId, turnId }: { threadId: string; turnId: string },
   notice: {
     id: string;
+    kind: ThreadNoticeKind;
     botName: string;
     text: string;
     createdAtMs: number;
@@ -116,12 +133,14 @@ async function writeNotice(
   await createSqlThreadEventStore(executor, state).append(threadId, [
     {
       idempotencyKey,
+      turnId,
       createdAtMs: message.createdAtMs,
       data: {
         type: "message",
         messageId: message.messageId,
         role: message.role,
         text: message.text,
+        noticeKind: notice.kind,
         ...(message.meta ? { meta: message.meta } : undefined),
       },
     },

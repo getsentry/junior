@@ -23,6 +23,7 @@ description: Prepare release notes from local project context. Use when users as
 | `description`           | Required string. Must be non-empty, under 1024 chars, and contain no angle brackets. Include realistic trigger and anti-trigger language.                |
 | `metadata`              | Optional object. Use only when runtime or UI code reads it.                                                                                              |
 | `metadata.tools`        | Optional space-separated string of at most 6 catalog tool names that the skill calls. `loadSkill` returns their schemas. It grants no tool.             |
+| `metadata.mcp-gateway`  | Optional boolean. `true` serves the skill to other agents. Use only when the skill works without the Sandbox, Threads, and Junior's own tools.           |
 | `compatibility`         | Optional string, maximum 500 chars.                                                                                                                      |
 | `license`               | Optional string.                                                                                                                                         |
 | `allowed-tools`         | Rare optional restriction. Omit by default; use only when the skill must hide otherwise available tools while active.                                    |

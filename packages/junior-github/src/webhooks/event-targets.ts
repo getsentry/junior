@@ -70,6 +70,31 @@ export function gitHubEventAuthor(
   };
 }
 
+export const gitHubOpenerSchema = z.object({
+  id: z.number().optional(),
+  login: z.string().nullish(),
+  type: z.string().optional(),
+});
+
+export function gitHubOpenedBy(
+  opener: z.output<typeof gitHubOpenerSchema> | null | undefined,
+  options: GitHubAuthorOptions,
+): { openedBy?: EventAuthor } {
+  const login = nonBlank(opener?.login);
+  if (!login) return { openedBy: { handle: "ghost" } };
+  const { author, isSelf } = gitHubEventAuthor(
+    {
+      login,
+      sender:
+        opener?.id === undefined
+          ? undefined
+          : { id: opener.id, login, type: opener.type },
+    },
+    options,
+  );
+  return author && !isSelf ? { openedBy: author } : {};
+}
+
 export function nonBlank(value: string | null | undefined): string | undefined {
   return value?.trim() || undefined;
 }

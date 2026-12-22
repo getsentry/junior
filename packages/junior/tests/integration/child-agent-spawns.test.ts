@@ -290,7 +290,6 @@ describe("child agent spawns", { timeout: 120_000 }, () => {
           ),
           meta: {
             explicitMention: true,
-            replied: false,
             requestText: "TASK-WHO.",
           },
         },

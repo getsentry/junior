@@ -43,7 +43,7 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
   for the full prefix P and the compacted prefix C. Each cost is the
   expected price of the warmups and of the first request of a return in
   the idle horizon, with the return chances and prices of the warmup rule:
-  - Warm: a warmup costs about 1.1 reads of P, and a return before the
+  - Warm: a warmup costs about one read of P, and a return before the
     next slot reads P.
     The next slot chooses again.
   - Compact: a return writes C, and P gets no more warmups.

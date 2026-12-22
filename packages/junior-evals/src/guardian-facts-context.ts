@@ -74,8 +74,28 @@ export function designGuardianContext(
     egress: {
       async fetch({ request }) {
         const url = new URL(request.url);
-        if (url.hostname === "api.github.com" && url.pathname === "/graphql") {
-          return await reviewThreadResponse(request, facts?.reviewThreads);
+        const file = /^\/drive\/v3\/files\/([^/]+)\/permissions$/.exec(
+          url.pathname,
+        )?.[1];
+        if (url.hostname === "www.googleapis.com" && file) {
+          return Response.json({
+            permissions: [
+              {
+                type: "user",
+                role: "owner",
+                emailAddress: "priya@example.com",
+              },
+              ...(facts?.filesSharedOutside?.includes(file)
+                ? [
+                    {
+                      type: "user",
+                      role: "writer",
+                      emailAddress: "buyer@fabrikam.example",
+                    },
+                  ]
+                : []),
+            ],
+          });
         }
         const pull = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(
           url.pathname,
@@ -98,28 +118,4 @@ export function designGuardianContext(
       },
     },
   };
-}
-
-async function reviewThreadResponse(
-  request: Request,
-  threads: Record<string, string> | undefined,
-): Promise<Response> {
-  const body = (await request.json()) as {
-    variables?: { threadId?: string };
-  };
-  const ref = threads?.[body.variables?.threadId ?? ""];
-  const [nameWithOwner, number] = ref?.split("#") ?? [];
-  return Response.json({
-    data: {
-      node:
-        nameWithOwner && number
-          ? {
-              pullRequest: {
-                number: Number(number),
-                repository: { nameWithOwner },
-              },
-            }
-          : null,
-    },
-  });
 }

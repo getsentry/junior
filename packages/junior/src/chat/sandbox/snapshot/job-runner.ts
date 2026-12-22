@@ -3,6 +3,7 @@ import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { ingestEvent } from "@/chat/events/ingest";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
@@ -43,12 +44,13 @@ async function publishFinishedEvent(
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  await ingestEvent(app, event, {});
+  await ingestEvent(app, event, { author: SYSTEM_AUTHOR });
 }
 
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"
@@ -93,6 +95,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "plugins"

@@ -6,9 +6,8 @@ valid:
   - 'const data = { type: "turn_started", turnId };'
   - "const data = { type: 'turn_completed', turnId, outcome };"
   - 'if (event.data.type === "turn_failed") return;'
+  - "await claimProviderThread(executor, { conversationId, provider });"
 invalid:
   - 'const data = { type: "message_handled", messageId };'
   - "await appendThreadMessages(store, { conversation, conversationId });"
   - "await commitAcceptedReply({ conversation, conversationId });"
-  - "await claimProviderThread(executor, { conversationId, provider });"
-  - "await startLocationSlackThread(executor, { conversationId, threadTs });"

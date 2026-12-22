@@ -3,6 +3,7 @@ import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
+  scheduleTurnEndedPluginTasks,
   type SendPluginTask,
 } from "@/chat/plugins/task-runner";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
@@ -90,7 +91,7 @@ async function runEndedTurnTasks(
   });
 }
 
-export async function writeThreadTitle(
+async function writeThreadTitle(
   app: Parameters<typeof scheduleThreadTitle>[0],
   threadId: string,
 ): Promise<void> {
@@ -136,6 +137,16 @@ async function runTurnEndTasks(args: {
     (async (message: PluginTaskQueueMessage) => {
       await runTask(args.app, message, threadId, turnId);
     });
+  if (behavior.sessionTasks) {
+    try {
+      await scheduleTurnEndedPluginTasks(args.app, params, send);
+    } catch (error) {
+      logException(error, "conversation.plugin.turn_ended_task.failed", {
+        threadId,
+        turnId,
+      });
+    }
+  }
   if (args.completed && behavior.sessionTasks) {
     try {
       await scheduleSessionCompletedPluginTasks(args.app, params, send);

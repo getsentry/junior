@@ -1,9 +1,6 @@
 import type { ThreadEvent, MessageHistory } from "./history";
-import type {
-  ThreadAuthor,
-  ThreadMessage,
-  ThreadMessageMeta,
-} from "@/chat/state/thread";
+import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadAuthor, ThreadMessageMeta } from "./message-meta";
 
 type MessageEvent = ThreadEvent & {
   data: Extract<
@@ -46,7 +43,12 @@ function missingBaselineError(event: MessageEvent): Error {
   );
 }
 
-const TURN_REPLY_MESSAGE_ID = /^(.+):assistant:(?:\d{1,9}|failure)$/;
+const LEGACY_REPLY_MESSAGE_ID = /^(.+):assistant:(?:\d{1,9}|failure)$/;
+
+function legacyAnsweredTurnId(event: MessageEvent): string | undefined {
+  if (event.data.type !== "message" || event.turnId) return undefined;
+  return LEGACY_REPLY_MESSAGE_ID.exec(event.data.messageId)?.[1];
+}
 
 export function projectThreadMessages(
   history: Pick<MessageHistory, "events" | "historyFromSeq">,
@@ -67,15 +69,13 @@ export function projectThreadMessages(
       continue;
     }
     if (!isMessageEvent(event)) continue;
-    const answeredTurnId =
-      event.data.type === "message"
-        ? TURN_REPLY_MESSAGE_ID.exec(event.data.messageId)?.[1]
-        : undefined;
-    if (answeredTurnId) answeredTurns.add(answeredTurnId);
+    const legacyTurnId = legacyAnsweredTurnId(event);
+    if (legacyTurnId) answeredTurns.add(legacyTurnId);
     const data = event.data;
     const current = byId.get(data.messageId);
 
     if (data.type === "message" || data.type === "message_updated") {
+      const noticeKind = data.noticeKind ?? current?.message.noticeKind;
       const message: ThreadMessage = {
         id: data.messageId,
         role: data.role,
@@ -84,6 +84,7 @@ export function projectThreadMessages(
         ...(data.authorIdentityId
           ? { authorIdentityId: data.authorIdentityId }
           : undefined),
+        ...(noticeKind ? { noticeKind } : undefined),
         ...splitMeta(data.meta),
       };
       if (data.type === "message" && current)

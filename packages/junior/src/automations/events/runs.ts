@@ -18,7 +18,12 @@ import { mapBounded } from "@/fan-out";
 
 export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
-  args: { automation: EventAutomation; dispatchId: string; nowMs: number },
+  args: {
+    automation: EventAutomation;
+    dispatchId: string;
+    fromOutside: boolean;
+    nowMs: number;
+  },
 ): Promise<void> {
   const threadId = getDispatchThreadId({ id: args.dispatchId });
   await db
@@ -30,6 +35,7 @@ export async function recordEventAutomationRunStarted(
       threadId: existingThreadId(threadId),
       costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
+      fromOutside: args.fromOutside,
       status: "running",
     })
     .onConflictDoNothing({ target: juniorAutomationRuns.id });
@@ -38,7 +44,7 @@ export async function recordEventAutomationRunStarted(
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

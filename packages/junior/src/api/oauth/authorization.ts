@@ -1,14 +1,15 @@
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
+import type { AppContext } from "@/app/context-types";
+import { gatewayAgentName } from "@/mcp-gateway/agents";
 import {
   JUNIOR_IOS_CLIENT,
   redirectUriMatches,
   resolveMcpClient,
 } from "./client-metadata";
-import type { OAuthUrls } from "./metadata";
+import { OAUTH_SERVERS, type OAuthUrls } from "./metadata";
 import { renderOAuthPage } from "./page";
 import {
-  API_SCOPE,
   grantScopeValueSchema,
   MCP_ALL_SCOPES,
   parseMcpScopes,
@@ -154,14 +155,20 @@ function invalidClientPage(message: string): Response {
 }
 
 export async function handleOAuthAuthorize(args: {
+  app: Pick<AppContext, "config" | "state">;
   request: Request;
-  state: OAuthState;
   urls: OAuthUrls;
 }): Promise<Response> {
+  const { app, urls } = args;
   const params = new URL(args.request.url).searchParams;
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
-  const client = await resolveMcpClient(args.state, clientId);
+  if (urls.server === "gateway" && !gatewayAgentName(app, clientId)) {
+    return invalidClientPage(
+      `This app is not on the list of allowed agents. Its client ID is "${clientId}".`,
+    );
+  }
+  const client = await resolveMcpClient(app.state, clientId);
   if (!client) {
     return invalidClientPage(
       "The client ID is not a valid client metadata document URL.",
@@ -176,7 +183,7 @@ export async function handleOAuthAuthorize(args: {
   const oauthState = params.get("state") ?? undefined;
   const fail = (error: string, description: string) =>
     authorizationRedirect({
-      issuer: args.urls.issuer,
+      issuer: urls.issuer,
       params: { error, error_description: description },
       redirectUri,
       state: oauthState,
@@ -196,27 +203,24 @@ export async function handleOAuthAuthorize(args: {
   }
   const resource = params.get("resource");
   const requestedScope = params.get("scope")?.trim();
-  if (resource !== args.urls.resource) {
-    return fail(
-      "invalid_target",
-      `The resource must be ${args.urls.resource}.`,
-    );
+  if (resource !== urls.resource) {
+    return fail("invalid_target", `The resource must be ${urls.resource}.`);
+  }
+  if (urls.server === "api" && client.clientId !== JUNIOR_IOS_CLIENT.clientId) {
+    return fail("unauthorized_client", "Only the iOS app can use this API.");
   }
   let scope: string;
-  if (args.urls.server === "api") {
-    if (client.clientId !== JUNIOR_IOS_CLIENT.clientId) {
-      return fail("unauthorized_client", "Only the iOS app can use this API.");
-    }
-    if (requestedScope && requestedScope !== API_SCOPE) {
-      return fail("invalid_scope", `Use the scope ${API_SCOPE}.`);
-    }
-    scope = API_SCOPE;
-  } else {
+  if (urls.server === "mcp") {
     const scopes = parseMcpScopes(requestedScope || MCP_ALL_SCOPES);
     if (!scopes) {
       return fail("invalid_scope", `Use only these scopes: ${MCP_ALL_SCOPES}.`);
     }
     scope = scopes.join(" ");
+  } else {
+    [scope] = OAUTH_SERVERS[urls.server].scopes;
+    if (requestedScope && requestedScope !== scope) {
+      return fail("invalid_scope", `Use the scope ${scope}.`);
+    }
   }
 
   const authorizationId = randomBytes(32).toString("base64url");
@@ -230,7 +234,7 @@ export async function handleOAuthAuthorize(args: {
     scope,
     state: oauthState,
   };
-  await args.state.set(
+  await app.state.set(
     authorizationKey(authorizationId),
     authorization,
     AUTHORIZATION_TTL_MS,
@@ -239,7 +243,7 @@ export async function handleOAuthAuthorize(args: {
     status: 302,
     headers: {
       "cache-control": "no-store",
-      location: args.urls.consent(authorizationId),
+      location: urls.consent(authorizationId),
     },
   });
 }

@@ -44,7 +44,7 @@ describe("Answered inputs", { timeout: 60_000 }, () => {
       ]);
     });
 
-    it("shows the input answered when the Turn fails with a notice", async () => {
+    it("leaves the input unanswered when the Turn fails with a notice", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply({
         text: "",
@@ -58,11 +58,11 @@ describe("Answered inputs", { timeout: 60_000 }, () => {
         expect.stringMatching(/rejected this request as invalid/),
       ]);
       expect(await inputReplied(fixture, fixture.threadId(THREAD_TS))).toEqual([
-        true,
+        undefined,
       ]);
     });
 
-    it("clears a web message's skipped marker once its Turn completes", async () => {
+    it("shows a web message answered once its Turn completes", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply({ text: "hello" });
 

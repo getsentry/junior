@@ -16,6 +16,10 @@ import { reportParentAgentInput } from "./events";
 const payload = juniorThreadEvents.payload;
 const outlineText = sql<string>`coalesce(left(${payload}->>'text', ${THREAD_OUTLINE_TEXT_LENGTH}), '')`;
 
+const legacyAgentInvocationIdSql = sql<
+  string | null
+>`${payload}->'meta'->>'agentInvocationId'`;
+
 export async function readThreadOutline(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   threadId: string,
@@ -31,9 +35,7 @@ export async function readThreadOutline(
   const [rows, replies] = await Promise.all([
     db
       .select({
-        agentInvocationId: sql<
-          string | null
-        >`${payload}->'meta'->>'agentInvocationId'`,
+        agentInvocationId: legacyAgentInvocationIdSql,
         authorIdentityId: sql<
           string | null
         >`coalesce(${payload}->>'authorIdentityId', ${juniorThreadEvents.actorIdentityId})`,

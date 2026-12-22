@@ -184,6 +184,7 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
 async function routeParsedMessage(
   app: Pick<
     AppContext,
+    | "apns"
     | "attachmentStorage"
     | "catalog"
     | "config"
@@ -247,8 +248,17 @@ async function routeParsedMessage(
       : isSubscribed
         ? "subscribed"
         : undefined;
+  const isBot = message.author.isBot === true;
+  const isAuthorTrusted = () =>
+    isTrustedSlackAuthor(app, {
+      isBot,
+      state: args.state,
+      teamId: args.installation.teamId,
+      user: args.event.user,
+    });
   if (!route) {
     await ingestChannelMessage(app, {
+      admit: async () => isBot || (await isAuthorTrusted()),
       author: { kind: "user", userId: message.author.userId },
       event: args.event,
       teamId: args.installation.teamId,
@@ -262,13 +272,6 @@ async function routeParsedMessage(
     text: args.event.text ?? "",
     isExplicitMention: isMention,
   });
-  const isAuthorTrusted = () =>
-    isTrustedSlackAuthor(app, {
-      isBot: message.author.isBot === true,
-      state: args.state,
-      teamId: args.installation.teamId,
-      user: args.event.user,
-    });
   const trusted = await isAuthorTrusted();
   if (!stopDecision && route === "mention" && !trusted) {
     return;

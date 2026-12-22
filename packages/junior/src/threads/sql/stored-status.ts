@@ -56,6 +56,7 @@ export async function setThreadStatus(
   db: JuniorDatabase,
   threadIds: readonly string[],
   write: ThreadStatusWrite,
+  { touch }: { touch?: true } = {},
 ): Promise<void> {
   if (threadIds.length === 0) return;
   const thread = juniorThreads;
@@ -74,7 +75,7 @@ export async function setThreadStatus(
     .where(
       and(
         inArray(thread.threadId, [...threadIds]),
-        sql`${thread.status} is distinct from ${status}`,
+        touch ? undefined : sql`${thread.status} is distinct from ${status}`,
       ),
     );
 }
@@ -82,11 +83,14 @@ export async function setThreadStatus(
 export const recordThreadTurnsChanged: RecordTurnsChanged = async (
   { executor },
   threadId,
+  change,
 ) => {
-  await setThreadStatus(executor.db(), [threadId], {
-    status: "idle",
-    replaces: "needs_input",
-  });
+  await setThreadStatus(
+    executor.db(),
+    [threadId],
+    { status: "idle", replaces: "needs_input" },
+    change?.stepCommitted ? { touch: true } : {},
+  );
 };
 
 function turnsIn(states: TurnState[]) {

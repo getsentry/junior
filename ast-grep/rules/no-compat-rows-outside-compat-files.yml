@@ -1,18 +1,17 @@
-# Core Turns write the visible message copies and `message_handled` that main's
-# readers need only from `compat__*.ts` files, so deleting those files deletes
-# every write once the readers read `junior_turns`. Turn lifecycle events are
-# core's own: `turn_started` when a Turn takes its inputs, and the end event
-# when its delivery settles.
+# The Turn engine and delivery write no rows that only main's readers need:
+# `message_handled`, and Messages through `appendThreadMessages` or
+# `commitAcceptedReply`. Core writes input Messages and `turn_started` when a
+# Turn takes its inputs, and the end event when its delivery settles. Delivery
+# writes reply Messages, the transcript's record of what a person saw, and binds
+# the Slack thread of a sent reply, because routing reads that binding.
 id: no-compat-rows-outside-compat-files
 language: TypeScript
 severity: error
-message: Rows that only main's readers need are written in compat__*.ts files.
+message: The Turn engine and delivery do not write rows that only main's readers need.
 files:
   - packages/junior/src/core/**/*.ts
   - packages/junior/src/turn-steps/**/*.ts
   - packages/junior/src/delivery/**/*.ts
-ignores:
-  - packages/junior/src/**/compat__*.ts
 rule:
   any:
     - all:
@@ -20,5 +19,3 @@ rule:
         - regex: ^["'](message_handled)["']$
     - pattern: appendThreadMessages($$$)
     - pattern: commitAcceptedReply($$$)
-    - pattern: claimProviderThread($$$)
-    - pattern: startLocationSlackThread($$$)

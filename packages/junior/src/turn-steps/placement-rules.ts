@@ -12,7 +12,7 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import { compat__writeHeldInputs } from "./compat__held-input";
+import { writeHeldInputs } from "./held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
 
@@ -155,7 +155,7 @@ export function createTurnPlacementRules(
       if (kept) {
         const host = { executor: context.executor, state: app.state };
         await writeHeldInputNotes(host, threadId, kept);
-        await compat__writeHeldInputs(host, threadId, kept.inputIds);
+        await writeHeldInputs(host, threadId, kept);
       }
       if (resumeAtMs !== undefined) {
         await resumeThreadTree(app, threadId, resumeAtMs);

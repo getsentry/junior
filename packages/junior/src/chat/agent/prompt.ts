@@ -357,6 +357,7 @@ export function promptPlatform(
 export async function assemblePrompt(
   app: Pick<
     AppContext,
+    | "apns"
     | "builtSystemPrompts"
     | "config"
     | "paths"

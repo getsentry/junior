@@ -25,7 +25,7 @@ export interface ProviderTenant {
 export async function readThreadAccessFromSql(
   db: JuniorDatabase,
   threadIds: readonly string[],
-  viewer?: User,
+  viewer?: Pick<User, "id">,
 ): Promise<Map<string, ThreadAccess>> {
   const rows = await readThreadAccessRows(db, threadIds);
   const membershipThreadIds = new Set<string>();

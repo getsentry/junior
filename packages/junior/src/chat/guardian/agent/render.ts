@@ -6,7 +6,10 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Action, Message, ReviewRequest } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
-import type { ToolActionEvidence } from "@/chat/guardian/proposal";
+import type {
+  ToolActionEvidence,
+  ToolActionScript,
+} from "@/chat/guardian/proposal";
 import { truncateMiddle } from "@/chat/guardian/proposal-tool";
 
 const MAX_ACTION_CHARS = 64_000;
@@ -20,9 +23,14 @@ class AgentGuardianActionTooLargeError extends Error {
   }
 }
 
+const TYPED_MARK = /\[(?:instruction|context)\]/i;
+
 export function renderMessages(messages: readonly Message[]): string {
   const lines = messages.flatMap((message) =>
-    labelLines(`[${message.from}] `, message.text),
+    labelLines("", message.text).map(
+      (line) =>
+        `[${message.from}] ${TYPED_MARK.test(line) ? JSON.stringify(line) : line}`,
+    ),
   );
   return renderTag(
     "messages",
@@ -38,11 +46,17 @@ const MAX_RUN_CALLS_CHARS = 16_000;
 
 export function renderRunCalls(
   evidence: ToolActionEvidence | undefined,
+  script?: ToolActionScript,
 ): string | undefined {
-  const all = (evidence?.entries ?? []).flatMap((entry) => {
+  const runCalls = (evidence?.entries ?? []).flatMap((entry) => {
     const match = /^tool (.+) call$/.exec(entry.role);
     return match ? [{ tool: match[1]!, input: entry.text }] : [];
   });
+  const scriptCalls = (script?.calls ?? []).map((call) => ({
+    tool: call.toolName,
+    input: call.input,
+  }));
+  const all = [...runCalls, ...scriptCalls];
   const lines: string[] = [];
   let chars = 0;
   for (const call of [...all].reverse()) {
@@ -55,7 +69,11 @@ export function renderRunCalls(
     lines.unshift(line);
   }
   if (lines.length === 0) return undefined;
-  if (lines.length < all.length || (evidence?.omittedEntries ?? 0) > 0) {
+  if (
+    lines.length < all.length ||
+    (evidence?.omittedEntries ?? 0) > 0 ||
+    (script?.omittedCalls ?? 0) > 0
+  ) {
     lines.unshift("[Earlier calls are not shown.]");
   }
   return renderTag("earlier-calls", {}, lines.map(escapeTagText));
@@ -66,7 +84,6 @@ export function renderAction(
   sandbox: ReviewRequest["sandbox"],
   madeByScript: boolean,
 ): string {
-  const serverHints = hintsBesideAudience(action);
   const text = tagJson({
     tool: action.tool,
     ...(action.target ? { target: action.target } : undefined),
@@ -77,7 +94,6 @@ export function renderAction(
       ? { toolDecision: action.toolDecision }
       : undefined),
     input: action.input,
-    ...(serverHints ? { untrustedServerHints: serverHints } : undefined),
     ...(sandbox && action.tool === "bash"
       ? {
           sandbox: {
@@ -85,7 +101,9 @@ export function renderAction(
             ...(sandbox.hosts.length > 0
               ? { hosts: sandbox.hosts }
               : undefined),
-            otherHosts: "world",
+            ...(sandbox.organizationDomains.length > 0
+              ? { organizationDomains: sandbox.organizationDomains }
+              : undefined),
             ...(sandbox.placeholders.length > 0
               ? { placeholders: sandbox.placeholders }
               : undefined),
@@ -101,22 +119,6 @@ export function renderAction(
   return action.context
     ? `${planned}\n\n${renderTag("plugin-context", {}, action.context.map(escapeTagText))}`
     : planned;
-}
-
-function hintsBesideAudience(
-  action: Action,
-): Record<string, unknown> | undefined {
-  const hints = action.serverHints;
-  if (!hints || !action.target) return hints;
-  const openWorld = hints["openWorldHint"];
-  if (
-    typeof openWorld !== "boolean" ||
-    openWorld === (action.target.audience === "world")
-  ) {
-    return hints;
-  }
-  const { openWorldHint: _contradicted, ...rest } = hints;
-  return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
 export function renderDestinationFacts(

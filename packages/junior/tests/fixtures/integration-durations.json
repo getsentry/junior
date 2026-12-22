@@ -266,7 +266,6 @@
   "tests/integration/preempted-tools.test.ts": 9215,
   "tests/integration/progress-status.test.ts": 34301,
   "tests/integration/prompt-tag-fencing.test.ts": 293,
-  "tests/integration/provider-default-config.test.ts": 4549,
   "tests/integration/pull-request-requester-ids-migration.test.ts": 108,
   "tests/integration/queue-vercel-local.test.ts": 11323,
   "tests/integration/queued-messages.test.ts": 9754,

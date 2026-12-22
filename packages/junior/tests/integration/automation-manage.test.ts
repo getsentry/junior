@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
+import { mockGuardianAllows } from "../fixtures/guardian-model";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import { mswServer } from "../msw/server";
 
@@ -99,6 +100,7 @@ describe("Automation management", { timeout: 60_000 }, () => {
 
   describe("product-features:auto-move-destination", () => {
     it("moves a channel's Automation to the DM that asks, and lists it only there", async () => {
+      const reviews = mockGuardianAllows();
       const fixture = await createEngineFixture();
       let id = "";
       const onIt = (name: string, args: Record<string, unknown> = {}) => ({
@@ -145,6 +147,17 @@ describe("Automation management", { timeout: 60_000 }, () => {
       });
       await fixture.drain();
 
+      expect(
+        reviews.filter(({ action }) => action["tool"] === "updateAutomation"),
+      ).toMatchObject([
+        {
+          action: {
+            target: { audience: "internal" },
+            summary:
+              "Changes where this Automation posts. Its instruction stays the same: Post the agenda.",
+          },
+        },
+      ]);
       const prompts = fixture.model.agentPrompts();
       expect(firstResult(prompts[3])).toMatchObject({
         automation: {

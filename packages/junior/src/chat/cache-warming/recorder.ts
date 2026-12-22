@@ -24,6 +24,7 @@ export interface CacheWarmingRecorder {
 export function createCacheWarmingRecorder(
   app: Pick<
     AppContext,
+    | "apns"
     | "builtSystemPrompts"
     | "catalog"
     | "config"

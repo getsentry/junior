@@ -4,11 +4,17 @@ import { githubPlugin } from "@sentry/junior-github";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { http, HttpResponse } from "msw";
+import { generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
+import {
+  saveNotificationSchedule,
+  savePushToken,
+} from "@/chat/notifications/store";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { juniorInboxItems } from "@/db/schema";
 import {
@@ -39,6 +45,8 @@ import {
 } from "../../fixtures/snoozes";
 import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
+import { patchConfig } from "../../fixtures/config";
+import { mswServer } from "../../msw/server";
 
 const testApp = useAppContext();
 
@@ -293,6 +301,99 @@ describe("Automation alerts", () => {
     });
     expect(await asCreator.todoAlerts()).toEqual(["Daily digest"]);
     expect(await asCreator.badge()).toBe(1);
+  });
+
+  it("pushes each new alert to its creator once, but not an old one", async () => {
+    const { privateKey } = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+    });
+    const app = patchConfig(testApp(), {
+      apns: {
+        keyId: "KEY1234567",
+        privateKey: privateKey.export({
+          format: "pem",
+          type: "pkcs8",
+        }) as string,
+        teamId: "TEAM123456",
+      },
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
+    const creator = await user(app, "creator@example.com");
+    const db = app.sql.db();
+    const token = "ab".repeat(32);
+    await savePushToken(
+      db,
+      creator.id,
+      {
+        kind: "apns",
+        bundleId: "io.sentry.junior",
+        environment: "development",
+        token,
+      },
+      NOW_MS,
+    );
+    await saveNotificationSchedule(
+      db,
+      creator.id,
+      {
+        days: [],
+        end: "18:00",
+        followSlack: false,
+        start: "09:00",
+        workingHoursOnly: false,
+      },
+      NOW_MS,
+    );
+    const pushes: unknown[] = [];
+    mswServer.use(
+      http.post(
+        `https://api.sandbox.push.apple.com/3/device/${token}`,
+        async ({ request }) => {
+          pushes.push(await request.json());
+          return new HttpResponse(null, { status: 200 });
+        },
+      ),
+    );
+    const task = scheduled(creator);
+    await saveScheduledAutomation(app, db, task);
+    const run = (executionId: string, errorMessage?: string) =>
+      recordAutomationExecution(app, task.id, {
+        errorMessage,
+        executionId,
+        nowMs: Date.now(),
+        status: errorMessage ? "failed" : "completed",
+      });
+
+    await run("run-1", "Slack is down.");
+    const [alert] = await alertApi(app, creator).alerts(task.id);
+    await heartbeat(app);
+    await heartbeat(app);
+    expect(pushes).toEqual([
+      expect.objectContaining({
+        aps: expect.objectContaining({
+          alert: {
+            body: "Last run failed: Slack is down.",
+            title: "Daily digest",
+          },
+        }),
+        question: { fieldId: "step", options: ["Run again", "Pause"] },
+        tag: alert!.id,
+      }),
+    ]);
+
+    vi.setSystemTime(NOW_MS + HOUR_MS);
+    await run("run-2");
+    await blockScheduledAutomation(app, db, task.id, "Slack access expired.");
+    await heartbeat(app);
+    expect(pushes).toHaveLength(2);
+    expect(pushes[1]).toMatchObject({ close: [alert!.id] });
+
+    await saveScheduledAutomation(app, db, task);
+    await run("run-3", "Slack is down.");
+    expect(await alertApi(app, creator).alerts(task.id)).toHaveLength(1);
+    vi.setSystemTime(NOW_MS + 3 * HOUR_MS);
+    await heartbeat(app);
+    expect(pushes).toHaveLength(2);
   });
 
   it("runs again or pauses an Automation from its failed-run alert", async () => {

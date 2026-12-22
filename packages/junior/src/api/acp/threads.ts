@@ -1,12 +1,14 @@
+import { isTurnReplyMessage } from "@/threads/turn-replies";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
+import { webActorFromUser } from "@/chat/actor";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
 import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
@@ -237,12 +239,9 @@ export function createAcpThreads(
         types: ["message", "turn_completed", "turn_failed"],
       });
       const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const assistantPrefix = `${turnId}:assistant:`;
       const messages = page.events.flatMap((event) => {
         const data = event.data;
-        return data.type === "message" &&
-          data.role === "assistant" &&
-          data.messageId.startsWith(assistantPrefix)
+        return data.type === "message" && isTurnReplyMessage(event, turnId)
           ? [
               {
                 id: data.messageId,
@@ -266,7 +265,10 @@ export function createAcpThreads(
             status: "completed",
           };
         } else if (data.type === "turn_failed" && data.turnId === turnId) {
-          terminal = { failureCode: data.failureCode, status: "failed" };
+          terminal = {
+            failureCode: turnFailureLabels(data).failureCode,
+            status: "failed",
+          };
         }
       }
       const turnPage: TurnPage = { cursor, messages };

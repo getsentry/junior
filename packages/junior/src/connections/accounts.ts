@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
-import { randomBytes } from "node:crypto";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
@@ -9,9 +8,11 @@ import type {
   StoredTokens,
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
+import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { startOAuthFlow } from "@/chat/oauth-flow";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { hasMcpSignIn, startMcpSignIn } from "./mcp-sign-in";
 
 export interface Connection {
   provider: string;
@@ -36,22 +37,28 @@ export async function readConnectedOAuthTokens(
     : undefined;
 }
 
-function connectablePlugin(
-  app: Pick<AppContext, "catalog">,
-  provider: string,
-): PluginDefinition | undefined {
-  const plugin = app.catalog.getDefinition(provider);
-  return plugin?.manifest.oauth ? plugin : undefined;
+function isConnectable(plugin: PluginDefinition): boolean {
+  return Boolean(plugin.manifest.oauth) || hasMcpSignIn(plugin);
+}
+
+async function hasMcpAccount(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  userId: string,
+  plugin: PluginDefinition,
+): Promise<boolean> {
+  if (!hasMcpSignIn(plugin)) return false;
+  const { name } = plugin.manifest;
+  return Boolean(
+    (await getMcpStoredOAuthCredentials(app, userId, name))?.tokens,
+  );
 }
 
 export async function listConnections(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<Connection[]> {
-  const plugins = app.catalog
-    .getProviders()
-    .filter((plugin) => Boolean(plugin.manifest.oauth));
+  const plugins = app.catalog.getProviders().filter(isConnectable);
   return await mapBounded(plugins, async (plugin) => {
     const tokens = await readConnectedOAuthTokens(
       userId,
@@ -63,7 +70,7 @@ export async function listConnections(
       provider: plugin.manifest.name,
       displayName: plugin.manifest.displayName,
       description: plugin.manifest.description,
-      connected: Boolean(tokens),
+      connected: Boolean(tokens) || (await hasMcpAccount(app, userId, plugin)),
       ...(account
         ? {
             account: {
@@ -80,25 +87,30 @@ export function isConnectableProvider(
   app: Pick<AppContext, "catalog">,
   provider: string,
 ): boolean {
-  return Boolean(connectablePlugin(app, provider));
+  const plugin = app.catalog.getDefinition(provider);
+  return Boolean(plugin && isConnectable(plugin));
 }
 
 export async function startConnection(
-  app: Pick<AppContext, "catalog" | "config" | "state">,
+  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
   actor: WebActor,
 ): Promise<
   { ok: true; authorizationUrl: string } | { ok: false; error: string }
 > {
+  const plugin = app.catalog.getDefinition(provider);
+  if (plugin && hasMcpSignIn(plugin)) {
+    return await startMcpSignIn(app, plugin, actor.userId);
+  }
   let request: OAuthAuthorizationRequest | undefined;
   const result = await startOAuthFlow(app, provider, {
     actorId: actor.userId,
     actor,
     authorization: {
       callback: "gateway",
-      createState: async () => randomBytes(32).toString("hex"),
-      deliver: (next) => {
+      deliver: async (next) => {
         request = next;
+        return "in_context";
       },
     },
   });
