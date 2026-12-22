@@ -30,29 +30,14 @@ extension AppModel {
     case .item(let id):
       requestedDashboardPath = "/inbox?item=\(id)"
     case .answer(let id, let fieldId, let label):
+      var answer = QuestionAnswer()
+      answer[QuestionFieldID(rawValue: fieldId)] = [label]
       do {
-        do {
-          try await submitAnswer(id, fieldId: fieldId, label: label)
-        } catch JuniorAPIError.offline {
-          // The first request after iOS suspended the app can use a connection
-          // that has since closed, and URLSession does not resend a POST.
-          // Junior accepts the same answer twice.
-          try await submitAnswer(id, fieldId: fieldId, label: label)
-        }
+        _ = try await submitAnswer(answer, to: InboxItemID(rawValue: id))
       } catch {
         await Self.notifyAnswerFailed(id)
       }
     }
-  }
-
-  private func submitAnswer(_ id: String, fieldId: String, label: String) async throws {
-    _ = try await call(
-      .actOnInboxItem,
-      [
-        "id": .string(id), "action": "submit",
-        "answer": .object(["values": .object([fieldId: .array([.string(label)])])]),
-      ],
-      as: JSONValue.self)
   }
 
   /// No question text, since a locked device shows no message content.

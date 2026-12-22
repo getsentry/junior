@@ -186,11 +186,11 @@ final class ThreadModel {
   /// answer that came first. Returns false when it failed.
   func answer(_ question: MessageQuestion, with answer: QuestionAnswer, app: AppModel) async -> Bool {
     do {
-      let item = try await app.call(
-        .actOnInboxItem, answer.arguments(itemId: question.itemId), as: AnsweredItem.self)
-      messages = showing([question.answered(answer, by: item.answeredByName)], in: messages)
-      rebuild()
-      app.didWrite()
+      let item = try await app.submitAnswer(answer, to: question.itemId)
+      if let answered = item.form {
+        messages = showing([answered], in: messages)
+        rebuild()
+      }
       await refresh(app)
       return true
     } catch {
