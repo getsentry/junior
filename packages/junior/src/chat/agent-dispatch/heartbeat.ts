@@ -6,7 +6,10 @@ import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unli
 import { syncAutomationAlerts } from "@/automations/alert-items";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
-import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
+import {
+  pushNewAutomationAlerts,
+  runInboxItemPushTimers,
+} from "@/chat/notifications/inbox-item-push";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import {
   createPluginEventPublisher,
@@ -209,6 +212,11 @@ export async function runHeartbeat(args: {
     await syncAutomationAlerts(args.app, args.app.sql.db(), args.nowMs);
   } catch (error) {
     logException(error, "automation_alerts.heartbeat.failed");
+  }
+  try {
+    await pushNewAutomationAlerts(args.app, args.nowMs);
+  } catch (error) {
+    logException(error, "automation_alert_push.heartbeat.failed");
   }
   try {
     await runTimerWatchHeartbeat(args.app, { nowMs: args.nowMs });
