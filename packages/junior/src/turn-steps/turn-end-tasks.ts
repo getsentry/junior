@@ -26,7 +26,7 @@ import {
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootThreadId, requesterLogContext } from "./step-telemetry";
+import { findRootThreadId, requesterLogContext } from "./turn-log-context";
 import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 

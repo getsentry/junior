@@ -1,9 +1,5 @@
-import type { Source } from "@sentry/junior-plugin-api";
-import * as Sentry from "@/chat/sentry";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
-import { actorLogContext } from "@/chat/credentials/context";
-import { eq } from "drizzle-orm";
 import {
   getCurrentThreadPrivacy,
   resolveThreadPrivacy,
@@ -16,7 +12,6 @@ import {
   logWarn,
   serializeGenAiAttribute,
   setSpanAttributes,
-  withLogContext,
   withSpan,
   type LogContext,
 } from "@/chat/logging";
@@ -41,15 +36,17 @@ import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
-import { isTopLevel } from "@/threads/kind-behavior";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
-import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-telemetry";
-import { findTurnRequester, type TurnRequester } from "./requester";
+import { findTurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
+import {
+  findRootThreadId,
+  findTurnEventTypes,
+  requesterLogContext,
+} from "./turn-log-context";
 import { logTurnStarted } from "./turn-logs";
 
 const SECTION_SPANS: Record<StepSection, string> = {
@@ -77,82 +74,6 @@ export async function recordWakeOutcome(
   const workerOutcome = stopped ? "stopped" : WORKER_OUTCOMES[outcome];
   setSpanAttributes({ "app.worker.outcome": workerOutcome });
   return workerOutcome;
-}
-
-export function inThreadLogContext<
-  M extends { threadId: string },
-  A extends unknown[],
->(
-  handler: (message: M, ...args: A) => Promise<void>,
-): (message: M, ...args: A) => Promise<void> {
-  return (message, ...args) =>
-    withLogContext({ threadId: message.threadId }, () => {
-      Sentry.getCurrentScope().setConversationId(message.threadId);
-      return handler(message, ...args);
-    });
-}
-
-export function requesterLogContext(
-  found: TurnRequester | undefined,
-): LogContext {
-  const source = found?.requester.source;
-  const kind = source?.kind;
-  return {
-    platform:
-      kind === "slack" || kind === "web" || kind === "local" ? kind : undefined,
-    ...slackThreadLogContext(source),
-    ...(found
-      ? actorLogContext(found.requester.payload.actor, found.credentialContext)
-      : undefined),
-  };
-}
-
-function slackThreadLogContext(source: Source | undefined): LogContext {
-  if (source?.kind !== "slack") {
-    return {};
-  }
-  const threadTs = source.threadTs ?? source.messageTs;
-  return {
-    destinationName: source.channelId,
-    ...(threadTs
-      ? { messageThreadId: `slack:${source.channelId}:${threadTs}` }
-      : undefined),
-  };
-}
-
-export async function findRootThreadId(
-  executor: EngineContext["executor"],
-  threadId: string,
-): Promise<string | undefined> {
-  const [row] = await executor
-    .db()
-    .select({
-      rootThreadId: juniorThreads.rootThreadId,
-      parentThreadId: juniorThreads.parentThreadId,
-    })
-    .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, threadId));
-  return (
-    row?.rootThreadId ??
-    (!row || isTopLevel({ parentThreadId: row.parentThreadId ?? undefined })
-      ? threadId
-      : undefined)
-  );
-}
-
-export async function findTurnEventTypes(
-  executor: EngineContext["executor"],
-  turnId: string,
-): Promise<string[]> {
-  const rows = await executor
-    .db()
-    .select({ source: juniorTurnInbox.source })
-    .from(juniorTurnInbox)
-    .where(eq(juniorTurnInbox.turnId, turnId));
-  return rows.flatMap((row) => {
-    const source = inputSource(row.source);
-    return source.kind === "event" ? [source.eventType] : [];
-  });
 }
 
 const FAILED_RUN_REPORTS = new Set<FailureReport["kind"]>([

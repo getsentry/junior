@@ -12,7 +12,8 @@ import type { ModelClient, SendModelRequest } from "@/core/model/client";
 import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { findTurnRequesterSource } from "./requester";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
+import { turnPromptPlatform } from "./turn-prompt-platform";
 
 export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;
 
