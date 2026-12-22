@@ -18,6 +18,8 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
+import { reloadWidgets } from "@/chat/notifications/widget-push";
+import { juniorIdentities } from "@/db/schema/identities";
 import { threadCostOf } from "./run-cost";
 import { microUsdToUsd } from "@/db/micro-usd";
 import { fallbackShortTitle } from "@/chat/services/short-title";
@@ -167,7 +169,7 @@ export async function refreshAutomationLastRun(
 }
 
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   automationId: string,
   options: {
     threadId?: string;
@@ -184,8 +186,9 @@ export async function recordAutomationExecution(
     errorMessage: options.errorMessage ?? null,
     status,
   };
+  let creatorUserId: string | null | undefined;
   try {
-    await app.sql.db().transaction(async (tx) => {
+    creatorUserId = await app.sql.db().transaction(async (tx) => {
       await tx
         .insert(juniorAutomationRuns)
         .values({
@@ -214,6 +217,16 @@ export async function recordAutomationExecution(
           ]),
         });
       await refreshAutomationLastRun(app, tx, automationId);
+      const [creator] = await tx
+        .select({ userId: juniorIdentities.userId })
+        .from(juniorAutomations)
+        .innerJoin(
+          juniorIdentities,
+          eq(juniorIdentities.id, juniorAutomations.creatorIdentityId),
+        )
+        .where(eq(juniorAutomations.id, automationId))
+        .limit(1);
+      return creator?.userId;
     });
   } catch (error) {
     logWarn("task.execution.stat_failed", {
@@ -222,7 +235,9 @@ export async function recordAutomationExecution(
       "app.task.execution.status": status,
       "app.task.execution.task_id": automationId,
     });
+    return;
   }
+  if (creatorUserId) await reloadWidgets(app, [creatorUserId]);
 }
 
 export async function readAutomationExecutionSummaries(
