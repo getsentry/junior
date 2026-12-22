@@ -12,7 +12,7 @@ import {
   steeredInputNamesAuthor,
 } from "@/threads/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";

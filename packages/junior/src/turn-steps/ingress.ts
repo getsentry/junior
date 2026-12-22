@@ -20,7 +20,7 @@ import {
   readParentMessage,
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { assertThreadTakesDestination } from "@/threads/destination-rule";
 import { ownsWholeChannel } from "@/threads/sql/bindings";

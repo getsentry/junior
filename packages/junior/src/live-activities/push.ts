@@ -12,10 +12,8 @@ import { logInfo, runBestEffort } from "@/chat/logging";
 import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import { hasOpenQuestion } from "@/inbox/waiting";
-import {
-  threadStatusColumn,
-  type StoredThreadStatus,
-} from "@/threads/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/store";
 import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { threadWorkOpen } from "@/threads/sql/status";
