@@ -166,15 +166,19 @@ async function deliverPush(
     });
     return;
   }
-  const title = inboxItemHeadline(item);
-  const repeatsTitle = title === cutInboxItemTitle(item.body);
+  const headline = inboxItemHeadline(item);
+  const title =
+    headline === cutInboxItemTitle(item.body)
+      ? (inboxItemQuestion(item.request)?.fields[0]?.label ??
+        app.config.bot.name)
+      : headline;
   const question = pushQuestion(item);
   await sendPushNotificationToUser({
     config: args.config,
     db,
     kind: args.kind,
     payload: {
-      body: repeatsTitle ? "" : notificationPreview(item.body),
+      body: notificationPreview(item.body),
       ...(question ? { question } : undefined),
       tag: item.id,
       title,

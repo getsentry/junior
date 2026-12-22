@@ -307,18 +307,18 @@ describe("inbox item push", () => {
       questions: ask("Roll back the deploy?"),
     });
     expect(pushes[1]).toMatchObject({
-      body: "",
+      body: "Roll back the deploy?",
       tag: single.item.id,
-      title: "Roll back the deploy?",
+      title: "Decision",
     });
     const long = `Roll back the deploy? ${"It failed its canary checks. ".repeat(10)}`;
     const longAsk = await execute(tools.add, {
       questions: ask(long.trim()),
     });
     expect(pushes[2]).toMatchObject({
-      body: "",
+      body: expect.stringMatching(/^Roll back the deploy\? .{150,}…$/),
       tag: longAsk.item.id,
-      title: expect.stringMatching(/…$/),
+      title: "Decision",
     });
 
     await execute(tools.update, {
@@ -406,7 +406,7 @@ describe("inbox item push", () => {
     expect(apple).toHaveLength(1);
     expect(apple[0]!.body).toEqual({
       aps: {
-        alert: { body: "", title: "Roll back the deploy?" },
+        alert: { body: "Roll back the deploy?", title: "Decision" },
         "mutable-content": 1,
         sound: "default",
       },
@@ -778,9 +778,9 @@ describe("inbox item push", () => {
       trustedSummary: "Pull request merged.",
     };
     const wakePush = (id: string) => ({
-      body: "",
+      body: "Review acme entry",
       tag: id,
-      title: "Review acme entry",
+      title: "Decision",
       url: `https://junior.example.com/inbox?item=${id}`,
     });
     const wakeDelivery = async (id: string) =>
