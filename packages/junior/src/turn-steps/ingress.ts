@@ -617,6 +617,7 @@ async function coreInput(
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessage,
+      // TODO: Stop writing this in the release after nothing reads it. Older code throws without it.
       ...(facts.compat__slackText !== undefined
         ? { compat__slackText: facts.compat__slackText }
         : undefined),
