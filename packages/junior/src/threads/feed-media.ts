@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import {
   THREAD_FEED_MEDIA_LIMIT,
   type ThreadFeedMedia,
@@ -22,6 +22,7 @@ export function feedMediaSql(
       and(
         eq(juniorAttachments.threadId, juniorThreads.threadId),
         isFileAttachment,
+        isNotNull(juniorAttachments.storageKey),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     )

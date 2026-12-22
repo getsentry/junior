@@ -44,6 +44,19 @@ describe("url Attachments", () => {
         nowMs,
         storage,
       });
+      await storeAttachment({
+        threadId,
+        db: testApp().sql,
+        file: {
+          bytes: 5,
+          deferred: true,
+          filename: "unopened.png",
+          mimeType: "image/png",
+          source: { id: "F0UNOPENED", provider: "slack" },
+        },
+        nowMs: nowMs + 1,
+        storage,
+      });
       await testApp().stores.events.append(threadId, [
         {
           createdAtMs: nowMs,

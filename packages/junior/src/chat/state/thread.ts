@@ -21,22 +21,11 @@ export interface ThreadProcessingState {
   lastCompletedAtMs?: number | undefined;
 }
 
-export interface ThreadVisionSummary {
-  analyzedAtMs: number;
-  summary: string;
-}
-
-export interface ThreadVisionState {
-  backfillCompletedAtMs?: number | undefined;
-  byFileId: Record<string, ThreadVisionSummary>;
-}
-
 export interface ThreadState {
   historyFromSeq?: number | undefined;
   messages: ThreadMessage[];
   processing: ThreadProcessingState;
   schemaVersion: 1;
-  vision: ThreadVisionState;
 }
 
 function defaultThreadState(): ThreadState {
@@ -44,20 +33,12 @@ function defaultThreadState(): ThreadState {
     schemaVersion: 1,
     messages: [],
     processing: {},
-    vision: {
-      byFileId: {},
-    },
   };
 }
 
 const nonEmptyString = z.string().refine((value) => value.trim().length > 0);
 const optionalString = nonEmptyString.optional().catch(undefined);
 const optionalNumber = z.number().optional().catch(undefined);
-
-const visionSummarySchema = z.object({
-  summary: nonEmptyString,
-  analyzedAtMs: z.number().refine((value) => value !== 0),
-});
 
 const storedThreadStateSchema = z.object({
   conversation: z
@@ -68,14 +49,8 @@ const storedThreadStateSchema = z.object({
           lastCompletedAtMs: optionalNumber,
         })
         .catch(() => ({})),
-      vision: z
-        .object({
-          backfillCompletedAtMs: optionalNumber,
-          byFileId: z.record(z.string(), z.unknown()).catch(() => ({})),
-        })
-        .catch(() => ({ byFileId: {} })),
     })
-    .catch(() => ({ processing: {}, vision: { byFileId: {} } })),
+    .catch(() => ({ processing: {} })),
 });
 
 export function coerceThreadState(value: unknown): ThreadState {
@@ -84,23 +59,10 @@ export function coerceThreadState(value: unknown): ThreadState {
     return defaultThreadState();
   }
 
-  const { processing, vision } = parsed.data.conversation;
-  const byFileId: Record<string, ThreadVisionSummary> = {};
-  for (const [fileId, entry] of Object.entries(vision.byFileId)) {
-    if (fileId.trim().length === 0) continue;
-    const summary = visionSummarySchema.safeParse(entry);
-    if (!summary.success) continue;
-    byFileId[fileId] = summary.data;
-  }
-
   return {
     schemaVersion: 1,
     messages: [],
-    processing,
-    vision: {
-      backfillCompletedAtMs: vision.backfillCompletedAtMs,
-      byFileId,
-    },
+    processing: parsed.data.conversation.processing,
   };
 }
 
