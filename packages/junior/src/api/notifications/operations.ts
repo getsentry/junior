@@ -4,8 +4,9 @@ import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logInfo } from "@/chat/logging";
 import { isPausedBySlack } from "@/chat/notifications/slack";
 import {
+  deletePushDevice,
   deletePushToken,
-  listPushTokens,
+  listPushDevices,
   readNotificationSchedule,
   saveNotificationSchedule,
   savePushToken,
@@ -27,6 +28,7 @@ import {
   apnsTokenDeleteBodySchema,
   notificationScheduleSchema,
   notificationSettingsSchema,
+  pushDeviceParamsSchema,
   pushSubscriptionBodySchema,
   pushSubscriptionDeleteBodySchema,
   testNotificationResponseSchema,
@@ -42,13 +44,13 @@ async function readSettings(
   const schedule = await readNotificationSchedule(db, userId);
   const [{ source, timezone }, devices, slackPausedNow] = await Promise.all([
     resolveNotificationTimezone(app, { db, nowMs, schedule, userId }),
-    listPushTokens(db, userId, ["web"]),
+    listPushDevices(db, userId),
     isPausedBySlack(app, db, userId, nowMs),
   ]);
   const config = readWebPushConfig(app);
   return {
     ...(config ? { publicKey: config.publicKey } : undefined),
-    deviceCount: devices.length,
+    devices,
     schedule,
     slackPausedNow,
     timezone,
@@ -59,7 +61,7 @@ async function readSettings(
 export const getNotificationSettingsOperation = defineOperation({
   name: "getNotificationSettings",
   description:
-    "Read your push notification settings: your notification hours, their timezone, and how many browsers get them.",
+    "Read your push notification settings: your notification hours, their timezone, and the browsers and iOS devices that get them.",
   input: z.object({}),
   output: notificationSettingsSchema,
   annotations: readAnnotations,
@@ -167,6 +169,21 @@ export const deleteApnsTokenOperation = defineOperation({
   api: { method: "DELETE", path: "/api/notifications/apns-tokens" },
 });
 
+export const deletePushDeviceOperation = defineOperation({
+  name: "deletePushDevice",
+  description:
+    "Stop sending your push notifications to one of your browsers or iOS devices.",
+  input: pushDeviceParamsSchema,
+  output: notificationSettingsSchema,
+  annotations: { ...writeAnnotations, destructiveHint: true },
+  run: async (viewer, { id }, { app }) => {
+    await deletePushDevice(app.sql.db(), viewer.id, id);
+    logInfo("notification.subscription.deleted");
+    return await readSettings(app, viewer.id);
+  },
+  api: { method: "DELETE", path: "/api/notifications/devices/:id" },
+});
+
 export const sendTestNotificationOperation = defineOperation({
   name: "sendTestNotification",
   description: "Send a test push notification to each of your browsers.",
@@ -200,5 +217,6 @@ export const notificationOperations: readonly SignedInOperation[] = [
   deletePushSubscriptionOperation,
   saveApnsTokenOperation,
   deleteApnsTokenOperation,
+  deletePushDeviceOperation,
   sendTestNotificationOperation,
 ];

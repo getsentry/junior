@@ -16,6 +16,19 @@ const notificationTimezoneSourceSchema = z.enum([
   "default",
 ]);
 
+export const pushDeviceSchema = z
+  .object({
+    addedAt: z.string(),
+    endpoint: z.string().optional(),
+    id: z.string().min(1),
+    kind: z.enum(["web", "apns"]),
+  })
+  .strict();
+
+export type PushDevice = z.output<typeof pushDeviceSchema>;
+
+export const pushDeviceParamsSchema = pushDeviceSchema.pick({ id: true });
+
 export const notificationSettingsSchema = z
   .object({
     publicKey: z.string().min(1).optional(),
@@ -23,7 +36,7 @@ export const notificationSettingsSchema = z
     timezone: z.string().min(1),
     timezoneSource: notificationTimezoneSourceSchema,
     slackPausedNow: z.boolean().optional(),
-    deviceCount: z.number().int().nonnegative(),
+    devices: z.array(pushDeviceSchema),
   })
   .strict();
 

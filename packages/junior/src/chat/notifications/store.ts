@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorPushTokens, juniorUsers } from "@/db/schema";
 import type { PUSH_TOKEN_KINDS } from "@/db/schema/push-tokens";
@@ -12,6 +12,15 @@ import {
 export type ApnsEnvironment = "development" | "production";
 
 export type PushTokenKind = (typeof PUSH_TOKEN_KINDS)[number];
+
+export const NOTIFICATION_TOKEN_KINDS = ["web", "apns"] as const;
+
+export interface PushDevice {
+  addedAt: string;
+  endpoint?: string;
+  id: string;
+  kind: (typeof NOTIFICATION_TOKEN_KINDS)[number];
+}
 
 export type PushTokenInput =
   | { kind: "web"; endpoint: string; keys: { auth: string; p256dh: string } }
@@ -125,6 +134,48 @@ export async function deletePushToken(
         eq(juniorPushTokens.userId, userId),
         eq(juniorPushTokens.kind, token.kind),
         eq(juniorPushTokens.address, token.address),
+      ),
+    );
+}
+
+export async function listPushDevices(
+  db: JuniorDatabase,
+  userId: string,
+): Promise<PushDevice[]> {
+  const rows = await db
+    .select({
+      address: juniorPushTokens.address,
+      createdAt: juniorPushTokens.createdAt,
+      id: juniorPushTokens.id,
+      kind: juniorPushTokens.kind,
+    })
+    .from(juniorPushTokens)
+    .where(
+      and(
+        eq(juniorPushTokens.userId, userId),
+        inArray(juniorPushTokens.kind, [...NOTIFICATION_TOKEN_KINDS]),
+      ),
+    )
+    .orderBy(asc(juniorPushTokens.createdAt), asc(juniorPushTokens.id));
+  return rows.flatMap<PushDevice>(({ address, createdAt, id, kind }) => {
+    const addedAt = createdAt.toISOString();
+    if (kind === "web") return [{ addedAt, endpoint: address, id, kind }];
+    return kind === "apns" ? [{ addedAt, id, kind }] : [];
+  });
+}
+
+export async function deletePushDevice(
+  db: JuniorDatabase,
+  userId: string,
+  id: string,
+): Promise<void> {
+  await db
+    .delete(juniorPushTokens)
+    .where(
+      and(
+        eq(juniorPushTokens.userId, userId),
+        eq(juniorPushTokens.id, id),
+        inArray(juniorPushTokens.kind, [...NOTIFICATION_TOKEN_KINDS]),
       ),
     );
 }

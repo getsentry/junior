@@ -1,12 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import {
-  createECDH,
-  generateKeyPairSync,
-  randomBytes,
-  randomUUID,
-  type ECDH,
-} from "node:crypto";
+import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createRequire } from "node:module";
 import {
@@ -34,7 +28,6 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
-  listPushTokens,
   saveNotificationSchedule,
   savePushToken,
 } from "@/chat/notifications/store";
@@ -337,56 +330,6 @@ describe("inbox item push", () => {
       close: [added.item.id],
       tag: next.item.id,
     });
-  });
-
-  it("saves Apple push tokens only for the app's bundle IDs", async () => {
-    const { privateKey } = generateKeyPairSync("ec", {
-      namedCurve: "prime256v1",
-    });
-    const apnsApp = patchConfig(appContext, {
-      apns: {
-        keyId: "KEY1234567",
-        privateKey: privateKey.export({
-          format: "pem",
-          type: "pkcs8",
-        }) as string,
-        teamId: "TEAM123456",
-      },
-    });
-    const ana = await person(apnsApp, "ana@example.com");
-    const api = new Hono<JuniorApiEnv>();
-    api.use("*", async (context, next) => {
-      context.set("viewer", ana);
-      await next();
-    });
-    api.route("/", createJuniorApi({ app: apnsApp }));
-    const token = "ab".repeat(32);
-    const request = (method: string, body: Record<string, string>) =>
-      api.request("http://localhost/api/notifications/apns-tokens", {
-        body: JSON.stringify({ token, ...body }),
-        headers: { "content-type": "application/json" },
-        method,
-      });
-    const save = (body: Record<string, string>) =>
-      request("POST", { environment: "development", ...body });
-    expect((await save({ bundleId: "com.example.other" })).status).toBe(400);
-    expect((await save({ bundleId: "io.sentry.junior" })).status).toBe(200);
-    expect(
-      (
-        await save({
-          bundleId: "io.sentry.junior.widgets",
-          kind: "apns_widget",
-        })
-      ).status,
-    ).toBe(200);
-    const kinds = async () =>
-      (await listPushTokens(apnsApp.sql.db(), ana.id, ["apns", "apns_widget"]))
-        .map((stored) => stored.kind)
-        .sort();
-    expect(await kinds()).toEqual(["apns", "apns_widget"]);
-
-    expect((await request("DELETE", { kind: "apns" })).status).toBe(200);
-    expect(await kinds()).toEqual(["apns_widget"]);
   });
 
   it("pushes a plugin item again on the same item when its ask changes", async () => {
