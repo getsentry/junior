@@ -8,19 +8,32 @@ import { eq } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
+import {
+  clearInboxItemDeliveries,
+  recordRepeatInboxItemPush,
+} from "@/inbox/deliveries";
 import {
   closeReadReplyNotice,
   closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
 } from "@/inbox/reply-notice";
+import { isInboxItemOpen } from "@/inbox/store";
 import { isThreadWaitingOnUser } from "@/inbox/waiting";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
+import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
+import { readThreadTitle } from "./thread-title";
+import {
+  readPushConfig,
+  sendPushNotificationToUser,
+  type PushNotificationPayload,
+} from "./push";
 
 async function readTurnReply(
   app: Pick<AppContext, "stores">,
@@ -61,10 +74,14 @@ async function starterUserId(
 
 type SkipReason =
   | "has_location"
+  | "no_dashboard"
   | "no_reply"
   | "no_user"
+  | "not_configured"
+  | "outside_hours"
   | "provider_event"
   | "read"
+  | "slack_paused"
   | "waiting";
 
 function skip(reason: SkipReason): void {
@@ -78,7 +95,10 @@ function skip(reason: SkipReason): void {
 }
 
 async function notifyReply(
-  app: Pick<AppContext, "plugins" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
+  >,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -113,25 +133,70 @@ async function notifyReply(
     return skip("waiting");
   }
 
-  await upsertReplyNotice(app, db, {
-    body: notificationPreview(reply.text) || "New reply",
+  const title =
+    (await readThreadTitle(db, run.threadId)) ?? app.config.bot.name;
+  const body = notificationPreview(reply.text) || "New reply";
+  const itemId = await upsertReplyNotice(app, db, {
+    body,
     threadId: run.threadId,
     nowMs: Date.now(),
     starterUserId: userId,
     turnId: run.runId,
+  });
+
+  const config = readPushConfig(app);
+  if (!config) return skip("not_configured");
+  const url = getDashboardThreadLink(app, run.threadId);
+  if (!url) return skip("no_dashboard");
+  const nowMs = Date.now();
+  const pause = await readNotificationPause(app, db, userId, nowMs);
+  await recordRepeatInboxItemPush(db, {
+    event: "reply",
+    itemId,
+    nowMs,
+    skipReason: pause,
+    userId,
+  });
+  if (pause) return skip(pause);
+  if (!(await isInboxItemOpen(db, itemId))) {
+    await clearInboxItemDeliveries(db, [itemId], Date.now());
+    return skip("read");
+  }
+
+  const payload: PushNotificationPayload = { body, tag: itemId, title, url };
+  const result = await sendPushNotificationToUser({
+    config,
+    db,
+    kind: "reply",
+    payload,
+    userId,
+  });
+  const replyLagMs = Date.now() - run.completedAtMs;
+  setSpanAttributes({
+    "app.notification.outcome": "sent",
+    "app.notification.devices": result.devices,
+    "app.notification.delivered": result.delivered,
+    "app.notification.failed": result.failed,
+    "app.notification.removed": result.removed,
+    ...(replyLagMs >= 0
+      ? { "app.notification.reply_lag_ms": Math.round(replyLagMs) }
+      : undefined),
   });
 }
 
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 export function notificationsTaskRegistration(
-  app: Pick<AppContext, "plugins" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
+  >,
 ): PluginRegistration {
   return {
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
-      description: "Inbox notices for dashboard replies",
+      description: "Push notifications for dashboard replies",
     },
     tasks: {
       notifyReply: {

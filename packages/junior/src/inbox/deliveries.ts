@@ -136,9 +136,10 @@ export async function recordInboxItemSlackCard(
   return new Map(rows.map((row) => [row.userId, row.createdAt.getTime()]));
 }
 
-export async function recordInboxItemWakePush(
+export async function recordRepeatInboxItemPush(
   db: JuniorDatabase,
   input: {
+    event: "reply" | "wake";
     itemId: string;
     nowMs: number;
     skipReason: InboxItemDeliverySkipReason | undefined;
@@ -155,7 +156,7 @@ export async function recordInboxItemWakePush(
     ...result,
     channel: "push",
     createdAt: now,
-    event: "wake",
+    event: input.event,
     itemId: input.itemId,
     userId: input.userId,
   });

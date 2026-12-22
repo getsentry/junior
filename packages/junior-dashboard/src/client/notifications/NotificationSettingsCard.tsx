@@ -82,8 +82,8 @@ export function NotificationSettingsCard() {
         title="Push notifications"
       />
       <p className="mt-2 mb-0 text-sm text-dashboard-text-muted">
-        Get a notification when {getDashboardAgentName()} needs you, such as to
-        answer a question or review a pull request.
+        Get a notification when {getDashboardAgentName()} replies to a thread
+        you started here. Slack threads keep using Slack notifications.
       </p>
       {settingsQuery.isPending ? (
         <NotificationSettingsSkeleton />
@@ -398,7 +398,7 @@ function ScheduleForm({ settings }: { settings: NotificationSettings }) {
       <p className="mt-4 mb-0 text-sm text-dashboard-text-muted">
         {openNow
           ? "Notifications are on right now."
-          : "Notifications are paused right now. Your Inbox still updates."}
+          : "Notifications are paused right now. Replies still show here."}
       </p>
       <div className="mt-5 flex items-center gap-3">
         <Button

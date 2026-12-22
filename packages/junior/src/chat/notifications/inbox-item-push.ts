@@ -12,7 +12,7 @@ import {
   clearInboxItemDeliveries,
   listInboxItemPushUserIds,
   recordInboxItemSlackCard,
-  recordInboxItemWakePush,
+  recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
 } from "@/inbox/deliveries";
 import { inboxItemQuestion } from "@/inbox/request";
@@ -353,7 +353,10 @@ export async function pushInboxSnoozeWakes(
               item,
               kind: "wake",
               record: async (input) => {
-                await recordInboxItemWakePush(db, input);
+                await recordRepeatInboxItemPush(db, {
+                  ...input,
+                  event: "wake",
+                });
                 return true;
               },
               url,

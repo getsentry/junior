@@ -121,7 +121,7 @@ export function usePushNotificationsTip(): () => void {
         support === "supported"
           ? { children: "Turn on", onClick: () => void turnOn(publicKey) }
           : { children: "Set up", onClick: openSettings },
-      description: `Get a push notification when ${getDashboardAgentName()} needs you.`,
+      description: `Get a push notification when ${getDashboardAgentName()} replies.`,
       id: TIP_TOAST_ID,
       timeout: TIP_TIMEOUT_MS,
       title: "Push notifications",

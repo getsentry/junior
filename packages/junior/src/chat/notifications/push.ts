@@ -32,7 +32,7 @@ export interface PushNotificationPayload {
   url: string;
 }
 
-export type PushNotificationKind = "inbox_item" | "test" | "wake";
+export type PushNotificationKind = "inbox_item" | "reply" | "test" | "wake";
 
 export type PushOutcome = "delivered" | "failed" | "gone";
 
@@ -111,11 +111,12 @@ export async function sendPushNotificationToUser(args: {
         (device): device is StoredWebPushToken => device.kind === "web",
       )
     : [];
-  const apns = config.apns
-    ? devices.filter(
-        (device): device is StoredApnsToken => device.kind === "apns",
-      )
-    : [];
+  const apns =
+    config.apns && args.kind !== "reply"
+      ? devices.filter(
+          (device): device is StoredApnsToken => device.kind === "apns",
+        )
+      : [];
   const [webOutcomes, apnsOutcomes] = await Promise.all([
     config.web
       ? sendWebPush({ config: config.web, devices: web, payload })

@@ -180,20 +180,19 @@ Dashboard callbacks use `dashboard.baseURL`, `JUNIOR_BASE_URL`, Vercel URL envs,
 
 ## Configure push notifications
 
-The dashboard can send push notifications through Web Push. When an Inbox item
-needs a person, such as a question to answer or a pull request to review, each
-assigned person gets one notification on each device that they turned on. When
-Slack also shows the item, the notification goes only to a person who is still
-away in Slack after five minutes. An item for everyone sends no notification.
-After an item closes, the next notification removes it from the device.
-
-When Junior replies in a dashboard Thread, the person who started it gets a
-notice in the Inbox, but no notification. The notice holds the latest reply and
-closes when they read it, or when they answer or dismiss an Inbox item of that
-Thread. A reply adds no notice when an open question or request in that Thread
-already waits on them, or when a provider Event, such as a pull request review,
-started the work. A reply in a Slack thread adds no notice. A notice sends a
-notification only when a person snoozed it and the snooze ends.
+The dashboard can send push notifications through Web Push. When Junior
+replies in a dashboard Thread, the person who started it gets a notice
+in the Inbox and a notification in each browser that they turned on. The iOS app
+gets no notification for a reply, only for an item that needs them. The notice
+holds the latest reply and closes when they read it, or when they answer or
+dismiss an Inbox item of that Thread. A reply adds no notice when an
+open question or request in that Thread already waits on them, or when
+a provider Event, such as a pull request review, started the work. When
+Junior asks a person a question in the Inbox, each assigned person gets one
+notification for it. A question for everyone and other notices do not send
+one. After a question or a reply notice closes, the next notification removes
+it from the device. A Thread in a Slack thread does not send these
+notifications or add a reply notice. Slack notifies people there.
 
 1. Create one VAPID key pair for the deployment:
 
