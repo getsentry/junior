@@ -899,6 +899,16 @@ export function createSandboxRuntime(
               "app.sandbox.work_state.dirty_repos": report.dirtyRepos,
               "app.sandbox.work_state.unpushed_repos": report.unpushedRepos,
             });
+            const persistent = report.state === "dirty";
+            if (
+              report.state !== "unknown" &&
+              persistent !== active.session.keepsFilesAcrossSessions
+            ) {
+              await active.session.update({ persistent });
+            }
+            setSpanAttributes({
+              "app.sandbox.persistent": active.session.keepsFilesAcrossSessions,
+            });
           } catch (error) {
             if (
               !app.sandboxProvider.errors.isUnavailable(error) &&

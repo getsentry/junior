@@ -23,6 +23,9 @@ import {
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
+// TODO: Revisit these 4 days, chosen so Friday's work outlasts a weekend, after a week of sandbox.work_state spans.
+const PERSISTED_SNAPSHOT_EXPIRATION_MS = 4 * 24 * 60 * 60 * 1000;
+
 function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
     if (!signal) return globalThis.fetch(input, init);
@@ -89,7 +92,9 @@ function adaptSession(
   return {
     sandboxId: sandbox.name,
     sessionId: session.sessionId,
-    keepsFilesAcrossSessions: sandbox.persistent,
+    get keepsFilesAcrossSessions() {
+      return sandbox.persistent;
+    },
     startedAtMs: (session.startedAt ?? session.createdAt).getTime(),
     fs,
     createPreview(port) {
@@ -144,20 +149,28 @@ function adaptSession(
       return run(async () => await session.stop());
     },
     update(params, callOptions) {
-      return run(
-        async () =>
+      return run(async () => {
+        if (params.networkPolicy) {
           await session.update(
-            params.networkPolicy
-              ? {
-                  networkPolicy: toVercelNetworkPolicy(
-                    app,
-                    params.networkPolicy,
-                  ),
-                }
-              : {},
+            {
+              networkPolicy: toVercelNetworkPolicy(app, params.networkPolicy),
+            },
             callOptions,
-          ),
-      );
+          );
+        }
+        if (params.persistent !== undefined) {
+          await sandbox.update(
+            params.persistent
+              ? {
+                  persistent: true,
+                  snapshotExpiration: PERSISTED_SNAPSHOT_EXPIRATION_MS,
+                  keepLastSnapshots: { count: 1, deleteEvicted: true },
+                }
+              : { persistent: false },
+            callOptions,
+          );
+        }
+      });
     },
     writeFiles(files, callOptions) {
       return run(async () => await session.writeFiles(files, callOptions));
