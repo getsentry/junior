@@ -143,7 +143,7 @@ async function messageMeta(app: AppContext, author: Author) {
   const actor = author === "person" ? PERSON : COLLEAGUE;
   return {
     authorIdentityId: await resolveActorIdentityId(app, app.sql, actor),
-    meta: { author: { userId: actor.userId }, trustedAuthor: true },
+    meta: { author: { userId: actor.userId }, trustedAuthor: true as const },
   };
 }
 

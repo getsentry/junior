@@ -1,7 +1,7 @@
 import { type Source } from "@sentry/junior-plugin-api";
 import { type Actor, type WebActor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { ThreadAuthor } from "@/chat/state/thread";
+import type { ThreadAuthor } from "@/threads/message-meta";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 export type MailboxTurnInput = {

@@ -1,6 +1,7 @@
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
-import type { ThreadAuthor, ThreadMessage } from "@/chat/state/thread";
+import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadAuthor } from "@/threads/message-meta";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 export function webThreadMessage(
