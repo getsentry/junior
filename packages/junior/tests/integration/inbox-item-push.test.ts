@@ -1,14 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import {
-  createECDH,
-  generateKeyPairSync,
-  randomBytes,
-  randomUUID,
-  type ECDH,
-} from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
-import { createRequire } from "node:module";
 import {
   createWebSource,
   type Identity,
@@ -39,6 +32,7 @@ import {
   saveNotificationSchedule,
   savePushToken,
 } from "@/chat/notifications/store";
+import { setThreadTitle } from "@/threads/sql/title";
 import { recordCodeChange } from "@/chat/code/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -75,19 +69,10 @@ import {
 } from "../fixtures/plugin-inbox-owners";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
+import { createWebPushPhone } from "../fixtures/web-push-phone";
 
 const testApp = useAppContext();
 
-const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
-  "http_ece",
-) as {
-  decrypt(
-    body: Buffer,
-    params: { authSecret: Buffer; privateKey: ECDH; version: "aes128gcm" },
-  ): Buffer;
-};
-
-const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
 const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 const heartbeat = (context: AppContext) =>
   runHeartbeat({
@@ -103,11 +88,7 @@ async function execute(tool: any, input: unknown): Promise<any> {
   return await tool.execute(tool.prepareArguments(input), {} as any);
 }
 
-const phone = (() => {
-  const ecdh = createECDH("prime256v1");
-  ecdh.generateKeys();
-  return { auth: randomBytes(16), ecdh };
-})();
+const phone = createWebPushPhone();
 
 async function person(app: AppContext, email: string): Promise<User> {
   const user = await resolveViewerUserFromSql(app, app.sql.db(), email);
@@ -127,11 +108,7 @@ async function addPhone(app: AppContext, ana: User): Promise<void> {
     ana.id,
     {
       kind: "web",
-      endpoint: PUSH_URL,
-      keys: {
-        auth: phone.auth.toString("base64url"),
-        p256dh: phone.ecdh.getPublicKey().toString("base64url"),
-      },
+      ...phone.subscription,
     },
     Date.now(),
   );
@@ -267,18 +244,7 @@ describe("inbox item push", () => {
     });
     await appContext.state.connect();
     pushes = [];
-    mswServer.use(
-      http.post(PUSH_URL, async ({ request }) => {
-        const body = Buffer.from(await request.arrayBuffer());
-        const plain = ece.decrypt(body, {
-          authSecret: phone.auth,
-          privateKey: phone.ecdh,
-          version: "aes128gcm",
-        });
-        pushes.push(JSON.parse(plain.toString("utf8")));
-        return new HttpResponse(null, { status: 201 });
-      }),
-    );
+    mswServer.use(phone.receive((payload) => pushes.push(payload)));
   });
 
   afterEach(async () => {
@@ -463,6 +429,7 @@ describe("inbox item push", () => {
           inboxSubjects: [
             {
               ask: { label: "Review requested" },
+              assigneeRoles: true,
               codeChange: true,
               kind: "change",
               label: "Change",
@@ -493,6 +460,7 @@ describe("inbox item push", () => {
       plugin: "reviews",
       show: (itemId) => syncInboxItemPush(patched, itemId),
     });
+    await setThreadTitle(patched.sql, threadId, "Config loads twice");
     await recordCodeChange(patched.sql.db(), "reviews", {
       number: 946,
       openedAt: new Date(),
@@ -518,7 +486,7 @@ describe("inbox item push", () => {
       .from(juniorInboxItems);
     expect(pushes).toEqual([
       expect.objectContaining({
-        body: "getsentry/junior#946 fix: Load __init__ once",
+        body: "getsentry/junior#946 fix: Load __init__ once\nThread: Config loads twice",
         tag: item!.id,
         title: "Review requested",
       }),
@@ -536,7 +504,7 @@ describe("inbox item push", () => {
     expect(pushes).toEqual([
       expect.objectContaining({ tag: item!.id }),
       expect.objectContaining({
-        body: "getsentry/junior#946 fix: Load __init__ once\n#946 is approved. Merge it.",
+        body: "getsentry/junior#946 fix: Load __init__ once\nThread: Config loads twice\n#946 is approved. Merge it.",
         tag: item!.id,
         title: "Review requested",
       }),
@@ -586,6 +554,28 @@ describe("inbox item push", () => {
       }),
     );
     expect(pushes.at(-1)).not.toHaveProperty("close");
+
+    const outsider = await person(patched, "cat@example.com");
+    await addPhone(patched, outsider);
+    const outsiderIdentityId = await resolveActorIdentityId(
+      patched,
+      patched.sql,
+      createSlackActor("T123", "U0CAT", { email: "cat@example.com" }),
+    );
+    await patched.sql
+      .db()
+      .update(juniorThreads)
+      .set({ visibility: "private" })
+      .where(eq(juniorThreads.threadId, threadId));
+    await items.upsert({
+      ...review,
+      askedIdentityIds: [outsiderIdentityId!],
+      assigneeIdentityIds: [outsiderIdentityId!],
+    });
+    expect(pushes.at(-1)).toMatchObject({
+      body: "getsentry/junior#946 fix: Load __init__ once",
+      tag: item!.id,
+    });
   });
 
   it("pushes a To-do for a person to each new assignee once, and closes it when it moves on", async () => {
