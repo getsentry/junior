@@ -1,0 +1,137 @@
+import JuniorKit
+import SwiftUI
+import WidgetKit
+
+/// The Inbox count with Junior, who gets more anxious as items pile up
+/// (`InboxMood`). The medium size also lists the newest items that wait on
+/// you. The Lock Screen sizes show only the count.
+struct InboxWidget: Widget {
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(kind: "inbox", intent: InboxWidgetIntent.self, provider: InboxTimeline()) {
+      InboxWidgetView(entry: $0)
+    }
+    .configurationDisplayName("Inbox")
+    .description("What needs you, and how Junior feels about it.")
+    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+  }
+}
+
+extension InboxMood {
+  fileprivate var tint: Color {
+    switch self {
+    case .clear, .steady: Brand.cream
+    case .antsy: Brand.yellow
+    case .frantic: Brand.pink
+    }
+  }
+}
+
+struct InboxWidgetView: View {
+  @Environment(\.widgetFamily) private var family
+  let entry: InboxEntry
+
+  var body: some View {
+    content
+      .containerBackground(for: .widget) { Brand.ink }
+      .widgetURL(AppLink.inbox())
+  }
+
+  @ViewBuilder private var content: some View {
+    switch (entry.content, family) {
+    case (.inbox(let count, _), .accessoryInline):
+      Label(InboxMood.needsYou(count), systemImage: "tray")
+    case (.inbox(let count, _), .accessoryCircular):
+      ZStack {
+        AccessoryWidgetBackground()
+        VStack(spacing: 0) {
+          Image(systemName: count > 0 ? "tray.full" : "tray")
+          Text("\(count)").font(.title3.weight(.bold))
+        }
+      }
+    case (.inbox(let count, _), .accessoryRectangular):
+      VStack(alignment: .leading) {
+        Text(InboxMood.needsYou(count)).font(.headline)
+        Text(InboxMood(needsYou: count).line).font(.caption)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    case (.inbox(let count, let waiting), .systemMedium):
+      HStack(spacing: 16) {
+        Summary(count: count).frame(width: 120)
+        WaitingList(count: count, waiting: waiting)
+      }
+    case (.inbox(let count, _), _):
+      Summary(count: count)
+    case (.signedOut, _):
+      Notice(text: "Sign in to Junior")
+    case (.unreachable, _):
+      Notice(text: "Can't reach Junior")
+    }
+  }
+}
+
+/// Junior, the count, and the mood's line.
+private struct Summary: View {
+  let count: Int
+
+  var body: some View {
+    let mood = InboxMood(needsYou: count)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .top) {
+        JuniorFace(look: JuniorLook(mood)).frame(width: 56, height: 56)
+        Spacer(minLength: 0)
+        Text("\(count)")
+          .font(.system(size: 40, weight: .bold, design: .rounded))
+          .foregroundStyle(mood.tint)
+          .minimumScaleFactor(0.5)
+          .contentTransition(.numericText(value: Double(count)))
+      }
+      Spacer(minLength: 0)
+      Text(mood.line)
+        .font(.caption.weight(.medium))
+        .foregroundStyle(Brand.cream)
+        .lineLimit(2)
+    }
+  }
+}
+
+/// The newest items that wait on you. Their titles hide on a locked device.
+private struct WaitingList: View {
+  let count: Int
+  let waiting: [InboxEntry.Waiting]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if count == 0 {
+        Text("Nothing needs you.").font(.caption).foregroundStyle(Brand.cream.opacity(0.7))
+      }
+      ForEach(waiting) { item in
+        Link(destination: AppLink.inbox(item: item.id)) {
+          Text(item.title)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Brand.cream)
+            .lineLimit(2)
+            .privacySensitive()
+        }
+      }
+      if count > waiting.count, !waiting.isEmpty {
+        Text("+\(count - waiting.count) more").font(.caption2).foregroundStyle(Brand.cream.opacity(0.7))
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+#Preview("Small", as: .systemSmall) {
+  InboxWidget()
+} timeline: {
+  InboxEntry(date: .now, content: .inbox(count: 0, waiting: []))
+  InboxEntry(date: .now, content: .inbox(count: 2, waiting: []))
+  InboxEntry(date: .now, content: .inbox(count: 6, waiting: []))
+  InboxEntry(date: .now, content: .inbox(count: 14, waiting: []))
+}
+
+#Preview("Medium", as: .systemMedium) {
+  InboxWidget()
+} timeline: {
+  InboxEntry.sample
+}
