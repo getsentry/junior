@@ -37,6 +37,7 @@ import {
   createPluginModel,
 } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
+import { readIdentityById } from "@/chat/plugins/viewer";
 import type {
   AnyToolDefinition,
   ToolExecuteOptions,
@@ -97,7 +98,7 @@ function pluginToolDefinitions(
 export function getStaticPluginToolDefinitions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
@@ -151,12 +152,10 @@ export function getPluginTools(
       plugin: pluginName,
     });
     const mcp = pluginMcpContext(plugin, context);
-    const events = createPluginWatches(
-      context.app,
-      plugin,
-      context.threadId,
-      context.watchCreator,
-    );
+    const events = createPluginWatches(context.app, plugin, context.threadId, {
+      creator: context.watchCreator,
+      requesterIdentityId: context.requesterIdentityId,
+    });
     const resolveActor =
       context.resolveActorIdentity ?? (async () => undefined);
     const onCost = createPluginModelCostRecorder(context.app, {
@@ -175,8 +174,8 @@ export function getPluginTools(
       resolveWorkOwner: async () =>
         await resolveWorkOwner(context.app, {
           actor: context.actor,
+          requesterIdentityId: context.requesterIdentityId,
           threadId: context.threadId,
-          resolveActor,
         }),
       ...(publicImages ? { publicImages } : undefined),
       ...(dashboardThreadUrl
@@ -207,6 +206,8 @@ export function getPluginTools(
       state: createPluginState(context.app, pluginName),
       users: {
         resolveActor,
+        readIdentity: async (identityId: string) =>
+          await readIdentityById(context.app, identityId),
         async resolveTimezone() {
           const actor = context.actor;
           const resolved = await resolveActor();

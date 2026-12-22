@@ -19,7 +19,8 @@ import { isPublicThread } from "@/threads/sql/privacy";
 import { makeSpaceRoot } from "@/spaces/space-root";
 import type { SpaceKind } from "./schema/space";
 import { setThreadTitle } from "@/threads/sql/title";
-import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { recordWebThreadActivity } from "@/threads/web-input";
 import {
   juniorThreadParticipants,
   juniorThreads,

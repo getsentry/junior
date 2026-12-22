@@ -23,7 +23,7 @@ export async function repositoryCall(
   }
   return {
     target: `${repo.ref}${suffix}`,
-    audience: await repositoryAudience(ctx, repo),
+    audience: (await repositoryAudience(ctx, repo)) ?? "world",
   };
 }
 

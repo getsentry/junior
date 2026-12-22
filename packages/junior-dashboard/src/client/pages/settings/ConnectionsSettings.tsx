@@ -9,6 +9,7 @@ import {
 } from "@sentry/junior/api/schema";
 import { del, fetchDashboardJson, post } from "../../http";
 import { getDashboardAgentName } from "../../agentName";
+import { useDashboardCoreData } from "../../api";
 import { Button } from "../../components/ui/button";
 import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
@@ -26,6 +27,9 @@ function connectionPath(provider: string): string {
 
 export function ConnectionsSettings() {
   const queryClient = useQueryClient();
+  const hasGateway = Boolean(
+    useDashboardCoreData().data?.config.mcpGatewayAgents,
+  );
   const connectionsQuery = useQuery({
     queryKey: connectionsQueryKey,
     queryFn: ({ signal }) =>
@@ -97,6 +101,9 @@ export function ConnectionsSettings() {
         <>
           Connect an account so {getDashboardAgentName()} can act as you in
           threads you start here.
+          {hasGateway
+            ? " Agents that you connect to the MCP gateway use it too."
+            : null}
         </>
       }
       title="Identities"

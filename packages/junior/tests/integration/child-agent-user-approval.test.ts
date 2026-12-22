@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRootThread } from "@/chat/child-agents/root-thread";
-import { webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
   resolveActorIdentityId,

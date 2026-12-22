@@ -13,6 +13,7 @@ import { ownerThreadId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"

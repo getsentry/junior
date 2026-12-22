@@ -5,6 +5,7 @@ import type {
 import { GITHUB_DEPLOYMENT_EVENTS } from "./deployment.js";
 import { GITHUB_ISSUE_EVENTS } from "./issue.js";
 import {
+  GITHUB_PULL_REQUEST_COMMENT_EVENTS,
   GITHUB_PULL_REQUEST_EVENTS,
   type GitHubPullRequestEvent,
 } from "./pull-request.js";
@@ -39,6 +40,11 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "pull_request.synchronized": "gets new commits",
 };
 
+const GITHUB_FEEDBACK_EVENTS = new Set<string>([
+  "issue.comment.created",
+  ...GITHUB_PULL_REQUEST_COMMENT_EVENTS,
+]);
+
 const GITHUB_CHECK_EVENT_COVERS: Partial<
   Record<GitHubPullRequestEvent, GitHubPullRequestEvent[]>
 > = {
@@ -48,6 +54,10 @@ const GITHUB_CHECK_EVENT_COVERS: Partial<
     "pull_request.checks.completed",
   ],
 };
+
+function feedbackMark(eventType: string): { feedback?: true } {
+  return GITHUB_FEEDBACK_EVENTS.has(eventType) ? { feedback: true } : {};
+}
 
 export function gitHubEventDeclarations(
   pullRequestGuidance: Partial<Record<GitHubPullRequestEvent, string>>,
@@ -63,12 +73,14 @@ export function gitHubEventDeclarations(
     declarations[eventType] = {
       phrase: GITHUB_EVENT_PHRASES[eventType],
       reach: NEEDS_REPO,
+      ...feedbackMark(eventType),
     };
   }
   for (const eventType of GITHUB_PULL_REQUEST_EVENTS) {
     const declaration: PluginEventDeclaration = {
       phrase: GITHUB_EVENT_PHRASES[eventType],
       reach: NEEDS_REPO,
+      ...feedbackMark(eventType),
     };
     const guidance = pullRequestGuidance[eventType];
     if (guidance) declaration.guidance = guidance;

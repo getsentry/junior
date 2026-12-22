@@ -116,7 +116,10 @@ function route(
     },
     codeChanges: fixture.codeIndex.codeChanges,
     db: fixture.db(),
-    events: { hasMatch: async () => false, async publish() {} },
+    events: {
+      hasMatch: async () => false,
+      publish: async () => ({ startedWork: false }),
+    },
     log: {
       error() {},
       info() {},

@@ -98,6 +98,7 @@ export function createWebAuthorization(
           ttlMs: Math.max(request.expiresInMs, PROVIDERS_TTL_MS),
         },
       );
+      return "in_context";
     },
   };
 }

@@ -199,4 +199,22 @@ describe("skill frontmatter validation", () => {
     });
     expect(list).toMatchObject({ ok: false });
   });
+
+  it("rejects metadata.mcp-gateway with a value that is not a boolean", () => {
+    const raw = [
+      "---",
+      "name: brief",
+      "description: Create a candidate brief from public engineering signals.",
+      "metadata:",
+      '  mcp-gateway: "yes"',
+      "---",
+      "",
+      "# Body",
+    ].join("\n");
+
+    expect(parseSkillFile(raw, "brief")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("metadata.mcp-gateway"),
+    });
+  });
 });

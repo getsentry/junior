@@ -106,6 +106,15 @@ export class McpServiceAccountRequiredError extends McpToolError {
   }
 }
 
+export class McpServiceAccountToolError extends McpToolError {
+  constructor(displayName: string, toolName: string) {
+    super(
+      `${displayName} tool ${toolName} is not available: the shared ${displayName} account cannot use it`,
+    );
+    this.name = "McpServiceAccountToolError";
+  }
+}
+
 export function getMcpAwareErrorType(error: unknown, fallback: string): string {
   if (error instanceof McpToolError) {
     return "tool_error";

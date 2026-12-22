@@ -36,6 +36,7 @@ import {
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
 } from "@/chat/services/plugin-auth-orchestration";
+import type { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
@@ -68,6 +69,7 @@ export type SignInWaiter = {
 type McpPendingSignIn = NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>;
 
 export type SignInDeps = TurnContextDeps & {
+  deliverSlackSignIn: typeof deliverSlackSignIn;
   localSignIn?: OAuthAuthorization | undefined;
 };
 
@@ -84,8 +86,16 @@ function isSignInSource(
 export function signInAuthorization(
   deps: SignInDeps,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
-  { actor, userId }: Pick<SignInWaiter, "actor" | "userId">,
-): OAuthAuthorization | undefined {
+  {
+    actor,
+    channelId,
+    threadTs,
+    userId,
+  }: Pick<SignInWaiter, "actor" | "userId"> & {
+    channelId: string | undefined;
+    threadTs: string | undefined;
+  },
+): OAuthAuthorization {
   if (actor.platform === "web") {
     return createWebAuthorization(deps.app, {
       actorId: userId,
@@ -93,7 +103,16 @@ export function signInAuthorization(
       turnId: turn.turnId,
     });
   }
-  return actor.platform === "local" ? deps.localSignIn : undefined;
+  if (actor.platform === "local" && deps.localSignIn) return deps.localSignIn;
+  return {
+    callback: "gateway",
+    deliver: (request) =>
+      deps.deliverSlackSignIn(deps.app, request, {
+        channelId,
+        threadTs,
+        userId,
+      }),
+  };
 }
 
 export async function signInWaiter(
@@ -396,17 +415,24 @@ async function sendLink(
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
     const { destination } = await readTurnDestination(deps, turn);
+    const channelId =
+      destination.platform === "slack" ? destination.channelId : undefined;
+    const threadTs = source.kind === "slack" ? source.threadTs : undefined;
     const started = await startOAuthFlow(deps.app, provider, {
       actorId: userId,
       actor,
       destination,
       source,
-      channelId:
-        destination.platform === "slack" ? destination.channelId : undefined,
-      threadTs: source.kind === "slack" ? source.threadTs : undefined,
+      channelId,
+      threadTs,
       ...(scope ? { scope } : undefined),
       coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
-      authorization: signInAuthorization(deps, turn, { actor, userId }),
+      authorization: signInAuthorization(deps, turn, {
+        actor,
+        channelId,
+        threadTs,
+        userId,
+      }),
     });
     if (!started.ok) {
       return started.error;

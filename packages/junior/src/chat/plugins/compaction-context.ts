@@ -9,7 +9,7 @@ import { renderPluginContextSection } from "@/chat/prompt";
 export async function appendPluginCompactionContext(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   summaryText: string,
   threadId: string,

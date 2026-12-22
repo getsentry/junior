@@ -15,10 +15,19 @@ import { linearInboxSubjectKinds } from "./inbox-subjects.js";
 import { linearSavedIssue, readLinearIssue } from "./issue-card.js";
 import { LINEAR_ISSUE_READ_TOOLS, linearIssueLinks } from "./links/issues.js";
 import { addRequestFooter } from "./request-footer.js";
-import { issueTeam, rememberTeams, teamKeyById } from "./teams.js";
+import {
+  issueTeam,
+  rememberTeams,
+  teamKeyById,
+  teamKeyByName,
+} from "./teams.js";
 import { createLinearWebhookRoute } from "./webhooks/handler.js";
 import { linearWebhookSecret } from "./webhooks/secret.js";
-import { LINEAR_WRITE_TOOLS, type LinearWriteTarget } from "./write-tools.js";
+import {
+  LINEAR_GITHUB_TOOLS,
+  LINEAR_WRITE_TOOLS,
+  type LinearWriteTarget,
+} from "./write-tools.js";
 
 async function annotateSavedIssue(
   ctx: AfterMcpToolHookContext,
@@ -52,7 +61,7 @@ function publicTeamsReviewContext(keys: string[]): string | undefined {
     keys.length === 1
       ? keys[0]
       : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
-  return `Issues in the Linear ${keys.length === 1 ? "team" : "teams"} ${list} sync to public GitHub repositories. Other teams are internal.`;
+  return `Issues in the Linear ${keys.length === 1 ? "team" : "teams"} ${list} sync to public GitHub repositories: their titles, their descriptions, and the replies in their synced comment thread. The rest of Linear is internal.`;
 }
 
 export interface LinearPluginOptions {
@@ -60,13 +69,22 @@ export interface LinearPluginOptions {
   reviewContext?: string;
 }
 
+const TEAM_TARGETS: ReadonlySet<LinearWriteTarget["kind"]> = new Set([
+  "teamName",
+  "teamId",
+  "issueId",
+]);
+
 async function writeTeam(
   target: LinearWriteTarget,
   cache: PluginCache,
 ): Promise<string | undefined> {
-  if (target.kind === "teamKey") return target.key;
-  if (target.kind === "teamId") return await teamKeyById(cache, target.id);
-  if (target.kind === "issueId") return await issueTeam(cache, target.id);
+  if (target.kind === "teamKey") return target.value;
+  if (target.kind === "teamName") {
+    return await teamKeyByName(cache, target.value);
+  }
+  if (target.kind === "teamId") return await teamKeyById(cache, target.value);
+  if (target.kind === "issueId") return await issueTeam(cache, target.value);
   return undefined;
 }
 
@@ -75,6 +93,12 @@ async function writeGuardian(
   publicTeams: ReadonlySet<string>,
   cache: PluginCache,
 ): Promise<GuardianResult> {
+  if (target.kind === "newThread") {
+    return {
+      target: "a new comment thread in Linear, which does not sync to GitHub",
+      audience: "internal",
+    };
+  }
   const key = await writeTeam(target, cache);
   if (key) {
     return {
@@ -82,13 +106,13 @@ async function writeGuardian(
       audience: publicTeams.has(key) ? "world" : "internal",
     };
   }
-  const named =
-    target.kind === "named"
-      ? target.named
-      : target.kind === "teamId" || target.kind === "issueId"
-        ? target.id
-        : undefined;
-  return { target: named ? `Linear ${named}` : "Linear", audience: "world" };
+  return {
+    target: target.kind === "none" ? "Linear" : `Linear ${target.value}`,
+    audience:
+      TEAM_TARGETS.has(target.kind) && publicTeams.size === 0
+        ? "internal"
+        : "world",
+  };
 }
 
 export function linearPlugin(
@@ -142,6 +166,7 @@ export function linearPlugin(
         url: "https://mcp.linear.app/mcp",
         viewerTools: [...LINEAR_ISSUE_READ_TOOLS],
         trustReadOnlyHints: true,
+        guardian: { audience: "internal" },
       },
       name: "linear",
       ...(reviewContext ? { reviewContext } : undefined),
@@ -154,13 +179,24 @@ export function linearPlugin(
         return await annotateSavedIssue(ctx);
       },
       guardian: {
-        tools: Object.fromEntries(
-          [...LINEAR_WRITE_TOOLS].map(([name, tool]) => [
-            name,
-            async (input: Record<string, unknown>, ctx: GuardianContext) =>
-              await writeGuardian(tool.target(input), publicTeams, ctx.cache),
-          ]),
-        ),
+        tools: {
+          ...Object.fromEntries(
+            LINEAR_GITHUB_TOOLS.map((name) => [
+              name,
+              async (): Promise<GuardianResult> => ({
+                target: "Linear",
+                audience: "world",
+              }),
+            ]),
+          ),
+          ...Object.fromEntries(
+            [...LINEAR_WRITE_TOOLS].map(([name, tool]) => [
+              name,
+              async (input: Record<string, unknown>, ctx: GuardianContext) =>
+                await writeGuardian(tool.target(input), publicTeams, ctx.cache),
+            ]),
+          ),
+        },
       },
       routes(ctx) {
         return [

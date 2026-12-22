@@ -113,6 +113,7 @@ export function createWatchTimerTool(context: ToolRuntimeContext) {
         ...(chain ? { quietWakes: quietWakes + 1 } : undefined),
         threadId: context.threadId,
         creator: context.watchCreator,
+        requesterIdentityId: context.requesterIdentityId,
         ...(creatorUserId ? { creatorUserId } : undefined),
         toolCallId: options.toolCallId,
       });

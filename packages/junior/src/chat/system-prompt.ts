@@ -16,6 +16,7 @@ import {
 export async function buildDeploymentSystemPrompt(
   app: Pick<
     AppContext,
+    | "apns"
     | "builtSystemPrompts"
     | "config"
     | "paths"

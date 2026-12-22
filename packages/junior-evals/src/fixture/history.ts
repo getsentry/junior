@@ -24,8 +24,8 @@ import { turnStartedKey } from "@/core/turn/started";
 import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
-import type { WebActor } from "@/chat/actor";
-import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser, type WebActor } from "@/chat/actor";
+import { recordWebThreadActivity } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -176,7 +176,7 @@ async function recordRoot(
   });
 }
 
-function assistantPiMessage(
+export function assistantPiMessage(
   app: AppContext,
   content: AssistantMessage["content"],
   timestamp: number,
@@ -207,7 +207,7 @@ function assistantPiMessage(
   };
 }
 
-function toolCallPiMessages(
+export function toolCallPiMessages(
   app: AppContext,
   call: HistoryToolCall,
   timestamp: number,

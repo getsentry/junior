@@ -153,6 +153,15 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
 | `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
 
+Set the three APNs keys to send push notifications to the Junior iOS app. Create a token-based (`.p8`) key for Apple Push Notifications in your Apple Developer account.
+
+| Variable                  | Required    | Purpose                                                                  |
+| ------------------------- | ----------- | ------------------------------------------------------------------------ |
+| `JUNIOR_APNS_KEY_ID`      | Conditional | ID of the APNs key. Required for iOS push notifications.                 |
+| `JUNIOR_APNS_TEAM_ID`     | Conditional | Apple Developer team ID. Required for iOS push notifications.            |
+| `JUNIOR_APNS_PRIVATE_KEY` | Conditional | Contents of the `.p8` key file. Required for iOS push notifications.     |
+| `JUNIOR_APNS_TOPIC`       | No          | Bundle ID of the iOS app. Defaults to `io.sentry.junior`.                |
+
 ## Artifacts
 
 Set a domain to serve artifacts at `<slug>.<domain>` behind dashboard sign-in. Point a wildcard DNS record and the wildcard domain at the app. Needs the dashboard and a public base URL. Set a repository too, to give the agent the tools that create and publish artifacts.
@@ -433,6 +442,24 @@ which closes before it delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
+## MCP gateway
+
+`createApp({ mcpGateway: { agents } })` turns on the
+[MCP gateway](/operate/mcp-gateway/) at `/api/mcp-gateway`. Each entry of
+`agents` is the name of an agent and its client ID, which must be an `https`
+URL. Only these agents can sign in. The gateway is off when the option is
+unset, and there is no environment variable for it.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  mcpGateway: {
+    agents: {
+      "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+    },
+  },
+});
+```
+
 ## Allowed domains
 
 `createApp({ allowedDomains })` is one list of domains for Slack and the
@@ -460,6 +487,9 @@ export default app;
   not the email. With one domain, Junior also sends it to Google as the `hd`
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
+- **Guardian:** [Guardian](/concepts/security-and-authority/guardian/) treats
+  servers under these domains as your own, so the agent can sign in to them. It
+  judges other servers by their name.
 
 When the list is empty, every person in the Slack workspace can use Junior. A
 bot still needs its Slack user ID in `slack.allowedBotUserIds`.

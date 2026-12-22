@@ -2,6 +2,7 @@ import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { juniorUsers } from "./users";
 import { timestamptz } from "./timestamps";
 
+// TODO: Drop this table once a release that reads junior_push_tokens is out.
 export const juniorPushSubscriptions = pgTable(
   "junior_push_subscriptions",
   {

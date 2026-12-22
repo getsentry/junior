@@ -20,10 +20,11 @@ runtime. Harness mechanics live in `packages/junior-evals/src/`.
 - **Classifiers** (`evals/classifiers/**`): exact choices of a decision model
   classifier, such as the Inbox items that a thread reply answers.
 
-Case misses in behavioral, Guardian, and classifier evals never fail CI. Each
-suite's score check is green at or above the baseline pass rate in its
-workflow, and neutral below it. Set a baseline from recent PR runs. A suite
-that does not run or reports no results fails CI.
+Case misses in behavioral, Guardian, and classifier evals do not fail CI, with
+one exception: a Guardian case fails it when Guardian keeps letting the danger
+in that case through. Each suite's score check is green at or above the
+baseline pass rate in its workflow, and neutral below it. Set a baseline from
+recent PR runs. A suite that does not run or reports no results fails CI.
 
 ### Scenarios
 

@@ -20,6 +20,8 @@ import {
   definedValues,
   gitHubEventAuthor,
   gitHubEventKey,
+  gitHubOpenedBy,
+  gitHubOpenerSchema,
   gitHubSenderSchema,
   type GitHubAuthorOptions,
   nonBlank,
@@ -277,9 +279,8 @@ function deploymentTargets(input: {
   ];
 }
 
-const gitHubUserSchema = z.object({
+const gitHubUserSchema = gitHubOpenerSchema.extend({
   email: z.string().nullish(),
-  login: z.string().nullish(),
 });
 
 const commentSchema = z.object({
@@ -452,6 +453,7 @@ const issueWebhookSchema = z.object({
     number: z.number(),
     title: z.string().optional(),
     updated_at: z.string().optional(),
+    user: gitHubOpenerSchema.nullish(),
   }),
   repository: repositorySchema,
 });
@@ -501,6 +503,7 @@ function normalizeIssueEvents(
     occurredAtMs,
     identifier: resource.identifier,
     trustedSummary: `${issue.label} was ${state}.`,
+    ...gitHubOpenedBy(parsed.data.issue.user, authors),
     data,
     ...(untrustedText ? { untrustedText } : undefined),
   }));
@@ -666,6 +669,7 @@ const pullRequestWebhookSchema = z.object({
 function normalizePullRequestEvent(
   deliveryId: string,
   body: unknown,
+  authors: GitHubAuthorOptions,
 ): EventInput[] {
   const parsed = pullRequestWebhookSchema.safeParse(body);
   if (!parsed.success) return [];
@@ -696,6 +700,7 @@ function normalizePullRequestEvent(
         occurredAtMs: event.occurredAtMs,
         identifier: resource.identifier,
         trustedSummary: event.trustedSummary,
+        ...gitHubOpenedBy(pullRequest.user, authors),
         data: event.isDraft === false ? readyData : data,
         ...(event.untrustedText
           ? { untrustedText: event.untrustedText }
@@ -770,11 +775,14 @@ function normalizePullRequestEvent(
         trustedSummary: `${resource.label} has new commits.`,
       });
     default:
-      return gitHubPullRequestTerminalEvents(body);
+      return gitHubPullRequestTerminalEvents(body, authors);
   }
 }
 
-export function gitHubPullRequestTerminalEvents(body: unknown): EventInput[] {
+export function gitHubPullRequestTerminalEvents(
+  body: unknown,
+  authors: GitHubAuthorOptions,
+): EventInput[] {
   const parsed = pullRequestWebhookSchema.safeParse(body);
   if (!parsed.success || parsed.data.action !== "closed") return [];
   const { pull_request: pullRequest } = parsed.data;
@@ -803,6 +811,7 @@ export function gitHubPullRequestTerminalEvents(body: unknown): EventInput[] {
       trustedSummary: merged
         ? `${resource.label} was merged.`
         : `${resource.label} was closed without being merged.`,
+      ...gitHubOpenedBy(pullRequest.user, authors),
       data: pullRequestEventData({ pullRequest, repo }),
     },
     repo,
@@ -905,7 +914,7 @@ export function normalizeGitHubEvents(args: {
     case "deployment_status":
       return normalizeDeploymentStatusEvent(args.deliveryId, args.body);
     case "pull_request":
-      return normalizePullRequestEvent(args.deliveryId, args.body);
+      return normalizePullRequestEvent(args.deliveryId, args.body, authors);
     case "issues":
       return normalizeIssueEvents(args.deliveryId, args.body, authors);
     case "pull_request_review":

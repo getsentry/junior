@@ -91,6 +91,7 @@ import {
   type VisibleMessage,
 } from "./input-message";
 import { createEngineContext } from "./engine-context";
+import { eventRequesterIdentityId } from "./event-requester";
 import { turnGroupKey } from "./group-key";
 import {
   eventDestinations,
@@ -98,6 +99,7 @@ import {
   withDestinationKey,
 } from "./input-destinations";
 import { keepFilesOfDuplicateInput } from "./input-redelivery";
+import { inputRequesterIdentityId } from "./input-requester";
 import {
   turnInputPayloadSchema,
   type SlackFile,
@@ -107,6 +109,7 @@ import {
 type InputFacts = {
   actor: Actor;
   actorIdentityId: string | undefined;
+  requesterIdentityId?: string | undefined;
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
@@ -356,6 +359,13 @@ async function webFacts(
   };
 }
 
+function eventPartition(
+  { input }: InboundMessage,
+  requesterIdentityId: string | undefined,
+): string {
+  return [input.authorId, requesterIdentityId].filter(Boolean).join(":");
+}
+
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
@@ -377,10 +387,12 @@ async function eventFacts(
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const saved = readEventTaskFacts(message);
   const task = saved?.facts;
-  const [{ destination, answerDestinations }, childActor] = await Promise.all([
-    eventDestinations(threadStore, message.threadId),
-    childInputActor(app, message),
-  ]);
+  const [{ destination, answerDestinations }, childActor, requesterIdentityId] =
+    await Promise.all([
+      eventDestinations(threadStore, message.threadId),
+      childInputActor(app, message),
+      eventRequesterIdentityId(app, message, metadata),
+    ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
     ...(childActor
@@ -391,7 +403,8 @@ async function eventFacts(
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
-    groupPartition: message.input.authorId,
+    requesterIdentityId,
+    groupPartition: eventPartition(message, requesterIdentityId),
     credentialSubject: timerWatchCredentialSubject(app, message.threadId, [
       message,
     ]),
@@ -465,6 +478,7 @@ async function parentMessageFacts(
     actorIdentityId:
       parentMessage.actorIdentityId ??
       (await resolveActorIdentityId(app, app.sql, parentMessage.actor)),
+    requesterIdentityId: parentMessage.requesterIdentityId,
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),
@@ -491,9 +505,16 @@ async function parentMessageFacts(
 function parentMessagePartition({
   actor,
   credentialContext,
+  requesterIdentityId,
 }: ParentMessage): string {
   return createHash("sha256")
-    .update(JSON.stringify([actor, credentialContext ?? null]))
+    .update(
+      JSON.stringify([
+        actor,
+        credentialContext ?? null,
+        requesterIdentityId ?? null,
+      ]),
+    )
     .digest("base64url");
 }
 
@@ -552,6 +573,7 @@ async function coreInput(
   return {
     threadId: message.threadId,
     actorIdentityId: facts.actorIdentityId ?? null,
+    requesterIdentityId: inputRequesterIdentityId(facts) ?? null,
     groupKey: facts.actorIdentityId
       ? turnGroupKey(facts.actorIdentityId, facts.source, facts.groupPartition)
       : `input:${message.inboundMessageId}`,
@@ -825,11 +847,15 @@ async function agentInputFacts(
   if (!isEventMailboxMetadata(metadata)) {
     throw new Error("Agent input has invalid metadata");
   }
-  const [{ destination, answerDestinations }, { eventVisibleMessage }] =
-    await Promise.all([
-      eventDestinations(app.stores.threads, message.threadId),
-      import("./event-message"),
-    ]);
+  const [
+    { destination, answerDestinations },
+    requesterIdentityId,
+    { eventVisibleMessage },
+  ] = await Promise.all([
+    eventDestinations(app.stores.threads, message.threadId),
+    eventRequesterIdentityId(app, message, metadata),
+    import("./event-message"),
+  ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
     ...(childActor
@@ -838,7 +864,8 @@ async function agentInputFacts(
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
-    groupPartition: message.input.authorId,
+    requesterIdentityId,
+    groupPartition: eventPartition(message, requesterIdentityId),
     ...withDestinationKey(destination),
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),

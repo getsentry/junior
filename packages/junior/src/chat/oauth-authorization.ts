@@ -7,13 +7,15 @@ export interface OAuthAuthorizationRequest {
 
 export type OAuthCallbackRoute = "gateway" | "loopback";
 
+export type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
+
 export interface OAuthAuthorization {
   callback: OAuthCallbackRoute;
-  createState: () => Promise<string>;
+  createState?: (() => Promise<string>) | undefined;
   deliver: (
     request: OAuthAuthorizationRequest,
     target: { kind: "mcp" | "plugin"; provider: string },
-  ) => void | Promise<void>;
+  ) => Promise<PrivateDeliveryResult>;
 }
 
 export function authorizationId(args: {

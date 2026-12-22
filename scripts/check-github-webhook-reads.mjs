@@ -22,7 +22,7 @@ const BASELINE_PATH = "scripts/github-webhook-reads-baseline.json";
 export const IMMEDIATE = {
   "args.classifyPullRequestCommits > loadPullRequestCommitPages":
     "A merge: the outcome records who wrote the commits.",
-  "args.markFeedbackReviewing > markPullRequestFeedbackReviewing":
+  "publishGitHubEvents > markPullRequestFeedbackReviewing":
     "The feedback reaction, which tells the reviewer that Junior saw it.",
   "loadCheckSuiteFacts > loadCheckSuiteFacts":
     "`checks.failed`: the failing runs of the suite that failed.",

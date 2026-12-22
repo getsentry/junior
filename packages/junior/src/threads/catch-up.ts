@@ -15,7 +15,7 @@ const MAX_EVENTS = 1_000;
 async function readUnreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   range: ThreadCatchUpBody,
@@ -46,6 +46,7 @@ async function readUnreadEvents(
 export async function catchUpOnThread(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "slackUsers"

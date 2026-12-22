@@ -1,6 +1,12 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { createECDH, randomBytes, randomUUID, type ECDH } from "node:crypto";
+import {
+  createECDH,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  type ECDH,
+} from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createRequire } from "node:module";
 import {
@@ -10,6 +16,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { jwtVerify } from "jose";
 import { http, HttpResponse } from "msw";
 import webPush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,8 +35,9 @@ import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
+  listPushTokens,
   saveNotificationSchedule,
-  savePushSubscription,
+  savePushToken,
 } from "@/chat/notifications/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -113,10 +121,11 @@ async function anaWithPhone(app: AppContext): Promise<User> {
 }
 
 async function addPhone(app: AppContext, ana: User): Promise<void> {
-  await savePushSubscription(
+  await savePushToken(
     app.sql.db(),
     ana.id,
     {
+      kind: "web",
       endpoint: PUSH_URL,
       keys: {
         auth: phone.auth.toString("base64url"),
@@ -331,6 +340,121 @@ describe("inbox item push", () => {
     });
   });
 
+  it("pushes a button ask to an Apple device with its choices, reloads its widgets, and forgets devices that APNs no longer knows", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", {
+      namedCurve: "prime256v1",
+    });
+    const apnsApp = patchConfig(appContext, {
+      apns: {
+        keyId: "KEY1234567",
+        privateKey: privateKey.export({
+          format: "pem",
+          type: "pkcs8",
+        }) as string,
+        teamId: "TEAM123456",
+      },
+    });
+    const ana = await anaWithPhone(apnsApp);
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      context.set("viewer", ana);
+      await next();
+    });
+    api.route("/", createJuniorApi({ app: apnsApp }));
+    const token = "ab".repeat(32);
+    const widgetToken = "cd".repeat(32);
+    const register = (body: Record<string, string>) =>
+      api.request("http://localhost/api/notifications/apns-tokens", {
+        body: JSON.stringify({ environment: "development", token, ...body }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+    const saved = await register({ bundleId: "io.sentry.junior" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      devices: [{ kind: "web" }, { kind: "apns" }],
+    });
+    const widget = await register({
+      bundleId: "io.sentry.junior",
+      kind: "apns_widget",
+      token: widgetToken,
+    });
+    expect(await widget.json()).toMatchObject({
+      devices: [{ kind: "web" }, { kind: "apns" }],
+    });
+
+    const apple: { body: any; headers: Headers }[] = [];
+    const widgets: { body: any; headers: Headers }[] = [];
+    let status = 200;
+    const appleDevice = (address: string, sent: typeof apple) =>
+      http.post(
+        `https://api.sandbox.push.apple.com/3/device/${address}`,
+        async ({ request }) => {
+          sent.push({ body: await request.json(), headers: request.headers });
+          return status === 200
+            ? new HttpResponse(null, { status })
+            : HttpResponse.json({ reason: "Unregistered" }, { status });
+        },
+      );
+    mswServer.use(appleDevice(token, apple), appleDevice(widgetToken, widgets));
+
+    const tools = await turnTools(apnsApp, ana);
+    const single = await execute(tools.add, {
+      questions: ask("Roll back the deploy?"),
+    });
+    expect(pushes.at(-1)).not.toHaveProperty("question");
+    expect(apple).toHaveLength(1);
+    expect(apple[0]!.body).toEqual({
+      aps: {
+        alert: { body: "", title: "Roll back the deploy?" },
+        "mutable-content": 1,
+        sound: "default",
+      },
+      question: { fieldId: expect.any(String), options: ["Yes", "No"] },
+      tag: single.item.id,
+      url: `https://junior.example.com/inbox?item=${single.item.id}`,
+    });
+    const headers = apple[0]!.headers;
+    expect(headers.get("apns-topic")).toBe("io.sentry.junior");
+    expect(headers.get("apns-push-type")).toBe("alert");
+    expect(headers.get("apns-collapse-id")).toBe(single.item.id);
+    const jwt = headers.get("authorization")!.replace(/^bearer /, "");
+    const verified = await jwtVerify(jwt, publicKey, { issuer: "TEAM123456" });
+    expect(verified.protectedHeader).toMatchObject({
+      alg: "ES256",
+      kid: "KEY1234567",
+    });
+    expect(widgets).toHaveLength(1);
+    expect(widgets[0]!.body).toEqual({ aps: { "content-changed": true } });
+    expect(widgets[0]!.headers.get("apns-topic")).toBe(
+      "io.sentry.junior.push-type.widgets",
+    );
+    expect(widgets[0]!.headers.get("apns-push-type")).toBe("widgets");
+
+    await execute(tools.add, ASK);
+    expect(apple[1]!.body).not.toHaveProperty("question");
+    expect(apple[1]!.headers.get("authorization")).toBe(
+      headers.get("authorization"),
+    );
+
+    await execute(tools.update, {
+      id: single.item.id,
+      status: "dismissed",
+      reason: "Rolled back",
+    });
+    expect(widgets).toHaveLength(3);
+
+    status = 410;
+    await execute(tools.add, { questions: ask("Ship it?") });
+    expect(apple).toHaveLength(3);
+    expect(widgets).toHaveLength(4);
+    const settings = await api.request("http://localhost/api/notifications");
+    expect(await settings.json()).toMatchObject({ devices: [{ kind: "web" }] });
+    expect(
+      await listPushTokens(apnsApp.sql.db(), ana.id, ["apns_widget"]),
+    ).toEqual([]);
+  });
+
   it("pushes a plugin item again on the same item when its ask changes", async () => {
     const { context: configured } = await createTestApp({
       plugins: defineJuniorPlugins([
@@ -407,7 +531,7 @@ describe("inbox item push", () => {
     ).toEqual([item]);
 
     await patched.sql.db().insert(juniorInboxItemDeliveries).values({
-      channel: "web_push",
+      channel: "push",
       createdAt: new Date(),
       event: "wake",
       itemId: item!.id,
@@ -534,7 +658,7 @@ describe("inbox item push", () => {
         .where(
           and(
             eq(juniorInboxItemDeliveries.itemId, itemId),
-            eq(juniorInboxItemDeliveries.channel, "web_push"),
+            eq(juniorInboxItemDeliveries.channel, "push"),
           ),
         );
 

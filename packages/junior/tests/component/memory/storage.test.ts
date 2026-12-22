@@ -141,7 +141,7 @@ function memoryHeartbeatContext(args: {
     inboxItems: { forThread: vi.fn() },
     state: args.state ?? memoryState,
     tasks: { start: vi.fn() },
-    users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
+    users: { findIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
 }
 
@@ -602,6 +602,7 @@ function processSessionContext(
     plugin: { name: "memory" },
     run,
     state: memoryState,
+    threadId: completedRun().threadId,
     turnEvents: overrides.turnEvents ?? recalledTurnEvents([]),
     ...overrides,
   };

@@ -45,6 +45,7 @@ final class HomeModel {
       appliedLoad = ticket
       rows = list.threads
       error = nil
+      for row in rows { app.followLiveActivity(row, working: row.turnActive) }
     } catch let error as JuniorAPIError {
       self.error = error
     } catch {}
