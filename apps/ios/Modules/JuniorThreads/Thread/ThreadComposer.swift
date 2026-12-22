@@ -121,3 +121,31 @@ struct ThreadComposer: View {
     }
   }
 }
+
+#if DEBUG
+  extension ThreadComposer {
+    fileprivate init(turnActive: Bool = false, text: String = "", dictation: Dictation = Dictation()) {
+      self.init(model: .preview(turnActive: turnActive), sent: {})
+      _text = State(initialValue: text)
+      _dictation = State(initialValue: dictation)
+    }
+
+    fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
+      environment(AppModel.preview).environment(DictationHandoff()).preferredColorScheme(scheme)
+    }
+  }
+
+  #Preview("Empty", traits: .sizeThatFitsLayout) { ThreadComposer().previewed() }
+  #Preview("Empty, light", traits: .sizeThatFitsLayout) { ThreadComposer().previewed(.light) }
+  #Preview("Four lines", traits: .sizeThatFitsLayout) {
+    ThreadComposer(text: "One\nTwo\nThree\nFour").previewed()
+  }
+  #Preview("Six lines", traits: .sizeThatFitsLayout) {
+    ThreadComposer(text: "One\nTwo\nThree\nFour\nFive\nSix").previewed()
+  }
+  #Preview("Turn running", traits: .sizeThatFitsLayout) { ThreadComposer(turnActive: true).previewed() }
+  #Preview("Dictating", traits: .sizeThatFitsLayout) {
+    ThreadComposer(dictation: .listening(settled: "Why is checkout slow", guess: "since the last deploy"))
+      .previewed()
+  }
+#endif

@@ -1,0 +1,33 @@
+name: iOS boot probe
+
+# Temporary: compares the boot of a simulator from the runner image with the
+# boot of a new one.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-boot-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: boot probe / ${{ matrix.device }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [image, new]
+    steps:
+      - name: List
+        run: sysctl hw.model hw.ncpu hw.memsize && xcrun simctl list devices available
+      - name: Create
+        if: matrix.device == 'new'
+        run: xcrun simctl create Probe com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro
+      - name: Boot from the image
+        if: matrix.device == 'image'
+        run: xcrun simctl bootstatus "iPhone 17 Pro" -b
+      - name: Boot a new one
+        if: matrix.device == 'new'
+        run: xcrun simctl bootstatus Probe -b

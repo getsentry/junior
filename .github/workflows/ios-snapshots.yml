@@ -1,0 +1,59 @@
+name: iOS Snapshots
+
+# Renders the SwiftUI previews of apps/ios to PNGs on one iPhone
+# (apps/ios/JuniorSnapshotTests).
+on:
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/ios-snapshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CAS: ~/Library/Caches/ios-agent-build.noindex/cas
+  # What every target compiles with, as in ios.yml.
+  SHARED_INPUTS: |
+    apps/ios/project.yml
+    apps/ios/Config/**
+    apps/ios/Signing.xcconfig
+    apps/ios/Packages/JuniorKit/Package.swift
+    apps/ios/Packages/JuniorKit/Sources/**
+    apps/ios/scripts/xcbuild.sh
+
+jobs:
+  snapshots:
+    name: preview snapshots
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Restore the compilation cache
+        id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-${{ github.sha }}
+          restore-keys: ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-
+      - name: Install the CI tools
+        run: brew bundle --file=apps/ios/Brewfile.ci
+      - name: Render the previews
+        run: apps/ios/scripts/sim.sh snapshots "$RUNNER_TEMP/ios-snapshots"
+      - name: Save the compilation cache
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.CAS }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-snapshots
+          path: ${{ runner.temp }}/ios-snapshots
+          if-no-files-found: error

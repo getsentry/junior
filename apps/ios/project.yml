@@ -64,6 +64,10 @@ packages:
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
     exactVersion: 9.36.0
+  # Renders the `#Preview`s in JuniorSnapshotTests. The app does not link it.
+  SnapshotPreviews:
+    url: https://github.com/getsentry/SnapshotPreviews
+    exactVersion: 0.20.0
 # Each module is a static library of Swift sources in Modules/<name>. A module
 # imports only the modules it depends on, so the app target holds what imports
 # every area: the app, its windows, navigation, and the Changelog.
@@ -225,6 +229,19 @@ targets:
       Debug: Config/JuniorUITests.xcconfig
       Test: Config/JuniorUITests.xcconfig
       Release: Config/JuniorUITests.xcconfig
+  JuniorSnapshotTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: JuniorSnapshotTests
+    dependencies:
+      - target: Junior
+      - package: SnapshotPreviews
+        product: SnapshottingTests
+    configFiles:
+      Debug: Config/JuniorSnapshotTests.xcconfig
+      Test: Config/JuniorSnapshotTests.xcconfig
+      Release: Config/JuniorSnapshotTests.xcconfig
 schemes:
   Junior:
     build:
@@ -291,3 +308,11 @@ schemes:
         - variable: JUNIOR_IOS_HINGE
           value: book
           isEnabled: false
+  JuniorSnapshotTests:
+    build:
+      targets:
+        JuniorSnapshotTests: [test]
+    test:
+      config: Debug
+      targets:
+        - JuniorSnapshotTests
