@@ -385,7 +385,6 @@ async function historyUserMessage(
       id: ts,
       meta: {
         explicitMention,
-        imagesHydrated: true,
         slackFileIds: [],
         slackTs: ts,
         source: "slack",

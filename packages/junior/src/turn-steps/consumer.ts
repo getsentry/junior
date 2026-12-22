@@ -8,7 +8,6 @@ import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { omitShownHtmlPages } from "@/chat/html-pages/model-context";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
@@ -17,9 +16,6 @@ import {
   showStepStatus,
   type StepStatus,
 } from "@/chat/providers/slack/turn-status";
-import { listSlackThreadReplies } from "@/chat/slack/channel";
-import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { createVisionContextService } from "@/chat/slack/vision-context";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { advanceThread, type AdvanceTurnOptions } from "@/core/turn/advance";
@@ -41,7 +37,6 @@ import {
   seedSlackThreadMessages,
   trimSlackThreadMessages,
 } from "./slack-thread-backfill";
-import { hydrateTurnVisionContext } from "./vision-context";
 import { findTurnRequesterSource } from "./requester";
 import { runTurnStartedTasks } from "./turn-started-tasks";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
@@ -119,12 +114,6 @@ export async function turnWakeConsumer(
     bot,
   });
   const defaultClient = client((send) => send);
-  const vision = createVisionContextService(app, {
-    bot,
-    completeText,
-    downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
-  });
   const skip = (metadata: QueueMessageMetadata) => {
     if (app.config.threadWorkEnabled) {
       return false;
@@ -158,11 +147,6 @@ export async function turnWakeConsumer(
         modelSettings,
         tools: async (turn, inputs, wake) => {
           await joinSlackThreads(app.state, inputs);
-          await hydrateTurnVisionContext(
-            { executor: engineCtx.executor, app, bot, vision },
-            turn,
-            inputs,
-          );
           await queueAssistantThreadTitle(engineCtx, turn, inputs);
           const warming = await cacheWarming.turn(turn);
           let status: Awaited<ReturnType<typeof showStepStatus>>;

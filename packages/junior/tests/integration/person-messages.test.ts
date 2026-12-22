@@ -51,7 +51,6 @@ describe("person messages", { timeout: 120_000 }, () => {
           userName: "testuser",
         },
         explicitMention: true,
-        imagesHydrated: true,
         slackFileIds: [],
         slackTs: fixture.slackTs(ts),
         source: "slack",
