@@ -1,6 +1,7 @@
 import { asc, inArray } from "drizzle-orm";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { heldInputMessageMeta } from "@/threads/held-input";
+import { isPersonInput } from "@/threads/kind-behavior";
 import { juniorTurnInbox } from "@/db/schema";
 import type { HostEngineContext } from "./engine-context";
 import type { HoldReason } from "./held-input-notes";
@@ -38,7 +39,10 @@ export async function writeHeldInputs(
         ...event,
         data: {
           ...event.data,
-          meta: heldInputMessageMeta(event.data.meta, reason),
+          meta: heldInputMessageMeta(event.data.meta, {
+            reason,
+            fromPerson: isPersonInput(row.source.kind),
+          }),
         },
       };
     }),

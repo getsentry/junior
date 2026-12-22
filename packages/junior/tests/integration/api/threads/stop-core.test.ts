@@ -167,6 +167,7 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       stoppedThreadMessageTexts(configured, created.threadId),
     ).resolves.toEqual([
+      "Check the deploy.",
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
@@ -181,7 +182,7 @@ describe("conversation stop API on the core Turn engine", () => {
           message.meta?.eventType,
         ]),
     ).toEqual([
-      ["turn cancelled", undefined],
+      ["stopped conversation", undefined],
       [expect.any(String), "pull_request.checks.failed"],
       [expect.any(String), "pull_request.checks.failed"],
     ]);
@@ -213,6 +214,7 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       stoppedThreadMessageTexts(configured, created.threadId),
     ).resolves.toEqual([
+      "Check the deploy.",
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
@@ -410,7 +412,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toBe(cutoffMs);
   });
 
-  it("does not return the input that the running core Turn already shows in the transcript", async () => {
+  it("returns only the viewer's queued text from a running core Turn, and keeps another person's queued message in the transcript", async () => {
     const configured = patchConfig(testApp(), {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
@@ -429,7 +431,11 @@ describe("conversation stop API on the core Turn engine", () => {
     const [, wakeMessage] = send.mock.calls.find(
       ([topic]) => topic === TURN_WAKE_TOPIC,
     )!;
+    const bob = webActorFromUser(
+      await signedInViewer(configured, "bob@example.com"),
+    );
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    let otherQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
@@ -443,6 +449,16 @@ describe("conversation stop API on the core Turn engine", () => {
               threadId: created.threadId,
               idempotencyKey: "core-stop-queued",
               message: "Also check the canary.",
+            },
+            { threadStore, state },
+          );
+          otherQueued = await appendAndEnqueueWebMessage(
+            configured,
+            {
+              actor: bob,
+              threadId: created.threadId,
+              idempotencyKey: "core-stop-other-queued",
+              message: "Bob's queued note.",
             },
             { threadStore, state },
           );
@@ -468,12 +484,15 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(
       projectThreadMessages(
         await configured.stores.events.loadMessageHistory(created.threadId),
-      ).map((message) => message.text),
-    ).toEqual(["Check the deploy."]);
+      ).map((message) => [message.text, message.author?.email]),
+    ).toEqual([
+      ["Check the deploy.", actor.email],
+      ["Bob's queued note.", bob.email],
+    ]);
     expect(stopThreadTurnResponseSchema.parse(stopped)).toEqual({
       threadId: created.threadId,
       status: "requested",
-      stoppedInboundMessageIds: [queued!.messageId],
+      stoppedInboundMessageIds: [queued!.messageId, otherQueued!.messageId],
       stoppedMessages: [
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],

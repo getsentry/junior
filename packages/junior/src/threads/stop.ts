@@ -42,6 +42,7 @@ export async function stopThread(
     threadId: string;
     threadStore?: ThreadStore | undefined;
     message?: StopRequest | undefined;
+    returnedToUserIds?: readonly string[] | undefined;
     sentAtMs?: number | undefined;
     state?: StateAdapter;
   },
@@ -70,6 +71,7 @@ export async function stopThread(
       onStopSaved: () => {
         stopSaved = true;
       },
+      returnedToUserIds: args.returnedToUserIds,
       sentAtOrBeforeMs: sentAtMs,
       state: args.state,
       stoppedAtMs,
