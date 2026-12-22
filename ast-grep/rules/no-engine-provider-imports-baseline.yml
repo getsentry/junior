@@ -15,7 +15,6 @@ ignores:
   - packages/junior/src/turn-steps/ingress.ts
   - packages/junior/src/turn-steps/input-files.ts
   - packages/junior/src/turn-steps/placement-rules.ts
-  - packages/junior/src/turn-steps/provider-default-config.ts
   - packages/junior/src/turn-steps/slack-installation.ts
   - packages/junior/src/turn-steps/slack-thread-backfill.ts
   - packages/junior/src/turn-steps/thread-context.ts
@@ -31,7 +30,6 @@ metadata:
     packages/junior/src/turn-steps/ingress.ts: 8
     packages/junior/src/turn-steps/input-files.ts: 2
     packages/junior/src/turn-steps/placement-rules.ts: 1
-    packages/junior/src/turn-steps/provider-default-config.ts: 4
     packages/junior/src/turn-steps/slack-installation.ts: 1
     packages/junior/src/turn-steps/slack-thread-backfill.ts: 3
     packages/junior/src/turn-steps/thread-context.ts: 2

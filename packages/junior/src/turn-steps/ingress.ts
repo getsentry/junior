@@ -1,6 +1,4 @@
-import { answerProviderDefaultConfig } from "./provider-default-config";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { joinSlackThreads } from "./slack-activity";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -670,22 +668,12 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.slackUserName,
     engine,
   });
-  const answer = await answerProviderDefaultConfig(app, message, facts);
-  if (answer !== "none") {
-    await joinSlackThreads(app.state, [{ source: facts.source }]);
-  }
-  const duplicate =
-    answer === "duplicate" ||
-    (answer === "none" &&
-      (await appendAcceptedInput(
-        engine,
-        await coreInput(app, message, facts),
-        showsWorkingWhenAccepted(message.source),
-      )));
-  return {
-    status: duplicate ? "duplicate" : "appended",
-    answered: answer !== "none",
-  };
+  const duplicate = await appendAcceptedInput(
+    engine,
+    await coreInput(app, message, facts),
+    showsWorkingWhenAccepted(message.source),
+  );
+  return { status: duplicate ? "duplicate" : "appended" };
 }
 
 async function writeShowingWork<I extends { threadId: string }, R>(
@@ -764,10 +752,7 @@ export async function appendExclusiveCoreInboundMessage(
   );
   if (written === "active") return { status: "active" };
   await wakeForInput(engine, input);
-  return {
-    status: written === "written" ? "appended" : "duplicate",
-    answered: false,
-  };
+  return { status: written === "written" ? "appended" : "duplicate" };
 }
 
 export async function appendCoreInboundMessages(
