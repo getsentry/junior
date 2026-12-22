@@ -15,6 +15,14 @@
   "bin": {
     "junior": "bin/junior.mjs"
   },
+  "imports": {
+    "#junior/config": {
+      "types": "./src/virtual/config.d.ts"
+    },
+    "#junior/system-prompts": {
+      "types": "./src/virtual/system-prompts.d.ts"
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/app.d.ts",
