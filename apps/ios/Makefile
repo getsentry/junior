@@ -4,7 +4,7 @@ SHELL := /bin/bash -o pipefail
 help: ## Show this help. It is the default task.
 	@awk -F ':.*## ' \
 		'BEGIN { print "Usage: make <task>\n\nEach task saves its output to <task>.log.\n\nTasks:" } \
-		/^[a-z-]+:.*## / { printf "  %-10s %s\n", $$1, $$2 }' \
+		/^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' \
 		$(MAKEFILE_LIST) 2>&1 | tee $@.log
 
 .PHONY: init
@@ -24,6 +24,11 @@ xcodegen: ## Generate Junior.xcodeproj from project.yml, or from the spec in JUN
 .PHONY: xcode
 xcode: xcodegen ## Generate the project and open it in Xcode.
 	open Junior.xcodeproj 2>&1 | tee $@.log
+
+.PHONY: mock-server
+mock-server: ## Build the dashboard and run the mock server on http://127.0.0.1:4317, or on PORT=<port>. Ctrl-C stops it.
+	{ pnpm --filter "@sentry/junior-dashboard..." run build && \
+		node scripts/mock-server.mjs; } 2>&1 | tee $@.log
 
 .PHONY: beta
 beta: ## Start the iOS Beta workflow (ios-beta.yml) on the pushed current branch, or on REF=<branch>.

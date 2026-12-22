@@ -28,13 +28,12 @@ event log) opens the dashboard in the default browser.
 
 ## Run it
 
-1. Build the dashboard once, then start the mock server. It serves a mock of
+1. Build the dashboard and start the mock server. It serves a mock of
    the REST API and its OAuth endpoints on `http://127.0.0.1:4317`, backed
    by the dashboard's mock data:
 
    ```bash
-   pnpm --filter "@sentry/junior-dashboard..." run build
-   node apps/ios/scripts/mock-server.mjs
+   make -C apps/ios mock-server
    ```
 
 2. Run the logic tests on macOS. They need no simulator:
