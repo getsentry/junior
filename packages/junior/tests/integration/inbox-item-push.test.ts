@@ -29,7 +29,7 @@ import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
 import {
   saveNotificationSchedule,
-  savePushSubscription,
+  savePushToken,
 } from "@/chat/notifications/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
@@ -113,10 +113,11 @@ async function anaWithPhone(app: AppContext): Promise<User> {
 }
 
 async function addPhone(app: AppContext, ana: User): Promise<void> {
-  await savePushSubscription(
+  await savePushToken(
     app.sql.db(),
     ana.id,
     {
+      kind: "web",
       endpoint: PUSH_URL,
       keys: {
         auth: phone.auth.toString("base64url"),
@@ -407,7 +408,7 @@ describe("inbox item push", () => {
     ).toEqual([item]);
 
     await patched.sql.db().insert(juniorInboxItemDeliveries).values({
-      channel: "web_push",
+      channel: "push",
       createdAt: new Date(),
       event: "wake",
       itemId: item!.id,
@@ -534,7 +535,7 @@ describe("inbox item push", () => {
         .where(
           and(
             eq(juniorInboxItemDeliveries.itemId, itemId),
-            eq(juniorInboxItemDeliveries.channel, "web_push"),
+            eq(juniorInboxItemDeliveries.channel, "push"),
           ),
         );
 

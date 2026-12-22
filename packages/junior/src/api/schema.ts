@@ -341,6 +341,7 @@ export {
 export type {
   NotificationSchedule,
   NotificationSettings,
+  PushDevice,
 } from "./schema/notification";
 export {
   cacheHealthQuerySchema,

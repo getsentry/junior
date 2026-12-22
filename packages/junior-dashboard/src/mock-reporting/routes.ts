@@ -161,7 +161,7 @@ export function readMockNotificationSettings(
   schedule: NotificationSchedule = DEFAULT_NOTIFICATION_SCHEDULE,
 ) {
   return {
-    deviceCount: 0,
+    devices: [],
     schedule,
     timezone: schedule.timezone ?? "America/Los_Angeles",
     timezoneSource: schedule.timezone
