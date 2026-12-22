@@ -7,7 +7,6 @@ const IOS_APP_LINK_COMPONENTS = [
   { "/": "/inbox", "?": { snooze: "?*" }, exclude: true },
   { "/": "/inbox" },
   { "/": "/conversations/new", exclude: true },
-  { "/": "/conversations/*/*", exclude: true },
   { "/": "/conversations/*" },
   { "/": "/automations/runs", exclude: true },
   { "/": "/automations/list", exclude: true },
