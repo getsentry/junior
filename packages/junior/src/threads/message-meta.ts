@@ -100,12 +100,6 @@ export function legacyParentAgentInvocationId(
   return meta?.agentInvocationId;
 }
 
-export function legacyParentRequestText(
-  meta: StoredMessageMeta | undefined,
-): string | undefined {
-  return meta?.requestText;
-}
-
 export function legacyQuietReply(meta: StoredMessageMeta | undefined): boolean {
   return meta?.quiet === true;
 }

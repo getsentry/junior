@@ -12,7 +12,6 @@ import { readMessageCardRefs } from "@/threads/cards";
 import {
   legacyMessageCards,
   legacyParentAgentInvocationId,
-  legacyParentRequestText,
   legacyQuietReply,
 } from "@/threads/message-meta";
 import type { ThreadEvent } from "@/threads/history";
@@ -457,9 +456,7 @@ function reportEventData(
         ...(args.canExposePayload
           ? {
               text:
-                (parentInput
-                  ? legacyParentRequestText(data.meta)
-                  : undefined) ?? data.text,
+                (parentInput ? data.meta?.requestText : undefined) ?? data.text,
               ...(data.meta?.["attachments"]
                 ? {
                     attachments: readMessageAttachments(
