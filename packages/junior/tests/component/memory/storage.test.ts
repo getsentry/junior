@@ -602,6 +602,7 @@ function processSessionContext(
     plugin: { name: "memory" },
     run,
     state: memoryState,
+    threadId: completedRun().threadId,
     turnEvents: overrides.turnEvents ?? recalledTurnEvents([]),
     ...overrides,
   };

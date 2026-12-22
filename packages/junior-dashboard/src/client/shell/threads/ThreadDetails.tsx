@@ -27,6 +27,7 @@ import {
 } from "../../threads/threadMemory";
 import { ThreadParticipants } from "../../threads/ThreadParticipants";
 import { ThreadAgents } from "../../threads/ThreadAgents";
+import { ThreadLiveActivity } from "../../live-activities/ThreadLiveActivity";
 import { ThreadTodoList, useListedTodos } from "../../threads/ThreadTodos";
 import {
   ThreadArtifacts,
@@ -257,6 +258,7 @@ export function ThreadDetails(props: {
                 title="Memories"
               />
             ) : null}
+            {detail ? <ThreadLiveActivity threadId={props.threadId} /> : null}
           </>
         )}
       </div>
