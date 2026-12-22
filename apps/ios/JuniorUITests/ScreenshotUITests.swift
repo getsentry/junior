@@ -17,12 +17,19 @@ final class ScreenshotUITests: XCTestCase {
     let warmUp = launch(server: server, path: "/", theme: "dark")
     let row = warmUp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investigate checkout latency"))
     XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 30))
+    // iOS asks once, and its alert would cover the shots.
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 10) { allow.tap() }
     warmUp.terminate()
-    // A shot is `name|dashboard path|theme`, separated by `;`.
+    // A shot is `name|dashboard path|theme|swipes up`, separated by `;`.
     for shot in shots.split(separator: ";") {
       let parts = shot.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       let app = launch(server: server, path: parts[1], theme: parts.count > 2 ? parts[2] : "dark")
       sleep(3)
+      if parts.count > 3, let swipes = Int(parts[3]) {
+        for _ in 0..<swipes { app.swipeUp(velocity: .slow) }
+        sleep(1)
+      }
       let file = URL(fileURLWithPath: dir).appending(path: "\(parts[0]).png")
       try png(XCUIScreen.main.screenshot().image).write(to: file)
       app.terminate()

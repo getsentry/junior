@@ -7,7 +7,8 @@ first, as `../README.md` shows.
 apps/ios/scripts/sim.sh shots /tmp/junior-shots "home|/|dark" "inbox|/inbox|light"
 ```
 
-A shot is `name|dashboard path|theme`. The app opens the path like the web
+A shot is `name|dashboard path|theme`, and `|1` after the theme swipes up
+once first, for a screen that scrolls. The app opens the path like the web
 router does. `?drawer=1` opens the drawer; `?details=1` and `?rename=1` open a
 Thread's details and rename prompt. `scripts/screenshots.sh` takes the
 set of main screens that CI saves.

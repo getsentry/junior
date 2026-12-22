@@ -115,9 +115,9 @@ struct NotificationSettingsCard: View {
       if draft == nil || draft == settings?.schedule { draft = next.schedule }
       settings = next
       error = nil
-    } catch is CancellationError {
     } catch {
-      self.error = error.localizedDescription
+      // The app went inactive, and the card loads again when it is active.
+      if !Task.isCancelled { self.error = error.localizedDescription }
     }
   }
 }
