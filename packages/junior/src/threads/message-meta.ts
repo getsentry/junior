@@ -5,15 +5,15 @@ import { artifactCommentsSchema } from "@/artifacts/comments";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { messageCardRefSchema } from "@/threads/cards";
 
-const threadAuthorSchema = z
-  .object({
-    email: z.string().optional(),
-    fullName: z.string().optional(),
-    isBot: z.boolean().optional(),
-    userId: z.string().optional(),
-    userName: z.string().optional(),
-  })
-  .strict();
+const authorFields = {
+  email: z.string().optional(),
+  fullName: z.string().optional(),
+  isBot: z.boolean().optional(),
+  userId: z.string().optional(),
+  userName: z.string().optional(),
+};
+
+const threadAuthorSchema = z.object(authorFields).strict();
 
 export type ThreadAuthor = z.output<typeof threadAuthorSchema>;
 
@@ -66,27 +66,33 @@ export type StoredMessageMeta = z.output<typeof storedMessageMetaSchema>;
 
 export type ThreadMessageMeta = Omit<StoredMessageMeta, "author">;
 
-const storedFieldReaders: Record<string, z.ZodType> = {
-  ...metaFields,
-  author: threadAuthorSchema.strip(),
-  objectCards: z.array(messageCardRefSchema.strip()),
-};
-
-function readKnownMetaFields(value: unknown): unknown {
+function readKnownFields(
+  readers: Readonly<Record<string, z.ZodType>>,
+  value: unknown,
+): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, item]) => {
-      if (!Object.hasOwn(storedFieldReaders, key)) return [];
-      const parsed = storedFieldReaders[key]!.safeParse(item);
+      if (!Object.hasOwn(readers, key)) return [];
+      const parsed = readers[key]!.safeParse(item);
       return parsed.success ? [[key, parsed.data]] : [];
     }),
   );
 }
 
+const storedFieldReaders: Record<string, z.ZodType> = {
+  ...metaFields,
+  author: z.preprocess(
+    (value) => readKnownFields(authorFields, value),
+    threadAuthorSchema,
+  ),
+  objectCards: z.array(messageCardRefSchema.strip()),
+};
+
 export const storedMessageMetaReadSchema = z.preprocess(
-  readKnownMetaFields,
+  (value) => readKnownFields(storedFieldReaders, value),
   storedMessageMetaSchema.optional(),
 );
 
