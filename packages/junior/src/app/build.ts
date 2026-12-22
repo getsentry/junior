@@ -20,7 +20,7 @@ export interface JuniorBuild {
 }
 
 export async function readBuild(): Promise<JuniorBuild | undefined> {
-  let config: typeof import("#junior/config");
+  let config: Omit<JuniorBuild, "systemPrompts">;
   try {
     config = await import("#junior/config");
   } catch (error) {
@@ -29,7 +29,8 @@ export async function readBuild(): Promise<JuniorBuild | undefined> {
     }
     return undefined;
   }
-  const { personality, systemPrompts } = await import("#junior/system-prompts");
+  const { personality, systemPrompts }: BuiltSystemPrompts =
+    await import("#junior/system-prompts");
   return {
     botName: config.botName,
     botSlackName: config.botSlackName,

@@ -34,6 +34,7 @@
     "types": ["node", "vitest/globals"]
   },
   "include": [
+    "../junior/src/virtual-modules.d.ts",
     // Declare the Postgres harness types that `useDatabase()` reads.
     "../junior/tests/fixtures/postgres/global-setup.ts",
     "../junior/tests/fixtures/postgres/setup.ts",
