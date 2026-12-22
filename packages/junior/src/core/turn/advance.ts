@@ -614,13 +614,6 @@ async function runClaimedStep(
         ? await turnEnded(ctx, claim.turnId, true)
         : "lease_lost";
     }
-    case "failed_after_batch":
-      return (await endFailedTurn(ctx, claim, result.reason, result.failure, {
-        prompt: [],
-        messages: result.messages,
-      }))
-        ? await turnEnded(ctx, claim.turnId, true)
-        : "lease_lost";
     default: {
       const unhandled: never = result;
       throw new Error(`Unhandled step result: ${JSON.stringify(unhandled)}`);

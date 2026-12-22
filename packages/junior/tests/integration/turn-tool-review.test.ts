@@ -7,7 +7,6 @@ import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
@@ -243,27 +242,37 @@ describe("core Turn tool review", () => {
     ]);
   });
 
-  it("fails the Turn with no retry when review cannot run", async () => {
+  it("does not run a call whose review cannot run, and lets the Turn go on and try again", async () => {
     const { harness, executed } = await startHarness(testApp());
-    mockGuardianModel(["unavailable"]);
-    await setModelReplies([callReply("send", "call-1")]);
+    mockGuardianModel(["unavailable", "allow"]);
+    await setModelReplies([
+      callReply("send", "call-1"),
+      callReply("send", "call-2"),
+      createAssistantMessage({ type: "text", text: "Sent." }),
+    ]);
     const { turnId } = await harness.send({ text: "Send it." });
 
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-      failureCode: "step_failed",
-      failureReason: "action_review_unavailable",
-      attempts: 1,
+      state: "completed",
     });
-    expect(harness.sends()).toEqual([
+    expect(executed).toEqual(["call-2"]);
+    expect(await harness.history()).toContainEqual(
       expect.objectContaining({
-        text: expect.stringContaining("used for action review"),
+        role: "toolResult",
+        toolCallId: "call-1",
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: expect.stringMatching(
+              /^This action did not run, [^]*\nReason: OpenAI \(gpt-6-luna, used for action review\) /,
+            ),
+          },
+        ],
       }),
-    ]);
-    expect(executed).toEqual([]);
-    expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([]);
+    );
   });
 
   it("runs a read-only call with no Guardian review", async () => {

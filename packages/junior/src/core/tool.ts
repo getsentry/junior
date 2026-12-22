@@ -12,7 +12,6 @@ import type {
 import type { AgentHistoryEntry } from "@/core/history/read";
 import type { ModelClient } from "@/core/model/client";
 import type { SpanAttributes } from "@/core/telemetry";
-import type { TurnFailure } from "@/core/turn/state";
 
 export type ToolsWake = {
   startSeq: number;
@@ -94,5 +93,4 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
   isError?: boolean;
   endsTurn?: boolean;
   waits?: { reason: string; untilMs?: number };
-  failsTurn?: { reason: string; failure: TurnFailure };
 };

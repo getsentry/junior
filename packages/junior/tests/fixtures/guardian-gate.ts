@@ -98,7 +98,6 @@ export function reviewContext(
       }),
       ...overrides,
     },
-    onFatal: () => undefined,
     onDecision: vi.fn(async () => undefined),
     guardian: (batch) => proposalGuardian(reviewer, batch),
   });

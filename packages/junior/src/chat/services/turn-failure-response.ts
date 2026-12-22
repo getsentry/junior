@@ -1,8 +1,6 @@
 import type { ThreadTurnFailureReason } from "@/threads/history";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
-import { findInErrorChain } from "@/chat/sandbox/errors";
 import {
   createProviderError,
   findProviderError,
@@ -59,15 +57,7 @@ export function buildProviderFailureResponse(
   if (!providerError) {
     return undefined;
   }
-  const actionReview = findInErrorChain(
-    error,
-    (candidate) => candidate instanceof ToolActionReviewUnavailableError,
-  );
-  const message = getProviderErrorUserMessage(
-    providerError,
-    actionReview ? { purpose: "action review" } : {},
-  );
-  return `${message} Reference: ${formatSentryEventReference(app, eventId)}.`;
+  return `${getProviderErrorUserMessage(providerError)} Reference: ${formatSentryEventReference(app, eventId)}.`;
 }
 
 export interface FinalizedTurnFailure {

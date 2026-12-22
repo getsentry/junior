@@ -1,10 +1,8 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
   createProviderError,
-  isProviderErrorKind,
   type ProviderErrorKind,
 } from "@/chat/services/provider-error";
 import {
@@ -96,19 +94,6 @@ function failureNoticeText(
   const reason = turn.failureReason;
   if (reason === "execution_limit" || reason === TIME_LIMIT_FAILURE_REASON) {
     return buildTurnLimitResponse(app, eventId);
-  }
-  if (reason === "action_review_unavailable") {
-    const providerError = createProviderError(new Error(reason), {
-      kind: isProviderErrorKind(turn.endReason) ? turn.endReason : "unknown",
-      modelId: bot.guardianModelId,
-    });
-    return (
-      buildProviderFailureResponse(
-        app,
-        new ToolActionReviewUnavailableError({ cause: providerError }),
-        eventId,
-      ) ?? buildTurnFailureResponse(app, eventId)
-    );
   }
   const kind = providerKind(turn);
   const providerText =

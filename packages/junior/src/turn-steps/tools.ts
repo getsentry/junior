@@ -51,7 +51,6 @@ import type {
   ToolDefinition,
   ToolExecutionContext,
 } from "@/core/tool";
-import { TurnFailedError } from "@/core/turn/failure";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { ModelClient } from "@/core/model/client";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
@@ -588,7 +587,6 @@ async function turnTools(
     ...catalogModelTools,
     [CODEMODE_TOOL_NAME, listedCodeMode],
   ]);
-  const failedScripts = new Map<string, TurnFailedError>();
   const hooks = turnToolHooks({
     ctx: deps,
     limits,
@@ -644,26 +642,12 @@ async function turnTools(
                 ),
               };
             }
-            if (error instanceof TurnFailedError) {
-              failedScripts.set(context.callId, error);
-              return {
-                content: [{ type: "text", text: error.message }],
-                isError: true,
-              };
-            }
             throw error;
           }
         },
       },
     ],
-    hooks: {
-      ...hooks,
-      afterCall(input) {
-        const failed = failedScripts.get(input.call.id);
-        if (failed) throw failed;
-        return hooks.afterCall!(input);
-      },
-    },
+    hooks,
     ...(behavior.gated
       ? { onTextStop: answerTextStop(deps, turn.turnId) }
       : undefined),

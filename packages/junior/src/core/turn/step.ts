@@ -14,7 +14,6 @@ import type { ModelClient, ModelSettings } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
 import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure, ModelRetry } from "@/core/turn/failure";
-import type { TurnFailure } from "@/core/turn/state";
 import type { StepFact } from "@/core/turn/step-facts";
 import { assistantVisibleText } from "@/core/turn/replies";
 import type {
@@ -80,13 +79,7 @@ export type StepResult =
       messages: Array<AssistantMessage | ToolResultMessage>;
     }
   | { outcome: "waiting"; messages: ToolResultMessage[]; wait: TurnWait }
-  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure }
-  | {
-      outcome: "failed_after_batch";
-      messages: ToolResultMessage[];
-      reason: string;
-      failure: TurnFailure;
-    };
+  | { outcome: "failed"; reply: AssistantMessage; failure: ModelFailure };
 
 export async function runStep<T, R extends StepRequest<T>>(
   input: StepInput<T, R>,
@@ -431,13 +424,11 @@ async function runInOrder(
     // oxlint-disable-next-line no-await-in-loop -- Each call starts after the one before it ended.
     const outcome = await runToolCall(next, hooks, input);
     outcomes.push(outcome);
-    skip ??= outcome.result.failsTurn
-      ? "skipped_after_failure"
-      : outcome.result.waits
-        ? "skipped_after_wait"
-        : input.signal.reason instanceof StepDeadlineError
-          ? "skipped_after_deadline"
-          : undefined;
+    skip ??= outcome.result.waits
+      ? "skipped_after_wait"
+      : input.signal.reason instanceof StepDeadlineError
+        ? "skipped_after_deadline"
+        : undefined;
   }
   return outcomes;
 }
@@ -467,11 +458,6 @@ async function finishToolCalls(
   const messages = results.map(({ result, call }) =>
     toResultMessage(call, result),
   );
-  const failsTurn = results.find(({ result }) => result.failsTurn)?.result
-    .failsTurn;
-  if (failsTurn) {
-    return { outcome: "failed_after_batch", messages, ...failsTurn };
-  }
   const waits = results.flatMap(({ result }) =>
     result.waits ? [result.waits] : [],
   );
@@ -573,7 +559,6 @@ type ToolCallStatus =
   | "timed_out"
   | "not_started"
   | "skipped_after_wait"
-  | "skipped_after_failure"
   | "skipped_after_deadline";
 
 type ToolCallRun = {

@@ -14,7 +14,7 @@ import { truncateMiddle } from "@/chat/guardian/proposal-tool";
 
 const MAX_ACTION_CHARS = 64_000;
 
-class AgentGuardianActionTooLargeError extends Error {
+export class AgentGuardianActionTooLargeError extends Error {
   constructor(chars: number) {
     super(
       `The action is ${chars} characters, over the ${MAX_ACTION_CHARS} that review accepts.`,

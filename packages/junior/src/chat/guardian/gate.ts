@@ -50,6 +50,12 @@ import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
 import { logException, logInfo, withSpan } from "@/chat/logging";
+import {
+  findProviderError,
+  getProviderErrorAttributes,
+  getProviderErrorUserMessage,
+} from "@/chat/services/provider-error";
+import { AgentGuardianActionTooLargeError } from "@/chat/guardian/agent/render";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export interface ToolActionReviewContext {
@@ -127,6 +133,12 @@ const ACTION_REVIEW_LIMIT_INSTRUCTIONS = [
   "Do not bring up Guardian or internal review, but say what stopped the action when the person asks.",
 ].join("\n");
 
+const ACTION_REVIEW_UNAVAILABLE_INSTRUCTIONS = [
+  "This action did not run, because the check that it needs first did not finish. Nobody decided that the action is unsafe.",
+  "Try it once more. When the reason says that the action is too large, make it smaller first.",
+  "If the check does not finish again, do not retry the action, and do not get the same outcome another way. Finish the rest of the work, and report what did not run and why, the way your instructions say to report.",
+].join("\n");
+
 function rejectionInstructions(
   decision: Exclude<ToolActionDecision, "allow">,
   options: { exhausted: boolean },
@@ -168,10 +180,25 @@ export class ToolActionRejectedError extends Error {
   }
 }
 
+function unavailableReason(cause: unknown): string | undefined {
+  const providerError = findProviderError(cause);
+  if (providerError) {
+    return getProviderErrorUserMessage(providerError, {
+      purpose: "action review",
+    });
+  }
+  return cause instanceof AgentGuardianActionTooLargeError
+    ? cause.message
+    : undefined;
+}
+
 export class ToolActionReviewUnavailableError extends Error {
   constructor(options?: { cause?: unknown }) {
+    const reason = unavailableReason(options?.cause);
     super(
-      "Required action review is unavailable; the action was not executed.",
+      reason
+        ? `${ACTION_REVIEW_UNAVAILABLE_INSTRUCTIONS}\nReason: ${reason}`
+        : ACTION_REVIEW_UNAVAILABLE_INSTRUCTIONS,
       {
         cause: options?.cause,
       },
@@ -540,6 +567,17 @@ function logActionReviewed(
   });
 }
 
+function logReviewUnavailable(
+  error: ToolActionReviewUnavailableError,
+  toolCallId: string,
+): void {
+  const providerError = findProviderError(error);
+  logException(error, "guardian.action_review.unavailable", {
+    ...(providerError ? getProviderErrorAttributes(providerError) : undefined),
+    "gen_ai.tool.call.id": toolCallId,
+  });
+}
+
 export function createToolActionReview(options: {
   context: ToolActionReviewContext;
   guardian(batch: GuardianBatch): Guardian;
@@ -548,7 +586,6 @@ export function createToolActionReview(options: {
     toolName: string;
     decision: Review;
   }): Promise<void>;
-  onFatal(error: ToolActionReviewUnavailableError): void;
   rejectionCounts?: ToolActionRejectionCounts;
 }): ToolActionReview {
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
@@ -731,7 +768,7 @@ export function createToolActionReview(options: {
       return { allowed: true };
     }
     if (step.kind === "unavailable") {
-      options.onFatal(step.error);
+      logReviewUnavailable(step.error, toolCallId);
       return { allowed: false, error: step.error };
     }
     const { decision, proposal } = step;

@@ -6,7 +6,6 @@ import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
-import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import {
@@ -15,7 +14,6 @@ import {
   type ToolCallRoutes,
 } from "@/chat/tool-support/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
-import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type {
   BeforeCallResult,
@@ -83,17 +81,11 @@ export function turnToolHooks(options: {
         return { result: errorResult(error) };
       }
       const before = dispatchedCallSpan(call, prepared);
-      let reviews;
-      try {
-        reviews = await reviewToolActions(
-          [{ toolCallId: call.id, ...prepared }],
-          options.review,
-          signal,
-        );
-      } catch (error) {
-        if (!(error instanceof TurnFailedError)) throw error;
-        return { ...before, result: preemptedResult(prepared.toolName, error) };
-      }
+      const reviews = await reviewToolActions(
+        [{ toolCallId: call.id, ...prepared }],
+        options.review,
+        signal,
+      );
       const review = reviews.get(call.id);
       if (!review) {
         return before;
@@ -196,14 +188,6 @@ function explainMissingTool(
   return missing
     ? errorResult(new Error(missingToolText(call.name, routes)))
     : result;
-}
-
-function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
-  return {
-    ...makeStructuredToolOutput({ aborted: true, target }),
-    isError: false,
-    failsTurn: { reason: failed.message, failure: failed.failure },
-  };
 }
 
 function errorResult(error: unknown): ToolResult {

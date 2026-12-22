@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { createProviderError } from "@/chat/services/provider-error";
 import {
@@ -131,20 +130,6 @@ describe("finalizeFailedTurnReply", () => {
         text: "Here is what I found so far",
       }),
       text: `Here is what I found so far${getInterruptionMarker()}\n\nAnthropic (claude-opus-5.5) cannot be reached right now. This is an upstream provider problem, not something you did. Please try again shortly. Reference: \`event_id=evt_1\`.`,
-    },
-    {
-      name: "action review model outage",
-      reply: providerErrorReply({
-        assistantMessageCount: 1,
-        providerError: new ToolActionReviewUnavailableError({
-          cause: createProviderError(
-            "Service temporarily unavailable. Please try again shortly.",
-            { modelId: "openai/gpt-6-luna" },
-          ),
-        }),
-        text: "",
-      }),
-      text: "OpenAI (gpt-6-luna, used for action review) is returning errors right now. This is an upstream provider problem, not something you did. Please try again shortly. Reference: `event_id=evt_1`.",
     },
     {
       name: "empty model response",

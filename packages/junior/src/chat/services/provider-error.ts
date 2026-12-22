@@ -333,12 +333,6 @@ const PROVIDER_ERROR_MESSAGES = {
   unknown: (subject) => `${subject} returned an error. ${UPSTREAM}`,
 } satisfies Record<ProviderErrorKind, (subject: string) => string>;
 
-export function isProviderErrorKind(
-  value: string | null,
-): value is ProviderErrorKind {
-  return value !== null && Object.hasOwn(PROVIDER_ERROR_MESSAGES, value);
-}
-
 export function getProviderErrorUserMessage(
   error: ProviderError,
   options: { purpose?: string } = {},
