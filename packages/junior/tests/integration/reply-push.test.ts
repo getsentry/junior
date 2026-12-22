@@ -1,7 +1,4 @@
-import { createECDH, randomBytes, type ECDH } from "node:crypto";
-import { createRequire } from "node:module";
 import { and, eq, sql } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
 import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,11 +8,11 @@ import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
 import { usersGetPresenceOk } from "../fixtures/slack/factories/api";
+import { createWebPushPhone } from "../fixtures/web-push-phone";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 
 const testApp = useAppContext();
 const DASHBOARD_URL = "https://junior.example.com";
-const PUSH_URL = "https://fcm.googleapis.com/fcm/send/phone";
 const ASK = {
   text: "",
   toolCalls: [
@@ -38,18 +35,8 @@ const ASK = {
 };
 const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
-const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
-  "http_ece",
-) as {
-  decrypt(
-    body: Buffer,
-    params: { authSecret: Buffer; privateKey: ECDH; version: "aes128gcm" },
-  ): Buffer;
-};
-
 describe("Reply pushes", { timeout: 60_000 }, () => {
-  const phone = { auth: randomBytes(16), ecdh: createECDH("prime256v1") };
-  phone.ecdh.generateKeys();
+  const phone = createWebPushPhone();
   let pushes: unknown[];
 
   beforeEach(() => {
@@ -58,18 +45,7 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
     vi.stubEnv("JUNIOR_WEB_PUSH_PRIVATE_KEY", keys.privateKey);
     vi.stubEnv("JUNIOR_WEB_PUSH_SUBJECT", "mailto:junior@example.com");
     pushes = [];
-    mswServer.use(
-      http.post(PUSH_URL, async ({ request }) => {
-        const body = Buffer.from(await request.arrayBuffer());
-        const plain = ece.decrypt(body, {
-          authSecret: phone.auth,
-          privateKey: phone.ecdh,
-          version: "aes128gcm",
-        });
-        pushes.push(JSON.parse(plain.toString("utf8")));
-        return new HttpResponse(null, { status: 201 });
-      }),
-    );
+    mswServer.use(phone.receive((payload) => pushes.push(payload)));
   });
 
   async function subscribed() {
@@ -87,13 +63,7 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
     });
     await fixture.webRequest("/api/notifications/subscriptions", {
       method: "POST",
-      body: JSON.stringify({
-        endpoint: PUSH_URL,
-        keys: {
-          auth: phone.auth.toString("base64url"),
-          p256dh: phone.ecdh.getPublicKey().toString("base64url"),
-        },
-      }),
+      body: JSON.stringify(phone.subscription),
       headers: { "content-type": "application/json" },
     });
     return fixture;
