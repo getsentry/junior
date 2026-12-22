@@ -102,7 +102,7 @@ describe("a top-level agent's message on core", () => {
 
     const message = (await fixture.turnInputs(other)).at(-1);
     expect(message?.groupKey).toMatch(
-      new RegExp(`:event:agent-message:${sender}$`),
+      new RegExp(`:event:agent-message:${sender}:`),
     );
   });
 });

@@ -9,6 +9,7 @@ import {
 } from "@/core/engine-context";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
@@ -16,7 +17,6 @@ import {
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
 import { recordCreatedObjectNote } from "./created-object-note";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { recordFailureNotice } from "./failure-notice";
 import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
@@ -79,6 +79,7 @@ export function createEngineContext(
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     recordTurnEnd: turnEndRecorder(app),
     recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
       await telemetry(report);
       if (backgroundCompaction) {

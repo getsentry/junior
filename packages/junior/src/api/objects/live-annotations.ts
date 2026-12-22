@@ -8,13 +8,11 @@ import {
 } from "@sentry/junior-plugin-api";
 import { annotationSubject } from "@/chat/plugins/annotations";
 import type { ObjectLinkRead } from "./link-types";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { readObjectLinkTypes } from "./resolve";
 import {
   ownerLinkLabel,
   resolveObjectCards,
   type ObjectCardView,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "./subject-cards";
 
 export type AnnotationFallback = "label" | "title";

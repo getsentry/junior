@@ -32,7 +32,7 @@ type ThreadEventsBoundary =
 export async function readThreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   boundary: ThreadEventsBoundary,

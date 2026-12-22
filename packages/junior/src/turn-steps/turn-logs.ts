@@ -31,7 +31,10 @@ export function logTurnStarted(
   const messageTs = source.kind === "slack" ? source.messageTs : undefined;
   logInfo("agent.turn.started", {
     "app.message.id":
-      payload.compat__messageId ?? messageTs ?? requester.idempotencyKey,
+      payload.message?.messageId ??
+      payload.compat__messageId ??
+      messageTs ??
+      requester.idempotencyKey,
     ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
   });
 }

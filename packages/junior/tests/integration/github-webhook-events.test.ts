@@ -47,7 +47,9 @@ describe("GitHub webhook Events", { timeout: 60_000 }, () => {
 
   describe("intake:github-activity-publishes-events", () => {
     it("runs a Turn only in the Conversation that watches the commented pull request", async () => {
-      const fixture = await createEngineFixture({ plugins: [githubPlugin()] });
+      const fixture = await createEngineFixture({
+        plugins: [githubPlugin({ trustedAuthors: ["reviewer"] })],
+      });
       fixture.model.reply(WATCHING, REPORT);
       await fixture.mention({ text: "watch the PR", ts: THREAD_TS });
       await fixture.drain();

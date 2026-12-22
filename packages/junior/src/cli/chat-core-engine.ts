@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { INPUT_MESSAGE_PAYLOAD_FIELD } from "@/core/turn/input-messages";
+import { inputMessageOf } from "@/turn-steps/input-message";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
@@ -8,6 +10,7 @@ import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { destinationKey } from "@/chat/destination";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { threadEventText } from "@/threads/event-text";
@@ -174,11 +177,14 @@ export async function startCoreChatSession(
           executor: engineCtx.executor,
           app,
           sandboxEgressSignals: args.sandboxEgressSignals,
+          deliverSlackSignIn,
           localSignIn: {
+            callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);
               await args.deliverSignInLink(request);
+              return "in_context";
             },
           },
         },
@@ -259,7 +265,15 @@ export async function startCoreChatSession(
         ...input,
         actorIdentityId: SYSTEM_IDENTITY_ID,
         groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
-        payload: { text: message, actor: LOCAL_ACTOR },
+        payload: {
+          text: message,
+          actor: LOCAL_ACTOR,
+          [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessageOf({
+            facts: { text: message, actor: LOCAL_ACTOR },
+            source,
+            visible: { authorIdentityId: SYSTEM_IDENTITY_ID },
+          }),
+        },
         sentAt: new Date(),
         source,
         destination,

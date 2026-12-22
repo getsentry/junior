@@ -14,4 +14,4 @@ rule:
     - not:
         has:
           kind: string
-          regex: '^["@'']@sentry/junior-(plugin-api|search)(/[a-z-]+)?["@'']$'
+          regex: '^["@'']@sentry/junior-(mcp-gateway|plugin-api|search)(/[a-z-]+)?["@'']$'

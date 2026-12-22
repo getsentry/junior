@@ -301,12 +301,18 @@ export function filesInfoOk(
     filetype?: string;
     mimetype?: string;
     size?: number;
+    channels?: string[];
+    ims?: string[];
+    publicUrlShared?: boolean;
   } = {},
 ): {
   ok: true;
   file: {
     id: string;
     permalink: string;
+    channels?: string[];
+    ims?: string[];
+    public_url_shared?: boolean;
     url_private?: string;
     url_private_download?: string;
     title?: string;
@@ -332,6 +338,11 @@ export function filesInfoOk(
       filetype: input.filetype ?? "quip",
       mimetype: input.mimetype ?? "text/plain",
       ...(input.size !== undefined ? { size: input.size } : undefined),
+      ...(input.channels ? { channels: input.channels } : undefined),
+      ...(input.ims ? { ims: input.ims } : undefined),
+      ...(input.publicUrlShared !== undefined
+        ? { public_url_shared: input.publicUrlShared }
+        : undefined),
     },
   });
 }

@@ -79,7 +79,7 @@ async function wakeCallback(app: AppContext, run: () => void) {
           client,
           definitions: [],
           onSilentEnd: () => Promise.resolve([]),
-          waitBeforeRequest: () => Promise.resolve(undefined),
+          beforeRequest: () => Promise.resolve(),
           afterReply: () => Promise.resolve([]),
           close: () => {},
         });

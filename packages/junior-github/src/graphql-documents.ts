@@ -72,6 +72,16 @@ export const CONVERT_PULL_REQUEST_TO_DRAFT = githubGraphql(`
   }
 `);
 
+export const VERIFIED_DOMAIN_EMAILS = githubGraphql(`
+  query VerifiedDomainEmails($login: String!, $organization: String!) {
+    user(login: $login) {
+      databaseId
+      login
+      organizationVerifiedDomainEmails(login: $organization)
+    }
+  }
+`);
+
 export const REVIEW_THREAD_OWNERSHIP = githubGraphql(`
   query ReviewThreadOwnership($threadId: ID!) {
     node(id: $threadId) {

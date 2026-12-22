@@ -107,6 +107,7 @@ export async function buildTurnToolContext(
   const context: ToolRuntimeContext = {
     app: deps.app,
     threadId: turn.threadId,
+    requesterIdentityId: requester.requesterIdentityId,
     watchCreator: watchCreatorFor({
       actor,
       ...(requester.source.kind === "parent_message" ||
@@ -210,6 +211,7 @@ function agentToolsFor(
   const run = {
     actor: requester.payload.actor,
     actorIdentityId: requester.actorIdentityId ?? undefined,
+    requesterIdentityId: requester.requesterIdentityId,
     threadId: turn.threadId,
     credentialContext,
     turnId: turn.turnId,

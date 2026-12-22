@@ -417,7 +417,7 @@ describe("Linear MCP create annotations", () => {
     const review = async (tool: string, args: Record<string, unknown>) => {
       const input = { tool_name: `mcp__linear__${tool}`, arguments: args };
       const resolved = await call.resolveApprovalMetadata!(input);
-      const action = await undescribedAction("callMcpTool", resolved, input, {
+      const action = await undescribedAction("callMcpTool", input, {
         app: builtApp,
         threadIds: async () => [],
         plugins: { registrations: builtApp.plugins, catalog: builtApp.catalog },
@@ -454,7 +454,10 @@ describe("Linear MCP create annotations", () => {
       };
       await expect(review("PostComment", comment)).resolves.toEqual({
         reviewed: true,
-        target: world(`Linear ${ENG_7}`),
+        target: {
+          ref: "a new comment thread in Linear, which does not sync to GitHub",
+          audience: "internal",
+        },
       });
       await expect(
         review("CreateIssue", { team: { id: PY_TEAM_ID }, title: "x" }),
@@ -465,10 +468,6 @@ describe("Linear MCP create annotations", () => {
       });
       await run("ListTeams", {});
 
-      await expect(review("PostComment", comment)).resolves.toEqual({
-        reviewed: true,
-        target: team("ENG", "internal"),
-      });
       for (const [tool, args, target] of [
         ["UpdateIssue", { issue: { id: ENG_7 } }, team("ENG", "internal")],
         ["UpdateIssue", { issue: { id: UNREAD } }, world(`Linear ${UNREAD}`)],
@@ -484,8 +483,8 @@ describe("Linear MCP create annotations", () => {
         ["CreateIssue", { title: "x" }, world("Linear")],
         [
           "PostComment",
-          { body: "x", target: { type: "Project", id: ENG_7 } },
-          world(`Linear Project ${ENG_7}`),
+          { body: "x", target: { type: "PullRequest", id: ENG_7 } },
+          world(`Linear PullRequest ${ENG_7}`),
         ],
       ] as const) {
         await expect(review(tool, args)).resolves.toMatchObject({

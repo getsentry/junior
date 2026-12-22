@@ -44,7 +44,7 @@ import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { isTopLevel } from "@/threads/kind-behavior";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
-import { turnFailureLabels } from "./turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-telemetry";
 import { findTurnRequester, type TurnRequester } from "./requester";

@@ -142,7 +142,7 @@ export function buildThreadContext(
 }
 
 export async function buildTurnThreadContext(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "sql" | "stores">,
   args: {
     assistantName: string;
     conversation: ThreadState;

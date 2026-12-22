@@ -36,12 +36,14 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Workspace } from "@/workspaces/types";
 import {
-  buildIdentityHeader,
-  buildRuleBlocks,
+  buildSharedRuleBlocks,
+  buildThreadRuleBlocks,
   SLACK_MENTION_FORMAT_RULE,
+  SYSTEM_PROMPT_HEADER,
   type PromptMode,
   type TurnInputSender,
 } from "@/chat/system-prompt-rules";
+import { THREAD_SECTION_HEADING } from "@/core/prompt/system-messages";
 
 const DEFAULT_SOUL = "You are a practical and concise assistant.";
 
@@ -324,17 +326,16 @@ type PromptPlatform = Platform;
 const TURN_CONTEXT_HEADER =
   "Runtime context for this request. `<context-trust>` in the system prompt says how much authority each block has. The static system prompt remains authoritative.";
 
-function buildIdentitySection(platform: PromptPlatform, bot: BotNames): string {
+function buildIdentityLines(platform: PromptPlatform, bot: BotNames): string[] {
   if (platform !== "slack") {
-    return ["# Identity", `Your assistant name is \`${bot.name}\`.`].join("\n");
+    return [`Your assistant name is \`${bot.name}\`.`];
   }
   const name =
     bot.name === bot.slackUserName ? "" : `Your name is \`${bot.name}\`. `;
   return [
-    "# Identity",
     `${name}Your Slack username is \`${bot.slackUserName}\`. Your Slack user ID is \`slack.bot_user_id\` in the runtime context.`,
     `${SLACK_MENTION_FORMAT_RULE} A mention of your own user ID means you.`,
-  ].join("\n");
+  ];
 }
 
 function buildPersonalitySection(soul: string): string {
@@ -567,7 +568,7 @@ function buildContextSection(params: {
 }
 
 const REPLIES_ON_WEB =
-  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Thread replies on the web, not in Slack. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];
@@ -741,22 +742,29 @@ type TurnContextPromptInput = {
 export type SystemPromptSection = { name: string; text: string };
 
 export function buildCoreSystemPromptSections(
-  platform: PromptPlatform,
-  mode: PromptMode,
-  bot: BotNames,
   files: SystemPromptFiles,
 ): SystemPromptSection[] {
   const world = buildWorldSection(files.world);
   return [
-    {
-      name: "header",
-      text: buildIdentityHeader(platform, mode),
-    },
-    { name: "identity", text: buildIdentitySection(platform, bot) },
-    { name: "rules", text: buildRuleBlocks(platform, mode).join("\n\n") },
+    { name: "header", text: SYSTEM_PROMPT_HEADER },
+    { name: "rules", text: buildSharedRuleBlocks().join("\n\n") },
     { name: "personality", text: buildPersonalitySection(files.soul) },
     ...(world ? [{ name: "world", text: world }] : []),
   ];
+}
+
+export function buildThreadSystemPromptSection(
+  platform: PromptPlatform,
+  mode: PromptMode,
+  bot: BotNames,
+): SystemPromptSection {
+  return {
+    name: "thread",
+    text: [
+      [THREAD_SECTION_HEADING, ...buildIdentityLines(platform, bot)].join("\n"),
+      ...buildThreadRuleBlocks(platform, mode),
+    ].join("\n\n"),
+  };
 }
 
 export function buildTurnContextPrompt(

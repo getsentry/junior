@@ -38,7 +38,7 @@ When a user needs to connect an account:
 2. The provider returns the user to Junior after approval.
 3. Junior stores the grant and resumes the blocked turn.
 
-Authorization links are single-use and tied to the user, provider, and Thread. Expired, replayed, or mismatched callbacks are rejected.
+Authorization links are single-use and tied to the user, provider, and Thread. The authorization finishes only in the browser that opened the link. Expired, replayed, or mismatched callbacks are rejected.
 
 ## Common Failures
 

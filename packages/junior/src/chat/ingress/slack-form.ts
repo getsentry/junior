@@ -35,6 +35,7 @@ function installationFromInteractive(
 export async function handleSlackForm(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"

@@ -185,6 +185,7 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
         const meta = z
           .object({
             skippedReason: z.string(),
+            heldInput: z.literal(true),
             eventType: z.string(),
             eventWatchId: z.string(),
             trustedSummary: z.string(),
@@ -195,6 +196,7 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
       expect(skipped).toEqual([
         {
           skippedReason: "stopped conversation",
+          heldInput: true,
           eventType: "timer.fired",
           eventWatchId: expect.any(String),
           trustedSummary: "Timer elapsed.",

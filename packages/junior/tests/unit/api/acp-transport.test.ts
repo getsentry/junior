@@ -3,11 +3,17 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { describe, expect, it, vi } from "vitest";
 import {
   acceptAcpRequest,
-  bindAcpConnectionUser,
   completeAcpRequest,
-  deleteAcpConnection,
   type AcpRequestReceipt,
 } from "@/api/acp/transport";
+import {
+  bindAcpConnectionUser,
+  deleteAcpConnection,
+} from "@/api/acp/connection-state";
+import {
+  credentialHash as hash,
+  ACP_CONNECTION_COOKIE,
+} from "@/api/acp/connection";
 import type { StateAdapter } from "chat";
 import { deferred } from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
@@ -53,10 +59,32 @@ function loadReceipt(): AcpRequestReceipt {
 }
 
 describe("ACP transport", () => {
+  it("acknowledges only the refresh credential bound by the first approval", async () => {
+    const state = createMemoryState();
+    await state.connect();
+    const credentialHash = hash("test");
+    await state.set(CONNECTION_KEY, {
+      credentialHash,
+      nonce: "transport-test",
+    });
+    const approve = (secret: string) =>
+      bindAcpConnectionUser({
+        state,
+        credentialHash,
+        connectionId: CONNECTION_ID,
+        refreshHash: hash(secret),
+        user: { email: "viewer@example.com", id: "viewer", identities: [] },
+      });
+    await expect(approve("first")).resolves.toBe("completed");
+    await expect(approve("first")).resolves.toBe("completed");
+    await expect(approve("second")).resolves.toBe("expired");
+    await state.disconnect();
+  });
+
   it("does not let browser authorization restore a deleted connection", async () => {
     const state = createMemoryState();
     await state.connect();
-    const credentialHash = "0".repeat(64);
+    const credentialHash = hash("test");
     await state.set(CONNECTION_KEY, {
       credentialHash,
       nonce: "transport-test",
@@ -92,11 +120,17 @@ describe("ACP transport", () => {
       },
     });
     await writeStarted.promise;
-    const deletion = deleteAcpConnection(delayedState, CONNECTION_ID);
+    const deletion = deleteAcpConnection(
+      delayedState,
+      CONNECTION_ID,
+      new Request("https://junior.test/api/acp", {
+        headers: { Cookie: ACP_CONNECTION_COOKIE + "=test" },
+      }),
+    );
     releaseWrite.resolve();
 
     await expect(binding).resolves.toBe("completed");
-    await expect(deletion).resolves.toBeUndefined();
+    await expect(deletion).resolves.toBe(true);
     await expect(state.get(CONNECTION_KEY)).resolves.toBeNull();
     await state.disconnect();
   });

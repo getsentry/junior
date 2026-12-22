@@ -82,7 +82,9 @@ describe("Skills", () => {
     app,
   }) => {
     const { run } = await agent({
-      plugins: defineJuniorPlugins([githubPlugin()]),
+      plugins: defineJuniorPlugins([
+        githubPlugin({ trustedAuthors: ["octo-reviewer"] }),
+      ]),
     });
     const conversation = await run(
       slackMention(

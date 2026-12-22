@@ -332,6 +332,13 @@ export {
   startConnectionResponseSchema,
 } from "../connections/schema/connection";
 export {
+  automationLiveActivitySchema,
+  LIVE_ACTIVITY_STALE_MINUTES,
+  liveActivitySettingsBodySchema,
+  liveActivitySettingsSchema,
+  threadLiveActivitySchema,
+} from "../live-activities/schema";
+export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
   notificationScheduleSchema,
@@ -341,6 +348,7 @@ export {
 export type {
   NotificationSchedule,
   NotificationSettings,
+  PushDevice,
 } from "./schema/notification";
 export {
   cacheHealthQuerySchema,

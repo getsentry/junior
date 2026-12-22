@@ -6,10 +6,11 @@ import { loadTurnProjection } from "./projection";
 import { contextProvenance } from "./provenance";
 import { nextDetailVersion } from "./sql/detail-version";
 import { withThreadEventLock } from "@/thread-events/lock";
-import { recordWebThreadActivity, webActorFromUser } from "./web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { recordWebThreadActivity } from "./web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { compat__loadReplyAgentMessage } from "@/delivery/compat__turn-ended";
+import { loadReplyAgentMessage } from "@/delivery/reply-messages";
 import { appendHistoryBase } from "@/core/history/base";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { isForkable } from "./kind-behavior";
@@ -59,7 +60,7 @@ export async function forkThreadAtReply(
           input.sourceThreadId,
           `message:${input.messageId}:agent`,
         )) ??
-        (await compat__loadReplyAgentMessage(
+        (await loadReplyAgentMessage(
           app,
           input.sourceThreadId,
           input.messageId,

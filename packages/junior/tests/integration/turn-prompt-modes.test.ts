@@ -2,13 +2,14 @@ import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ThreadKind } from "@/threads/store";
-import type { PromptLayout } from "@/core/prompt/layout";
 import { juniorThreads } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import { readTurnThread } from "@/turn-steps/turn-behavior";
 import {
+  expectLayoutPrompt,
   modelCalls,
   setModelReplies,
+  systemBlocksOf,
   systemPromptOf,
   type ModelCall,
 } from "../fixtures/ai-emulator";
@@ -71,18 +72,12 @@ async function runTurn(input: Parameters<TurnHarness["send"]>[0]) {
   ]);
   await harness.send(input);
   await harness.runUntilIdle();
-  const [call] = await modelCalls();
-  return call;
+  return (await modelCalls()).at(-1);
 }
 
 function turnInputOf(call: ModelCall | undefined): string | undefined {
   const text = JSON.stringify(call?.messages ?? []);
   return /<turn-input>\\n(.*?)\\n<\/turn-input>/.exec(text)?.[1];
-}
-
-function startsWith(layout: PromptLayout): RegExp {
-  const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
-  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 }
 
 describe("the Prompt mode of core Turns", () => {
@@ -92,7 +87,7 @@ describe("the Prompt mode of core Turns", () => {
 
     const call = await runTurn({ text: "Post the digest.", ...AUTOMATION_RUN });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(slack.automation));
+    expectLayoutPrompt(call, slack.automation);
     expect(systemPromptOf(call)).toContain("<automation-run");
     expect(turnInputOf(call)).toBe(
       "The automation sent the input of this Turn.",
@@ -105,7 +100,7 @@ describe("the Prompt mode of core Turns", () => {
 
     const call = await runTurn({ text: "Why did it post that?" });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(slack.automation));
+    expectLayoutPrompt(call, slack.automation);
     expect(turnInputOf(call)).toBe("A person sent the input of this Turn.");
   });
 
@@ -115,7 +110,7 @@ describe("the Prompt mode of core Turns", () => {
 
     const call = await runTurn({ text: "Check CI.", ...parentMessage(parent) });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(slack.thread));
+    expectLayoutPrompt(call, slack.thread);
     expect(turnInputOf(call)).toBe("An agent sent the input of this Turn.");
   });
 
@@ -128,7 +123,7 @@ describe("the Prompt mode of core Turns", () => {
       ...parentMessage(parent),
     });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(local.child_agent));
+    expectLayoutPrompt(call, local.child_agent);
     expect(turnInputOf(call)).toBeUndefined();
   });
 
@@ -141,7 +136,7 @@ describe("the Prompt mode of core Turns", () => {
       ...parentMessage(parent),
     });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(local.child_agent));
+    expectLayoutPrompt(call, local.child_agent);
     expect(turnInputOf(call)).toBeUndefined();
   });
 
@@ -151,7 +146,31 @@ describe("the Prompt mode of core Turns", () => {
 
     const call = await runTurn({ text: "Plan the cutover." });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(slack.lead));
+    expectLayoutPrompt(call, slack.lead);
+  });
+
+  it("gives a Task, a child Thread, and a root Conversation the same first system block", async () => {
+    const task = await childHarnessOf("task");
+    const taskCall = await runTurn({
+      text: "Find the owner.",
+      ...parentMessage(task),
+    });
+    await harness.close();
+    const thread = await childHarnessOf("thread");
+    const threadCall = await runTurn({
+      text: "Check CI.",
+      ...parentMessage(thread),
+    });
+    await harness.close();
+    await harnessOf("thread");
+    const rootCall = await runTurn({ text: "How many Turns?" });
+
+    const [taskShared, taskThread] = systemBlocksOf(taskCall);
+    const [threadShared, threadThread] = systemBlocksOf(threadCall);
+    const [rootShared, rootThread] = systemBlocksOf(rootCall);
+    expect(threadShared).toBe(taskShared);
+    expect(rootShared).toBe(taskShared);
+    expect(new Set([taskThread, threadThread, rootThread]).size).toBe(3);
   });
 
   it("gives a local CLI Turn on a root Conversation main's runtime Turn behavior", async () => {
@@ -182,7 +201,7 @@ describe("the Prompt mode of core Turns", () => {
 
     const call = await runTurn({ text: "How many Turns?" });
 
-    expect(systemPromptOf(call)).toMatch(startsWith(slack.conversation));
+    expectLayoutPrompt(call, slack.conversation);
     expect(turnInputOf(call)).toBeUndefined();
   });
 

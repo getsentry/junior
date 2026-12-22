@@ -62,7 +62,7 @@ Check the rows in this order. The first match decides.
   `messageAgent`, and into other roots by the rule above, as any root does.
 - A Lead starts work in its Space with `startAgent`, as a child with the
   Space's visibility. Action review judges its task as a child's task, with the
-  `lead-member` rule in `design/guardian.md`.
+  `handoff-check` rule in `design/guardian.md`.
 
 ## Rules for every surface
 

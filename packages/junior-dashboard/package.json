@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-dashboard",
-  "version": "0.357.0",
+  "version": "0.360.1",
   "private": false,
   "publishConfig": {
     "access": "public"

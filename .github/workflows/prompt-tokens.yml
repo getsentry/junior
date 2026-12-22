@@ -1,8 +1,8 @@
 name: Prompt Tokens
 
 # Report the always-on prompt of the example app as the `prompt tokens`
-# commit status. It only reports: no size makes it fail. See
-# scripts/prompt-tokens.mjs.
+# commit status. The `check / prompt tokens` job in ci.yml enforces the
+# budget. See scripts/prompt-tokens.mjs.
 
 permissions:
   contents: read
@@ -47,7 +47,6 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       # The measurement Turn loads every plugin that the example app uses.
       - run: pnpm --filter "@sentry/junior-example^..." run build
-      - run: node --test scripts/prompt-tokens.test.mjs scripts/prompt-tokens-check.test.mjs
       - run: pnpm prompt-tokens --out prompt-tokens.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

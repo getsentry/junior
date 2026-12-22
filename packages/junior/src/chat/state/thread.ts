@@ -1,3 +1,4 @@
+import type { ThreadNoticeKind } from "@/threads/history";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { MessageAttachment } from "@/chat/attachments/input";
@@ -36,6 +37,7 @@ export interface ThreadMessageMeta {
   eventObjectType?: ObjectType | undefined;
   eventStatus?: string;
   eventWatchId?: string;
+  heldInput?: true;
   senderIdentityId?: string;
   events?: ThreadMessageEvent[];
   explicitMention?: boolean | undefined;
@@ -58,6 +60,7 @@ export interface ThreadMessage {
   createdAtMs: number;
   id: string;
   meta?: ThreadMessageMeta;
+  noticeKind?: ThreadNoticeKind;
   role: ThreadRole;
   seq?: number;
   text: string;
@@ -66,25 +69,7 @@ export interface ThreadMessage {
 export interface ThreadProcessingState {
   activeTurnId?: string | undefined;
   lastCompletedAtMs?: number | undefined;
-  pendingAuth?: ThreadPendingAuthState | undefined;
 }
-
-interface ThreadPendingAuthBase {
-  linkSentAtMs: number;
-  provider: string;
-  actorId: string;
-  scope?: string;
-  sessionId: string;
-}
-
-export type ThreadPendingAuthState =
-  | (ThreadPendingAuthBase & {
-      authSessionId: string;
-      kind: "mcp";
-    })
-  | (ThreadPendingAuthBase & {
-      kind: "plugin";
-    });
 
 export interface ThreadVisionSummary {
   analyzedAtMs: number;
@@ -119,23 +104,6 @@ const nonEmptyString = z.string().refine((value) => value.trim().length > 0);
 const optionalString = nonEmptyString.optional().catch(undefined);
 const optionalNumber = z.number().optional().catch(undefined);
 
-const pendingAuthCommonFields = {
-  provider: nonEmptyString,
-  actorId: nonEmptyString,
-  sessionId: nonEmptyString,
-  linkSentAtMs: z.number(),
-  scope: optionalString,
-};
-
-const pendingAuthSchema = z.discriminatedUnion("kind", [
-  z.object({
-    ...pendingAuthCommonFields,
-    kind: z.literal("mcp"),
-    authSessionId: nonEmptyString,
-  }),
-  z.object({ ...pendingAuthCommonFields, kind: z.literal("plugin") }),
-]);
-
 const visionSummarySchema = z.object({
   summary: nonEmptyString,
   analyzedAtMs: z.number().refine((value) => value !== 0),
@@ -148,7 +116,6 @@ const storedThreadStateSchema = z.object({
         .object({
           activeTurnId: optionalString,
           lastCompletedAtMs: optionalNumber,
-          pendingAuth: pendingAuthSchema.optional().catch(undefined),
         })
         .catch(() => ({})),
       vision: z

@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import {
   artifactCommentsSchema,
   type ArtifactComments,
@@ -354,7 +355,7 @@ const TURN_COMPLETED_STATES = {
 function reportEventData(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
     canExposePayload: boolean;
@@ -543,10 +544,7 @@ function reportEventData(
         type: "turn_lifecycle",
         turnId: data.turnId,
         state: "failed",
-        failureCode: data.failureCode,
-        ...(data.failureReason
-          ? { failureReason: data.failureReason }
-          : undefined),
+        ...turnFailureLabels(data),
         ...(eventId ? { eventId } : undefined),
         ...(sentryEventUrl ? { sentryEventUrl } : undefined),
       };
@@ -589,7 +587,7 @@ function childKind(
 export function projectThreadReportEventPage(args: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   canExposePayload: boolean;
   threadIds?: ReadonlySet<string>;

@@ -23,7 +23,7 @@ function viewerCanSeePage(
 export function readPluginUserPageLinks(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
@@ -57,7 +57,7 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 export async function readPluginUserPage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   input: {
     email: string;

@@ -3,7 +3,7 @@ import type { InboundMessageSenders } from "@/turn-steps/message-sender";
 import type { EngineContext } from "@/core/engine-context";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { juniorTurnInbox } from "@/db/schema";
-import { compat__personMessageInputId } from "./compat__message-id";
+import { inputIdOfMessageId } from "@/core/turn/input-messages";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 
@@ -13,7 +13,7 @@ export async function compat__inputMessageSenders(
 ): Promise<InboundMessageSenders> {
   const inputIds = new Map(
     messageIds.flatMap((messageId) => {
-      const inputId = compat__personMessageInputId(messageId);
+      const inputId = inputIdOfMessageId(messageId);
       return inputId ? [[inputId, messageId] as const] : [];
     }),
   );

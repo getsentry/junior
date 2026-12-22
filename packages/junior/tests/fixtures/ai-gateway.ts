@@ -104,6 +104,7 @@ export async function routeEmbeddings(): Promise<string[][]> {
 
 export interface AgentPrompt {
   system: string;
+  systemBlocks: string[];
   messages: Array<{
     role: string;
     content: string | Array<Record<string, unknown>>;
@@ -123,12 +124,13 @@ interface MessagesBody {
 }
 
 function agentPrompt(body: MessagesBody): AgentPrompt {
-  const system =
+  const systemBlocks =
     typeof body.system === "string"
-      ? body.system
-      : (body.system ?? []).map((block) => block.text ?? "").join("\n");
+      ? [body.system]
+      : (body.system ?? []).map((block) => block.text ?? "");
   return {
-    system,
+    system: systemBlocks.join("\n"),
+    systemBlocks,
     messages: body.messages ?? [],
     tools: body.tools ?? [],
     effort: body.output_config?.effort,

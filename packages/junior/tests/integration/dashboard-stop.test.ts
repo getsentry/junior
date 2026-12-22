@@ -275,7 +275,7 @@ describe("dashboard stop", { timeout: 60_000 }, () => {
           await (
             await fixture.webRequest(`${path}/queued-messages`, {})
           ).json(),
-        ).authorization;
+        ).authorizations?.[0];
       expect(await authorization()).toBeTruthy();
 
       const stopped = await stop(fixture, path);

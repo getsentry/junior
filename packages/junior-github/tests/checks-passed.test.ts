@@ -149,9 +149,10 @@ describe("commit check events on check suite webhooks", () => {
     },
     async publish(event) {
       published.push(event);
-      if (!watches(event)) return;
+      if (!watches(event)) return { startedWork: false };
       const key = `${event.identifier}\0${event.eventKey}`;
       if (!delivered.has(key)) delivered.set(key, event);
+      return { startedWork: true };
     },
   };
 

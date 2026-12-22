@@ -1,5 +1,6 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordCheckout } from "../src/checkouts";
 import { githubGuardianContext } from "../src/guardian-context";
 import { createGitHubUpdatePullRequestTool } from "../src/tools/update-pull-request";
 import { readGitHubDraftChoice } from "../src/pull-request-requesters/draft-choices";
@@ -635,12 +636,96 @@ describe("GitHub call context", () => {
     await expect(contextOf(false)).resolves.toEqual([]);
   });
 
+  it.each([
+    { tool: "bash" },
+    { tool: "github_commentOnIssue", audience: "world" as const },
+    { tool: "google_replaceGoogleDocContent", audience: "world" as const },
+    { tool: "mcp__notion__update-page", audience: "internal" as const },
+  ])(
+    "says who can read each checked-out repository when $tool runs",
+    async (call) => {
+      const ctx = guardianContext({ visibility: { private: true } });
+      await recordCheckout(ctx.cache, "conversation-1", "acme/gateway");
+      await expect(
+        githubGuardianContext(
+          { input: {}, ...call },
+          {
+            ...ctx,
+            workspaceRepos: async () => [
+              { provider: "github", repo: "acme/scoring" },
+            ],
+          },
+        ),
+      ).resolves.toEqual([
+        "Repository acme/gateway has audience internal.",
+        "Repository acme/scoring has audience internal.",
+      ]);
+    },
+  );
+
+  it("still reviews when the cache does not answer", async () => {
+    const ctx = guardianContext({ visibility: { private: true } });
+    const failing = vi.fn().mockRejectedValue(new Error("no connection"));
+    await expect(
+      githubGuardianContext(
+        { tool: "bash", input: {}, audience: undefined },
+        {
+          ...ctx,
+          cache: { ...ctx.cache, getMany: failing },
+          workspaceRepos: async () => [
+            { provider: "github", repo: "acme/scoring" },
+          ],
+        },
+      ),
+    ).resolves.toEqual(["Repository acme/scoring has audience internal."]);
+  });
+
+  it("keeps a Workspace's repositories when the Thread has many checkouts", async () => {
+    const ctx = guardianContext({ visibility: { private: true } });
+    for (let index = 0; index < 25; index += 1) {
+      await recordCheckout(ctx.cache, "conversation-1", `acme/part-${index}`);
+    }
+    await recordCheckout(ctx.cache, "conversation-1", "Acme/Part-24");
+    const lines = await githubGuardianContext(
+      { tool: "bash", input: {} },
+      {
+        ...ctx,
+        workspaceRepos: async () => [
+          { provider: "github", repo: "acme/scoring" },
+        ],
+      },
+    );
+    expect(lines).toHaveLength(21);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "Repository Acme/Part-24 has audience internal.",
+        "Repository acme/part-5 has audience internal.",
+        "Repository acme/scoring has audience internal.",
+      ]),
+    );
+  });
+
+  it("does not call a repository public when GitHub does not answer", async () => {
+    await expect(
+      githubGuardianContext(
+        { tool: "github_createIssue", input: {}, audience: "world" },
+        {
+          ...guardianContext(),
+          workspaceRepos: async () => [
+            { provider: "github", repo: "acme/scoring" },
+          ],
+        },
+      ),
+    ).resolves.toEqual([]);
+  });
+
   it("names this work's open pull requests for a brief, with no GitHub read", async () => {
     const fetch = vi.fn();
     const context = await githubGuardianContext(
       {
         tool: "messageAgent",
         input: { to: "unit-tests", text: "Rebase getsentry/junior#691." },
+        audience: "internal",
       },
       {
         ...guardianContext(),

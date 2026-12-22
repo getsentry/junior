@@ -541,7 +541,7 @@ describe("assemblePrompt", () => {
     });
   });
 
-  it("folds the system messages before the first reply into the system prompt", async () => {
+  it("folds the current system sections into the system prompt, and keeps later system messages in the history", async () => {
     const sections = (text: string) => ({
       role: "system" as const,
       content: "",
@@ -589,7 +589,7 @@ describe("assemblePrompt", () => {
       messages: [userText("How many Turns?", INPUT_TIME)],
     });
     expect(after).toMatchObject({
-      systemPrompt: "You are Junior.\n\n<skills>a</skills>",
+      systemPrompt: "You are Junior.\n\n<skills>b</skills>",
       messages: [
         userText("Earlier", 0),
         reply,

@@ -3,11 +3,7 @@ import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import { addStats, type Stat } from "@/stats";
-import {
-  MIN_WARMUP_PREFIX_TOKENS,
-  WARMUP_MARGIN_MS,
-  warmupPrice,
-} from "./model";
+import { MIN_WARMUP_PREFIX_TOKENS, WARMUP_MARGIN_MS } from "./model";
 
 export const SAVINGS_NAMESPACE = "cache_warming";
 const METRICS = {
@@ -57,13 +53,12 @@ export function idlePeriodSavings(input: {
   if (input.cacheRead + input.cacheWrite < minTokens) return undefined;
   const read = input.cacheReadPrice / 1_000_000;
   const write = input.cacheWritePrice / 1_000_000;
-  const warmup = warmupPrice(read);
-  if (warmups * warmup >= write - read) return undefined;
+  if (warmups * read >= write - read) return undefined;
   const writeSavedUsd = input.prefixTokens * (write - read);
   const hit = input.cacheRead >= minTokens;
   return {
     hit,
-    oracleUsd: writeSavedUsd - warmups * input.prefixTokens * warmup,
+    oracleUsd: writeSavedUsd - warmups * input.prefixTokens * read,
     savedUsd: hit ? writeSavedUsd : 0,
   };
 }

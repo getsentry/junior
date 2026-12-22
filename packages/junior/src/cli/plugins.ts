@@ -68,8 +68,10 @@ function writeStream(
   });
 }
 
-export async function loadCliPluginSet(): Promise<JuniorPluginSet | undefined> {
-  return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
+export async function loadCliPluginSet(
+  rootDir: string = process.cwd(),
+): Promise<JuniorPluginSet | undefined> {
+  return await loadAppPluginSet(rootDir, async (moduleRef) =>
     pluginCliLoader.import<Record<string, unknown>>(moduleRef.importPath),
   );
 }

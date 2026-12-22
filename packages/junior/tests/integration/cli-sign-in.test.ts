@@ -107,6 +107,7 @@ async function devServerCallback(
   };
   const options = {
     botName: devServer.config.bot.name,
+    callback: "gateway" as const,
     engineCtx: createEngineContext(devServer),
   };
   return signIn.kind === "mcp"
@@ -197,7 +198,7 @@ describe("junior chat -p sign-in", { timeout: 60_000 }, () => {
       expect.stringMatching(
         /^Connect your Eval Auth account:\nhttps:\/\/eval-auth\.example\.test\/oauth\/authorize\?.+\nOnce you've authorized, I'll continue automatically\.$/,
       ),
-      expect.stringMatching(/^tool: searchMcpTools ok .*"returned_tools":0/),
+      `tool: searchMcpTools ok {"mcp_auth_required":{"provider":"eval-auth"}}`,
       expect.stringMatching(/^tool: searchMcpTools ok .*budget-echo/),
     ]);
     expect(approvals).toHaveLength(1);

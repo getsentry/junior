@@ -35,12 +35,6 @@ const MIN_GAP_SAMPLES = 20;
 
 export const MIN_WARMUP_PREFIX_TOKENS = 50_000;
 
-const WARMUP_COST_PER_READ = 1.1;
-
-export function warmupPrice(cacheReadPrice: number): number {
-  return cacheReadPrice * WARMUP_COST_PER_READ;
-}
-
 export const IDLE_HORIZON_MS = 55 * MINUTE_MS;
 
 export const CHILD_WAIT_IDLE_HORIZON_MS = 2 * IDLE_HORIZON_MS;
@@ -62,8 +56,7 @@ export function timerFloorMaxDueIdleMs(prices: {
 }): number {
   const savedPerReturn = prices.cacheWritePrice - prices.cacheReadPrice;
   if (prices.cacheReadPrice <= 0 || savedPerReturn <= 0) return 0;
-  const maxWarmups =
-    Math.ceil(savedPerReturn / warmupPrice(prices.cacheReadPrice)) - 1;
+  const maxWarmups = Math.ceil(savedPerReturn / prices.cacheReadPrice) - 1;
   return (
     prices.cacheTtlMs +
     maxWarmups * (prices.cacheTtlMs - WARMUP_MARGIN_MS) -
@@ -235,9 +228,7 @@ export interface WarmupDecision {
 export function decideWarmup(input: WarmupDecisionInput): WarmupDecision {
   const savedPerReturn = input.cacheWritePrice - input.cacheReadPrice;
   const threshold =
-    savedPerReturn > 0
-      ? Math.min(warmupPrice(input.cacheReadPrice) / savedPerReturn, 1)
-      : 1;
+    savedPerReturn > 0 ? Math.min(input.cacheReadPrice / savedPerReturn, 1) : 1;
   const { histogram, threadGaps, segmentGaps, parentPrior } =
     returnCurve(input);
   const probability = returnProbability(
@@ -334,7 +325,7 @@ export function chooseIdleCompaction(
     survival(histogram, Math.min(ms, input.idleHorizonMs));
   const now = S(input.idleMs);
   const readFull = input.cacheReadPrice * input.prefixTokens;
-  const warmupFull = warmupPrice(input.cacheReadPrice) * input.prefixTokens;
+  const warmupFull = input.cacheReadPrice * input.prefixTokens;
   const writeFull = input.cacheWritePrice * input.prefixTokens;
   const writeCompacted = input.cacheWritePrice * input.compactedTokens;
   const intervalMs = input.cacheTtlMs - WARMUP_MARGIN_MS;

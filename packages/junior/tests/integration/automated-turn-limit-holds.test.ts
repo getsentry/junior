@@ -17,6 +17,14 @@ const SPARE = Array<string>(10).fill("Noted.");
 const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
+const heldReasons = (events: ThreadEvent[]) =>
+  events.flatMap((event) => {
+    const meta = event.payload["meta"] as Record<string, unknown> | undefined;
+    return event.type === "message" && meta?.["heldInput"] === true
+      ? [meta["skippedReason"]]
+      : [];
+  });
+
 const sawText = (prompt: AgentPrompt, text: string) =>
   messageTexts(prompt).some((each) => each.includes(text));
 
@@ -90,7 +98,9 @@ describe("Automated-Turn limit holds", { timeout: 120_000 }, () => {
         stoppedAt: null,
         automatedTurnLimitAt: expect.any(Date),
       });
-      expect(limitNotices(await fixture.events(childId))).toHaveLength(1);
+      const events = await fixture.events(childId);
+      expect(limitNotices(events)).toHaveLength(1);
+      expect(heldReasons(events)).toEqual(["automated Turn limit"]);
     });
 
     it("ends a child's hold when its parent sends new work", async () => {
