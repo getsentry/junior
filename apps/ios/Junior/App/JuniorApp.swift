@@ -23,6 +23,7 @@ struct JuniorApp: App {
     // spend the same single-use refresh token.
     AppDependencyManager.shared.add(dependency: app)
     startSentry()
+    app.registerLiveActivityCheck()
     app.observeLiveActivities()
     #if TESTING
       if Self.animationsOff { UIView.setAnimationsEnabled(false) }
@@ -58,9 +59,6 @@ struct JuniorApp: App {
           app.isActive = phase == .active
           if phase == .active { app.startTicking() } else { app.stopTicking() }
         }
-    }
-    .backgroundTask(.appRefresh(AppModel.liveActivityCheckTask)) { [app = app] in
-      await app.checkLiveActivities()
     }
   }
 }

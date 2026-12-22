@@ -16,7 +16,7 @@ import UserNotifications
 extension AppModel {
   /// The background refresh task of `checkLiveActivities`, which Info.plist
   /// permits (`BGTaskSchedulerPermittedIdentifiers`).
-  public static var liveActivityCheckTask: String {
+  private static var liveActivityCheckTask: String {
     "\(Bundle.main.bundleIdentifier ?? "io.sentry.junior").live-activities"
   }
 
@@ -27,6 +27,22 @@ extension AppModel {
     #else
       return "production"
     #endif
+  }
+
+  /// At launch, before `observeLiveActivities`: iOS aborts the app when it
+  /// schedules a task that has no handler. SwiftUI's `backgroundTask` adds
+  /// its handler only after `App.init`.
+  public func registerLiveActivityCheck() {
+    BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.liveActivityCheckTask, using: .main) { [self] task in
+      nonisolated(unsafe) let task = task
+      MainActor.assumeIsolated {
+        let check = Task {
+          await checkLiveActivities()
+          task.setTaskCompleted(success: !Task.isCancelled)
+        }
+        task.expirationHandler = { @Sendable in check.cancel() }
+      }
+    }
   }
 
   /// At launch: send Junior the push-to-start token, and the update token
@@ -112,7 +128,7 @@ extension AppModel {
   /// past its stale date, read its Thread to update or end it. When Junior
   /// cannot be reached, no push will end it either, so it ends as
   /// unreachable and, when notifications are on, a notification says so.
-  public func checkLiveActivities() async {
+  private func checkLiveActivities() async {
     let now = Date()
     var nextCheck: Date?
     for activity in Self.workingLiveActivities() {
