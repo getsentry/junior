@@ -24,6 +24,27 @@ extension AppModel {
     await sendToken(.saveApnsToken, token, ["kind": "apns", "deviceName": .string(UIDevice.current.name)])
   }
 
+  /// Remember that the app showed the item, so a push that was already on its
+  /// way does not show.
+  public func noteInboxItemRead(_ id: InboxItemID) {
+    inboxItemReads[id] = Date()
+  }
+
+  /// Whether the person read the item in the last 30 seconds. A later push of
+  /// the item can be a new one, such as when its snooze ends.
+  public func hasJustRead(_ id: InboxItemID) -> Bool {
+    inboxItemReads[id].map { Date().timeIntervalSince($0) < 30 } ?? false
+  }
+
+  /// The Inbox item that a push opens. A reply's push opens its Thread, so it
+  /// has none.
+  nonisolated public static func inboxItem(ofPush userInfo: [AnyHashable: Any]) -> InboxItemID? {
+    guard let url = userInfo["url"] as? String, let components = URLComponents(string: url),
+      components.path.hasSuffix("/inbox"), let id = components.queryItems?.first(where: { $0.name == "item" })?.value
+    else { return nil }
+    return InboxItemID(rawValue: id)
+  }
+
   /// Answer the item, or open it.
   public func open(_ tap: NotificationTap) async {
     switch tap {
