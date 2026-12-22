@@ -1,3 +1,7 @@
+import {
+  storedMessageMetaReadSchema,
+  storedMessageMetaSchema,
+} from "./message-meta";
 import * as z from "zod";
 import {
   agentHistoryItemSchema,
@@ -115,7 +119,7 @@ const messageEventDataSchema = z
     authorIdentityId: z.string().min(1).optional(),
     sourceSeq: z.number().int().nonnegative().optional(),
     noticeKind: threadNoticeKindSchema.optional(),
-    meta: z.record(z.string(), z.unknown()).optional(),
+    meta: storedMessageMetaSchema.optional(),
   })
   .strict();
 
@@ -492,19 +496,39 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
-const storedMessageDataSchema = messageEventDataSchema.strip();
-const storedMessageUpdatedDataSchema = messageUpdatedEventDataSchema.strip();
+function eventDataObjects(schema: z.core.$ZodType): z.ZodObject[] {
+  if (schema instanceof z.ZodUnion) {
+    return schema.options.flatMap(eventDataObjects);
+  }
+  if (schema instanceof z.ZodObject) return [schema];
+  throw new Error("Thread event data schemas must be objects");
+}
 
-function decodeStoredEventData(type: string, payload: unknown) {
+function storedEventDataSchema(schema: z.ZodObject): z.ZodObject {
+  if (
+    schema === messageEventDataSchema ||
+    schema === messageUpdatedEventDataSchema
+  ) {
+    return schema.extend({ meta: storedMessageMetaReadSchema }).strip();
+  }
+  return schema.def.catchall instanceof z.ZodNever ? schema.strip() : schema;
+}
+
+const [firstStoredEventData, ...restStoredEventData] = eventDataObjects(
+  threadEventDataSchema,
+).map(storedEventDataSchema);
+
+const storedThreadEventDataSchema = z.union([
+  firstStoredEventData!,
+  ...restStoredEventData,
+]);
+
+function decodeStoredEventData(type: string, payload: unknown): unknown {
   const data =
     typeof payload === "object" && payload !== null && !Array.isArray(payload)
       ? { ...payload, type }
       : { type };
-  if (type === "message") return storedMessageDataSchema.parse(data);
-  if (type === "message_updated") {
-    return storedMessageUpdatedDataSchema.parse(data);
-  }
-  return data;
+  return storedThreadEventDataSchema.parse(data);
 }
 
 export function decodeStoredThreadEvent(

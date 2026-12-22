@@ -6,8 +6,8 @@ import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
-import { eq } from "drizzle-orm";
-import { juniorTurnInbox } from "@/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import {
   appendCoreInboundMessage,
   appendCoreInboundMessages,
@@ -129,6 +129,27 @@ describe("advanceTurn with a Slack bot's input", () => {
         { author: "agent", text: message.text },
         { author: "assistant", text: "Done." },
       ],
+    });
+
+    await testApp()
+      .sql.db()
+      .update(juniorThreadEvents)
+      .set({
+        payload: sql`jsonb_set(${juniorThreadEvents.payload}, '{meta,author,fullName}', 'null')`,
+      })
+      .where(
+        and(
+          eq(juniorThreadEvents.threadId, harness.threadId),
+          eq(juniorThreadEvents.seq, stored!.seq),
+        ),
+      );
+    await expect(
+      readRootThread(testApp(), {
+        actor: bot,
+        threadId: harness.threadId,
+      }),
+    ).resolves.toMatchObject({
+      messages: [{ author: "agent", text: message.text }, {}],
     });
   });
   it("gives each bot message with no author Identity its own Turn", async () => {

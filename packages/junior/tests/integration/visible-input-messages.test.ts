@@ -40,7 +40,6 @@ const MAIN_MESSAGES: Record<
   slack: {
     writer: "person",
     keys: [
-      "attachmentCount",
       "author",
       "explicitMention",
       "imagesHydrated",
@@ -105,7 +104,6 @@ const MAIN_MESSAGES: Record<
   automation: {
     writer: "none",
     keys: [
-      "attachmentCount",
       "author",
       "explicitMention",
       "imagesHydrated",

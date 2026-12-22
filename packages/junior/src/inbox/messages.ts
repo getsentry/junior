@@ -165,6 +165,7 @@ async function recordInboxItemChange(
     });
   }
   const { authorIdentityId } = args;
+  const record = inboxItemChangeRecord(args.item, change);
   await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `message:${messageId}`,
@@ -183,7 +184,7 @@ async function recordInboxItemChange(
               : undefined),
           },
           replied: false,
-          reviewItemChanges: [inboxItemChangeRecord(args.item, change)],
+          ...(record ? { reviewItemChanges: [record] } : undefined),
         },
       },
     },

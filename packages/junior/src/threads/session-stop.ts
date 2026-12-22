@@ -28,7 +28,7 @@ import {
 } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
-import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
+import { writeStoppedInputs } from "@/turn-steps/stopped-input";
 import { findSourcedInputsById } from "@/core/turn/inbox";
 import {
   type CoreStopRecord,
@@ -80,6 +80,7 @@ export async function stopThreadTree(
     threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
+    returnedToUserIds?: readonly string[] | undefined;
     sentAtOrBeforeMs?: number;
     state?: StateAdapter | undefined;
     stoppedAtMs: number;
@@ -230,18 +231,24 @@ function once(callback: (() => void) | undefined): () => void {
 function coreStopOptions(
   app: Pick<AppContext, "sql" | "state">,
   threadId: string,
-  options: { sentAtOrBeforeMs?: number | undefined },
+  options: {
+    returnedToUserIds?: readonly string[] | undefined;
+    sentAtOrBeforeMs?: number | undefined;
+  },
 ): StopTurnsOptions {
   return {
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     canMove: (input) => isPersonInput(input.source.kind),
     keepWaiting: (input) => input.source.kind === "event",
     inTransaction: async (stopped) => {
-      await compat__writeStoppedTurn(
+      await writeStoppedInputs(
         { executor: app.sql, state: app.state },
         threadId,
-        stopped.turnIds,
-        unclaimedOf(stopped),
+        {
+          turnIds: stopped.turnIds,
+          waiting: unclaimedOf(stopped),
+          returnedToUserIds: options.returnedToUserIds ?? [],
+        },
       );
     },
   };

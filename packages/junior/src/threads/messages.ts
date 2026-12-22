@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import type { ThreadEventStore } from "./history";
+import type { StoredMessageMeta } from "./message-meta";
 
 export type ThreadMessageRole = "user" | "assistant" | "system";
 
@@ -11,18 +12,19 @@ export interface NewThreadMessage {
   role: ThreadMessageRole;
   text: string;
   authorIdentityId?: string;
-  meta?: Record<string, unknown>;
+  meta?: StoredMessageMeta;
   createdAtMs: number;
 }
 
 export function toStoredThreadMessage(
   message: ThreadMessage,
 ): NewThreadMessage {
-  const meta: Record<string, unknown> = {};
-  if (message.author) meta["author"] = message.author;
   const { replied, ...restMeta } = message.meta ?? {};
-  Object.assign(meta, restMeta);
-  if (replied === false) meta["replied"] = false;
+  const meta: StoredMessageMeta = {
+    ...(message.author ? { author: message.author } : undefined),
+    ...restMeta,
+    ...(replied === false ? { replied } : undefined),
+  };
   return {
     messageId: message.id,
     role: message.role,

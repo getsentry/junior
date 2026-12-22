@@ -19,7 +19,12 @@ import { inboxItemQuestion } from "@/inbox/request";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import { buttonUserInputField } from "@/inbox/user-input-request";
 import { cutInboxItemTitle } from "@/inbox/tool-support";
-import { getInboxItem, isInboxItemOpen, type InboxItem } from "@/inbox/store";
+import {
+  getInboxItem,
+  isInboxItemOpen,
+  ownerThreadId,
+  type InboxItem,
+} from "@/inbox/store";
 import {
   inboxItemSnoozedBy,
   type SettledInboxSnooze,
@@ -35,6 +40,8 @@ import {
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { isActiveInSlack } from "./slack";
+import { readThreadTitle } from "./thread-title";
+import { readThreadAccessFromSql } from "@/threads/access";
 import {
   readPushConfig,
   sendPushNotificationToUser,
@@ -166,26 +173,60 @@ async function deliverPush(
     });
     return;
   }
-  const headline = inboxItemHeadline(item);
-  const title =
-    headline === cutInboxItemTitle(item.body)
-      ? (inboxItemQuestion(item.request)?.fields[0]?.label ??
-        app.config.bot.name)
-      : headline;
   const question = pushQuestion(item);
   await sendPushNotificationToUser({
     config: args.config,
     db,
     kind: args.kind,
     payload: {
-      body: notificationPreview(item.body),
+      ...(await pushText(app, db, item, userId)),
       ...(question ? { question } : undefined),
       tag: item.id,
-      title,
       url: args.url,
     },
     userId,
   });
+}
+
+const LINK_LINE = /^https?:\/\/\S+$/gm;
+
+async function visibleOwnerTitle(
+  db: JuniorDatabase,
+  item: InboxItem,
+  userId: string,
+): Promise<string | undefined> {
+  const threadId = ownerThreadId(item);
+  if (!threadId) return undefined;
+  const access = await readThreadAccessFromSql(db, [threadId], { id: userId });
+  return access.get(threadId)?.canViewPrivateContent
+    ? await readThreadTitle(db, threadId)
+    : undefined;
+}
+
+async function pushText(
+  app: Pick<AppContext, "config">,
+  db: JuniorDatabase,
+  item: InboxItem,
+  userId: string,
+): Promise<{ body: string; title: string }> {
+  if (item.ask) {
+    const name = item.subjectName ?? item.title;
+    const text = notificationPreview(item.body.replace(LINK_LINE, ""));
+    const threadTitle = await visibleOwnerTitle(db, item, userId);
+    return {
+      body: [name, threadTitle && `Thread: ${threadTitle}`, text]
+        .filter(Boolean)
+        .join("\n"),
+      title: item.ask,
+    };
+  }
+  const headline = inboxItemHeadline(item);
+  const title =
+    headline === cutInboxItemTitle(item.body)
+      ? (inboxItemQuestion(item.request)?.fields[0]?.label ??
+        app.config.bot.name)
+      : headline;
+  return { body: notificationPreview(item.body), title };
 }
 
 function pushQuestion(item: InboxItem): PushNotificationQuestion | undefined {

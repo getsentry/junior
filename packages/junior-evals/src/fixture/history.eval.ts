@@ -62,8 +62,9 @@ async function comparableRows(
   const rows = await app.stores.events.loadHistory(threadId);
   const messages = new Map<string, Record<string, unknown>>();
   const messageSources = new Map<string, unknown[]>();
-  const result: unknown[] = [];
+  const result: Record<string, unknown>[] = [];
   const sources: unknown[][] = [];
+  const rowIndexBySeq = new Map<number, number>();
   for (const row of rows) {
     const data = row.data as Record<string, unknown>;
     if (
@@ -102,8 +103,15 @@ async function comparableRows(
       messages.set(String(data["messageId"]), copy);
       messageSources.set(String(data["messageId"]), source);
     }
+    rowIndexBySeq.set(row.seq, result.length);
     result.push(copy);
     sources.push(source);
+  }
+  for (const copy of result) {
+    const { sourceSeq } = copy;
+    if (typeof sourceSeq !== "number") continue;
+    delete copy["sourceSeq"];
+    copy["sourceRow"] = rowIndexBySeq.get(sourceSeq) ?? "not compared";
   }
   return {
     rows: result.map(stripVolatile),

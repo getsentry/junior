@@ -1,4 +1,5 @@
 import type { ThreadMessage } from "@/chat/state/thread";
+import type { StoredMessageMeta } from "./message-meta";
 
 const HELD_INPUT_REASONS = {
   stop: "stopped conversation",
@@ -8,16 +9,19 @@ const HELD_INPUT_REASONS = {
 const LEGACY_HELD_INPUT_REASON = HELD_INPUT_REASONS.stop;
 
 export function heldInputMessageMeta(
-  meta: Record<string, unknown> | undefined,
-  reason: keyof typeof HELD_INPUT_REASONS,
-): Record<string, unknown> {
+  meta: StoredMessageMeta | undefined,
+  {
+    reason,
+    fromPerson,
+  }: { reason: keyof typeof HELD_INPUT_REASONS; fromPerson: boolean },
+): StoredMessageMeta {
   const {
     author: _author,
     explicitMention: _explicitMention,
-    ...rest
+    ...automated
   } = meta ?? {};
   return {
-    ...rest,
+    ...(fromPerson ? meta : automated),
     replied: false,
     skippedReason: HELD_INPUT_REASONS[reason],
     heldInput: true,

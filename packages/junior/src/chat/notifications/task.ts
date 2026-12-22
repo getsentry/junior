@@ -28,6 +28,7 @@ import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
+import { readThreadTitle } from "./thread-title";
 import {
   readPushConfig,
   sendPushNotificationToUser,
@@ -69,18 +70,6 @@ async function starterUserId(
   if (run.actorUserId) return run.actorUserId;
   if (run.actor?.platform !== "web" || !run.actor.email) return undefined;
   return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
-}
-
-async function readThreadTitle(
-  db: JuniorDatabase,
-  threadId: string,
-): Promise<string | undefined> {
-  const rows = await db
-    .select({ title: juniorThreads.title })
-    .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, threadId))
-    .limit(1);
-  return rows[0]?.title?.trim() || undefined;
 }
 
 type SkipReason =
