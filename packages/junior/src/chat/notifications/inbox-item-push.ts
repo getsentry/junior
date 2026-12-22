@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, gte, notExists, or } from "drizzle-orm";
 import * as z from "zod";
 import {
   getDashboardThreadLink,
@@ -33,6 +33,7 @@ import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,
+  juniorInboxItemDeliveries,
   juniorInboxItemThreads,
   juniorInboxItemSlackCards,
   juniorInboxItems,
@@ -53,6 +54,8 @@ import { inboxItemHeadline } from "@/inbox/subject-heads";
 import { reloadWidgets } from "./widget-push";
 
 const SLACK_CARD_PUSH_DELAY_MS = 5 * 60_000;
+
+const AUTOMATION_ALERT_PUSH_WINDOW_MS = 60 * 60_000;
 
 const INBOX_ITEM_PUSH_TIMER_INDEX: TimerIndex = {
   batchSize: 100,
@@ -401,6 +404,42 @@ export async function pushThreadInboxItemsNow(
     "notification.inbox_item.push_failed",
     { "app.conversation.id": rootThreadId },
   );
+}
+
+export async function pushNewAutomationAlerts(
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
+  nowMs: number,
+): Promise<void> {
+  if (!readPushConfig(app)) return;
+  const db = app.sql.db();
+  const alerts = await db
+    .select({ id: juniorInboxItems.id })
+    .from(juniorInboxItems)
+    .where(
+      and(
+        eq(juniorInboxItems.status, "open"),
+        eq(juniorInboxItems.ownerKind, "automation"),
+        gte(
+          juniorInboxItems.createdAt,
+          new Date(nowMs - AUTOMATION_ALERT_PUSH_WINDOW_MS),
+        ),
+        notExists(
+          db
+            .select({ itemId: juniorInboxItemDeliveries.itemId })
+            .from(juniorInboxItemDeliveries)
+            .where(
+              and(
+                eq(juniorInboxItemDeliveries.itemId, juniorInboxItems.id),
+                eq(juniorInboxItemDeliveries.channel, "push"),
+              ),
+            ),
+        ),
+      ),
+    );
+  await mapBounded(alerts, (alert) => syncInboxItemPush(app, alert.id));
 }
 
 async function pushAfterSlackCard(
