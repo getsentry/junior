@@ -60,12 +60,12 @@ import {
 } from "./recording-delivery";
 import { buildJuniorSqlThread, createJuniorSqlFixture } from "./sql";
 import {
-  createEngineContext,
   engineLogger,
   turnEndRecorder,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { engineTracer } from "@/turn-steps/tracer";
+import { withQueue } from "./config";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -386,7 +386,7 @@ export async function createTurnHarness(
   }
 
   function withAppQueue(app: AppContext): AppContext {
-    return { ...app, queue, engine: createEngineContext({ ...app, queue }) };
+    return withQueue(app, queue);
   }
 
   async function runWake() {

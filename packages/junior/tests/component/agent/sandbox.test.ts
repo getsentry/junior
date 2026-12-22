@@ -27,6 +27,7 @@ import {
   type LocalSandboxProvider,
 } from "../../fixtures/local-sandbox-provider";
 import { useDatabase } from "../../fixtures/sql";
+import { withQueue } from "../../fixtures/config";
 
 useDatabase();
 
@@ -87,7 +88,7 @@ describe("createAgentSandbox", () => {
     };
     const handleAuthSignal = vi.fn(async () => {});
     const agentSandbox = createAgentSandbox(
-      { ...testApp(), queue },
+      withQueue(testApp(), queue),
       options({ workspace }),
     );
     const pluginSandbox = createPluginToolSandbox(agentSandbox, {

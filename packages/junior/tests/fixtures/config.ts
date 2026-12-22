@@ -4,6 +4,7 @@ import type { ChatConfig } from "@/chat/config";
 import { createApnsClient } from "@/chat/notifications/apns";
 import { createQueueProvider } from "@/chat/queue/provider";
 import { loadConfig, type ConfigInput } from "@/config";
+import type { QueueProvider } from "@/queue/contract";
 import type { Env } from "@/config/fields";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { SUITE_EXPERIMENTAL } from "./suite-experimental";
@@ -43,4 +44,11 @@ function withConfig(app: AppContext, config: ChatConfig): AppContext {
     },
   };
   return { ...next, coreRegistrations: coreRegistrations(next) };
+}
+
+export function withQueue<Queue extends QueueProvider>(
+  app: AppContext,
+  queue: Queue,
+): AppContext & { queue: Queue } {
+  return { ...app, queue, engine: createEngineContext({ ...app, queue }) };
 }
