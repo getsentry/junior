@@ -50,8 +50,8 @@ show on the two sides of the fold.
 
 ## Gaps
 
-- You cannot answer an Inbox item in the app. It opens the dashboard,
-  because the REST API cannot answer one yet. This breaks the goal that
+- You can answer a question in the app, but you cannot dismiss, take, or
+  snooze an Inbox item. Those open the dashboard. This breaks the goal that
   you can act on the Inbox in the app.
 - The app does not keep drafts. You lose the text in a message box when
   you leave its screen or the app closes. The app does not show when the

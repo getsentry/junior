@@ -23,8 +23,8 @@ at `/api/oauth`.
 Each screen calls REST routes (`listThreads`, `getThread`, `sendThreadMessage`,
 …, in `RESTRoute.swift`); their result types mirror the result schemas in
 `packages/junior/src/api/mcp`, which the REST operations share.
-What the app has no screen for (acting in the Inbox, changing an Automation,
-the event log) opens the dashboard in the default browser.
+What the app has no screen for (dismissing or taking an Inbox item, changing an
+Automation, the event log) opens the dashboard in the default browser.
 
 ## Run it
 

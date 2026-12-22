@@ -187,8 +187,10 @@ final class ThreadModel {
   func answer(_ question: MessageQuestion, with answer: QuestionAnswer, app: AppModel) async -> Bool {
     do {
       let item = try await app.submitAnswer(answer, to: question.itemId)
-      messages = showing([question.answered(answer, by: item.answeredByName)], in: messages)
-      rebuild()
+      if let answered = item.form {
+        messages = showing([answered], in: messages)
+        rebuild()
+      }
       await refresh(app)
       return true
     } catch {

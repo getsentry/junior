@@ -1,12 +1,13 @@
 import JuniorKit
 
-/// How every surface answers a question: its card in a Thread, and the buttons
-/// of its notification.
+/// How every surface answers a question: its card in a Thread or the Inbox,
+/// and the buttons of its notification.
 extension AppModel {
-  /// Answer the question of an Inbox item, which closes the item.
-  public func submitAnswer(_ answer: QuestionAnswer, to id: InboxItemID) async throws -> AnsweredItem {
+  /// Answer the question of an Inbox item. Returns the item, which the answer
+  /// closed.
+  public func submitAnswer(_ answer: QuestionAnswer, to id: InboxItemID) async throws -> InboxItem {
     let arguments = answer.arguments(itemId: id)
-    let item: AnsweredItem
+    let item: InboxItem
     do {
       item = try await call(.actOnInboxItem, arguments)
     } catch JuniorAPIError.offline {

@@ -226,11 +226,14 @@ export function createMockMcpTools({ app, origin }) {
       status: item.status,
       title: item.title,
       body: item.body,
-      question: item.request?.question,
+      request: item.request,
+      answer: item.answer,
+      answeredBy: item.answeredBy,
       assignees: item.assignedToEveryone
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
+      canAnswer: item.canAnswer,
       needsViewer:
         item.status === "open" &&
         item.kind === "action" &&

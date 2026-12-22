@@ -56,28 +56,3 @@ public struct QuestionAnswer: Sendable, Hashable {
 }
 
 private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-extension MessageQuestion {
-  /// The question after the server took `answer`.
-  public func answered(_ answer: QuestionAnswer, by person: String?) -> MessageQuestion {
-    var question = self
-    let values = answer.filled
-    for index in question.fields.indices { question.fields[index].answers = values[question.fields[index].id] }
-    question.note = answer.filledNote
-    question.status = .answered
-    question.answeredBy = person
-    return question
-  }
-}
-
-/// The part of `inboxItemSchema` that an answer returns and a card shows.
-public struct AnsweredItem: Decodable, Sendable {
-  struct Person: Decodable, Sendable {
-    var displayName: String?
-    var email: String
-  }
-
-  var answeredBy: Person?
-
-  public var answeredByName: String? { answeredBy.map { $0.displayName ?? $0.email } }
-}

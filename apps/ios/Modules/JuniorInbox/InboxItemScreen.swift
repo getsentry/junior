@@ -4,8 +4,8 @@ import JuniorState
 import SwiftUI
 
 /// Route `/inbox?item=…` on a phone (`InboxItemView.tsx`): the item, its
-/// question, and the Threads it came from. The public API reads Review
-/// items; answering one happens on the web.
+/// question, and the Threads it came from. A question takes its answer here;
+/// what else an item needs, such as Dismiss, happens on the web.
 public struct InboxItemScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -28,8 +28,12 @@ public struct InboxItemScreen: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 20) {
             itemHeader(item)
-            if !item.body.isEmpty {
+            // A question's body can repeat its text.
+            if !item.body.isEmpty, item.body != item.question {
               MarkdownView(blocks: parseMarkdown(item.body), step: .sm, color: Tokens.text)
+            }
+            if let question = cardQuestion(item) {
+              QuestionCard(question: question, showsTitle: false, send: answer).id(question.itemId)
             }
             card(item)
             if !item.threadIds.isEmpty { threads(item) }
@@ -54,6 +58,7 @@ public struct InboxItemScreen: View {
           .padding(.bottom, 24)
           .readableWidth()
         }
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await load() }
       } else if let error {
         EmptyBox(text: error.localizedDescription) { Task { await load() } }.padding(16)
@@ -83,6 +88,23 @@ public struct InboxItemScreen: View {
     } catch let failure as JuniorAPIError {
       if item == nil { error = failure }
     } catch {}
+  }
+
+  /// The question that the card shows: one that you can answer, or a closed one.
+  private func cardQuestion(_ item: InboxItem) -> MessageQuestion? {
+    item.status == .open && !item.canAnswer ? nil : item.form
+  }
+
+  /// Send the answer. The first answer closes the item for everyone, so a
+  /// failure reads it again: the card then shows an answer that came first.
+  private func answer(_ answer: QuestionAnswer) async -> Bool {
+    do {
+      item = try await app.submitAnswer(answer, to: itemId)
+      return true
+    } catch {
+      await load()
+      return false
+    }
   }
 
   /// Titles of the linked Threads that the viewer takes part in.
@@ -117,10 +139,11 @@ public struct InboxItemScreen: View {
     }
   }
 
-  /// The question and where to answer it.
+  /// The subject, the assignees, and the web link. The question too, when no
+  /// card shows it.
   private func card(_ item: InboxItem) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      if let question = item.question {
+      if let question = item.question, cardQuestion(item) == nil {
         Text(question).type(.base, .medium).foregroundStyle(Tokens.text).fixedSize(horizontal: false, vertical: true)
       }
       if let subject = item.subject {
@@ -143,7 +166,7 @@ public struct InboxItemScreen: View {
         Button(webActionLabel(item)) {
           window.openLink(url)
         }
-        .buttonStyle(.dashboard(item.canAct ? .primary : .outline))
+        .buttonStyle(.dashboard(item.canAct && cardQuestion(item) == nil ? .primary : .outline))
         .accessibilityIdentifier("answer-on-web")
       }
     }
@@ -161,7 +184,7 @@ public struct InboxItemScreen: View {
   }
 
   private func webActionLabel(_ item: InboxItem) -> String {
-    guard item.canAct else { return "Open on the web" }
+    guard item.canAct, cardQuestion(item) == nil else { return "Open on the web" }
     if item.kind == .notice { return "Dismiss on the web" }
     return item.question == nil ? "Open on the web" : "Answer on the web"
   }
