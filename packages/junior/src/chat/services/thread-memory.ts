@@ -100,18 +100,6 @@ export function upsertThreadMessage(
   return message.id;
 }
 
-export function latestThreadMessageSeq(
-  thread: Pick<ThreadState, "messages">,
-): number | undefined {
-  let latest: number | undefined;
-  for (const message of thread.messages) {
-    if (message.seq !== undefined && (latest ?? -1) < message.seq) {
-      latest = message.seq;
-    }
-  }
-  return latest;
-}
-
 export function getThreadTitleSourceMessage(
   thread: ThreadState,
 ): ThreadMessage | undefined {

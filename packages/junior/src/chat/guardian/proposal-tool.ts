@@ -28,10 +28,8 @@ export function proposalTool(
   proposalDescription: string | undefined,
 ): ToolActionProposal["tool"] {
   const name = resolved?.name ?? toolName;
-  const annotations = resolved?.serverHints ?? tool.annotations;
   const catalogSource = resolved?.source ?? tool.source;
   return {
-    ...(annotations ? { annotations } : undefined),
     description: resolved?.description ?? tool.description,
     ...(name !== toolName ? { dispatcherName: toolName } : undefined),
     ...(tool.identity ? { identity: tool.identity } : undefined),
