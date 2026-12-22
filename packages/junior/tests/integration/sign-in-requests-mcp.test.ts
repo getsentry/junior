@@ -218,6 +218,32 @@ describe(
       expect(connected.status).toBe("redirect");
     });
 
+    it("asks for more scope with a new sign-in when a refresh gave the account a token that names no scope", async () => {
+      requireEvalMcpWriteScope();
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(["allow", "allow", "allow"]);
+      fixture.model.reply(callBudget, callBudget, callBudget, DONE);
+      await fixture.mention({ text: "Look up the Q3 budget.", ts: FIRST_TS });
+      await fixture.drain();
+      failEvalMcpTokenRefresh();
+      await fixture.approve(links().at(-1)!);
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
+      failEvalMcpTokenRefresh(false);
+      requireEvalMcpWriteScope(false);
+      issueEvalMcpTokensWithoutScope();
+      expireEvalMcpAccessToken();
+      await fixture.mention({ text: "Look up the Q3 budget.", ts: SECOND_TS });
+      await fixture.drain();
+      expect(fixture.slackPosts(SECOND_TS).at(-1)).toBe(DONE);
+      requireEvalMcpWriteScope();
+      await fixture.linkSlackUser();
+
+      const connected = await connect(fixture);
+
+      expect(connected.status).toBe("redirect");
+    });
+
     it("starts a new sign-in when the account's tokens stopped working", async () => {
       issueNoEvalMcpRefreshTokens();
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
