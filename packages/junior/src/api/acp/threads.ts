@@ -71,6 +71,10 @@ export type AcpThreads = {
     turnId: string;
     user?: User | undefined;
   }): Promise<TurnPage>;
+  signInLinks(args: {
+    threadId: string;
+    user: User;
+  }): Promise<WebAuthorizationCard[]>;
 };
 
 interface ThreadOptions {
@@ -281,6 +285,10 @@ export function createAcpThreads(
         );
       }
       return turnPage;
+    },
+
+    async signInLinks({ threadId, user }) {
+      return await findViewerWebAuthorizations(app, threadId, user);
     },
   };
 }

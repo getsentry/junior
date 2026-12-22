@@ -9,10 +9,9 @@ import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
 import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store";
-import { attachClient } from "../fixtures/acp-bridge";
+import { attachClient, cuttableFetch } from "../fixtures/acp-bridge";
 import {
   ACP_TEST_URL,
-  appFetch,
   withAcpClient,
   withRawAcpConnection,
 } from "../fixtures/acp-http";
@@ -48,10 +47,12 @@ async function acpFixture(
   return { fixture, client: { app, email: VIEWER, state: fixture.state } };
 }
 
-async function bridgeStream(app: Hono): Promise<acp.Stream> {
+async function bridgeStream(
+  fetch: typeof globalThis.fetch,
+): Promise<acp.Stream> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jacp-"));
   const bridge = createAcpBridge({
-    fetch: appFetch(app),
+    fetch,
     log: () => undefined,
     signIn: () => Promise.reject(new Error("The bridge opened a browser")),
     store: createFileAcpConnectionStore(path.join(dir, "connection.json")),
@@ -68,7 +69,9 @@ async function bridgeStream(app: Hono): Promise<acp.Stream> {
   return acp.ndJsonStream(client.input, client.output);
 }
 
-async function signInFixture() {
+async function signInFixture(
+  answer: string | ReturnType<typeof heldReply> = "ACP-DONE",
+) {
   vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
   vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
   vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
@@ -80,9 +83,41 @@ async function signInFixture() {
       text: "",
       toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
     },
-    "ACP-DONE",
+    answer,
   );
   return fixture;
+}
+
+const READS_PER_SIGN_IN_POLL = 2;
+
+async function reconnectSession(
+  fixture: Fixture,
+  connection: ReturnType<typeof cuttableFetch>,
+): Promise<void> {
+  await signInPolls(fixture);
+  const opened = connection.opened("session");
+  expect(connection.cut("session")).toBe(1);
+  await vi.waitFor(() => {
+    expect(connection.opened("session")).toBe(opened + 1);
+  });
+  await signInPolls(fixture);
+}
+
+async function signInPolls(fixture: Fixture): Promise<void> {
+  const reads = vi.spyOn(fixture.state, "getList");
+  await vi.waitFor(
+    () => {
+      expect(
+        reads.mock.calls.filter(
+          ([key]) =>
+            key.startsWith("junior:web_authorization:") &&
+            key.endsWith(":providers"),
+        ).length,
+      ).toBeGreaterThanOrEqual(3 * READS_PER_SIGN_IN_POLL);
+    },
+    { timeout: 20_000 },
+  );
+  reads.mockRestore();
 }
 
 const sessionSchema = z.object({ sessionId: z.string() });
@@ -256,19 +291,24 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
   });
 
   describe("turn-lifecycle:acp-sign-in-wait", () => {
-    it.each(["http", "stdio bridge"])(
-      "asks the client to connect an account while the prompt waits for the sign-in, and finishes the prompt after it (%s)",
+    it.each(["http", "stdio bridge", "reconnected stdio bridge"])(
+      "asks the client once to connect an account while the prompt waits for the sign-in, and finishes the prompt after it (%s)",
       async (transport) => {
         const { fixture, client } = await signInFixture();
         const updates: acp.SessionUpdate[] = [];
         const completed: string[] = [];
+        const asked: acp.CreateElicitationRequest[] = [];
         const signIn = deferred<acp.CreateElicitationRequest>();
+        const connection = cuttableFetch(client.app);
         const stream =
-          transport === "http" ? undefined : await bridgeStream(client.app);
+          transport === "http"
+            ? undefined
+            : await bridgeStream(connection.fetch);
         const run = withAcpClient(testApp(), {
           ...client,
           ...(stream ? { stream } : undefined),
           onSignIn: async (params) => {
+            asked.push(params);
             signIn.resolve(params);
             return { action: "accept" };
           },
@@ -286,11 +326,15 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         const { elicitationId, url } = z
           .object({ elicitationId: z.string(), url: z.string() })
           .parse(params);
+        if (transport === "reconnected stdio bridge") {
+          await reconnectSession(fixture, connection);
+        }
         expect(completed).not.toContain(elicitationId);
         await fixture.approve(url);
         await fixture.drain();
 
         await expect(run).resolves.toEqual({ stopReason: "end_turn" });
+        expect(asked).toHaveLength(1);
         expect(completed.filter((id) => id === elicitationId)).toHaveLength(1);
         expect(
           updates.flatMap((update) =>
@@ -307,12 +351,15 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         ]);
       },
     );
+
     it.each(["http", "stdio bridge"])(
       "stops the prompt when the person declines the sign-in (%s)",
       async (transport) => {
         const { client } = await signInFixture();
         const stream =
-          transport === "http" ? undefined : await bridgeStream(client.app);
+          transport === "http"
+            ? undefined
+            : await bridgeStream(cuttableFetch(client.app).fetch);
         const run = withAcpClient(testApp(), {
           ...client,
           ...(stream ? { stream } : undefined),
@@ -323,6 +370,36 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         await expect(run).resolves.toEqual({ stopReason: "cancelled" });
       },
     );
+
+    it("keeps the prompt when the client dismisses the request after the sign-in", async () => {
+      const answer = heldReply("ACP-DONE");
+      const { fixture, client } = await signInFixture(answer);
+      const signIn = deferred<acp.CreateElicitationRequest>();
+      const dismissal = deferred<acp.CreateElicitationResponse>();
+      const dismissed = deferred<number>();
+      const { fetch } = cuttableFetch(client.app, (message, status) => {
+        if ("result" in message && String(message.id).startsWith("sign-in:"))
+          dismissed.resolve(status);
+      });
+      const run = withAcpClient(testApp(), {
+        ...client,
+        fetch,
+        onSignIn: async (params) => {
+          signIn.resolve(params);
+          return await dismissal.promise;
+        },
+        run: (context) => promptInNewSession(context, () => undefined),
+      });
+      const { url } = z.object({ url: z.string() }).parse(await signIn.promise);
+      await fixture.approve(url);
+      await answer.requested;
+      dismissal.resolve({ action: "cancel" });
+      await expect(dismissed.promise).resolves.toBe(202);
+      answer.release();
+      await fixture.drain();
+
+      await expect(run).resolves.toEqual({ stopReason: "end_turn" });
+    });
   });
 
   describe("turn-lifecycle:acp-waits-for-turn-end", () => {

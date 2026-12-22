@@ -654,10 +654,9 @@ async function handleConnectedResponse(args: {
   const signIn = signInElicitationAnswer(args.response);
   if (signIn) {
     if (!signIn.accepted && args.user) {
-      await args.conversations.cancel({
-        threadId: signIn.sessionId,
-        user: args.user,
-      });
+      const session = { threadId: signIn.sessionId, user: args.user };
+      const links = await args.conversations.signInLinks(session);
+      if (links.some(signIn.answers)) await args.conversations.cancel(session);
     }
     return emptyResponse(202);
   }
