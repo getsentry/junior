@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import { logException, logInfo } from "@/chat/logging";
-import { resolveEventAuthor } from "@/chat/identities/trust";
+import { logException } from "@/chat/logging";
+import type { AuthorTrust } from "@/chat/identities/trust";
 import {
   addQuietEventNote,
   enqueueEventNotification,
@@ -16,7 +16,7 @@ import {
   isQuietEvent,
   type Watch,
 } from "@/chat/events/store";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/identities/slack-mention";
 
 export async function ingestEvent(
   app: Pick<
@@ -32,14 +32,14 @@ export async function ingestEvent(
   >,
   input: unknown,
   options: {
-    admit?: (subscription: Watch) => Promise<boolean>;
+    author: AuthorTrust;
     nowMs?: number;
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
-  const nowMs = options.nowMs ?? Date.now();
+  const { author, nowMs = Date.now() } = options;
   const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
@@ -51,14 +51,6 @@ export async function ingestEvent(
   if (subscriptions.length === 0) {
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
-  }
-  const author = await resolveEventAuthor(app, event);
-  if (author.status === "untrusted") {
-    logInfo("event.author.untrusted", {
-      "app.event.event_type": event.eventType,
-      "app.event.namespace": event.namespace,
-      "app.event.author.reason": author.reason,
-    });
   }
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
@@ -105,7 +97,6 @@ export async function ingestEvent(
         subscription,
         waitDeadlineMs,
         deliver: async (current) => {
-          if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
             if (!turnThreads.has(current.threadId)) {

@@ -3,7 +3,7 @@ import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
 import { listChildAgents } from "@/chat/child-agents/list";
 import { listWatches, type Watch } from "@/chat/events/store";
 import type { WaitingOn } from "./model";
-import { ASK_TOOL_NAMES } from "@/inbox/request";
+import { ASK_TOOL_NAMES } from "@/questions/request";
 
 export function earliestTimerDueIdleMs(
   watches: Watch[],

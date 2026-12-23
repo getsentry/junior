@@ -12,7 +12,7 @@ const repositorySchema = z.object({
 export async function repositoryAudience(
   ctx: GuardianContext,
   repository: { name: string; owner: string },
-): Promise<Audience> {
+): Promise<Audience | undefined> {
   try {
     return await ctx.cache.getOrLoad(
       `repository-audience:${repository.owner}/${repository.name}`.toLowerCase(),
@@ -33,6 +33,6 @@ export async function repositoryAudience(
       },
     );
   } catch {
-    return "world";
+    return undefined;
   }
 }

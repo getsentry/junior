@@ -2,7 +2,7 @@ import { type AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { expect } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   acceptedThreadMessageSchema,
   threadFeedSchema,

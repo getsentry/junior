@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { stopThreadTurnResponseSchema } from "../schema/stop";
 import { stopThreadTurnForViewer } from "../viewer-stop";
 import { threadIdInput } from "./inputs";

@@ -1,5 +1,5 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import { throwWorkspaceInputError, workspaceReport } from "../report";
 import {
   workspaceBodySchema,

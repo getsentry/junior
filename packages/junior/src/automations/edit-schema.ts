@@ -11,7 +11,10 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
-import { automationTaskSchema, automationTaskTextSchema } from "./task";
+import {
+  automationTaskSchema,
+  automationTaskTextSchema,
+} from "@/db/automation-task";
 
 const retainedOutcomeSchema = taskOutcomeSchema.extend({
   destination: slackDestinationSchema.describe(

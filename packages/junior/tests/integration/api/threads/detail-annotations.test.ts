@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_DETAIL_VERSION_HEADER,
   THREAD_VERSION_HEADER,

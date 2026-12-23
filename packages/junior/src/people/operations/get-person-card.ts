@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { personCardReportSchema, personParamsSchema } from "../schema/person";
 import { readPersonCard } from "../card";
 

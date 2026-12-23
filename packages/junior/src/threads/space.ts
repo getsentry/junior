@@ -13,7 +13,7 @@ import { setThreadSpace } from "@/spaces/threads";
 import { makeSpaceRoot, removeSpaceFromRoot } from "@/spaces/space-root";
 import { readSpace, type Space } from "@/spaces/store";
 import { requireMemberSpace } from "@/spaces/access";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { SpaceRefReport } from "@/spaces/schema/space";
 import { readThreadAccessFromSql } from "./access";
 

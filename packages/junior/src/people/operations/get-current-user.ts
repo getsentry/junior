@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 
 export const getCurrentUserOperation = defineOperation({
   name: "getCurrentUser",

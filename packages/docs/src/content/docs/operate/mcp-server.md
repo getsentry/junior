@@ -7,6 +7,7 @@ prerequisites:
   - /operate/dashboard/
 related:
   - /concepts/threads/
+  - /operate/mcp-gateway/
   - /reference/handler-surface/
   - /operate/security-hardening/
 ---
@@ -14,6 +15,8 @@ related:
 Junior has a remote MCP server at `/api/mcp`. An MCP client, such as Claude Code, can use it to read your Junior Threads, Inbox items, and Automations. The client signs in through your Junior dashboard with Google. It can see only the Threads that you started or take part in.
 
 Only the `:write` scopes start agent work. With `conversations:write`, a client can start a Thread and send messages as you. With `automations:write`, it can create an Automation and run one now. No tool answers an Inbox item.
+
+To use the tools of Junior's plugins, such as Linear, in your MCP client, connect it to the [MCP gateway](/operate/mcp-gateway/).
 
 ## Before you start
 
@@ -82,7 +85,7 @@ A client gets only the tools of the scopes that you allow. A client that does no
 
 Junior also accepts `review_items:read`, the old name of `inbox_items:read`, so clients and grants from before the rename keep working.
 
-`getThread` returns metadata, including the summary, the last assistant reply, and the messages that no Turn has read yet. When a Turn waits for you to connect an account, it also returns the authorization link. Pass a `cursor` as `after` to get the messages after that point instead of the last reply. Each result has a new `cursor`. `listThreadMessages` returns the user and assistant messages, newest last, 10 at a time by default. Pass its `nextCursor` as `before` to read older messages. Tool calls are not included.
+`getThread` returns metadata, including the summary, the last assistant reply, and the messages that no Turn has read yet. When a Turn waits for you to connect accounts, it also returns `authorizations`, with one `label` and `url` for each account. Pass a `cursor` as `after` to get the messages after that point instead of the last reply. Each result has a new `cursor`. `listThreadMessages` returns the user and assistant messages, newest last, 10 at a time by default. Pass its `nextCursor` as `before` to read older messages. Tool calls are not included.
 
 Archive and rename apply to everyone in the Thread. A rename changes only the title that Junior shows, not the Slack thread, and later Turns keep it. Join, Leave, pin, the auto-archive choice, and read position are yours. `leaveThread` removes a Thread from your feed. In a private Thread, it also ends your access, and only another Participant can invite you back. `joinThread` puts a public Thread in your feed again. Your next mention of Junior in a Thread also joins you. When the last Participant leaves, the Thread is archived for everyone. But when any person pins a Thread or turns its auto-archive off, auto-archive does not archive it. `archiveThreads` archives or restores the Threads that you list. With `filter: "done"`, it archives your done Threads once, the same as **Archive done now** in Settings. `markThreadRead` marks every message read when you omit `lastReadSeq`.
 

@@ -7,11 +7,11 @@ import {
   inboxItemRequestSchema,
   type InboxItemNoticeRequest,
   type InboxItemRequest,
-} from "@/inbox/request";
+} from "@/questions/request";
 import {
   USER_INPUT_LIMITS,
   type UserInputField,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";

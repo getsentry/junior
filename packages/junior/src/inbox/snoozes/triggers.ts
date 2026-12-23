@@ -67,7 +67,10 @@ async function resolvedTodos(
 }
 
 async function fireTriggers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
@@ -128,7 +131,10 @@ async function fireTriggers(
 }
 
 export async function fireInboxSnoozeTriggers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
@@ -199,7 +205,10 @@ export async function scheduleInboxSnoozeTimer(
 }
 
 export async function runInboxSnoozeTimers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   nowMs: number,
 ): Promise<number> {
   const state = app.state;

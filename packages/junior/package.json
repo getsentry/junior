@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.359.0",
+  "version": "0.363.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -70,7 +70,7 @@
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "typecheck": "tsc -b tsconfig.src.json && tsc -b tsconfig.typecheck.json",
     "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "tool-annotations:check": "node --test scripts/check-tool-annotations.test.mjs && node scripts/check-tool-annotations.mjs",
     "tool-key-casing:check": "node --test scripts/check-tool-key-casing.test.mjs && node scripts/check-tool-key-casing.mjs",
@@ -94,6 +94,7 @@
     "@neondatabase/serverless": "^1.1.0",
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
+    "@sentry/junior-mcp-gateway": "workspace:*",
     "@sentry/junior-plugin-api": "workspace:*",
     "@sentry/node": "catalog:",
     "@sinclair/typebox": "^0.34.49",

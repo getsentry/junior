@@ -20,8 +20,11 @@ import type { SessionSource } from "@/chat/source";
 import type { AgentTurnUsage } from "@/usage";
 import type { AgentConfig } from "@/threads/agent-config";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import type { StoredThreadStatus } from "@/threads/sql/stored-status";
-import type { ThreadKind, ThreadSource } from "@/threads/store";
+import type {
+  StoredThreadStatus,
+  ThreadKind,
+  ThreadSource,
+} from "@/threads/store";
 
 export const juniorThreads = pgTable(
   "junior_threads",

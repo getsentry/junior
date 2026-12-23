@@ -7,6 +7,7 @@ import { threadOperations } from "../threads/operations";
 import { todoOperations } from "../chat/todos/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxOperations } from "../inbox/operations";
+import { liveActivityOperations } from "../live-activities/operations";
 import { locationOperations } from "./locations/operations";
 import { notificationOperations } from "./notifications/operations";
 import { peopleOperations } from "../people/operations";
@@ -19,7 +20,7 @@ import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";
 import { versionOperations } from "./versions/operations";
 import { workspaceOperations } from "../workspaces/operations";
-import type { SignedInOperation } from "./operation";
+import type { SignedInOperation } from "@/operations/operation";
 
 export const operations: readonly SignedInOperation[] = [
   ...threadOperations,
@@ -30,6 +31,7 @@ export const operations: readonly SignedInOperation[] = [
   ...spaceOperations,
   ...peopleOperations,
   ...notificationOperations,
+  ...liveActivityOperations,
   ...serviceAccountOperations,
   ...cacheWarmingOperations,
   ...gatewayProviderOperations,

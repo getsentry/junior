@@ -1,3 +1,4 @@
+import { slackFileTarget } from "@/chat/slack/channel-audience";
 import { updateListItem } from "@/chat/slack/tool-support/list/api";
 import {
   slackListIdParam,
@@ -55,6 +56,9 @@ export function createSlackListUpdateItemTool(
 ) {
   return zodTool({
     ...slackListUpdateItemToolDefinition,
+    guardian: async ({ list_id }) => ({
+      target: await slackFileTarget(app, "list", list_id),
+    }),
     execute: async ({ list_id, item_id, completed, title }) => {
       const operationKey = createOperationKey("slackListUpdateItem", {
         list_id: list_id,

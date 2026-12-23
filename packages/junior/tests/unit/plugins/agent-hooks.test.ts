@@ -48,7 +48,8 @@ import {
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
@@ -1180,7 +1181,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async (_event: Event) => {});
+    const publish = vi.fn(async (_event: Event) => ({ startedWork: false }));
     const routes = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1239,7 +1240,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1308,7 +1309,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1350,7 +1351,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" has invalid method "TRACE"',
@@ -1385,7 +1386,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" must not combine ALL with explicit methods',
@@ -1425,7 +1426,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" conflicts with an ALL route for the same path',

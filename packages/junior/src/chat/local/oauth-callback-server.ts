@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 
 import { GET as handlePluginOAuthCallback } from "@/handlers/oauth-callback";
 import { GET as handleMcpOAuthCallback } from "@/handlers/mcp-oauth-callback";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 import type { AppContext } from "@/app/context-types";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { syncLocalOAuthCredential } from "@/chat/local/credential-sync";

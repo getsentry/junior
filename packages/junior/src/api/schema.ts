@@ -12,7 +12,7 @@ export {
   isAgentMessageEventType,
   isLegacyResultEventType,
   isAgentUpdateEventType,
-} from "../chat/child-agents/result-event-type";
+} from "@/threads/agent-event-type";
 export { webMessageId } from "../threads/web-message-id";
 export {
   buttonUserInputField,
@@ -20,8 +20,8 @@ export {
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
   userInputQuestionText,
-} from "../inbox/user-input-request";
-export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
+} from "@/questions/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "@/questions/request";
 export type { ArtifactComments } from "../artifacts/comments";
 export {
   ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
@@ -40,10 +40,10 @@ export type {
   UserInputAnswer,
   UserInputField,
   UserInputRequest,
-} from "../inbox/user-input-request";
+} from "@/questions/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 export type { AutomationCard } from "../automations/card";
-export type { AutomationTask } from "../automations/task";
+export type { AutomationTask } from "@/db/automation-task";
 export {
   annotationCard,
   messageCardText,
@@ -56,7 +56,7 @@ export {
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
-} from "./objects/cards";
+} from "@/chat/object-cards/cards";
 export {
   MAX_OBJECT_LINKS,
   objectLinksQuerySchema,
@@ -64,8 +64,8 @@ export {
 } from "./schema/object-link";
 export type { ObjectLinksReport } from "./schema/object-link";
 export { dailyThreadActivitySchema } from "./activity";
-export { threadChildAgentTotalsSchema } from "./schema/child-agent-totals";
-export type { ThreadChildAgentTotals } from "./schema/child-agent-totals";
+export { threadChildAgentTotalsSchema } from "../threads/schema/child-agent-totals";
+export type { ThreadChildAgentTotals } from "../threads/schema/child-agent-totals";
 export type { DailyThreadActivity } from "./activity";
 export {
   codeActivityDaySchema,
@@ -125,7 +125,7 @@ export {
   startQuickQuestionBodySchema,
   startQuickQuestionResponseSchema,
 } from "../threads/schema/quick-question";
-export { activityPreviewText } from "./schema/activity-preview-text";
+export { activityPreviewText } from "../threads/activity-preview-text";
 export {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
@@ -263,12 +263,15 @@ export type {
 export {
   threadChildAgentSchema,
   threadChildAgentsReportSchema,
-} from "./schema/child-agent";
+} from "@/threads/schema/child-agents";
 export type {
   ThreadChildAgent,
   ThreadChildAgentsReport,
-} from "./schema/child-agent";
-export { threadWatchSchema, threadWatchesReportSchema } from "./schema/watch";
+} from "@/threads/schema/child-agents";
+export {
+  threadWatchSchema,
+  threadWatchesReportSchema,
+} from "../threads/schema/watch";
 export {
   threadQuestionSchema,
   threadQuestionsQuerySchema,
@@ -279,9 +282,12 @@ export type {
   ThreadQuestion,
   ThreadQuestionsReport,
 } from "../threads/schema/questions";
-export { threadTodoSchema, threadTodosReportSchema } from "./schema/todos";
-export type { ThreadTodo, ThreadTodosReport } from "./schema/todos";
-export type { ThreadWatch, ThreadWatchesReport } from "./schema/watch";
+export {
+  threadTodoSchema,
+  threadTodosReportSchema,
+} from "../chat/todos/schema";
+export type { ThreadTodo, ThreadTodosReport } from "../chat/todos/schema";
+export type { ThreadWatch, ThreadWatchesReport } from "../threads/schema/watch";
 export {
   actorDirectoryReportSchema,
   actorProfileReportSchema,
@@ -322,8 +328,11 @@ export type {
   PersonCardReport,
   PersonParams,
 } from "../people/schema/person";
-export { apiErrorSchema, CONTENT_VERSION_HEADER } from "./schema/response";
-export type { ApiError } from "./schema/response";
+export {
+  apiErrorSchema,
+  CONTENT_VERSION_HEADER,
+} from "../operations/schema/response";
+export type { ApiError } from "../operations/schema/response";
 export {
   connectionListSchema,
   connectionParamsSchema,
@@ -331,6 +340,13 @@ export {
   disconnectConnectionResponseSchema,
   startConnectionResponseSchema,
 } from "../connections/schema/connection";
+export {
+  automationLiveActivitySchema,
+  LIVE_ACTIVITY_STALE_MINUTES,
+  liveActivitySettingsBodySchema,
+  liveActivitySettingsSchema,
+  threadLiveActivitySchema,
+} from "../live-activities/schema";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
@@ -341,6 +357,7 @@ export {
 export type {
   NotificationSchedule,
   NotificationSettings,
+  PushDevice,
 } from "./schema/notification";
 export {
   cacheHealthQuerySchema,
@@ -416,7 +433,7 @@ export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
-} from "./schema/user-customization";
+} from "../chat/identities/schema/customization";
 export {
   baselineSnapshotSchema,
   deleteWorkspaceResponseSchema,

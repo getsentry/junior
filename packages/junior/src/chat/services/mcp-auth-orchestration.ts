@@ -1,20 +1,15 @@
 import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import { serviceAccountOnly } from "@/chat/credentials/service-account";
+import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
-  getMcpStoredOAuthCredentials,
   MCP_AUTH_SESSION_TTL_MS,
   patchMcpAuthSession,
 } from "@/chat/mcp/auth-store";
-import {
-  createMcpServiceAccountClientProvider,
-  getMcpServiceAccountCredentials,
-} from "@/chat/mcp/service-account";
 import {
   authorizationId,
   type OAuthAuthorization,
@@ -24,25 +19,19 @@ import {
   formatProviderLabel,
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
-import {
-  AuthorizationFlowDisabledError,
-  AuthorizationPauseError,
-} from "@/chat/services/auth-pause";
+import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/chat/services/auth-pause-response";
 
-export class McpAuthorizationPauseError extends AuthorizationPauseError {
-  constructor(
-    provider: string,
-    providerDisplayName: string,
-    disposition: "link_already_sent" | "link_sent",
-    requestText?: string,
-  ) {
-    super("mcp", provider, providerDisplayName, disposition, requestText);
-  }
-}
+export type McpSignInPause = {
+  provider: string;
+  providerLabel: string;
+  reused: boolean;
+  linkExpiresAtMs: number;
+  requestText: string;
+};
 
 export type CoreMcpTurn = CoreTurnLink & {
   reusableLink(
@@ -77,14 +66,14 @@ export interface McpAuthOrchestration {
     context?: McpAuthorizationContext,
   ) => Promise<boolean>;
   discardSignIn: (provider: string) => Promise<void>;
-  getPendingPause: (provider: string) => McpAuthorizationPauseError | undefined;
+  getPendingPause: (provider: string) => McpSignInPause | undefined;
 }
 
 export function createMcpAuthOrchestration(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
-  const pendingPauses = new Map<string, McpAuthorizationPauseError>();
+  const pendingPauses = new Map<string, McpSignInPause>();
   const signIns = new Map<string, Promise<boolean>>();
   const authSessionIdsByProvider = new Map<string, string>();
   const botAuthProviders = new Set<string>();
@@ -134,26 +123,6 @@ export function createMcpAuthOrchestration(
     return provider;
   };
 
-  const serviceAccountProviderFactory = async (
-    plugin: PluginDefinition,
-  ): Promise<OAuthClientProvider | undefined> => {
-    const provider = plugin.manifest.name;
-    if (!plugin.manifest.accounts?.serviceAccount) {
-      return undefined;
-    }
-    if (
-      !serviceAccountOnly(plugin.manifest) &&
-      input.actorId &&
-      (await getMcpStoredOAuthCredentials(app, input.actorId, provider))?.tokens
-    ) {
-      return undefined;
-    }
-    const credentials = await getMcpServiceAccountCredentials(app, provider);
-    return credentials
-      ? createMcpServiceAccountClientProvider(app, provider, credentials)
-      : undefined;
-  };
-
   const requestSignIn = async (
     provider: string,
     context?: McpAuthorizationContext,
@@ -189,24 +158,25 @@ export function createMcpAuthOrchestration(
           `Missing MCP authorization URL for plugin "${provider}"`,
         );
       }
-      const delivery = await deliverOAuthAuthorization(
-        app,
-        {
-          authorizationUrl: authSession.authorizationUrl,
-          label: `Connect your ${providerLabel} account`,
-          completionText:
-            "Once you've authorized, I'll continue automatically.",
-          expiresInMs: MCP_AUTH_SESSION_TTL_MS,
-        },
-        {
-          authorization: input.authorization,
-          channelId: authSession.channelId,
-          provider,
-          state: authSession.authSessionId,
-          threadTs: authSession.threadTs,
-          userId: authSession.userId,
-        },
-      );
+      const delivery =
+        input.authorization &&
+        (await deliverOAuthAuthorization(
+          app,
+          {
+            authorizationUrl: authSession.authorizationUrl,
+            label: `Connect your ${providerLabel} account`,
+            completionText:
+              "Once you've authorized, I'll continue automatically.",
+            expiresInMs: MCP_AUTH_SESSION_TTL_MS,
+          },
+          {
+            authorization: input.authorization,
+            kind: "mcp",
+            provider,
+            state: authSession.authSessionId,
+            userId: authSession.userId,
+          },
+        ));
       if (!delivery) {
         await deleteMcpAuthSession(app, authSessionId);
         throw new Error(
@@ -214,6 +184,8 @@ export function createMcpAuthOrchestration(
         );
       }
     }
+    const linkExpiresAtMs =
+      reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS;
     await recordAuthorizationRequested(app, {
       threadId,
       kind: "mcp",
@@ -223,20 +195,17 @@ export function createMcpAuthOrchestration(
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
-        expiresAtMs:
-          reused?.expiresAtMs ?? Date.now() + MCP_AUTH_SESSION_TTL_MS,
+        expiresAtMs: linkExpiresAtMs,
         authSessionId: activeAuthSessionId,
       },
     });
-    pendingPauses.set(
+    pendingPauses.set(provider, {
       provider,
-      new McpAuthorizationPauseError(
-        provider,
-        providerLabel,
-        reused ? "link_already_sent" : "link_sent",
-        describeAuthorizationReason(context) ?? input.userMessage,
-      ),
-    );
+      providerLabel,
+      reused: reused !== undefined,
+      linkExpiresAtMs,
+      requestText: describeAuthorizationReason(context) ?? input.userMessage,
+    });
     return true;
   };
 
@@ -264,7 +233,8 @@ export function createMcpAuthOrchestration(
 
   return {
     authProviderFactory,
-    serviceAccountProviderFactory,
+    serviceAccountProviderFactory: async (plugin) =>
+      await chooseMcpServiceAccount(app, plugin, input.actorId),
     onAuthorizationRequired,
     discardSignIn,
     getPendingPause: (provider) => pendingPauses.get(provider),

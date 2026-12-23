@@ -5,10 +5,7 @@ import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import type { ThreadStore } from "@/threads/store";
 import { isPersonInput } from "@/threads/kind-behavior";
-import type {
-  AppendInboundMessageResult,
-  InboundMessage,
-} from "@/turn-steps/inbound-message";
+import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
@@ -27,9 +24,11 @@ import {
   resumeThreadTree,
 } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";
-import { compat__writeStoppedTurn } from "@/turn-steps/compat__stopped-turn";
-import { findSourcedInputsById } from "@/core/turn/inbox";
+import { writeStoppedInputs } from "@/turn-steps/stopped-input";
+import {
+  findSourcedInputsById,
+  type SourcedUnreadInput,
+} from "@/core/turn/inbox";
 import {
   type CoreStopRecord,
   deleteCoreStopRecord,
@@ -40,7 +39,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 
 export type StopThreadWorkResult =
   | { status: "no_work" }
-  | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
+  | { runId: string; status: "requested"; droppedInputs: SourcedUnreadInput[] };
 
 export async function enqueueAutomatedInput(
   app: Pick<
@@ -80,6 +79,7 @@ export async function stopThreadTree(
     threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
+    returnedToUserIds?: readonly string[] | undefined;
     sentAtOrBeforeMs?: number;
     state?: StateAdapter | undefined;
     stoppedAtMs: number;
@@ -230,18 +230,24 @@ function once(callback: (() => void) | undefined): () => void {
 function coreStopOptions(
   app: Pick<AppContext, "sql" | "state">,
   threadId: string,
-  options: { sentAtOrBeforeMs?: number | undefined },
+  options: {
+    returnedToUserIds?: readonly string[] | undefined;
+    sentAtOrBeforeMs?: number | undefined;
+  },
 ): StopTurnsOptions {
   return {
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     canMove: (input) => isPersonInput(input.source.kind),
     keepWaiting: (input) => input.source.kind === "event",
     inTransaction: async (stopped) => {
-      await compat__writeStoppedTurn(
+      await writeStoppedInputs(
         { executor: app.sql, state: app.state },
         threadId,
-        stopped.turnIds,
-        unclaimedOf(stopped),
+        {
+          turnIds: stopped.turnIds,
+          waiting: unclaimedOf(stopped),
+          returnedToUserIds: options.returnedToUserIds ?? [],
+        },
       );
     },
   };
@@ -271,6 +277,8 @@ async function finishCoreStop(
   return {
     status: "requested",
     runId: owed.runId,
-    pendingMessages: compat__personInputMessages(threadId, unclaimed),
+    droppedInputs: unclaimed.filter((input) =>
+      isPersonInput(input.source.kind),
+    ),
   };
 }

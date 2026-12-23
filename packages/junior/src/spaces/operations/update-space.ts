@@ -1,7 +1,7 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { readThreadSpace } from "../configuration";
 import {

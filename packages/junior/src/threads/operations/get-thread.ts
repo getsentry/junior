@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadDetail } from "@/threads/detail";
 import {
@@ -14,7 +14,7 @@ import {
   mcpThreadIdSchema,
   mcpCursorSchema,
   mcpThreadSchema,
-  mcpAuthorizationSchema,
+  mcpAuthorizationsSchema,
   mcpLinkedWork,
   mcpLinkedWorkSchema,
   mcpMessages,
@@ -28,8 +28,9 @@ import {
   mcpToolPendingMessagesSchema,
   readMcpPendingWork,
   withMcpReactions,
-} from "@/api/mcp/thread";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const RECENT_EVENT_LIMIT = 100;
 
@@ -37,10 +38,7 @@ const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;
 
 async function readMessagesAfter(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   afterSeq: number,
   authors: McpAuthors,
@@ -54,7 +52,11 @@ async function readMessagesAfter(
   const { items, seq, hasMore } = cutThreadEventPage(
     page,
     afterSeq,
-    mcpMessages(page.events, authors),
+    mcpMessages(
+      page.events,
+      authors,
+      await readMcpQuestions(app.sql.db(), threadId, page.events),
+    ),
     AFTER_MESSAGE_LIMIT,
   );
   return {
@@ -127,7 +129,7 @@ const threadStateSchema = z.object({
     ),
   linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -151,7 +153,7 @@ const mcpToolThreadStateSchema = z.object({
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
   pendingMessages: mcpToolPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -167,8 +169,8 @@ function mcpToolThreadState(
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
-    ...(state.authorization
-      ? { authorization: state.authorization }
+    ...(state.authorizations
+      ? { authorizations: state.authorizations }
       : undefined),
     cursor: state.cursor,
   };

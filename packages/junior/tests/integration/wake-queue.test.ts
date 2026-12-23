@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { http, passthrough } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -69,6 +70,7 @@ async function wakeCallback(app: AppContext, run: () => void) {
   const engineCtx = createEngineContext(app);
   return engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
+      listToolDefinitions: staticToolDefinitions,
       app,
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: app.config.bot,
@@ -79,7 +81,7 @@ async function wakeCallback(app: AppContext, run: () => void) {
           client,
           definitions: [],
           onSilentEnd: () => Promise.resolve([]),
-          waitBeforeRequest: () => Promise.resolve(undefined),
+          beforeRequest: () => Promise.resolve(),
           afterReply: () => Promise.resolve([]),
           close: () => {},
         });

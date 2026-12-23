@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -275,6 +276,30 @@ describe("Turn sweep", () => {
     ]);
   });
 
+  it("records the inputs of a Turn whose workers all died before they read them", async () => {
+    const { turnId } = await harness.send({ text: "How many Turns?" });
+    await db()
+      .update(juniorTurns)
+      .set({ attempts: 5 })
+      .where(eq(juniorTurns.id, turnId));
+
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "failed",
+      failureCode: "attempts_exhausted",
+    });
+    expect(
+      (await harness.events()).flatMap(({ data }) =>
+        data.type === "turn_started" || data.type === "turn_failed"
+          ? [data.type]
+          : data.type === "message" && data.role === "user"
+            ? [data.text]
+            : [],
+      ),
+    ).toEqual(["How many Turns?", "turn_started", "turn_failed"]);
+  });
+
   it("takes over a running Turn whose worker died and whose redelivery was lost", async () => {
     const turnId = await claimWithoutMessage();
     await age(turnId, 10);
@@ -410,7 +435,9 @@ describe("Turn sweep", () => {
     resetSlackApiMockState();
     const receiptTs = "1712345.0002";
     let endTaskRuns = 0;
-    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx);
+    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx, {
+      saveSlackUserNames,
+    });
     harness.queue.mount(
       TURN_SETTLED_TOPIC,
       {

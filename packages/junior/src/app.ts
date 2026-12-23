@@ -15,7 +15,7 @@ import {
   getPluginRoutes,
 } from "@/chat/plugins/hooks/routes";
 import type { MemoryOptions } from "@/chat/memory/registration";
-import { readObjectLinkTypes } from "@/api/objects/resolve";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
   hasConfiguredPluginCatalog,
   validateBuildIncludesPluginPackages,
@@ -32,6 +32,10 @@ import {
   pluginRuntimeRegistrationsFromPluginSet,
   type JuniorPluginSet,
 } from "./plugins";
+import {
+  APPLE_APP_SITE_ASSOCIATION_PATH,
+  GET as appleAppSiteAssociationGET,
+} from "@/handlers/apple-app-site-association";
 import { GET as healthGET } from "@/handlers/health";
 import { GET as heartbeatGET } from "@/handlers/heartbeat";
 import { GET as retentionGET } from "@/handlers/retention";
@@ -93,14 +97,15 @@ import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
 import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "./wait-until";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import { MCP_PATH } from "@/api/mcp/paths";
+import { handleMcpRequest } from "@/api/mcp/route";
 import {
   mountOAuthRoutes,
   OAUTH_ROUTE_PATHS,
@@ -110,6 +115,9 @@ import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
 } from "@/api/acp/authorization-page";
+import type { McpGatewayOptions } from "@/config/mcp-gateway";
+import { MCP_GATEWAY_PATH } from "@/mcp-gateway/path";
+import { handleGatewayRequest } from "@/mcp-gateway/route";
 import {
   createSignInAuth,
   resolveSignInAuthConfig,
@@ -124,7 +132,6 @@ import {
   validateDashboardRouteOwnership,
   type AuthenticatedRoute,
   type HostRouteRegistration,
-  type JuniorDashboardOptions,
 } from "./dashboard-routes";
 
 export { defineJuniorPlugins } from "./plugins";
@@ -134,9 +141,10 @@ export type {
   JuniorPluginSet,
   JuniorPluginSetOptions,
 } from "./plugins";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
+import type { JuniorDashboardOptions } from "@/dashboard-options";
 export type { JuniorBuild } from "@/app/build";
-export type { JuniorDashboardOptions } from "./dashboard-routes";
+export type { JuniorDashboardOptions } from "./dashboard-options";
 export type { JuniorAppPaths } from "@/app/context-types";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
@@ -146,6 +154,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
   limits?: RuntimeLimits;
+  mcpGateway?: McpGatewayOptions;
   memory?: MemoryOptions;
   slack?: {
     processingReactionEmoji?: string;
@@ -231,6 +240,7 @@ function appConfigInput(
     experimental: options?.experimental,
     functionMaxDurationSeconds: build?.functionMaxDurationSeconds,
     limits: options?.limits,
+    mcpGateway: options?.mcpGateway,
     memory: {
       disableExtraction: options?.memory?.disableExtraction,
       disableRecall: options?.memory?.disableRecall,
@@ -332,7 +342,6 @@ export async function createApp(
       context,
       dashboard,
       options,
-      plugins,
       build,
       shouldValidatePluginCatalog,
     });
@@ -348,7 +357,6 @@ interface AppMount {
   context: AppContext;
   dashboard: JuniorAppOptions["dashboard"];
   options: JuniorAppOptions | undefined;
-  plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
   shouldValidatePluginCatalog: boolean;
 }
 
@@ -358,7 +366,6 @@ async function mountApp({
   context,
   dashboard,
   options,
-  plugins,
   shouldValidatePluginCatalog,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
@@ -407,7 +414,7 @@ async function mountApp({
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
-    readObjectLinkTypes(context, plugins);
+    readObjectLinkTypes(context);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
@@ -471,11 +478,6 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const consentRoutes = oauthConsentRoutes({
-    agentName: config.bot.name,
-    baseURL: context.config.deployment.baseUrl,
-    state: context.state,
-  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -504,7 +506,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? consentRoutes : []),
+          ...(mcpEnabled ? oauthConsentRoutes(context) : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -519,7 +521,7 @@ async function mountApp({
   validateDashboardRouteOwnership({
     authenticatedRoutes,
     coreRoutePaths: mcpEnabled
-      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      ? [MCP_PATH, MCP_GATEWAY_PATH, ...OAUTH_ROUTE_PATHS]
       : [],
     dashboard,
     routes: pluginRoutes,
@@ -582,21 +584,15 @@ async function mountApp({
     getAcpRuntime().handleRequest(c.req.raw),
   );
   if (mcpEnabled) {
-    let handleMcpRequest: ReturnType<typeof createMcpHttpHandler> | undefined;
-    app.on(["GET", "POST", "DELETE"], MCP_ROUTE_PATHS, (c) => {
-      handleMcpRequest ??= createMcpHttpHandler({
-        allowedDomains,
-        app: context,
-        baseURL: context.config.deployment.baseUrl,
-        attachmentStorage,
-        state: context.state,
-      });
-      return handleMcpRequest(c.req.raw);
-    });
-    mountOAuthRoutes(app, {
-      baseURL: context.config.deployment.baseUrl,
-      state: context.state,
-    });
+    app.on(["GET", "POST", "DELETE"], MCP_PATH, (c) =>
+      handleMcpRequest(context, c.req.raw),
+    );
+    if (config.mcpGateway) {
+      app.on(["GET", "POST", "DELETE"], MCP_GATEWAY_PATH, (c) =>
+        handleGatewayRequest(context, c.req.raw),
+      );
+    }
+    mountOAuthRoutes(app, context);
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(
@@ -617,6 +613,7 @@ async function mountApp({
 
   app.get("/", () => healthGET());
   app.get("/health", () => healthGET());
+  app.get(APPLE_APP_SITE_ASSOCIATION_PATH, () => appleAppSiteAssociationGET());
   for (const prefix of PUBLIC_IMAGE_PATHS) {
     app.get(`${prefix}:filename`, (c) =>
       publicImageGET({

@@ -7,7 +7,7 @@ import {
   taskOutcomeSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 
 export const EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH = 300;
 

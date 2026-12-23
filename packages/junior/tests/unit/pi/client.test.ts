@@ -105,6 +105,7 @@ describe("resolveGatewayModel", () => {
     ["openai/gpt-6-astra", 1_050_000],
     ["openai/gpt-6-luna", 1_050_000],
     ["anthropic/claude-opus-5.5", 1_000_000],
+    ["anthropic/claude-opus-5.6", 1_000_000],
   ] as const)(
     "loads %s before pi-ai publishes it",
     async (modelId, contextWindow) => {

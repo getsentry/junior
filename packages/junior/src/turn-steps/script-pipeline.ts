@@ -1,9 +1,9 @@
 import type { ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { ToolActionRejectedError } from "@/chat/guardian/errors";
 import {
   reviewToolActions,
-  ToolActionRejectedError,
   type ToolActionReview,
   type ToolActionReviewResult,
 } from "@/chat/guardian/gate";

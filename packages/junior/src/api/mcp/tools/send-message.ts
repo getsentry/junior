@@ -11,14 +11,14 @@ import {
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-} from "../thread";
+} from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
   isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 export function registerSendMessageTool(
   server: McpServer,

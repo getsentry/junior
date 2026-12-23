@@ -16,11 +16,8 @@ import { commitForkHistory } from "./fork-history";
 import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
-import {
-  agentConfigSchema,
-  readAgentConfig,
-  type AgentConfig,
-} from "@/threads/agent-config";
+import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import {
   ChildAgentLimitError,
@@ -272,6 +269,7 @@ export async function messageChildAgent(
   input: {
     actor: Actor;
     actorIdentityId?: string | undefined;
+    requesterIdentityId?: string | undefined;
     childThreadId: string;
     credentialContext?: CredentialContext | undefined;
     idempotencyKey: string;

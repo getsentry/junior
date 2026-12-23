@@ -1,9 +1,7 @@
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
-import type { BuiltSystemPrompts } from "@/chat/system-prompt-table";
-import type {
-  CreateDashboardApp,
-  JuniorDashboardOptions,
-} from "@/dashboard-routes";
+import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
+import type { JuniorDashboardOptions } from "@/dashboard-options";
+import type { CreateDashboardApp } from "@/dashboard-routes";
 import type { JuniorPluginSet } from "@/plugins";
 import { isMissingVirtualModule } from "@/virtual-module";
 

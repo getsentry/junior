@@ -1,5 +1,5 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
-import { threadTodosReportSchema } from "@/api/schema/todos";
+import { defineOperation, readAnnotations } from "@/operations/operation";
+import { threadTodosReportSchema } from "@/chat/todos/schema";
 import { requireThreadTodos } from "../report";
 import { threadIdOnly } from "@/threads/operations/inputs";
 

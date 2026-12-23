@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { createAppSql } from "@/chat/db";
+import { loadConfig } from "@/config";
 import { juniorThreadEvents, juniorSqlSchema as schema } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { projectThreadEvents } from "@/chat/pi/thread-events";
@@ -647,7 +649,7 @@ VALUES ('host-migration', 9999999999999)
   });
 
   it.skipIf(!hasJuniorPostgresTestDatabase())(
-    "cancels runtime queries after the configured statement timeout",
+    "cancels runtime queries after the configured statement timeout, and turns off a role default only for migration sessions",
     async () => {
       const fixture = await createEmptyJuniorPostgresFixture();
       const executor = createPostgresJuniorSqlExecutor({
@@ -659,6 +661,38 @@ VALUES ('host-migration', 9999999999999)
         await expect(
           executor.query("SELECT pg_sleep(0.05)"),
         ).rejects.toMatchObject({ code: "57014" });
+
+        await executor.execute(
+          `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" SET statement_timeout = 10`,
+        );
+        const runtime = createAppSql(
+          loadConfig({
+            env: {
+              DATABASE_URL: fixture.connectionString,
+              JUNIOR_ENCRYPTION_KEY_ID: process.env["JUNIOR_ENCRYPTION_KEY_ID"],
+              JUNIOR_ENCRYPTION_KEYS: process.env["JUNIOR_ENCRYPTION_KEYS"],
+              JUNIOR_SQL_STATEMENT_TIMEOUT_MS: "0",
+            },
+          }).sql,
+        );
+        const migration = createPostgresJuniorSqlExecutor({
+          connectionString: fixture.connectionString,
+          migrationSession: true,
+        });
+        try {
+          await expect(
+            runtime.query("SELECT pg_sleep(0.05)"),
+          ).rejects.toMatchObject({ code: "57014" });
+          await expect(
+            migration.query("SELECT pg_sleep(0.05)"),
+          ).resolves.toHaveLength(1);
+        } finally {
+          await runtime.close();
+          await migration.close();
+          await executor.execute(
+            `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" RESET statement_timeout`,
+          );
+        }
       } finally {
         await executor.close();
         await fixture.close();

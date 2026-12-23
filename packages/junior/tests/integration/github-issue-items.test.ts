@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { recordThreadParticipant } from "@/threads/sql/participants";
@@ -32,6 +32,12 @@ import {
   slackParentThreadId,
 } from "../fixtures/child-agents";
 import { seedThread } from "../fixtures/thread-retention";
+import {
+  REVIEWER,
+  serveSlackReviewer,
+  serveVerifiedEmails,
+  SLACK_REVIEWER,
+} from "../fixtures/github-verified-emails";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
@@ -414,6 +420,36 @@ describe("the Inbox item of an issue that Junior created", () => {
       await fixture.close();
     }
   });
+  it("asks an assignee who never linked GitHub, by the email that GitHub verified", async () => {
+    serveSlackReviewer();
+    serveVerifiedEmails([
+      { databaseId: REVIEWER.id, emails: [SLACK_REVIEWER.email] },
+    ]);
+    ({ app, context: appContext } = await createTestApp({
+      allowedDomains: ["example.com"],
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
+    const { fixture } = await prepareSlackParentThread(appContext);
+    await migrateGitHubPlugin(fixture.sql);
+    const body = await createIssue(
+      patchConfig(appContext, {
+        dashboard: { baseURL: "https://junior.example.com" },
+      }),
+    );
+
+    await sendGitHubWebhook(
+      "issues",
+      issueEvent(body, "assigned", [REVIEWER.login], {
+        assignee: { login: REVIEWER.login },
+      }),
+    );
+
+    expect(await issueItem(appContext)).toMatchObject({
+      assignees: [SLACK_REVIEWER.email],
+      status: "open",
+    });
+  });
+
   it("puts an assignee from outside a private Conversation on the item, without the Conversation", async () => {
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),

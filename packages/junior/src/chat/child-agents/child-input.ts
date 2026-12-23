@@ -8,7 +8,7 @@ import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   isAgentUpdateEventType,
-} from "./result-event-type";
+} from "@/threads/agent-event-type";
 import type { ChildAgentSender } from "./types";
 
 const parent = alias(juniorThreads, "parent");

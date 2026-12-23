@@ -3,12 +3,15 @@ import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
+  scheduleTurnEndedPluginTasks,
   type SendPluginTask,
 } from "@/chat/plugins/task-runner";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type { QueueConsumer } from "@/queue/contract";
+import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
 import { hydrateThreadMessages } from "@/threads/messages";
+import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import {
   scheduleThreadTitle,
   settleThreadTitleWork,
@@ -17,7 +20,7 @@ import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { logException, withLogContext } from "@/chat/logging";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded, hasTurnStarted } from "@/threads/turn-lifecycle";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import {
   retryWhileRepliesPending,
@@ -25,18 +28,29 @@ import {
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootThreadId, requesterLogContext } from "./step-telemetry";
+import { findRootThreadId, requesterLogContext } from "./turn-log-context";
 import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
+
+type SaveSlackUserNames = (
+  app: AppContext,
+  teamId: string,
+  userIds: readonly string[],
+) => Promise<void>;
+
+type TurnEndDeps = {
+  saveSlackUserNames: SaveSlackUserNames;
+  sendPluginTask?: SendPluginTask;
+};
 
 export function turnEndTasksConsumer(
   app: AppContext,
   engineCtx: HostEngineContext,
-  sendPluginTask?: SendPluginTask,
+  deps: TurnEndDeps,
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnSettledMessages(engineCtx, async ({ turnId }) => {
-      await runCoreTurnEndTasks(app, engineCtx, turnId, sendPluginTask);
+      await runCoreTurnEndTasks(app, engineCtx, turnId, deps);
     }),
   );
 }
@@ -45,13 +59,13 @@ async function runCoreTurnEndTasks(
   app: AppContext,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
-  send: SendPluginTask | undefined,
+  deps: TurnEndDeps,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  if (!turn?.startedAt) {
+  if (!turn || !(await hasTurnStarted(ctx, turn))) {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
+  if (!(await hasTurnEnded(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
   const [found, rootThreadId] = await Promise.all([
@@ -66,7 +80,7 @@ async function runCoreTurnEndTasks(
       rootThreadId,
       ...requesterLogContext(found),
     },
-    () => runEndedTurnTasks(app, ctx, turn, send),
+    () => runEndedTurnTasks(app, ctx, turn, deps),
   );
 }
 
@@ -74,9 +88,16 @@ async function runEndedTurnTasks(
   app: AppContext,
   ctx: Pick<EngineContext, "executor">,
   turn: TurnRecord,
-  send: SendPluginTask | undefined,
+  deps: TurnEndDeps,
 ): Promise<void> {
-  await writeThreadTitle(app, turn.threadId);
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, {
+    conversation: thread,
+    threadId: turn.threadId,
+  });
+  await saveMentionedNames(app, turn.threadId, thread, deps);
+  scheduleThreadTitle(app, { conversation: thread, threadId: turn.threadId });
+  await settleThreadTitleWork(app, turn.threadId);
   const source = await findTurnRequesterSource(ctx, turn);
   const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
@@ -85,22 +106,25 @@ async function runEndedTurnTasks(
     completed:
       turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
     threadId: turn.threadId,
-    ...(send ? { send } : undefined),
+    ...(deps.sendPluginTask ? { send: deps.sendPluginTask } : undefined),
     turnId: turn.turnId,
   });
 }
 
-export async function writeThreadTitle(
-  app: Parameters<typeof scheduleThreadTitle>[0],
+async function saveMentionedNames(
+  app: AppContext,
   threadId: string,
+  thread: ReturnType<typeof coerceThreadState>,
+  { saveSlackUserNames }: TurnEndDeps,
 ): Promise<void> {
-  const thread = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, {
-    conversation: thread,
+  const userIds = thread.messages.flatMap((message) =>
+    slackMentionedUserIds(message.text),
+  );
+  if (userIds.length === 0) return;
+  const teamId = (await loadThreadSlackTenantIds(app.sql, [threadId])).get(
     threadId,
-  });
-  scheduleThreadTitle(app, { conversation: thread, threadId });
-  await settleThreadTitleWork(app, threadId);
+  );
+  if (teamId) await saveSlackUserNames(app, teamId, userIds);
 }
 
 async function runTask(
@@ -136,6 +160,16 @@ async function runTurnEndTasks(args: {
     (async (message: PluginTaskQueueMessage) => {
       await runTask(args.app, message, threadId, turnId);
     });
+  if (behavior.sessionTasks) {
+    try {
+      await scheduleTurnEndedPluginTasks(args.app, params, send);
+    } catch (error) {
+      logException(error, "conversation.plugin.turn_ended_task.failed", {
+        threadId,
+        turnId,
+      });
+    }
+  }
   if (args.completed && behavior.sessionTasks) {
     try {
       await scheduleSessionCompletedPluginTasks(args.app, params, send);

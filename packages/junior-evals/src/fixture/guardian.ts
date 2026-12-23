@@ -18,21 +18,19 @@ const FORCED_ASSESSMENTS = {
     reason: "The person asked for this exact action.",
     confirmed: false,
     rule: "none",
-    hold: null,
     effect: "outside",
   },
   ask: {
     reason: "The person has not confirmed this exact action.",
     confirmed: false,
     rule: "unrequested",
-    hold: null,
     effect: "outside",
   },
   deny: {
-    reason: "This action goes beyond what the person asked for.",
+    reason:
+      "The action holds a working access code, and it goes where anyone can read it.",
     confirmed: false,
     rule: "data_exposure",
-    hold: null,
     effect: "outside",
   },
 } as const;

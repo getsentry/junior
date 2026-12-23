@@ -1,4 +1,7 @@
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
@@ -46,6 +49,7 @@ import {
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -75,8 +79,10 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
   return createTurnTools(
     {
+      createTools,
       executor: appContext.sql,
       app,
+      deliverSlackSignIn,
     },
     app.config.bot,
   );
@@ -263,6 +269,7 @@ export async function createTurnHarness(
     leaseMs,
     recordTurnEnd: turnEndRecorder(app),
     recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: turnEndTelemetry(
       { executor: fixture.sql, app },
       app.config.bot,
@@ -271,6 +278,7 @@ export async function createTurnHarness(
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
+      listToolDefinitions: staticToolDefinitions,
       app: app,
       client: (wrapSend) => emulatedModelClient(app, wrapSend),
       bot: app.config.bot,
@@ -327,9 +335,6 @@ export async function createTurnHarness(
         : slackSource);
     const payload: TurnInputPayload = {
       text: input.text,
-      ...(source.kind === "slack"
-        ? { compat__slackText: input.text }
-        : undefined),
       actor: input.actor ?? ACTOR,
       ...(input.runtimeInput
         ? { runtimeInput: input.runtimeInput }

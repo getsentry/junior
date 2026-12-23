@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
 import { stopThreadTree } from "@/threads/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { juniorThreads } from "@/db/schema";
 import {

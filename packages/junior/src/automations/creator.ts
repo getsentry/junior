@@ -1,4 +1,4 @@
-import type { Viewer, ViewerIdentity } from "@/api/viewer";
+import type { Viewer, ViewerIdentity } from "@/operations/viewer";
 
 export type AutomationDestination = {
   platform: "slack";

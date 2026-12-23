@@ -5,7 +5,7 @@ import type {
   RelatedWorkThread,
 } from "@sentry/junior-plugin-api";
 import { listCodeChanges } from "@/chat/code/store";
-import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
+import { codeChangeUrl, linkedCodeProviders } from "@/chat/plugins/code-links";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { ThreadSearchResult } from "@/threads/search";
 import { mapBounded } from "@/fan-out";
@@ -19,7 +19,7 @@ const MAX_SUMMARY_CHARS = 300;
 
 type RelatedWorkApp = Pick<
   AppContext,
-  "config" | "plugins" | "sql" | "state" | "stores"
+  "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
 >;
 
 interface RelatedCodeChange {

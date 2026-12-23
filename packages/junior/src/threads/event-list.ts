@@ -12,7 +12,7 @@ import { formatThreadEventText } from "./display-markdown";
 import { attachThreadMentions } from "./mentions";
 import { readThreadRecordFromSql } from "./record";
 import { threadEventHistory } from "./summary";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import {
@@ -32,7 +32,7 @@ type ThreadEventsBoundary =
 export async function readThreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   threadId: string,
   boundary: ThreadEventsBoundary,
@@ -159,7 +159,7 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     threadId: string;
@@ -175,7 +175,7 @@ export async function threadEventPageReport(
   const cursorAt = (seq: number) => encodeThreadCursor(app, { threadId, seq });
   return {
     events: (
-      await attachThreadMentions(app, executor, threadId, {
+      await attachThreadMentions(executor, threadId, {
         events: page.events.map((event) => formatThreadEventText(app, event)),
       })
     ).events,

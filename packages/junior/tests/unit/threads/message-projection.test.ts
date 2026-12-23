@@ -10,6 +10,7 @@ function event(
   seq: number,
   createdAtMs: number,
   data: ThreadEventData,
+  turnId?: string,
 ): ThreadEvent {
   return threadEventSchema.parse({
     schemaVersion: 1,
@@ -17,6 +18,7 @@ function event(
     historyVersion: 0,
     createdAtMs,
     data,
+    ...(turnId ? { turnId } : undefined),
   });
 }
 
@@ -62,6 +64,61 @@ describe("message projection", () => {
     ]);
   });
 
+  it("answers an input from its Turn's end row, and a main-era input from its reply id", () => {
+    const repliedById = (events: ThreadEvent[]) =>
+      Object.fromEntries(
+        projectThreadMessages({ historyFromSeq: 0, events }).map((message) => [
+          message.id,
+          message.meta?.replied,
+        ]),
+      );
+    const input = (seq: number, messageId: string, turnId?: string) =>
+      event(
+        seq,
+        1_000,
+        {
+          type: "message",
+          messageId,
+          role: "user",
+          text: "check it",
+          meta: { replied: false },
+        },
+        turnId,
+      );
+    const reply = (seq: number, messageId: string, turnId?: string) =>
+      event(
+        seq,
+        2_000,
+        { type: "message", messageId, role: "assistant", text: "done" },
+        turnId,
+      );
+    const started = (seq: number, turnId: string, inputMessageIds: string[]) =>
+      event(seq, 1_000, {
+        type: "turn_started",
+        turnId,
+        inputMessageIds,
+        surface: "slack",
+      });
+
+    expect(
+      repliedById([
+        input(0, "open", "t-open"),
+        started(1, "t-open", ["open"]),
+        reply(2, "t-open:assistant:2", "t-open"),
+        input(3, "ended", "t-ended"),
+        started(4, "t-ended", ["ended"]),
+        event(5, 3_000, {
+          type: "turn_completed",
+          turnId: "t-ended",
+          outcome: "success",
+        }),
+        input(6, "legacy"),
+        started(7, "t-legacy", ["legacy"]),
+        reply(8, "t-legacy:assistant:8"),
+      ]),
+    ).toMatchObject({ open: false, ended: true, legacy: true });
+  });
+
   it("rejects a handled marker without an uncompacted baseline", () => {
     const data = { type: "message_handled" as const, messageId: "missing" };
     expect(() =>
@@ -88,14 +145,14 @@ describe("message projection", () => {
             messageId: "m1",
             role: "user",
             text: "hello",
-            meta: { imagesHydrated: false },
+            meta: { replied: false },
           }),
           event(1, 2_000, {
             type: "message_updated",
             messageId: "m1",
             role: "user",
             text: "hello",
-            meta: { imagesHydrated: true, imageFileIds: ["F1"] },
+            meta: { replied: true, slackFileIds: ["F1"] },
           }),
         ],
       }),
@@ -105,7 +162,7 @@ describe("message projection", () => {
         role: "user",
         text: "hello",
         createdAtMs: 1_000,
-        meta: { imagesHydrated: true, imageFileIds: ["F1"] },
+        meta: { replied: true, slackFileIds: ["F1"] },
         seq: 0,
       },
     ]);

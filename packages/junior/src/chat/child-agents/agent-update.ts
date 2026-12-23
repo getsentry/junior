@@ -1,13 +1,9 @@
 import { renderDataTag } from "@/chat/input-tags";
+import type { ChildAgentResult } from "@/threads/schema/child-agents";
 
 const AGENT_UPDATE_TEXT_MAX_LENGTH = 12_000;
 
-export type AgentUpdateStatus =
-  | "blocked"
-  | "done"
-  | "failed"
-  | "stopped"
-  | "waiting";
+export type AgentUpdateStatus = ChildAgentResult | "stopped" | "waiting";
 
 export interface AgentUpdate {
   status: AgentUpdateStatus;

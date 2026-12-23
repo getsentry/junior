@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { InboxItemToolServices } from "@/inbox/tool-support";
 import type { ProviderTenant } from "@/threads/access";
@@ -38,7 +37,7 @@ export async function findSlackMentionedUserId(
 export function createSlackInboxItemToolServices(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): InboxItemToolServices {
   return {

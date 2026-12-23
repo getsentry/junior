@@ -7,15 +7,10 @@ import {
 } from "@/chat/attachments/uploads";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
-import {
-  createWebSource,
-  type Destination,
-  type User,
-} from "@sentry/junior-plugin-api";
+import { createWebSource, type Destination } from "@sentry/junior-plugin-api";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
-import type { LegacyWebMailboxMetadata } from "@/threads/web-mailbox";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
@@ -27,7 +22,6 @@ import {
 import {
   appendAndEnqueueInboundMessage,
   appendAndEnqueueExclusiveInboundMessage,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/turn-steps/inbound-append";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
@@ -124,19 +118,6 @@ export function acceptsWebMessages(
   return destination?.platform === "local" && threadId.startsWith("local:web:");
 }
 
-export function webActorFromUser(
-  user: Pick<User, "displayName" | "email" | "id">,
-  profile?: { userName?: string | undefined },
-): WebActor {
-  return {
-    platform: "web",
-    userId: user.id,
-    email: normalizeEmail(user.email),
-    ...(user.displayName ? { fullName: user.displayName } : undefined),
-    ...(profile?.userName ? { userName: profile.userName } : undefined),
-  };
-}
-
 export function buildWebInboundMessage(args: {
   actor: WebActor;
   artifactComments?: ArtifactComments | undefined;
@@ -171,7 +152,7 @@ export function buildWebInboundMessage(args: {
     ...(args.destination ? { destination: args.destination } : undefined),
     inboundMessageId: args.messageId,
     input: {
-      authorId: args.actor.userId,
+      actor: { ...args.actor, email: normalizeEmail(args.actor.email) },
       ...(args.authorIdentityId
         ? { authorIdentityId: args.authorIdentityId }
         : undefined),
@@ -185,18 +166,6 @@ export function buildWebInboundMessage(args: {
       ...(args.reviewItemChange
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
-      metadata: {
-        authorEmail: normalizeEmail(args.actor.email),
-        ...(args.actor.fullName && { authorFullName: args.actor.fullName }),
-        authorUserId: args.actor.userId,
-        ...(args.actor.userName && { authorUserName: args.actor.userName }),
-        /*
-         * TODO(dcramer): Remove api_turn after deployed mailbox readers use
-         * Inbound message Source.kind to identify web input.
-         */
-        kind: "api_turn",
-        messageId: args.messageId,
-      } satisfies LegacyWebMailboxMetadata,
     },
     receivedAtMs: nowMs,
     /*
@@ -254,6 +223,7 @@ export async function recordWebThreadActivity(
      */
     ...(existing?.destination ? undefined : { destination }),
     nowMs: args.nowMs,
+    ...(existing ? { activityAtMs: existing.lastActivityAtMs } : undefined),
     actor: storedActorFromWeb(args.actor),
     /*
      * TODO(dcramer): Remove the Thread source and sessionSource writes after

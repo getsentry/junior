@@ -14,7 +14,7 @@ import {
 } from "@/chat/input-tags";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { AgentMessageTargetError } from "./errors";
-import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
+import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
 
 async function requireTopLevelAgentAccess(
@@ -82,6 +82,7 @@ function renderTopLevelMessageInput(args: {
 type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
+  requesterIdentityId?: string | undefined;
   senderActor: Actor;
   senderThreadId: string;
   text: string;
@@ -109,6 +110,9 @@ export async function topLevelAgentMessageInput(
   const summary = `Top-level agent ${args.senderThreadId} sent a message.`;
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(args.requesterIdentityId
+      ? { requesterIdentityId: args.requesterIdentityId }
+      : undefined),
     event: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,

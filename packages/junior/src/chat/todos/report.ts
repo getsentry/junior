@@ -2,8 +2,8 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { listTodos } from "./store";
 import { isOpenTodoStatus, type Todo } from "./types";
-import { throwApiError } from "@/api/http";
-import { type ThreadTodo, type ThreadTodosReport } from "@/api/schema/todos";
+import { throwApiError } from "@/operations/http";
+import { type ThreadTodo, type ThreadTodosReport } from "./schema";
 import { readThreadAccessFromSql } from "@/threads/access";
 
 function reportTodo(
@@ -61,7 +61,7 @@ function reportTodo(
 export async function requireThreadTodos(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   options: { viewer?: User | undefined } = {},

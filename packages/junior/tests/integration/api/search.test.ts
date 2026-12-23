@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { searchReportSchema } from "@/api/schema";
 import { createSqlStore } from "@/threads/sql/store";
 import { recordCodeChange } from "@/chat/code/store";

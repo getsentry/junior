@@ -1,10 +1,13 @@
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
@@ -23,6 +26,7 @@ import {
 } from "@/turn-steps/consumer";
 import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
 import { createTurnTools } from "@/turn-steps/tools";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -41,11 +45,10 @@ export function mountCoreQueueRoutes(
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
-  const turnEndTasks = turnEndTasksConsumer(
-    context,
-    engineCtx,
-    args.sendPluginTask,
-  );
+  const turnEndTasks = turnEndTasksConsumer(context, engineCtx, {
+    saveSlackUserNames,
+    sendPluginTask: args.sendPluginTask,
+  });
   const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
@@ -70,12 +73,16 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
+        sendPluginTask: args.sendPluginTask,
+        listToolDefinitions: staticToolDefinitions,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
+            createTools,
             attachmentStorage,
             sandboxTracePropagation: args.sandboxTracePropagation,
+            deliverSlackSignIn,
           },
           chatConfig.bot,
         ),

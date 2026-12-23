@@ -160,6 +160,10 @@ export const cancelParamsSchema = z
   })
   .strict();
 
+export const elicitationAcceptedSchema = z.object({
+  result: z.object({ action: z.literal("accept") }),
+});
+
 export type AcpCall = z.output<typeof acpCallSchema>;
 export type AcpResponse = z.output<typeof acpResponseSchema>;
 export type PromptParams = z.output<typeof promptParamsSchema>;

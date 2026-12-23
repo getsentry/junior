@@ -192,12 +192,12 @@ describe("Code Mode", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:codemode-rejected-call", () => {
-    it("rejects a script's call that Guardian sees came from a script, and the next call still runs", async () => {
+    it("rejects a script's call that Guardian sees came from a script, after the script's earlier calls, and the next call still runs", async () => {
       const fixture = await createEngineFixture({ plugins: [scriptPlugin] });
       const reviews = mockGuardianModel(["deny", "allow"]);
       fixture.model.reply(
         codemode(
-          'try { await tools.scripted_post({ channel: "public" }); } catch (error) { return "refused"; }',
+          'await tools.systemTime({}); try { await tools.scripted_post({ channel: "public" }); } catch (error) { return "refused"; }',
         ),
         {
           text: "",
@@ -213,7 +213,7 @@ describe("Code Mode", { timeout: 60_000 }, () => {
       const prompts = fixture.model.agentPrompts();
       expect(prompts).toHaveLength(3);
       const scripted = lastToolResult(prompts[1]!);
-      expect(scripted).toContain("1. scripted_post: rejected by action review");
+      expect(scripted).toContain("2. scripted_post: rejected by action review");
       expect(scripted).toContain(
         "Action review rejected 1 of these calls. Follow the instructions of each rejected call.",
       );
@@ -224,6 +224,7 @@ describe("Code Mode", { timeout: 60_000 }, () => {
             input: { channel: "public" },
             madeBy: "a Code Mode script",
           }),
+          earlierCalls: ["systemTime"],
         }),
         expect.objectContaining({
           action: expect.objectContaining({ input: { channel: "team" } }),

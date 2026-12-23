@@ -5,7 +5,7 @@ import {
   type OwnedObjectAnnotation,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import { loadAnnotationLabeler } from "@/threads/annotation-labels";
+import { createAnnotationLabeler } from "@/threads/annotation-labels";
 import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,
@@ -38,7 +38,10 @@ function assertSubjectKind(
 }
 
 export async function saveObjectAnnotations(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   plugin: string,
   value: unknown,
@@ -66,7 +69,7 @@ export async function saveObjectAnnotations(
     }
     /* oxlint-enable no-await-in-loop */
   });
-  const label = await loadAnnotationLabeler(app);
+  const label = createAnnotationLabeler(app);
   return annotations.map(({ action: _action, ...annotation }) => ({
     ...annotation,
     label: label({ ...annotation, plugin }),
@@ -86,7 +89,10 @@ export function assertToolChangesObjects(
 }
 
 export async function annotateToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   plugin: string,
   result: unknown,

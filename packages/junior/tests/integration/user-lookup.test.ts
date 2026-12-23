@@ -1,3 +1,5 @@
+import { createToolState } from "@/chat/tool-support/tool-state";
+import { createTools } from "@/app/tool-support/create-tools";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -823,8 +825,6 @@ describe("userLookup", () => {
 
   describe("registration", () => {
     it("is registered in createTools", async () => {
-      const { createTools, createToolState } =
-        await import("@/chat/tool-support/create-tools");
       const tools = createTools(
         [],
         {},

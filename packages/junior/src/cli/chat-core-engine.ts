@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { INPUT_MESSAGE_PAYLOAD_FIELD } from "@/core/turn/input-messages";
+import { inputMessageOf } from "@/turn-steps/input-message";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { destinationKey } from "@/chat/destination";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { threadEventText } from "@/threads/event-text";
@@ -26,6 +31,7 @@ import {
 // ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
@@ -169,17 +175,21 @@ export async function startCoreChatSession(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery,
+      listToolDefinitions: staticToolDefinitions,
       tools: createTurnTools(
         {
           executor: engineCtx.executor,
           app,
+          createTools,
           sandboxEgressSignals: args.sandboxEgressSignals,
+          deliverSlackSignIn,
           localSignIn: {
             callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);
               await args.deliverSignInLink(request);
+              return "in_context";
             },
           },
         },
@@ -191,7 +201,9 @@ export async function startCoreChatSession(
     turnEndedConsumer(engineCtx, delivery, app),
   );
   const settled = new Set<string>();
-  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx, {
+    saveSlackUserNames,
+  });
   const markSettled = readTurnSettledMessages(engineCtx, async ({ turnId }) => {
     settled.add(turnId);
   });
@@ -260,7 +272,15 @@ export async function startCoreChatSession(
         ...input,
         actorIdentityId: SYSTEM_IDENTITY_ID,
         groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
-        payload: { text: message, actor: LOCAL_ACTOR },
+        payload: {
+          text: message,
+          actor: LOCAL_ACTOR,
+          [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessageOf({
+            facts: { text: message, actor: LOCAL_ACTOR },
+            source,
+            visible: { authorIdentityId: SYSTEM_IDENTITY_ID },
+          }),
+        },
         sentAt: new Date(),
         source,
         destination,

@@ -18,13 +18,10 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
+import { reloadWidgets } from "@/chat/notifications/widget-push";
+import { juniorIdentities } from "@/db/schema/identities";
 import { threadCostOf } from "./run-cost";
 import { microUsdToUsd } from "@/db/micro-usd";
-import { fallbackShortTitle } from "@/chat/services/short-title";
-import {
-  automationTaskDescription,
-  automationTaskSchema,
-} from "@/automations/task";
 import { agentTurnCostUsd, agentTurnTotalTokens } from "@/usage";
 import { juniorThreads } from "@/db/schema/threads";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -167,7 +164,7 @@ export async function refreshAutomationLastRun(
 }
 
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   automationId: string,
   options: {
     threadId?: string;
@@ -184,8 +181,9 @@ export async function recordAutomationExecution(
     errorMessage: options.errorMessage ?? null,
     status,
   };
+  let creatorUserId: string | null | undefined;
   try {
-    await app.sql.db().transaction(async (tx) => {
+    creatorUserId = await app.sql.db().transaction(async (tx) => {
       await tx
         .insert(juniorAutomationRuns)
         .values({
@@ -214,6 +212,16 @@ export async function recordAutomationExecution(
           ]),
         });
       await refreshAutomationLastRun(app, tx, automationId);
+      const [creator] = await tx
+        .select({ userId: juniorIdentities.userId })
+        .from(juniorAutomations)
+        .innerJoin(
+          juniorIdentities,
+          eq(juniorIdentities.id, juniorAutomations.creatorIdentityId),
+        )
+        .where(eq(juniorAutomations.id, automationId))
+        .limit(1);
+      return creator?.userId;
     });
   } catch (error) {
     logWarn("task.execution.stat_failed", {
@@ -222,7 +230,9 @@ export async function recordAutomationExecution(
       "app.task.execution.status": status,
       "app.task.execution.task_id": automationId,
     });
+    return;
   }
+  if (creatorUserId) await reloadWidgets(app, [creatorUserId]);
 }
 
 export async function readAutomationExecutionSummaries(
@@ -371,7 +381,12 @@ export async function readAutomationExecutionByThreadId(
     threadId: string;
   },
 ): Promise<
-  | { kind: AutomationExecutionType; automationId: string; runId: string }
+  | {
+      kind: AutomationExecutionType;
+      automationId: string;
+      fromOutside: boolean;
+      runId: string;
+    }
   | undefined
 > {
   const [row] = await app.sql
@@ -379,6 +394,7 @@ export async function readAutomationExecutionByThreadId(
     .select({
       kind: juniorAutomations.kind,
       automationId: juniorAutomationRuns.automationId,
+      fromOutside: juniorAutomationRuns.fromOutside,
       runId: juniorAutomationRuns.id,
     })
     .from(juniorAutomationRuns)
@@ -389,43 +405,6 @@ export async function readAutomationExecutionByThreadId(
     .where(eq(juniorAutomationRuns.threadId, args.threadId))
     .limit(1);
   return row;
-}
-
-export async function readAutomationTitlesByThreadId(
-  app: Pick<AppContext, "sql">,
-  threads: ReadonlyArray<{
-    threadId: string;
-    title?: string | null | undefined;
-  }>,
-): Promise<Map<string, string>> {
-  const titles = new Map<string, string>();
-  const untitledIds = threads.flatMap((thread) =>
-    thread.title ? [] : [thread.threadId],
-  );
-  if (untitledIds.length === 0) return titles;
-  const rows = await app.sql
-    .db()
-    .select({
-      threadId: juniorAutomationRuns.threadId,
-      task: sql<unknown>`${juniorAutomations.record}->'task'`,
-      title: juniorAutomations.title,
-    })
-    .from(juniorAutomationRuns)
-    .innerJoin(
-      juniorAutomations,
-      eq(juniorAutomations.id, juniorAutomationRuns.automationId),
-    )
-    .where(inArray(juniorAutomationRuns.threadId, untitledIds));
-  for (const row of rows) {
-    const title =
-      row.title?.trim() ||
-      fallbackShortTitle(
-        automationTaskDescription(automationTaskSchema.parse(row.task)),
-        "",
-      );
-    if (row.threadId && title) titles.set(row.threadId, title);
-  }
-  return titles;
 }
 
 export async function readAutomationExecutions(

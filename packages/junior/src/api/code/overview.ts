@@ -17,7 +17,7 @@ import {
 } from "drizzle-orm";
 import * as z from "zod";
 import type { CodeChangeState, User } from "@sentry/junior-plugin-api";
-import { codeChangeUrl, codeRepositoryUrl } from "@/chat/code/links";
+import { codeChangeUrl, codeRepositoryUrl } from "@/chat/plugins/code-links";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
@@ -25,13 +25,13 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import { decodePageCursor, encodePageCursor } from "../page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import {
   IDLE_CHANGE_DAYS,
   type CodeOverviewReport,
   type CodePersonReport,
 } from "../schema/code";
-import { sumUtcHoursIntoSixHours } from "../reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { readCodeChangeStacks } from "./stacks";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;

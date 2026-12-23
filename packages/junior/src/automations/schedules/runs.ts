@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import {
   and,
   asc,

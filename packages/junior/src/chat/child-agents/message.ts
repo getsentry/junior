@@ -8,7 +8,7 @@ import type {
 import { actorFromRun } from "@/chat/agent/types";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { Actor } from "@/chat/actor";
-import { labelMentions } from "@/api/mentions";
+import { labelMentions } from "@/chat/identities/mentions";
 import { findChildAgentThreadId } from "./bindings";
 import { readChildThreadSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
@@ -36,7 +36,10 @@ export function bindMessageAgent(
   run: Pick<
     AgentRun,
     "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
-  > & { actorIdentityId?: string | undefined },
+  > & {
+    actorIdentityId?: string | undefined;
+    requesterIdentityId?: string | undefined;
+  },
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -59,7 +62,7 @@ export function bindMessageAgent(
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         sender,
-        text: await labelMentions(app, input.text),
+        text: await labelMentions(app.sql, input.text),
       };
       await options.agentInbox(agentMessageToParentInput(message), actor);
       return {
@@ -74,6 +77,7 @@ export function bindMessageAgent(
     if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
+        requesterIdentityId: run.requesterIdentityId,
         senderActor: actor,
         senderThreadId: run.threadId,
         text: input.text,
@@ -91,6 +95,9 @@ export function bindMessageAgent(
         actor,
         ...(run.actorIdentityId
           ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
+        ...(run.requesterIdentityId
+          ? { requesterIdentityId: run.requesterIdentityId }
           : undefined),
         childThreadId,
         ...(run.credentialContext

@@ -3,10 +3,11 @@ import * as z from "zod";
 import { isLinearUuid, LINEAR_ISSUE_KEY, LINEAR_TEAM_KEY } from "./teams.js";
 
 export type LinearWriteTarget =
-  | { kind: "teamKey"; key: string }
-  | { kind: "teamId"; id: string }
-  | { kind: "issueId"; id: string }
-  | { kind: "named"; named: string }
+  | {
+      kind: "teamKey" | "teamName" | "teamId" | "issueId" | "unknown";
+      value: string;
+    }
+  | { kind: "newThread" }
   | { kind: "none" };
 
 type Input = Record<string, unknown>;
@@ -23,19 +24,16 @@ const text = (value: unknown) =>
 function teamTarget(value: unknown): LinearWriteTarget {
   const named = text(value);
   if (!named) return { kind: "none" };
-  return LINEAR_TEAM_KEY.test(named)
-    ? { kind: "teamKey", key: named }
-    : { kind: "named", named };
+  if (LINEAR_TEAM_KEY.test(named)) return { kind: "teamKey", value: named };
+  return { kind: isLinearUuid(named) ? "teamId" : "teamName", value: named };
 }
 
 function issueTarget(value: unknown): LinearWriteTarget {
   const named = text(value);
   if (!named) return { kind: "none" };
   const key = LINEAR_ISSUE_KEY.exec(named)?.[1];
-  if (key) return { kind: "teamKey", key };
-  return isLinearUuid(named)
-    ? { kind: "issueId", id: named }
-    : { kind: "named", named };
+  if (key) return { kind: "teamKey", value: key };
+  return { kind: isLinearUuid(named) ? "issueId" : "unknown", value: named };
 }
 
 const teamRef = z.union([
@@ -44,14 +42,18 @@ const teamRef = z.union([
 ]);
 const idRef = z.object({ id: z.string() });
 const commentTarget = z.object({ type: z.string(), id: z.string() });
+const NEW_THREAD_PARENTS = new Set([
+  "Document",
+  "Initiative",
+  "Issue",
+  "Project",
+  "ProjectMilestone",
+]);
 
 function teamRefTarget(value: unknown): LinearWriteTarget {
   const team = teamRef.safeParse(value).data;
   if (!team) return { kind: "none" };
-  if ("key" in team) return teamTarget(team.key);
-  return isLinearUuid(team.id)
-    ? { kind: "teamId", id: team.id }
-    : { kind: "named", named: team.id };
+  return teamTarget("key" in team ? team.key : team.id);
 }
 
 function descriptionFooter(input: Input) {
@@ -83,7 +85,10 @@ export const LINEAR_WRITE_TOOLS: ReadonlyMap<string, LinearWriteTool> = new Map<
   [
     "save_comment",
     {
-      target: (input) => issueTarget(input["issueId"]),
+      target: (input) =>
+        input["id"] === undefined && input["parentId"] === undefined
+          ? { kind: "newThread" }
+          : issueTarget(input["issueId"]),
       footerField: (input) => (input["id"] === undefined ? "body" : undefined),
     },
   ],
@@ -111,11 +116,20 @@ export const LINEAR_WRITE_TOOLS: ReadonlyMap<string, LinearWriteTool> = new Map<
       target: (input) => {
         const target = commentTarget.safeParse(input["target"]).data;
         if (!target) return { kind: "none" };
-        return target.type === "Issue"
-          ? issueTarget(target.id)
-          : { kind: "named", named: `${target.type} ${target.id}` };
+        return NEW_THREAD_PARENTS.has(target.type)
+          ? { kind: "newThread" }
+          : { kind: "unknown", value: `${target.type} ${target.id}` };
       },
       footerField: () => "body",
     },
   ],
 ]);
+
+export const LINEAR_GITHUB_TOOLS = [
+  "BulkUpdateIssue",
+  "CreateComment",
+  "EditComment",
+  "EditPullRequestComment",
+  "SubmitPullRequestReview",
+  "save_diff_comment",
+] as const;

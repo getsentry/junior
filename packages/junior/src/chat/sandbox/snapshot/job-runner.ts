@@ -3,6 +3,7 @@ import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { ingestEvent } from "@/chat/events/ingest";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
@@ -17,7 +18,6 @@ import type { Workspace } from "@/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "./events";
 import {
   sendNextWorkspaceSnapshotJob,
-  sendWorkspaceSnapshotJob,
   type WorkspaceSnapshotJobMessage,
 } from "./job-queue";
 
@@ -43,19 +43,19 @@ async function publishFinishedEvent(
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
   const event = workspaceSnapshotFinishedEvent(input);
-  await ingestEvent(app, event, {});
+  await ingestEvent(app, event, { author: SYSTEM_AUTHOR });
 }
 
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
     | "queue"
     | "sandboxProvider"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -93,6 +93,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
@@ -205,45 +206,4 @@ export async function processWorkspaceSnapshotJob(
   }
 
   await sendNextWorkspaceSnapshotJob(app, message);
-}
-
-export async function ensureWorkspaceSnapshotBuild(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
-  input: {
-    workspace: Workspace;
-    sendAgain?: boolean;
-  },
-): Promise<"ready" | "building"> {
-  const value = profile.create(app, SANDBOX_RUNTIME, input.workspace);
-  if (!value) {
-    throw new Error(
-      `Workspace ${input.workspace.name} has no snapshot profile`,
-    );
-  }
-  const current = await loadSnapshotsForProfile(
-    app.sql.db(),
-    input.workspace.id,
-    value.hash,
-  );
-  if (current.ready) return "ready";
-  const message = {
-    workspaceId: input.workspace.id,
-    profileHash: value.hash,
-  };
-  if (input.sendAgain || current.build) {
-    await sendNextWorkspaceSnapshotJob(app, message);
-  } else {
-    await sendWorkspaceSnapshotJob(app, message);
-  }
-
-  return "building";
 }

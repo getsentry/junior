@@ -36,7 +36,7 @@ import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { turnFailureLabels } from "@/turn-steps/turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
@@ -652,7 +652,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
@@ -672,7 +672,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [sendTool([])],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       }),
@@ -722,7 +722,7 @@ describe("core Turn background summary request", () => {
       tools: {
         definitions: [readTool],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       },

@@ -123,7 +123,7 @@ export async function readRuntimeInfoReport(
 export async function readPluginOperationalReportFeed(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();

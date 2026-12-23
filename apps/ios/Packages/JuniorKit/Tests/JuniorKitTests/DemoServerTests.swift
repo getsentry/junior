@@ -47,6 +47,7 @@ import Testing
     #expect(replyNotice.canAct && !replyNotice.needsViewer)
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.needsViewer)
+    #expect(Set(items.items.map(InboxFilter.askType)) == [.prs, .decisions, .todos, .other])
     for item in items.items {
       _ = try await client.call(.getInboxItem, ["id": .string(item.id.rawValue)], as: InboxItem.self)
       for threadId in item.threadIds {
@@ -147,5 +148,16 @@ import Testing
       try await client.call(
         .updateThread, id(row.threadId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
     }
+  }
+
+  @Test func savesNotificationHours() async throws {
+    let client = demo()
+    var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule
+    schedule.start = "08:00"
+    schedule.timezone = "Europe/Vienna"
+    _ = try await client.call(.saveNotificationSchedule, schedule.arguments, as: NotificationSettings.self)
+    let saved = try await client.call(.getNotificationSettings, as: NotificationSettings.self)
+    #expect(saved.schedule == schedule)
+    #expect(saved.timezone == "Europe/Vienna" && saved.automaticTimezone == nil)
   }
 }

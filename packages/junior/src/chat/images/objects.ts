@@ -4,7 +4,7 @@ import {
   type LiveAnnotation,
 } from "@sentry/junior-plugin-api";
 import type * as z from "zod";
-import type { objectPreviewImageSchema } from "@/api/schema/object-preview-image";
+import type { objectPreviewImageSchema } from "./schema/preview-image";
 import { imagePath } from "./ids";
 
 const MAX_PREVIEW_IMAGES = 4;

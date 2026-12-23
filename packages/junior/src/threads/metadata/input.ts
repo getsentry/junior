@@ -3,8 +3,8 @@ import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { readThreadEventPage } from "@/threads/event-page";
-import { annotationLabel } from "@/api/objects/live-annotations";
-import { codeChangeUrl } from "@/chat/code/links";
+import { annotationLabel } from "@/chat/object-cards/live-annotations";
+import { codeChangeUrl } from "@/chat/plugins/code-links";
 import { createSqlStore } from "@/threads/sql/store";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
@@ -33,10 +33,7 @@ export type ThreadMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadReportEvent[]> {
@@ -63,7 +60,7 @@ async function readReportEventsThrough(
 export async function threadMetadataInputFromSql(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   threadId: string,
   throughSeq: number,

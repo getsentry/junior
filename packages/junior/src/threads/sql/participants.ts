@@ -22,10 +22,10 @@ export async function resolveRootThreadId(
   return row?.rootThreadId ?? threadId;
 }
 
-export async function rootThreadIsArchived(
+export async function rootThreadArchivedAt(
   executor: JuniorSqlDatabase,
   threadId: string,
-): Promise<boolean> {
+): Promise<Date | null> {
   const rootThreadId = await resolveRootThreadId(executor, threadId);
   const [row] = await executor
     .db()
@@ -33,7 +33,14 @@ export async function rootThreadIsArchived(
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, rootThreadId))
     .limit(1);
-  return Boolean(row?.archivedAt);
+  return row?.archivedAt ?? null;
+}
+
+export async function rootThreadIsArchived(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<boolean> {
+  return Boolean(await rootThreadArchivedAt(executor, threadId));
 }
 
 export async function recordThreadParticipant(

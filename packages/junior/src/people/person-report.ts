@@ -23,7 +23,7 @@ import {
   fillUtcDays,
   fillUtcHours,
   sumUtcHoursIntoSixHours,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 export const RECENT_LIMIT = 25;
 export const ACTIVITY_DAYS = 365;

@@ -1,7 +1,7 @@
 import { isConnectableProvider, startConnection } from "../accounts";
-import { webActorFromUser } from "@/threads/web-input";
-import { throwApiError } from "@/api/http";
-import { defineOperation } from "@/api/operation";
+import { webActorFromUser } from "@/chat/actor";
+import { throwApiError } from "@/operations/http";
+import { defineOperation } from "@/operations/operation";
 import {
   connectionParamsSchema,
   startConnectionResponseSchema,

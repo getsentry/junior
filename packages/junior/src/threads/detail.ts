@@ -31,9 +31,9 @@ import { THREAD_EVENT_PAGE_LIMIT } from "./schema/thread";
 import type { ThreadDetailReport } from "./schema/thread";
 import { objectPreviewImages } from "@/chat/images/objects";
 import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
-import { readLiveAnnotations } from "@/api/objects/live-annotations";
+import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
 import { readThreadSourceTask } from "@/automations/read";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readThreadAuthors } from "./participants";
 import { readThreadTreeStates } from "./tree-state";
 
@@ -145,12 +145,11 @@ function projectThreadDetail(
 async function readThreadDetailFromSql(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -285,7 +284,7 @@ async function readThreadDetailFromSql(
   const [{ events, summaryMentions }, unreadPage, sidebarAnnotations] =
     await Promise.all([
       startSpan({ name: "Attach conversation mentions", op: "function" }, () =>
-        attachThreadMentions(app, executor, threadId, {
+        attachThreadMentions(executor, threadId, {
           events: page.events.map((event) => formatThreadEventText(app, event)),
           ...(summary ? { summary } : undefined),
         }),
@@ -385,12 +384,11 @@ const DETAIL_LATEST_TURNS = 3;
 export async function readThreadDetail(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

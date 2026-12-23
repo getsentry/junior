@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   startQuickQuestionResponseSchema,
   threadDetailReportSchema,
@@ -12,7 +12,7 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { openThreadProjection } from "@/threads/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/threads/provenance";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";

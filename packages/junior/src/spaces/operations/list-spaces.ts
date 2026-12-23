@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readThreadRollUps } from "@/threads/tree-state";

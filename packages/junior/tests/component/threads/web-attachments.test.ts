@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { attachmentUploadSchema } from "@/api/schema";
 import { juniorTurnInbox } from "@/db/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";

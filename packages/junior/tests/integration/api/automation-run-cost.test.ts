@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   automationExecutionListSchema,
   automationSummarySchema,

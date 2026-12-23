@@ -20,7 +20,10 @@ function rerankDocument(result: ThreadSearchResult): string | undefined {
 }
 
 export async function rankRelatedWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   input: {
     embedder: PluginEmbedder;
     query: string;

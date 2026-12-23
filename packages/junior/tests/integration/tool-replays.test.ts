@@ -198,25 +198,27 @@ describe("tool replays", { timeout: 60_000 }, () => {
     it("adds list items once when a later step repeats the add", async () => {
       mockGuardianModel(["allow", "allow"]);
       const fixture = await createEngineFixture();
-      queueSlackApiResponse("files.info", {
-        body: {
-          ok: true,
-          file: {
-            id: "F_LIST_1",
-            list_metadata: {
-              schema: [
-                {
-                  id: "COL_TITLE",
-                  key: "task",
-                  name: "Task",
-                  type: "rich_text",
-                  is_primary_column: true,
-                },
-              ],
-            },
+      const list = {
+        ok: true,
+        file: {
+          id: "F_LIST_1",
+          list_metadata: {
+            schema: [
+              {
+                id: "COL_TITLE",
+                key: "task",
+                name: "Task",
+                type: "rich_text",
+                is_primary_column: true,
+              },
+            ],
           },
         },
-      });
+      };
+      const readByGuardian = { body: list };
+      const readByTool = { body: list };
+      queueSlackApiResponse("files.info", readByGuardian);
+      queueSlackApiResponse("files.info", readByTool);
       queueSlackApiResponse("slackLists.items.create", {
         body: slackListsItemsCreateOk({ itemId: "item-1" }),
       });

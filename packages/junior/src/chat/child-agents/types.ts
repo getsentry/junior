@@ -3,8 +3,8 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { StoredThreadStatus } from "@/threads/sql/stored-status";
-import { CHILD_AGENT_RESULTS } from "./results";
+import type { StoredThreadStatus } from "@/threads/store";
+import type { ChildAgentResult } from "@/threads/schema/child-agents";
 
 const exactStringSchema = z
   .string()
@@ -30,6 +30,7 @@ export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
     actorIdentityId: exactStringSchema.optional(),
+    requesterIdentityId: exactStringSchema.optional(),
     agentName: agentNameSchema.optional(),
     credentialContext: credentialContextSchema.optional(),
     idempotencyKey: exactStringSchema,
@@ -59,7 +60,7 @@ export type ChildAgent = {
   archivedAtMs?: number;
   childThreadId: string;
   kind: ChildAgentKind;
-  lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
+  lastResult?: ChildAgentResult;
   running: boolean;
   status: StoredThreadStatus;
   title?: string;

@@ -1,3 +1,4 @@
+import { slackFileTarget } from "@/chat/slack/channel-audience";
 import { addListItems } from "@/chat/slack/tool-support/list/api";
 import { slackListIdParam } from "@/chat/slack/tool-support/list/params";
 import {
@@ -49,6 +50,9 @@ export function createSlackListAddItemsTool(
 ) {
   return zodTool({
     ...slackListAddItemsToolDefinition,
+    guardian: async ({ list_id }) => ({
+      target: await slackFileTarget(app, "list", list_id),
+    }),
     execute: async ({ list_id, items, assignee_user_id, due_date }) => {
       const parsedAssigneeUserId =
         assignee_user_id === undefined

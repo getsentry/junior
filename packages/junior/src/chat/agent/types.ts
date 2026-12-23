@@ -1,3 +1,4 @@
+import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { SwitchSandbox } from "@/workspaces/pending-switch";
@@ -19,7 +20,6 @@ import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
-import type { ThreadPendingAuthState } from "@/chat/state/thread";
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
@@ -101,15 +101,6 @@ export type MessageAgent = (
   options: { signal?: AbortSignal; toolCallId: string },
 ) => Promise<MessageAgentResult>;
 
-type AgentInstructionInput =
-  | { kind: "person"; text: string }
-  | { kind: "runtime"; text: string; requestText?: string };
-
-export type RuntimeInstructionInput = Extract<
-  AgentInstructionInput,
-  { kind: "runtime" }
->;
-
 type AgentInstruction = {
   text: string;
   inputs?: readonly AgentInstructionInput[];
@@ -138,12 +129,7 @@ export type AgentDispatch = {
   declaresResult?: boolean;
 };
 
-export const AGENT_RUN_FEATURES = ["interactive-auth"] as const;
-
-type AgentFeature = (typeof AGENT_RUN_FEATURES)[number];
-
 type AgentRunState = {
-  pendingAuth?: ThreadPendingAuthState | undefined;
   sandboxRef?: SandboxRef | undefined;
 };
 
@@ -164,9 +150,6 @@ type AgentDurability = {
         accept: (messages: AgentSteeringMessage[]) => Promise<void>,
       ) => Promise<AgentSteeringMessage[]>)
     | undefined;
-  recordPendingAuth?: (
-    pendingAuth: ThreadPendingAuthState | undefined,
-  ) => void | Promise<void>;
   onSandboxRefChanged?: (sandboxRef: SandboxRef) => void | Promise<void>;
 };
 
@@ -238,13 +221,6 @@ export type AgentRun = {
   toolChannelId?: string | undefined;
 
   authorization?: OAuthAuthorization | undefined;
-
-  /*
-   * TODO(dcramer): Issues #881 and #883 track a path for child agents to force
-   * interactive auth when a delegated tool requires credentials the parent can
-   * already request. Children currently disable it.
-   */
-  disabledFeatures?: readonly AgentFeature[] | undefined;
   deadlineAtMs?: number | undefined;
   signal?: AbortSignal | undefined;
   reasoning?: TurnReasoningLevel;

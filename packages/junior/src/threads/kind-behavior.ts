@@ -1,5 +1,5 @@
 import type { Actor, Source } from "@sentry/junior-plugin-api";
-import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import type { Thread, ThreadKind } from "@/threads/store";
@@ -303,7 +303,7 @@ export function answersInThread(source: string): boolean {
   return source === "web";
 }
 
-export function stopEndsWaitingInputAsTurn(source: string): boolean {
+export function stopShowsWaitingInput(source: string): boolean {
   return source === "web";
 }
 

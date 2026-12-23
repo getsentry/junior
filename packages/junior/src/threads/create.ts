@@ -5,10 +5,9 @@ import {
   verifyAttachmentUploads,
 } from "@/chat/attachments/uploads";
 import type { User } from "@sentry/junior-plugin-api";
-import type { WebActor } from "@/chat/actor";
+import { webActorFromUser, type WebActor } from "@/chat/actor";
 import {
   acceptsWebMessages,
-  webActorFromUser,
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
   createThreadId,
@@ -21,7 +20,7 @@ import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   AcceptedThreadMessage,
   CreateThreadBody,
@@ -156,6 +155,7 @@ export async function createThreadForViewer(
 export async function appendThreadMessageForViewer(
   app: Pick<
     AppContext,
+    | "apns"
     | "config"
     | "plugins"
     | "queue"

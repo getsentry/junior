@@ -1,10 +1,15 @@
 import type { AppContext } from "@/app/context-types";
-import type { Event, EventData } from "@sentry/junior-plugin-api";
+import type {
+  Event,
+  EventData,
+  PublishResult,
+} from "@sentry/junior-plugin-api";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
 } from "@/automations/events/store";
+import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import { ingestEvent } from "@/chat/events/ingest";
 import {
   collectEventMatchKeys,
@@ -29,12 +34,13 @@ export type EventAppPublisher = {
     identifiers: string[];
     namespace: string;
   }): Promise<string[]>;
-  publish(event: Event): Promise<void>;
+  publish(event: Event): Promise<PublishResult>;
 };
 
 export function createEventAppPublisher(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -48,36 +54,37 @@ export function createEventAppPublisher(
     | "stores"
   >,
 ): EventAppPublisher {
+  const hasMatch = async (events: Event[]): Promise<boolean> => {
+    const eventAutomationTeamId = await resolveBotSlackTeamId(app);
+    const [subscriptions, tasks, snoozed] = await Promise.all([
+      mapBounded(
+        events,
+        (event) =>
+          findMatchingWatches(app, {
+            data: event.data,
+            eventType: event.eventType,
+            namespace: event.namespace,
+            identifier: event.identifier,
+          }),
+        WATCH_MATCH_CONCURRENCY,
+      ),
+      eventAutomationTeamId
+        ? findMatchingEventAutomations(
+            app.sql.db(),
+            events,
+            eventAutomationTeamId,
+            buildEventCatalog(app),
+          )
+        : Promise.resolve([]),
+      hasInboxSnoozeMatch(app.sql.db(), events),
+    ]);
+    return (
+      snoozed ||
+      [...subscriptions, ...tasks].some((matched) => matched.length > 0)
+    );
+  };
   return {
-    async hasMatch(events) {
-      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
-      const [subscriptions, tasks, snoozed] = await Promise.all([
-        mapBounded(
-          events,
-          (event) =>
-            findMatchingWatches(app, {
-              data: event.data,
-              eventType: event.eventType,
-              namespace: event.namespace,
-              identifier: event.identifier,
-            }),
-          WATCH_MATCH_CONCURRENCY,
-        ),
-        eventAutomationTeamId
-          ? findMatchingEventAutomations(
-              app.sql.db(),
-              events,
-              eventAutomationTeamId,
-              buildEventCatalog(app),
-            )
-          : Promise.resolve([]),
-        hasInboxSnoozeMatch(app.sql.db(), events),
-      ]);
-      return (
-        snoozed ||
-        [...subscriptions, ...tasks].some((matched) => matched.length > 0)
-      );
-    },
+    hasMatch,
     async neededMatchKeys(input) {
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [watchKeys, taskKeys, snoozeKeys] = await Promise.all([
@@ -105,18 +112,22 @@ export function createEventAppPublisher(
       return [...new Set([...watchKeys, ...taskKeys, ...snoozeKeys])].sort();
     },
     async publish(event) {
-      const eventAutomationTeamId = await resolveBotSlackTeamId(app);
-      await Promise.all([
-        ingestEvent(app, event, {
-          slackTeamId: eventAutomationTeamId,
-        }),
-        eventAutomationTeamId
-          ? ingestEventAutomations(app, event, {
-              teamId: eventAutomationTeamId,
-            })
-          : Promise.resolve(),
+      if (event.author && !event.terminal && !(await hasMatch([event]))) {
+        return { startedWork: false };
+      }
+      const author = await resolveAdmittedAuthor(app, event);
+      if (!author) return { startedWork: false };
+      const teamId = await resolveBotSlackTeamId(app);
+      const [watches, automations] = await Promise.all([
+        ingestEvent(app, event, { author, slackTeamId: teamId }),
+        teamId
+          ? ingestEventAutomations(app, event, { author, teamId })
+          : undefined,
         fireInboxSnoozeTriggers(app, event),
       ]);
+      return {
+        startedWork: watches.enqueued > 0 || (automations?.dispatched ?? 0) > 0,
+      };
     },
   };
 }

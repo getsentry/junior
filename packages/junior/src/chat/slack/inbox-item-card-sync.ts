@@ -10,7 +10,7 @@ import {
   readLatestInboxItem,
   type InboxItem,
 } from "@/inbox/store";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
 import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
@@ -19,12 +19,10 @@ import {
   postSlackMessage,
   updateSlackMessage,
 } from "@/chat/slack/outbound";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveSlackReplyTarget } from "@/chat/slack/reply";
 import {
   buildHiddenSlackInboxItemCard,
   buildSlackInboxItemCard,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/inbox-item-card";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";

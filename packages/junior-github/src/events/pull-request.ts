@@ -151,7 +151,7 @@ const GITHUB_PULL_REQUEST_PAYLOAD_EVENTS = GITHUB_PULL_REQUEST_EVENTS.filter(
   (eventType) => !GITHUB_MERGE_CONFLICT_EVENTS.has(eventType),
 );
 
-const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
+export const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
   "pull_request.comment.created",
   "pull_request.review.approved",
   "pull_request.review.changes_requested",

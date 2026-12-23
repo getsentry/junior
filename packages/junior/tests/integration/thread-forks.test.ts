@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { juniorThreadEvents } from "@/db/schema";
 import { type AgentPrompt, messageTexts } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
+import { useAppContext } from "../fixtures/app-context";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+const testApp = useAppContext();
 
 async function fork(fixture: Fixture, threadId: string, text: string) {
   const reply = (await fixture.events(threadId)).find(
@@ -85,6 +90,37 @@ describe("conversation forks", { timeout: 120_000 }, () => {
             type === "message" && payload["text"] === "NESTED-ANSWER",
         ),
       ).toHaveLength(1);
+    });
+  });
+
+  describe("delivery:reader-fork-legacy-reply", () => {
+    it("forks at a reply stored before replies named their source event", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.replyIn("WHAT-NOW", "FORK-ANSWER");
+      fixture.model.reply("CODENAME-MAPLE");
+      const sourceId = await fixture.webMessage({ text: "SET-MAPLE" });
+      await fixture.drain();
+      await testApp()
+        .sql.db()
+        .update(juniorThreadEvents)
+        .set({ payload: sql`${juniorThreadEvents.payload} - 'sourceSeq'` })
+        .where(
+          and(
+            eq(juniorThreadEvents.threadId, sourceId),
+            eq(juniorThreadEvents.type, "message"),
+          ),
+        );
+
+      const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
+      await fixture.webMessage({ text: "WHAT-NOW", threadId: forkId });
+      await fixture.drain();
+
+      const prompt = fixture.model
+        .agentPrompts()
+        .find((each) =>
+          messageTexts(each).some((text) => text.includes("WHAT-NOW")),
+        );
+      expect(messageTexts(prompt!).join("\n")).toContain("CODENAME-MAPLE");
     });
   });
 

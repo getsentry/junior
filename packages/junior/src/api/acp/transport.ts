@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
+import type { User } from "@sentry/junior-plugin-api";
 import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
+import { signInUpdates } from "./sign-in-elicitations";
 import { sleep } from "./sleep";
 import * as Sentry from "@/chat/sentry";
 import { fenceLock, withLock } from "@/chat/state/locks";
@@ -68,6 +70,7 @@ const acpRequestReceiptSchema = z
 const acpStreamCursorSchema = z
   .object({
     itemId: z.string().min(1),
+    openSignIns: z.array(z.string().min(1)).optional(),
     promptAfterSeq: z.number().int().nonnegative().optional(),
   })
   .strict();
@@ -508,13 +511,16 @@ async function streamPrompt(args: {
   connectionId: string;
   credentialHash: string;
   emit: EmitAcpMessage;
+  openSignIns: string[];
   output: AcpPromptStreamOutput;
-  saveProgress: (afterSeq: number) => Promise<void>;
+  saveProgress: (afterSeq: number, openSignIns: string[]) => Promise<void>;
   sessionId: string;
   signal: AbortSignal;
   state: AcpState;
+  user?: User | undefined;
 }): Promise<boolean> {
   let cursor = args.afterSeq;
+  let openSignIns = args.openSignIns;
   let idleDelayMs = EVENT_POLL_INTERVAL_MS;
   let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
@@ -533,9 +539,21 @@ async function streamPrompt(args: {
       threadId: args.sessionId,
       messageId: args.output.messageId,
       turnId: args.output.turnId,
+      user: args.user,
     });
     cursor = page.cursor;
-    if (page.messages.length === 0 && !page.terminal) {
+    const signIns = signInUpdates({
+      links: page.signInLinks ?? [],
+      open: openSignIns,
+      sessionId: args.sessionId,
+      turnId: args.output.turnId,
+    });
+    openSignIns = signIns.open;
+    if (
+      page.messages.length === 0 &&
+      !page.terminal &&
+      signIns.messages.length === 0
+    ) {
       await sleep(idleDelayMs, args.signal);
       idleDelayMs = nextIdleDelay(idleDelayMs);
       continue;
@@ -562,7 +580,12 @@ async function streamPrompt(args: {
         return false;
       }
     }
-    if (page.messages.length > 0) await args.saveProgress(cursor);
+    for (const message of signIns.messages) {
+      if (!(await args.emit(message))) return false;
+    }
+    if (page.messages.length > 0 || signIns.messages.length > 0) {
+      await args.saveProgress(cursor, openSignIns);
+    }
     if (page.terminal?.status === "completed") {
       return await args.emit(
         resultMessage(args.output.requestId, {
@@ -613,7 +636,7 @@ export async function openAcpSse(args: {
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): Promise<Response> {
   const route = acpStreamRouteSchema.parse(args.route);
   const lock = await takeOverStreamLock(args.state, streamLockKey(route));
@@ -639,7 +662,7 @@ function createSseBody(args: {
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): ReadableStream<Uint8Array> {
   const abort = new AbortController();
   let cleaned = false;
@@ -654,7 +677,7 @@ function createSseBody(args: {
     connectionId: args.route.connectionId,
   };
   if (args.route.sessionId) correlation.threadId = args.route.sessionId;
-  if (args.userId) correlation.userId = args.userId;
+  if (args.user) correlation.userId = args.user.id;
   const cleanup = async (): Promise<void> => {
     if (cleaned) return;
     cleaned = true;
@@ -815,15 +838,16 @@ function createSseBody(args: {
           for (const item of pending) {
             if (abort.signal.aborted) return;
             await retainLease();
-            const resumeAfterSeq =
-              item.id === cursor?.itemId ? cursor.promptAfterSeq : undefined;
+            const resumed = item.id === cursor?.itemId ? cursor : undefined;
+            const openSignIns = resumed?.openSignIns ?? [];
             const promptAfterSeq =
               item.output.kind === "prompt"
-                ? (resumeAfterSeq ?? item.output.afterSeq)
+                ? (resumed?.promptAfterSeq ?? item.output.afterSeq)
                 : undefined;
             cursor = { itemId: item.id };
             if (promptAfterSeq !== undefined) {
               cursor.promptAfterSeq = promptAfterSeq;
+              cursor.openSignIns = openSignIns;
             }
             await writeStreamCursor(args.state, args.route, cursor);
             let delivered: boolean;
@@ -845,22 +869,25 @@ function createSseBody(args: {
                       signal: abort.signal,
                     })
                   : await streamPrompt({
-                      afterSeq: resumeAfterSeq ?? item.output.afterSeq,
+                      afterSeq: resumed?.promptAfterSeq ?? item.output.afterSeq,
                       conversations: args.conversations,
                       connectionId: args.route.connectionId,
                       credentialHash: args.credentialHash,
                       emit,
+                      openSignIns,
                       output: item.output,
-                      saveProgress: async (afterSeq) => {
+                      saveProgress: async (afterSeq, signInIds) => {
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,
+                          openSignIns: signInIds,
                           promptAfterSeq: afterSeq,
                         });
                       },
                       sessionId,
                       signal: abort.signal,
                       state: args.state,
+                      user: args.user,
                     });
             }
             if (!delivered || abort.signal.aborted) return;

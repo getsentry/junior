@@ -1,9 +1,10 @@
+import { recordInputParticipants } from "@/threads/sql/history";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_VERSION_HEADER,
   threadDetailReportSchema,
@@ -191,6 +192,7 @@ async function say(someone: Person, mentionsJunior: boolean, text?: string) {
       idempotencyKey: `turn:${messageId}:started`,
     },
   ]);
+  await recordInputParticipants(testApp().sql, THREAD_ID, [messageId]);
 }
 
 async function sharedThread(

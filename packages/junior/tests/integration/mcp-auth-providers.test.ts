@@ -1,7 +1,13 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
+import {
+  deleteWebAuthorization,
+  getWebAuthorization,
+} from "@/threads/web-authorization";
 import { createEngineFixture } from "../fixtures/engine";
+import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import { serveMcpServer } from "../fixtures/mcp-http-server";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
@@ -54,12 +60,59 @@ const searchBoth = {
   ],
 };
 
+const searchBudget = {
+  text: "",
+  toolCalls: [
+    {
+      name: "searchMcpTools",
+      arguments: {
+        provider: EVAL_MCP_AUTH_PROVIDER,
+        intent: "look up the budget",
+      },
+    },
+  ],
+};
+
+const searchAndList = {
+  text: "",
+  toolCalls: [
+    {
+      name: "searchMcpTools",
+      arguments: {
+        provider: EVAL_MCP_AUTH_PROVIDER,
+        intent: "look up the budget",
+      },
+    },
+    { name: "evalOauth_issues", arguments: {} },
+  ],
+};
+
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
+
+async function webCards(fixture: Fixture, threadId: string) {
+  const response = await fixture.webRequest(
+    `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
+    { method: "GET" },
+  );
+  return (
+    threadPendingMessagesReportSchema.parse(await response.json())
+      .authorizations ?? []
+  );
+}
 
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
-async function eventsOf(fixture: Fixture, type: string) {
-  return (await fixture.events(fixture.threadId(THREAD_TS))).filter(
+const notices = (fixture: Fixture) =>
+  fixture
+    .slackPosts(THREAD_TS)
+    .filter((text) => text.includes("I sent you a private link"));
+
+async function eventsOf(
+  fixture: Fixture,
+  type: string,
+  threadId = fixture.threadId(THREAD_TS),
+) {
+  return (await fixture.events(threadId)).filter(
     (event) => event.type === type,
   );
 }
@@ -91,6 +144,7 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(links()).toHaveLength(2);
+      expect(notices(fixture)).toHaveLength(2);
       const sent = await eventsOf(fixture, "authorization_requested");
       const byProvider = new Map(
         sent.map(({ payload }) => [payload["provider"], payload]),
@@ -118,6 +172,7 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(links()).toHaveLength(2);
+      expect(notices(fixture)).toHaveLength(2);
       expect(await eventsOf(fixture, "authorization_requested")).toEqual(sent);
       expect(
         (await eventsOf(fixture, "mcp_provider_connected")).map(
@@ -127,6 +182,99 @@ describe("MCP sign-in for several providers", { timeout: 60_000 }, () => {
       expect(await fixture.turns(threadId)).toEqual([
         { state: "waiting", waitReasons: [reason("wiki-mcp")] },
       ]);
+    });
+
+    it("still shows a dashboard card that main stored before the deploy, and clears it on approval", async () => {
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      fixture.model.reply(searchBudget, "Done.");
+      const threadId = await fixture.webMessage({ text: ASK });
+      await fixture.drain();
+      const [requested] = await eventsOf(
+        fixture,
+        "authorization_requested",
+        threadId,
+      );
+      const target = {
+        actorId: String(requested!.payload["actorId"]),
+        threadId,
+        turnId: String(requested!.payload["turnId"]),
+        kind: "mcp" as const,
+        provider: EVAL_MCP_AUTH_PROVIDER,
+      };
+      const card = await getWebAuthorization(fixture, target);
+      await deleteWebAuthorization(fixture, target);
+      const { kind: _kind, provider: _provider, ...mainCard } = card!;
+      await fixture.state.set(
+        `junior:web_authorization:v1:${threadId}:${target.actorId}`,
+        JSON.stringify(mainCard),
+        mainCard.expiresInMs,
+      );
+
+      expect(await webCards(fixture, threadId)).toEqual([
+        {
+          authorizationUrl: card!.authorizationUrl,
+          completionText: card!.completionText,
+          label: card!.label,
+        },
+      ]);
+
+      await fixture.approve(card!.authorizationUrl);
+      await fixture.drain();
+
+      expect(await webCards(fixture, threadId)).toEqual([]);
+      expect(await eventsOf(fixture, "turn_completed", threadId)).toHaveLength(
+        1,
+      );
+    });
+
+    it("shows a dashboard card for each pending sign-in until its own link expires, and keeps the other card after one approval", async () => {
+      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+      const fixture = await createEngineFixture({
+        plugins: [budgetPlugin, evalOAuthPlugin],
+      });
+      fixture.model.reply(searchBudget, searchAndList, searchAndList, "Done.");
+
+      const threadId = await fixture.webMessage({ text: ASK });
+      await fixture.drain();
+      await fixture.webMessage({ text: "Also the issues.", threadId });
+      await fixture.drain();
+
+      const cards = await webCards(fixture, threadId);
+      expect(cards.map(({ label }) => label).sort()).toEqual([
+        "Connect your Eval Auth account",
+        "Connect your Eval OAuth account",
+      ]);
+      const mcpCard = cards.find(({ label }) => label.includes("Eval Auth"))!;
+      const pluginCard = cards.find(({ label }) => label.includes("OAuth"))!;
+
+      await fixture.advanceTime(601);
+      expect(await webCards(fixture, threadId)).toEqual([mcpCard]);
+
+      await fixture.approve(mcpCard.authorizationUrl);
+      await fixture.drain();
+
+      const [nextPluginCard] = await webCards(fixture, threadId);
+      expect(nextPluginCard).toEqual({
+        ...pluginCard,
+        authorizationUrl: expect.not.stringMatching(
+          pluginCard.authorizationUrl,
+        ),
+      });
+      expect(await fixture.turns(threadId)).toEqual([
+        {
+          state: "waiting",
+          waitReasons: [expect.stringMatching(/^auth:plugin:eval-oauth:/)],
+        },
+      ]);
+
+      await fixture.approve(nextPluginCard!.authorizationUrl);
+      await fixture.drain();
+
+      expect(await webCards(fixture, threadId)).toEqual([]);
+      expect(await eventsOf(fixture, "turn_completed", threadId)).toHaveLength(
+        1,
+      );
     });
   });
 });

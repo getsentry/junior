@@ -57,6 +57,7 @@ final class ThreadModel {
       error = nil
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch let error as JuniorAPIError {
       if state == nil { self.error = error } else { refreshFailed = true }
@@ -84,6 +85,7 @@ final class ThreadModel {
       cursor = after
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch JuniorAPIError.tool {
       // The cursor stopped working (the transcript was replaced); start over.
@@ -110,6 +112,11 @@ final class ThreadModel {
     }
   }
 
+  private func followLiveActivity(_ app: AppModel) {
+    guard let state else { return }
+    app.followLiveActivity(state.thread, working: state.isWorking, reasoning: state.reasoning)
+  }
+
   /// The page opens at the newest message, so reading it marks it read.
   private func markRead(_ app: AppModel) async {
     guard let newest = messages.last?.seq, newest > reportedSeq else { return }
@@ -132,9 +139,9 @@ final class ThreadModel {
     rows = transcriptRows(messages)
     var blocks: [MessageSeq: [MarkdownBlock]] = [:]
     var kept: [String: [MarkdownBlock]] = [:]
-    for case .message(let message) in rows where !message.text.isEmpty {
-      let parsed = parsedByText[message.text] ?? parseMarkdown(message.text)
-      kept[message.text] = parsed
+    for case .message(let message) in rows where !message.displayText.isEmpty {
+      let parsed = parsedByText[message.displayText] ?? parseMarkdown(message.displayText)
+      kept[message.displayText] = parsed
       blocks[message.seq] = parsed
     }
     parsedByText = kept
@@ -165,10 +172,34 @@ final class ThreadModel {
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
       if let authorization = accepted.authorization { state?.authorization = authorization }
+      if let thread { app.followLiveActivity(thread, working: true) }
       await refresh(app)
       return true
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
+      return false
+    }
+  }
+
+  /// Answer a question from its card. The first answer closes it for
+  /// everyone, so a failure reads the newest messages: the card then shows an
+  /// answer that came first. Returns false when it failed.
+  func answer(_ question: MessageQuestion, with answer: QuestionAnswer, app: AppModel) async -> Bool {
+    do {
+      let item = try await app.submitAnswer(answer, to: question.itemId)
+      if let answered = item.form {
+        messages = showing([answered], in: messages)
+        rebuild()
+      }
+      await refresh(app)
+      return true
+    } catch {
+      if let newest = try? await app.call(
+        .listThreadMessages, ["threadId": id, "limit": 30], as: MessagePage.self)
+      {
+        messages = mergeMessages(messages, newest.messages)
+        rebuild()
+      }
       return false
     }
   }
@@ -224,7 +255,7 @@ final class ThreadModel {
     for case .message(let message) in rows {
       lines.append("**\(message.isAssistant ? agentName : message.author ?? "User")**")
       lines.append("")
-      lines.append(message.text)
+      lines.append(message.displayText)
       lines.append("")
     }
     return lines.joined(separator: "\n")

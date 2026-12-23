@@ -6,7 +6,7 @@ import {
   hasBlockBesideRichText,
   renderRichTextBlocks,
 } from "@/chat/slack/message/rich-text";
-import { labelSlackMentions } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions } from "@/chat/identities/slack-mention";
 
 export interface MessageContent {
   attachmentText: string;
@@ -118,13 +118,4 @@ export function parseContent(
     text: combineText(topLevelText, attachmentText),
     topLevelText,
   };
-}
-
-export function slackDisplayText(raw: unknown, sdkText: string): string {
-  return parseContent({
-    attachments: [],
-    formatted: { type: "root", children: [] },
-    raw,
-    text: sdkText,
-  }).text;
 }

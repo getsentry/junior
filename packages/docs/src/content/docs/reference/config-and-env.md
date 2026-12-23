@@ -36,7 +36,7 @@ related:
 | `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`.                                                |
 | `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                  |
 | `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                              |
-| `AI_VISION_MODEL`                           | No          | Image summary model for thread history and a text-only `AI_MODEL`. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                     |
+| `AI_VISION_MODEL`                           | No          | Describes images sent to Junior when `AI_MODEL` is text-only. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                          |
 | `AI_WEB_SEARCH_MODEL`                       | No          | Override for the `webSearch` tool model. Defaults to `openai/gpt-6-luna`; does not fall through to `AI_MODEL`.                                                              |
 | `AI_TRANSCRIPTION_MODEL`                    | No          | Model for the `transcribeAudio` tool. Defaults to `elevenlabs/scribe-v2`. It must accept an ElevenLabs `sourceUrl`, and the storage must be internet-reachable.             |
 | `AI_REFUSAL_FALLBACK_MODEL`                 | No          | Model that continues an agent Turn when `AI_MODEL` refuses it, for example after a provider safety block. Unset by default: a refusal ends the Turn.                        |
@@ -86,7 +86,11 @@ the variable.
 `createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
 It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
 
-Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
+Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout`. Junior sends the limit when each connection starts, but some proxies, such as Neon's, drop it. Thus `junior upgrade` also sets the limit as a default of the app's role, with `ALTER ROLE CURRENT_USER SET statement_timeout`. PostgreSQL applies a role default when a session starts. The limit then holds on every driver and connection pooler, and for every session of that role, such as a `psql` session with the same user. After you change the variable, run `junior upgrade` to apply the new value.
+
+`junior upgrade` turns off the limit for its own connections, because schema migrations can take longer.
+
+To turn off the limit, set `JUNIOR_SQL_STATEMENT_TIMEOUT_MS=0` and run `junior upgrade`. The upgrade then resets the role default. If you reset the role default yourself with `ALTER ROLE ... RESET statement_timeout`, the next `junior upgrade` sets it again, unless the variable is `0`.
 
 Guardian action review sends the configured Guardian model a bounded review request with
 hook-adjusted semantic input (starting from validated tool arguments and
@@ -152,6 +156,15 @@ See [Dashboard](/operate/dashboard/#configure-push-notifications).
 | `JUNIOR_WEB_PUSH_PUBLIC_KEY`  | Conditional | VAPID public key. Required for push notifications.                                                                                      |
 | `JUNIOR_WEB_PUSH_PRIVATE_KEY` | Conditional | VAPID private key. Required for push notifications.                                                                                     |
 | `JUNIOR_WEB_PUSH_SUBJECT`     | No          | `mailto:` or `https:` contact for push services. Defaults to the public base URL (`JUNIOR_BASE_URL`, else the Vercel URL) when it is `https:`. Notifications stay off with an `http:` URL. |
+
+Set the three APNs keys to send push notifications to the Junior iOS app. Create a token-based (`.p8`) key for Apple Push Notifications in your Apple Developer account.
+
+| Variable                  | Required    | Purpose                                                                  |
+| ------------------------- | ----------- | ------------------------------------------------------------------------ |
+| `JUNIOR_APNS_KEY_ID`      | Conditional | ID of the APNs key. Required for iOS push notifications.                 |
+| `JUNIOR_APNS_TEAM_ID`     | Conditional | Apple Developer team ID. Required for iOS push notifications.            |
+| `JUNIOR_APNS_PRIVATE_KEY` | Conditional | Contents of the `.p8` key file. Required for iOS push notifications.     |
+| `JUNIOR_APNS_TOPIC`       | No          | Bundle ID of the iOS app. Defaults to `io.sentry.junior`.                |
 
 ## Artifacts
 
@@ -433,6 +446,24 @@ which closes before it delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
+## MCP gateway
+
+`createApp({ mcpGateway: { agents } })` turns on the
+[MCP gateway](/operate/mcp-gateway/) at `/api/mcp-gateway`. Each entry of
+`agents` is the name of an agent and its client ID, which must be an `https`
+URL. Only these agents can sign in. The gateway is off when the option is
+unset, and there is no environment variable for it.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  mcpGateway: {
+    agents: {
+      "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+    },
+  },
+});
+```
+
 ## Allowed domains
 
 `createApp({ allowedDomains })` is one list of domains for Slack and the
@@ -460,6 +491,9 @@ export default app;
   not the email. With one domain, Junior also sends it to Google as the `hd`
   hint. With more domains, it sends `hd=*`, so Google shows only Workspace
   accounts. Dashboard auth requires at least one domain.
+- **Guardian:** [Guardian](/concepts/security-and-authority/guardian/) treats
+  servers under these domains as your own, so the agent can sign in to them. It
+  judges other servers by their name.
 
 When the list is empty, every person in the Slack workspace can use Junior. A
 bot still needs its Slack user ID in `slack.allowedBotUserIds`.
@@ -561,8 +595,8 @@ likely to cost less than that write.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no
   requests and drops warmups that are already in the queue. The default is
   `true`.
-- Compaction on idle: when the cached prefix is at or above the background
-  compaction mark (85% of the compaction threshold), a warmup first looks
+- Compaction on idle: when the cached prefix is at or above the idle
+  compaction mark (50% of the context window), a warmup first looks
   for a background summary that is ready. When it finds one, it takes the
   cheapest of three options: warm the full prefix, swap the summary in, or
   stop. A swap replaces the history and warming stops for that idle period.

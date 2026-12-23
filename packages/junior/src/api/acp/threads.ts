@@ -1,18 +1,21 @@
+import { isTurnReplyMessage } from "@/threads/turn-replies";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
+import { webActorFromUser } from "@/chat/actor";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
-import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { findViewerWebAuthorizations } from "@/threads/pending-messages";
 import type { ThreadStore } from "@/threads/store";
+import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
@@ -42,6 +45,7 @@ type TurnTerminal =
 type TurnPage = {
   cursor: number;
   messages: ThreadMessage[];
+  signInLinks?: WebAuthorizationCard[];
   terminal?: TurnTerminal;
 };
 
@@ -64,7 +68,12 @@ export type AcpThreads = {
     threadId: string;
     messageId: string;
     turnId: string;
+    user?: User | undefined;
   }): Promise<TurnPage>;
+  signInLinks(args: {
+    threadId: string;
+    user: User;
+  }): Promise<WebAuthorizationCard[]>;
 };
 
 interface ThreadOptions {
@@ -138,18 +147,11 @@ export function createAcpThreads(
           ? "cancelled"
           : "not_found";
       }
-      const stopped = await stopThread(app, {
+      await stopThread(app, {
         threadId,
         threadStore: options.threadStore,
         state: options.state,
       });
-      if (stopped.status === "requested") {
-        await clearSlackPendingReactions(app, {
-          getSlackAdapter: () => app.slackAdapter(),
-          messages: stopped.pendingMessages,
-          state: options.state,
-        });
-      }
       return "cancelled";
     },
 
@@ -211,7 +213,7 @@ export function createAcpThreads(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({ afterCursor, threadId, messageId }) {
+    async readTurn({ afterCursor, threadId, messageId, user }) {
       const turn = await promptTurn(options.coreTurns, {
         threadId,
         messageId,
@@ -233,12 +235,9 @@ export function createAcpThreads(
         types: ["message", "turn_completed", "turn_failed"],
       });
       const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const assistantPrefix = `${turnId}:assistant:`;
       const messages = page.events.flatMap((event) => {
         const data = event.data;
-        return data.type === "message" &&
-          data.role === "assistant" &&
-          data.messageId.startsWith(assistantPrefix)
+        return data.type === "message" && isTurnReplyMessage(event, turnId)
           ? [
               {
                 id: data.messageId,
@@ -262,12 +261,26 @@ export function createAcpThreads(
             status: "completed",
           };
         } else if (data.type === "turn_failed" && data.turnId === turnId) {
-          terminal = { failureCode: data.failureCode, status: "failed" };
+          terminal = {
+            failureCode: turnFailureLabels(data).failureCode,
+            status: "failed",
+          };
         }
       }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;
+      if (turn.waiting && user) {
+        turnPage.signInLinks = await findViewerWebAuthorizations(
+          app,
+          threadId,
+          user,
+        );
+      }
       return turnPage;
+    },
+
+    async signInLinks({ threadId, user }) {
+      return await findViewerWebAuthorizations(app, threadId, user);
     },
   };
 }

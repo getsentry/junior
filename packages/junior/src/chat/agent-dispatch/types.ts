@@ -78,11 +78,9 @@ export interface DispatchCreateResult {
 }
 
 export interface DispatchTurnContext {
-  disabledFeatures: readonly ["interactive-auth"];
   locationConfiguration: LocationConfigurationService;
   credentialContext: CredentialContext;
   dispatch: AgentDispatch;
-  skipProviderDefaultConfig: true;
   source: Source;
   surface: Extract<AgentTurnSurface, "api">;
   turnId: string;

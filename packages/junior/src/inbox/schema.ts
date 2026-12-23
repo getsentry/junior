@@ -7,7 +7,7 @@ import {
 import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
-} from "@/inbox/request";
+} from "@/questions/request";
 import { actorIdentitySchema } from "../threads/schema/thread";
 import {
   inboxSnoozeResourceSchema,

@@ -8,13 +8,7 @@ export async function GET(
   request: Request,
   app: Pick<
     AppContext,
-    | "attachmentStorage"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "attachmentStorage" | "config" | "plugins" | "sql"
   >,
 ): Promise<Response> {
   if (!verifySchedulerRequest(app, request)) {

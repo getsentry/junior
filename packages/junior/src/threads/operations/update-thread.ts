@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   updateThreadBodySchema,

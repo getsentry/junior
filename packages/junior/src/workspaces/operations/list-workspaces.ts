@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import { baselineSnapshotReport, workspaceReport } from "../report";
 import { workspaceListSchema } from "../schema/workspace";

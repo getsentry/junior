@@ -5,7 +5,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { codePersonReportSchema } from "@/api/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";

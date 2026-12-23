@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { AGENT_RESOURCE_TYPE } from "@/threads/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";

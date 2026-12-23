@@ -7,17 +7,7 @@ import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
 } from "@/chat/plugins/hooks/routes";
-
-export interface JuniorDashboardOptions {
-  authPath?: string;
-  authRequired?: boolean;
-  basePath?: string;
-  baseURL?: string;
-  disabled?: boolean;
-  mockThreads?: boolean;
-  sessionMaxAgeSeconds?: number;
-  trustedOrigins?: string[];
-}
+import type { JuniorDashboardOptions } from "@/dashboard-options";
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   agentName: string;
@@ -218,6 +208,7 @@ function dashboardHostRoutePaths(
     "/api/connections/*",
     "/api/notifications",
     "/api/notifications/*",
+    "/api/live-activities/*",
     "/api/images/*",
     "/api/objects",
     "/api/stats",

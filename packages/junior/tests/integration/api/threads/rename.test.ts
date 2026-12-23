@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
 import { readThreadFeed } from "@/threads/list";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { updateThreadResponseSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorThreadParticipants } from "@/db/schema";

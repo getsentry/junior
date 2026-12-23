@@ -1,7 +1,7 @@
 import Foundation
 
 /// One user or assistant message (`mcpMessageSchema`). Tool calls are not
-/// part of the public API.
+/// part of the public API, except the questions that the agent asked.
 public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   public struct Role: OpenEnum {
     public let rawValue: String
@@ -25,9 +25,18 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   /// How many Events delivered this message, such as Watch Events. Absent
   /// for chat messages.
   public var events: Int?
+  /// Set when another agent sent this message.
+  public var from: MessageSender?
+  /// Questions that the agent asked. `text` repeats them for an older app.
+  public var questions: [MessageQuestion]?
+  /// Set when the author answered, dismissed, or took a question.
+  public var questionChange: QuestionChange?
 
   public var id: MessageSeq { seq }
   public var isAssistant: Bool { role == .assistant }
+  /// The text that the transcript shows: without the wrapper that an
+  /// agent message has.
+  public var displayText: String { from?.text ?? text }
 }
 
 /// A message card's object (`mcpMessageSchema.cards`): the `plugin` and `key`

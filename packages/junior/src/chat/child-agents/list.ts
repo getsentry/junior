@@ -9,10 +9,8 @@ import {
   threadLastTurnOutcomeSql,
 } from "@/threads/sql/status";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
-import {
-  threadStatusColumn,
-  type StoredThreadStatus,
-} from "@/threads/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/store";
 import { TURN_OUTCOME_STATUSES } from "@/threads/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { listPendingThreadSenders } from "@/delivery/thread-pending";

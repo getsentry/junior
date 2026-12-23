@@ -1,6 +1,8 @@
+import { createTools } from "@/app/tool-support/create-tools";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
 import { juniorThreads } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
@@ -176,8 +178,10 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -213,8 +217,10 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),

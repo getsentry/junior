@@ -1,4 +1,4 @@
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 
 export function htmlCallbackResponse(
   title: string,

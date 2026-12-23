@@ -61,6 +61,7 @@ describe("Turn state", () => {
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
       recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),

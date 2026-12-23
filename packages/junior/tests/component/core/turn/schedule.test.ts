@@ -105,6 +105,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
       recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     observer = await createJuniorSqlFixture();
     await fixture.sql

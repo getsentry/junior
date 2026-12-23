@@ -13,6 +13,7 @@ import {
   createSandboxEgressCredentialToken,
   readSandboxEgressSignals,
 } from "@/chat/sandbox/egress/session";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
@@ -131,13 +132,15 @@ export async function createSignInHarness(
 ): Promise<TurnHarness> {
   const harness = await createTurnHarness(app, {
     tools: async (turn) => {
-      const deps = { executor: app.sql, app };
+      const deps = {
+        executor: app.sql,
+        app,
+        deliverSlackSignIn,
+      };
       const requester = await findTurnRequester(deps, turn);
-      const gated = createAuthGate(
-        deps,
-        turn,
-        requester,
-      )(tool(requester), "sandbox");
+      const gated = createAuthGate(deps, turn, requester, {
+        pendingSignIn: () => undefined,
+      })(tool(requester), "sandbox");
       return {
         definitions: [
           {
@@ -150,7 +153,7 @@ export async function createSignInHarness(
           },
         ],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       };
@@ -227,6 +230,8 @@ export function createSignInHelpers(
           await getWebAuthorization(app(), {
             actorId: webActorId,
             threadId: current().threadId,
+            kind: "plugin",
+            provider: PROVIDER,
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
@@ -291,6 +296,8 @@ export function createSignInHelpers(
     return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
       threadId: current().threadId,
+      kind: "plugin",
+      provider: PROVIDER,
     });
   }
 

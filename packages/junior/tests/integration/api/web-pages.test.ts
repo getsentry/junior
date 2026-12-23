@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { MAX_WEB_PAGE_BYTES } from "@/api/objects/web-page/resolve";
+import { MAX_WEB_PAGE_BYTES } from "@/chat/object-cards/web-page/resolve";
 import { objectLinksReportSchema } from "@/api/schema";
 import { defineJuniorPlugins } from "@/app";
 import { decodeImageId } from "@/chat/images/ids";

@@ -3,6 +3,7 @@ import { defineJuniorPlugins, type JuniorApp } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { startOAuthFlow } from "@/chat/oauth-flow";
 import { createSignInAuth, resolveSignInAuthConfig } from "@/chat/sign-in/auth";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import {
   GOOGLE_SIGN_IN_BASE_URL,
@@ -53,6 +54,14 @@ describe("personal sign-in links", () => {
       actorId: TEST_USER_ID,
       actor: { platform: "slack", teamId: "T123", userId: TEST_USER_ID },
       channelId: TEST_CHANNEL_ID,
+      authorization: {
+        callback: "gateway",
+        deliver: (request) =>
+          deliverSlackSignIn(junior.context, request, {
+            channelId: TEST_CHANNEL_ID,
+            userId: TEST_USER_ID,
+          }),
+      },
     });
     expect(started).toEqual({ ok: true, delivery: "in_context" });
     return slackApiOutbox.authorizationLinks(TEST_USER_ID).at(-1)!;

@@ -17,7 +17,7 @@ import {
   type PromptLayout,
   type Skip,
 } from "@/core/prompt/layout";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 
 export type PromptMessage =
   | {
@@ -126,7 +126,7 @@ export async function assemblePrompt(
     .join("\n\n");
   return {
     baseSystemPrompt,
-    ...foldLeadingSystemMessages(baseSystemPrompt, [
+    ...foldCurrentSystemMessage(baseSystemPrompt, [
       ...ctx.history,
       ...newMessages.map(({ message }) => message),
     ]),

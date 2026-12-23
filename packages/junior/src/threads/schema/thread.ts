@@ -13,16 +13,16 @@ import {
   threadTurnFailureReasonSchema,
 } from "@/threads/history";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
-import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
+import { isAgentMessageEventType } from "@/threads/agent-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
-import { threadChildAgentTotalsSchema } from "@/api/schema/child-agent-totals";
+import { threadChildAgentTotalsSchema } from "./child-agent-totals";
 import {
   threadSidebarAnnotationSchema,
   liveAnnotationSchema,
   threadEventPresentationSchema,
 } from "@sentry/junior-plugin-api";
-import { objectPreviewImageSchema } from "@/api/schema/object-preview-image";
-import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
+import { objectPreviewImageSchema } from "@/chat/images/schema/preview-image";
+import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/threads/activity-preview-text";
 
 export { threadTurnFailureCodeSchema, threadTurnFailureReasonSchema };
 

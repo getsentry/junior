@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/threads/cards";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
 import type { Location } from "@/threads/location";
@@ -8,15 +7,11 @@ import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,
   formatReplyAttribution,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/footer";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveHandleMentions } from "@/chat/events/people";
 import { logWarn } from "@/chat/logging";
 import { postSlackMessage } from "@/chat/slack/outbound";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { splitSlackReplyText, splitSlackText } from "@/chat/slack/output";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "./limits";
 import { fitsSlackMetadataLimit } from "./work-object";

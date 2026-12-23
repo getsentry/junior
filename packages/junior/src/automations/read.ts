@@ -22,9 +22,12 @@ import {
   viewerAutomationCollection,
   type AutomationActivityPosition,
 } from "./collection";
-import { sumUtcHoursIntoSixHours } from "@/api/reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { fallbackShortTitle } from "@/chat/services/short-title";
-import { automationTaskDescription, automationTaskSchema } from "./task";
+import {
+  automationTaskDescription,
+  automationTaskSchema,
+} from "@/db/automation-task";
 import {
   emptyAutomationRunWindows,
   readAutomationExecutionByThreadId,
@@ -39,7 +42,7 @@ import {
   type AutomationRunRecord,
 } from "@/automations/execution-stats";
 import { isAutomationCreator } from "@/automations/creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,

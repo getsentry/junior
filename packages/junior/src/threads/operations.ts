@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { archiveThreadsOperation } from "./operations/archive-threads";
 import { cancelThreadWatchOperation } from "./operations/cancel-thread-watch";
 import { cancelQueuedMessagesOperation } from "./operations/cancel-queued-messages";

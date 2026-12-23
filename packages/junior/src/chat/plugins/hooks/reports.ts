@@ -311,7 +311,7 @@ function failedOperationalReport(args: {
 export async function getPluginOperationalReports(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   nowMs: number,
 ): Promise<PluginOperationalReport[]> {
@@ -362,7 +362,7 @@ export async function getPluginOperationalReports(
 export async function getPluginProfileReports(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   args: {
     nowMs: number;

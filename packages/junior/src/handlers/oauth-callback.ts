@@ -26,12 +26,12 @@ import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
 import { recordAuthenticationLinked } from "@/threads/projection";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import {
   getDashboardSettingsLink,
   getDashboardThreadLink,
 } from "@/chat/dashboard-link";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import {
@@ -456,6 +456,9 @@ export async function GET(
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
       threadId: coreTurn.threadId,
+      turnId: coreTurn.turnId,
+      kind: "plugin",
+      provider,
     });
   }
 

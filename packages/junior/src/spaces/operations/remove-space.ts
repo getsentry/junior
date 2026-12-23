@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation } from "@/api/operation";
+import { defineOperation } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { removeSpaceForViewer } from "@/threads/space";
 import { readThreadSpace } from "../configuration";

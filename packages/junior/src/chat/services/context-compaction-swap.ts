@@ -122,7 +122,7 @@ export async function compactWithPreparedSummary(
 }
 
 async function waitForRunningSummary(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "coreRegistrations" | "stores">,
   threadId: string,
   request: LatestBackgroundCompaction,
   waitUntilMs: number,
@@ -237,7 +237,7 @@ async function swapPreparedCompaction(
 export async function swapPreparedCompactionOnIdle(args: {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >;
   threadId: string;
   modelId: string;

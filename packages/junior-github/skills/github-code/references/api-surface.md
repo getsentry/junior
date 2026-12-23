@@ -44,7 +44,7 @@ If the user omits `owner/repo`, use `github.repo` from `<configuration>`. Then p
 | Set feedback status     | `github_updatePullRequestFeedback` (`addressed` on an inline comment also resolves its thread)  |
 | PR comment / reply      | `github_commentOnPullRequest` (`in_reply_to` for a thread reply)                                |
 | Resolve review thread   | `github_resolvePullRequestReviewThread`                                                         |
-| Inline review comment   | `gh api repos/owner/repo/pulls/NUMBER/comments --method POST --input comment.json`              |
+| Inline review comment   | `github_submitPullRequestReview` (`comments`)                                                   |
 | View PR / checks        | `gh pr view NUMBER --repo owner/repo` / `gh pr checks NUMBER --repo owner/repo`                 |
 | PR merge state          | `gh pr view NUMBER --repo owner/repo --json mergeStateStatus,reviewDecision,autoMergeRequest`   |
 | Branch merge rules      | `gh api repos/owner/repo/rules/branches/BRANCH`                                                 |

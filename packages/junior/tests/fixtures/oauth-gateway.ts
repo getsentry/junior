@@ -1,3 +1,4 @@
+import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { createOAuthGatewayLink } from "@/chat/oauth-gateway";
 import { GET as openGateway } from "@/handlers/oauth-gateway";
@@ -16,11 +17,12 @@ export function gatewayRedirect(response: Response): GatewayRedirect {
 export async function openSignInLink(
   app: Pick<AppContext, "config" | "sql" | "state">,
   link: string,
+  signedInUser?: User,
 ): Promise<GatewayRedirect> {
   return gatewayRedirect(
     await openGateway(app, new Request(link), link.split("/").at(-1)!, {
       botName: app.config.bot.name,
-      signedInUser: undefined,
+      signedInUser,
     }),
   );
 }

@@ -12,7 +12,7 @@ import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   ACTIVITY_PREVIEW_MAX_LENGTH,
   activityPreviewText,
-} from "@/api/schema/activity-preview-text";
+} from "./activity-preview-text";
 import type { ThreadActivityPreview } from "./schema/thread";
 
 function latestMessage(

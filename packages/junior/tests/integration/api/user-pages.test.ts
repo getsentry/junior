@@ -8,7 +8,7 @@ import {
 import { createJuniorApi } from "@/api";
 import { userPageListSchema } from "@/api/schema";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";

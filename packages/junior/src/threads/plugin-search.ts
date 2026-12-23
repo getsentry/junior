@@ -13,7 +13,7 @@ import {
   type ThreadSearch,
   type ThreadSearchResult,
 } from "@/threads/search";
-import { pluginSubjectKind } from "@/inbox/subjects";
+import { pluginSubjectKind } from "@/db/subject";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;
@@ -32,7 +32,10 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
 }
 
 export function createPluginThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   threadId: string,
   plugin: string,
   related: {

@@ -139,7 +139,14 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           ...(await mockNotificationSettings()),
-          deviceCount: 1,
+          devices: [
+            {
+              addedAt: "2026-08-01T00:00:00.000Z",
+              endpoint: "https://fcm.googleapis.com/fcm/send/e2e",
+              id: "browser",
+              kind: "web",
+            },
+          ],
           publicKey: "test-public-key",
         },
       });
@@ -246,6 +253,70 @@ test.describe("new UI", () => {
     const settingsRead = waitForSettingsReads(page);
     await expect(page).toHaveURL(`${dashboard.baseURL}/settings`);
     await settingsRead;
+  });
+
+  test("removes a device that gets push notifications", async ({
+    page,
+    dashboard,
+  }) => {
+    const browser = {
+      addedAt: "2026-08-01T00:00:00.000Z",
+      endpoint: "https://updates.push.services.mozilla.com/wpush/v2/e2e",
+      id: "browser",
+      kind: "web",
+    };
+    const phone = {
+      addedAt: "2026-08-02T00:00:00.000Z",
+      id: "phone",
+      kind: "apns",
+      name: "iPhone",
+    };
+    const tablet = {
+      addedAt: "2026-08-03T00:00:00.000Z",
+      id: "tablet",
+      kind: "apns",
+      name: "iPad",
+    };
+    const olderApp = {
+      addedAt: "2026-08-04T00:00:00.000Z",
+      id: "older-app",
+      kind: "apns",
+    };
+    const settings = await mockNotificationSettings();
+    await page.route("**/api/notifications", (route) =>
+      route.fulfill({
+        json: { ...settings, devices: [browser, phone, tablet, olderApp] },
+      }),
+    );
+    await page.route("**/api/notifications/devices/phone", (route) =>
+      route.fulfill({
+        json: { ...settings, devices: [browser, tablet, olderApp] },
+      }),
+    );
+    const settingsRead = waitForSettingsReads(page);
+    await page.goto(`${dashboard.baseURL}/settings`);
+    await settingsRead;
+    const devices = page.getByRole("list", { name: "Devices" });
+    await expect(devices.getByRole("listitem")).toHaveText([
+      /^Firefox/,
+      /^iPhone/,
+      /^iPad/,
+      /^iOS app/,
+    ]);
+    await screenshot(page, "settings-notification-devices");
+
+    const removed = page.waitForRequest(
+      (request) =>
+        request.method() === "DELETE" &&
+        request.url().endsWith("/api/notifications/devices/phone"),
+    );
+    await devices.getByRole("button", { name: "Remove iPhone" }).click();
+    await removed;
+    await expect(devices.getByRole("listitem")).toHaveText([
+      /^Firefox/,
+      /^iPad/,
+      /^iOS app/,
+    ]);
   });
 
   test("shows a push notification that has no tag", async ({

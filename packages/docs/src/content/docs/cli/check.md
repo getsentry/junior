@@ -71,6 +71,21 @@ For Nitro/Vercel apps, the command checks deployment wiring when it sees Junior 
 
 Root `vercel.json` heartbeat crons emit a warning. Heartbeat routing comes from `juniorNitro()` via `/api/internal/heartbeat` in `.vercel/output/config.json`, so a root cron can drift from the deployed Nitro config.
 
+## Skill findability
+
+When the app root contains `skill-findability.json`, the command also checks that the model can find each listed skill. The file maps a skill name to the requests that should find it:
+
+```json
+{
+  "triage-incident": ["checkout is 500ing in prod", "what changed before the error spike"],
+  "linear": ["file a Linear ticket for this bug"]
+}
+```
+
+For each request, the command searches the deployment's skills, catalog tools, and MCP providers with the same search as `searchTools`. It fails when the skill is not in the top 3 results. It also fails when a listed skill does not exist or the model cannot load it. Without the file, the check does not run.
+
+The check builds the tools from the plugins in `plugins.ts`, so the app config must load: set `JUNIOR_ENCRYPTION_KEYS` and `DATABASE_URL`. The check opens no database connection and decrypts nothing, so a test key and a placeholder URL such as `postgresql://ci:ci@localhost/ci` work in CI. Tools whose plugins need credentials that are not set are not in the search. The check is deterministic and calls no model.
+
 ## Example output
 
 Successful validation:

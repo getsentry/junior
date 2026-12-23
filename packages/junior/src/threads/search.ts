@@ -20,7 +20,7 @@ import type * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { threadSimilarity, embedThreadQuery } from "@/threads/embedding";
 import { threadSearchVector } from "@/threads/metadata/store";
-import { loadAnnotationLabeler } from "@/threads/annotation-labels";
+import { createAnnotationLabeler } from "@/threads/annotation-labels";
 import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
 import {
   annotationMatches,
@@ -28,10 +28,8 @@ import {
   treeHasMatchingAnnotation,
   type AnnotationFilter,
 } from "@/threads/sql/annotation-filter";
-import {
-  threadStatusColumn,
-  type StoredThreadStatus,
-} from "@/threads/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
+import type { StoredThreadStatus } from "@/threads/store";
 import {
   juniorAutomationRuns,
   juniorThreadEmbeddings,
@@ -101,7 +99,7 @@ export interface ThreadSearch {
 }
 
 export async function searchThreads(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins" | "state">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
@@ -271,7 +269,7 @@ export async function searchThreads(
     db,
     rows.map((row) => row.threadId),
   );
-  const label = await loadAnnotationLabeler(app);
+  const label = createAnnotationLabeler(app);
   return rows.map((row) => {
     const links = (annotations.get(row.threadId) ?? [])
       .flatMap(({ url, ...annotation }) =>

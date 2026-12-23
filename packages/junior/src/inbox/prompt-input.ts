@@ -1,16 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import type { RuntimeInstructionInput } from "@/chat/agent/types";
+import type { RuntimeInstructionInput } from "@/chat/agent/instruction-input";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import {
   formatUserInputAnswer,
   normalizeUserInputAnswer,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import type { InboxItemChangeRecord } from "./change-record";
 import { personName } from "./messages";
 import { getInboxItem, type InboxItem } from "./store";
-import { askToolCallId, inboxItemQuestion } from "@/inbox/request";
+import { askToolCallId, inboxItemQuestion } from "@/questions/request";
 
 const QUESTION_MAX_LENGTH = 512;
 

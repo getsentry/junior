@@ -17,6 +17,7 @@ const SLACK_BLOCK = {
   marker: '[{ type: "markdown", text }]',
 };
 const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
+const SLACK_REPLY_MARKDOWN = `${SLACK}/reply-markdown.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
 const DASHBOARD_MESSAGE = `${DASHBOARD}/threads/TranscriptMessageView.tsx`;
 const DASHBOARD_MENTIONS = `${DASHBOARD}/display-text/mentions.tsx`;
@@ -31,11 +32,11 @@ const IOS_MESSAGE = {
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {
-  file: "packages/junior/src/api/mcp/thread.ts",
+  file: "packages/junior/src/threads/operations/mcp-thread.ts",
   marker: 'const text = data.text ?? "";',
 };
 const MCP_MESSAGES = {
-  file: "packages/junior/src/api/mcp/thread.ts",
+  file: "packages/junior/src/threads/operations/mcp-thread.ts",
   marker: "export function mcpMessages(",
 };
 const ACP_TEXT = {
@@ -155,7 +156,9 @@ export const CONSTRUCTS = [
     ios: native(at(IOS_BLOCKS, "case quote("), ["quote"]),
   }),
   markdown("list", {
-    slack: native(at(SLACK_MRKDWN, "function bulletListFollowUpParagraphs(")),
+    slack: native(
+      at(SLACK_REPLY_MARKDOWN, "function bulletListFollowUpParagraphs("),
+    ),
     dashboard: native(at(DASHBOARD_MARKDOWN, "ul: ({ children })"), [
       "ul",
       "ol",
@@ -301,12 +304,8 @@ export const CONSTRUCTS = [
       dashboard: native(
         at(`${DASHBOARD}/inbox/InboxItemSheet.tsx`, "function InboxItemBody("),
       ),
-      ios: fallback(
-        "the question, with a button that opens it on the web to answer",
-        at(
-          `${IOS_MODULES}/JuniorInbox/InboxItemScreen.swift`,
-          '"answer-on-web"',
-        ),
+      ios: native(
+        at(`${IOS_MODULES}/JuniorInbox/InboxItemScreen.swift`, "QuestionCard("),
       ),
       mcp: fallback(
         "the title, body, and question as text, with a dashboard link to answer; no answer fields",

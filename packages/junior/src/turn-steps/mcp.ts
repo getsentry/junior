@@ -20,12 +20,10 @@ import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import {
   createMcpAuthOrchestration,
-  type McpAuthorizationPauseError,
+  type McpSignInPause,
 } from "@/chat/services/mcp-auth-orchestration";
-import {
-  toActiveMcpCatalogSummaries,
-  type ActiveMcpCatalogSummary,
-} from "@/chat/tool-support/skill/mcp-tool-summary";
+import { toActiveMcpCatalogSummaries } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
 import type { McpSignIn } from "./mcp-sign-in";
@@ -37,7 +35,7 @@ export type TurnMcp = {
   restore(): Promise<ActiveMcpCatalogSummary[]>;
   pendingSignIn(
     provider: string,
-  ): { pause: McpAuthorizationPauseError; waiter: SignInWaiter } | undefined;
+  ): { pause: McpSignInPause; waiter: SignInWaiter } | undefined;
   close(): Promise<void>;
 };
 

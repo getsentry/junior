@@ -1,27 +1,14 @@
 import { mapBounded } from "@/fan-out";
-import { listClearedInboxItemPushes } from "@/inbox/deliveries";
 import webPush, { WebPushError } from "web-push";
-import type { JuniorDatabase } from "@/db/db";
-import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
-import {
-  deletePushSubscriptionsById,
-  listPushSubscriptions,
-  type StoredPushSubscription,
-} from "./store";
+import { logWarn, setSpanStatus, withSpan } from "@/chat/logging";
+import type { StoredWebPushToken } from "./store";
 import type { AppContext } from "@/app/context-types";
+import type { PushNotificationPayload, PushOutcome } from "./push";
 
 export interface WebPushConfig {
   privateKey: string;
   publicKey: string;
   subject: string;
-}
-
-export interface PushNotificationPayload {
-  body: string;
-  close?: string[];
-  tag: string;
-  title: string;
-  url: string;
 }
 
 const PUSH_TTL_SECONDS = 12 * 60 * 60;
@@ -55,24 +42,13 @@ export function readWebPushConfig(
   return { privateKey, publicKey, subject };
 }
 
-export type PushNotificationKind = "inbox_item" | "reply" | "test" | "wake";
-
-export interface PushNotificationResult {
-  delivered: number;
-  devices: number;
-  failed: number;
-  removed: number;
-}
-
-type PushOutcome = "delivered" | "failed" | "gone";
-
 function pushErrorType(error: unknown): string {
   if (error instanceof WebPushError) return `http_${error.statusCode}`;
   return error instanceof Error ? error.name : "unknown";
 }
 
 async function sendToDevice(
-  subscription: StoredPushSubscription,
+  subscription: StoredWebPushToken,
   body: string,
   config: WebPushConfig,
 ): Promise<PushOutcome> {
@@ -115,41 +91,15 @@ async function sendToDevice(
   );
 }
 
-export async function sendPushNotificationToUser(args: {
+export async function sendWebPush(args: {
   config: WebPushConfig;
-  db: JuniorDatabase;
-  kind: PushNotificationKind;
+  devices: readonly StoredWebPushToken[];
   payload: PushNotificationPayload;
-  userId: string;
-}): Promise<PushNotificationResult> {
-  const subscriptions = await listPushSubscriptions(args.db, args.userId);
-  const close = await listClearedInboxItemPushes(
-    args.db,
-    args.userId,
-    Date.now() - PUSH_TTL_SECONDS * 1000,
+}): Promise<PushOutcome[]> {
+  if (args.devices.length === 0) return [];
+  const { question: _question, ...payload } = args.payload;
+  const body = JSON.stringify(payload);
+  return await mapBounded(args.devices, (device) =>
+    sendToDevice(device, body, args.config),
   );
-  const body = JSON.stringify(
-    close.length > 0 ? { ...args.payload, close } : args.payload,
-  );
-  const outcomes = await mapBounded(subscriptions, (subscription) =>
-    sendToDevice(subscription, body, args.config),
-  );
-  const gone = subscriptions
-    .filter((_, index) => outcomes[index] === "gone")
-    .map((subscription) => subscription.id);
-  await deletePushSubscriptionsById(args.db, gone);
-  const result: PushNotificationResult = {
-    delivered: outcomes.filter((outcome) => outcome === "delivered").length,
-    devices: subscriptions.length,
-    failed: outcomes.filter((outcome) => outcome === "failed").length,
-    removed: gone.length,
-  };
-  logInfo("notification.push.sent", {
-    "app.notification.kind": args.kind,
-    "app.notification.devices": result.devices,
-    "app.notification.delivered": result.delivered,
-    "app.notification.failed": result.failed,
-    "app.notification.removed": result.removed,
-  });
-  return result;
 }

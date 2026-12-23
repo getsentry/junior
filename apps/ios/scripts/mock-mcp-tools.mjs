@@ -10,6 +10,7 @@ import {
   mcpLinkedWork,
   mcpMessages,
 } from "./mock-mcp-thread.mjs";
+import { askItemIds, mcpQuestion } from "./mock-mcp-questions.mjs";
 import {
   threadId,
   threadTitle,
@@ -111,6 +112,18 @@ export function createMockMcpTools({ app, origin }) {
     return { detail, events };
   }
 
+  async function readQuestions(id, events) {
+    const ids = events.flatMap(({ data }) => askItemIds(data));
+    if (ids.length === 0) return new Map();
+    const { questions } = await apiJson(
+      "GET",
+      `/threads/${enc(id)}/questions?ids=${enc(ids.join(","))}`,
+    );
+    return new Map(
+      questions.map((question) => [question.id, mcpQuestion(question)]),
+    );
+  }
+
   function encodeCursor(id, seq) {
     const payload = { threadId: id, seq, version: 1 };
     return `${Buffer.from(JSON.stringify(payload)).toString("base64url")}.mock`;
@@ -193,10 +206,10 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function messagesAfter(events, afterSeq, authors) {
+  async function messagesAfter(id, events, afterSeq, authors) {
     const newer = events.filter((event) => event.seq > afterSeq);
     const page = newer.slice(0, AFTER_EVENT_SCAN_LIMIT);
-    const scanned = mcpMessages(page, authors);
+    const scanned = mcpMessages(page, authors, await readQuestions(id, page));
     const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
     const cut = scanned.length > messages.length;
     return {
@@ -213,20 +226,27 @@ export function createMockMcpTools({ app, origin }) {
       status: item.status,
       title: item.title,
       body: item.body,
-      question: item.request?.question,
+      request: item.request,
+      answer: item.answer,
+      answeredBy: item.answeredBy,
       assignees: item.assignedToEveryone
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
+      canAnswer: item.canAnswer,
       needsViewer:
         item.status === "open" &&
         item.kind === "action" &&
         !item.assignedToEveryone &&
         !item.snoozedByViewer,
       threadIds: item.threadIds,
+      rootThreadId: item.rootThreadId,
+      todoId: item.todoId,
       subject: item.subject?.url
         ? {
             id: item.subject.id,
+            kind: item.subject.kind,
+            objectType: item.subject.objectType,
             title: item.subject.object?.title,
             url: item.subject.url,
           }
@@ -332,7 +352,8 @@ export function createMockMcpTools({ app, origin }) {
             ? undefined
             : detail.eventHistory.status === "expired"
               ? { messages: [], hasMore: false, seq: afterSeq }
-              : messagesAfter(
+              : await messagesAfter(
+                  id,
                   (await readTranscript(id)).events,
                   afterSeq,
                   detail.authors,
@@ -398,7 +419,11 @@ export function createMockMcpTools({ app, origin }) {
         const page = older.slice(-EVENT_SCAN_LIMIT);
         const previousSeq =
           older.length > page.length ? page[0]?.seq : undefined;
-        const scanned = mcpMessages(page, detail.authors);
+        const scanned = mcpMessages(
+          page,
+          detail.authors,
+          await readQuestions(id, page),
+        );
         const messages = scanned.slice(-limit);
         const olderSeq =
           scanned.length > messages.length ? messages[0]?.seq : previousSeq;

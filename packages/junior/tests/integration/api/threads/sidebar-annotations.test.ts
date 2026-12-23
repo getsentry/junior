@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { juniorThreadParticipants } from "@/db/schema";
 import { readThreadFeedFromSql } from "@/threads/list";
-import { resolveObjectLinks } from "@/api/objects/resolve";
+import { resolveObjectLinks } from "@/chat/object-cards/resolve";
 import { recordCodeChange } from "@/chat/code/store";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";

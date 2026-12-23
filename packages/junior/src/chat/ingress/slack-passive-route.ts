@@ -64,6 +64,7 @@ const SLACK_THREAD_OPTOUT_ACK =
 
 type PassiveRouteApp = Pick<
   AppContext,
+  | "attachmentStorage"
   | "config"
   | "plugins"
   | "queue"
@@ -361,7 +362,10 @@ async function applyDecision(
 }
 
 async function skipBatch(
-  app: Pick<AppContext, "config" | "slackUsers" | "stores">,
+  app: Pick<
+    AppContext,
+    "attachmentStorage" | "config" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   threadId: string,
   batch: readonly HeldMessage[],
   decision: SubscribedReplyDecision,
@@ -378,6 +382,8 @@ async function skipBatch(
     }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
+      teamId:
+        destination?.platform === "slack" ? destination.teamId : undefined,
       threadId,
       message: entry.message,
       skippedReason: decision.reason,

@@ -9,7 +9,7 @@ import {
   juniorThreads,
   juniorIdentities,
 } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { ThreadReadPosition } from "./schema/read-position";
 import { readThreadAccessFromSql } from "./access";
 import { subqueries } from "@/db/subqueries";

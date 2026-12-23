@@ -1,8 +1,8 @@
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { type InboxItemPayload } from "@/inbox/schema";
-import { inboxItemQuestion } from "@/inbox/request";
-import { userInputQuestionText } from "@/inbox/user-input-request";
+import { inboxItemQuestion } from "@/questions/request";
+import { userInputQuestionText } from "@/questions/user-input-request";
 import type { AppContext } from "@/app/context-types";
 
 export const mcpInboxItemSchema = z
