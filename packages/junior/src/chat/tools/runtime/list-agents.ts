@@ -8,7 +8,7 @@ import {
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
 import { readThreadAutomationRun } from "@/automations/thread-run";
-import { listAgentRelatives } from "@/chat/child-agents/list";
+import { listAgentRelatives } from "@/threads/sql/child-agents";
 import {
   searchThreads,
   type ThreadSearchChannelPort,
@@ -27,11 +27,9 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import {
-  agentNameSchema,
-  CHILD_AGENT_KINDS,
-  type ChildAgent,
-} from "@/chat/child-agents/types";
+import { agentNameSchema } from "@/chat/child-agents/types";
+import type { ChildAgent } from "@/threads/sql/child-agents";
+import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
 import { CHILD_AGENT_RESULTS } from "@/threads/schema/child-agents";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 

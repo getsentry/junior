@@ -4,7 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
 import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import { readChildThreadSender } from "./child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 
 const SUBAGENT_KIND = "agent";
 const SUBAGENT_STARTED_KEY_PREFIX = "subagent_started:";

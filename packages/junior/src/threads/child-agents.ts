@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { listChildAgents } from "@/chat/child-agents/list";
+import { listChildAgents } from "@/threads/sql/child-agents";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";

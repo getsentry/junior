@@ -1,10 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { juniorTurnOutbox } from "@/db/schema";
-import { threadDestinationKey } from "./destination";
+import { threadDestinationKey } from "@/chat/child-agents/update-destination";
 
 export async function hasPendingThreadDelivery(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
@@ -22,7 +22,7 @@ export async function hasPendingThreadDelivery(
 }
 
 export async function listPendingThreadSenders(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<Set<string>> {
   const rows = await app.sql

@@ -3,7 +3,7 @@ import type { StateAdapter } from "chat";
 import { expect } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
-import type { AgentUpdate } from "@/chat/child-agents/agent-update";
+import type { AgentUpdate } from "@/threads/turn-update";
 import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
 import type { Actor } from "@/chat/actor";
 import { migrateSchema } from "@/threads/sql/migrations";

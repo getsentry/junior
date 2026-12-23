@@ -1,17 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
-import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   isAgentUpdateEventType,
 } from "@/chat/events/agent-event-type";
-import type { ChildAgentSender } from "./types";
-
-const parent = alias(juniorThreads, "parent");
+import {
+  readChildThreadSender,
+  type ChildAgentSender,
+} from "@/threads/sql/child-agents";
 
 type ChildAgentInput = {
   kind: "message" | "reply";
@@ -49,38 +47,8 @@ export function childAgentInput(
   return kind ? { kind, senderId: metadata.event.identifier } : undefined;
 }
 
-export async function readChildThreadSender(
-  app: Pick<AppContext, "sql">,
-  childThreadId: string,
-): Promise<ChildAgentSender | undefined> {
-  const [row] = await app.sql
-    .db()
-    .select({
-      agentName: juniorAgentBindings.name,
-      parentThreadId: parent.threadId,
-      grandparentThreadId: parent.parentThreadId,
-      title: juniorThreads.title,
-    })
-    .from(juniorThreads)
-    .innerJoin(parent, eq(parent.threadId, juniorThreads.parentThreadId))
-    .leftJoin(
-      juniorAgentBindings,
-      eq(juniorAgentBindings.childThreadId, juniorThreads.threadId),
-    )
-    .where(eq(juniorThreads.threadId, childThreadId));
-  return row
-    ? {
-        ...(row.agentName ? { agentName: row.agentName } : undefined),
-        childThreadId,
-        parentThreadId: row.parentThreadId,
-        ...(row.grandparentThreadId ? undefined : { parentIsRoot: true }),
-        ...(row.title ? { title: row.title } : undefined),
-      }
-    : undefined;
-}
-
 export async function getChildAgentInputSender(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql">,
   message: InboundMessage,
   input: ChildAgentInput,
 ): Promise<ChildAgentSender | undefined> {

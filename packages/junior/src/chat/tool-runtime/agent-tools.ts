@@ -1,5 +1,5 @@
-import type { AgentType } from "@/chat/child-agents/agent-types";
-import type { ChildAgentKind } from "@/chat/child-agents/types";
+import type { AgentType } from "@/threads/agent-type";
+import type { ChildAgentKind } from "@/threads/sql/child-agents";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 
 export type AgentTurnSurface = "slack" | "api" | "scheduler" | "internal";

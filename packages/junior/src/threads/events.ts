@@ -6,8 +6,8 @@ import {
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
-import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
+import { legacyIsInheritedForkHistory } from "@/threads/legacy-fork-history";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/threads/cards";
 import {

@@ -2,7 +2,8 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { mapBounded } from "@/fan-out";
-import { getChildAgentLabel } from "@/chat/child-agents/store";
+import { readAgentConfig } from "@/threads/sql/agent-config";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readThreadLineage } from "@/threads/lineage";
 import type { ThreadKind } from "@/threads/store";
@@ -16,6 +17,24 @@ const MAX_AGENT_TREE_DEPTH = 16;
 
 function childLabel(kind: ThreadKind): string {
   return kind === "thread" ? "Thread" : "Task";
+}
+
+async function getChildAgentLabel(
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
+  childThreadId: string,
+) {
+  const [sender, options] = await Promise.all([
+    readChildThreadSender(app, childThreadId),
+    readAgentConfig(app, childThreadId),
+  ]);
+  return sender && options
+    ? {
+        agentName: sender.agentName ?? null,
+        agentType: options.agentType ?? null,
+        fork: options.fork ?? false,
+        title: sender.title ?? null,
+      }
+    : undefined;
 }
 
 export async function readThreadAgentTree(

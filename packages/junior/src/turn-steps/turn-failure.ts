@@ -1,4 +1,4 @@
-import type { AgentUpdate } from "@/chat/child-agents/agent-update";
+import type { AgentUpdate } from "@/threads/turn-update";
 import { failedTurnUpdate } from "@/threads/turn-update";
 import { CUT_OFF_ERRORS } from "@/turn-steps/turn-result";
 import type { EngineContext } from "@/core/engine-context";

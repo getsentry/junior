@@ -2,12 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { canReadThread } from "@/threads/access";
-import {
-  renderAgentResult,
-  type AgentUpdate,
-  type AgentUpdateStatus,
-} from "@/chat/child-agents/agent-update";
-import { readChildThreadSender } from "@/chat/child-agents/child-input";
+import { renderAgentResult } from "@/chat/child-agents/agent-update";
+import type { AgentUpdateStatus } from "@/threads/turn-update";
+import type { AgentUpdate } from "@/threads/turn-update";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { getPersonStopTurnId } from "@/chat/child-agents/ids";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";

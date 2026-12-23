@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
-import { listChildAgents } from "@/chat/child-agents/list";
+import { listChildAgents } from "@/threads/sql/child-agents";
 import { listWatches, type Watch } from "@/chat/events/store";
 import type { WaitingOn } from "./model";
 import { ASK_TOOL_NAMES } from "@/questions/request";

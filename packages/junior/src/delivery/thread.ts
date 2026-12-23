@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { readChildThreadSender } from "@/chat/child-agents/child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { getChildAgentLockName } from "@/chat/child-agents/ids";
 import { starterUpdateInput } from "@/chat/child-agents/result";
 import { readAgentUpdate } from "@/turn-steps/agent-update";

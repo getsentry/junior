@@ -1,3 +1,4 @@
+import { parentMessageAuthorId } from "@/threads/parent-message-author";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
@@ -5,14 +6,9 @@ import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { renderParentAgentTask } from "@/chat/input-tags";
-import { agentTypeInstructions, type AgentType } from "./agent-types";
+import { agentTypeInstructions } from "./agent-types";
+import type { AgentType } from "@/threads/agent-type";
 import { type ParentMessage } from "./parent-message-input";
-
-function parentMessageAuthorId(parentThreadId: string): string {
-  return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentThreadId}`;
-}
-
-const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
 
 export function buildParentMessage(args: {
   actor: Actor;
@@ -85,13 +81,4 @@ export function parentMessageAuthor(parentThreadId: string) {
     isBot: true,
     userId: parentMessageAuthorId(parentThreadId),
   } as const;
-}
-
-export function isParentMessageAuthor(
-  author: { userId?: unknown } | undefined,
-): boolean {
-  return (
-    typeof author?.userId === "string" &&
-    author.userId.startsWith(PARENT_MESSAGE_AUTHOR_PREFIX)
-  );
 }

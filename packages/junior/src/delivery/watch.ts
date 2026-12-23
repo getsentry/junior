@@ -7,7 +7,7 @@ import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
-import { watchDestinationSchema } from "@/delivery/destination";
+import { watchDestinationSchema } from "@/chat/child-agents/update-destination";
 import { readAgentUpdate } from "@/turn-steps/agent-update";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 

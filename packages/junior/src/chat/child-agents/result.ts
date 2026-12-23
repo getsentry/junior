@@ -21,8 +21,10 @@ import {
   AGENT_MESSAGE_EVENT_TYPE,
   AGENT_UPDATE_EVENT_TYPE,
 } from "@/chat/events/agent-event-type";
-import { renderAgentResult, type AgentUpdateStatus } from "./agent-update";
-import type { ChildAgent, ChildAgentSender } from "./types";
+import { renderAgentResult } from "./agent-update";
+import type { AgentUpdateStatus } from "@/threads/turn-update";
+import type { ChildAgentSender } from "@/threads/sql/child-agents";
+import type { ChildAgent } from "@/threads/sql/child-agents";
 
 /*
  * TODO(dcramer): Add a `waiting` agent update from a child when it can pause

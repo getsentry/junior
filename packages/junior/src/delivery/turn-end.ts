@@ -18,7 +18,7 @@ import { juniorTurnOutbox } from "@/db/schema";
 import {
   threadDestinationSchema,
   watchDestinationSchema,
-} from "@/delivery/destination";
+} from "@/chat/child-agents/update-destination";
 import { undeliveredReplyMessageEvents } from "@/delivery/reply-messages";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";

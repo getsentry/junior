@@ -12,7 +12,7 @@ import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { Actor } from "@/chat/actor";
 import { labelMentions } from "@/chat/identities/mentions";
 import { findChildAgentThreadId } from "./bindings";
-import { readChildThreadSender } from "./child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { AgentMessageTargetError } from "./errors";
 import { agentMessageToParentInput } from "./result";
 import { messageChildAgent, type ChildTurnInbox } from "./create";

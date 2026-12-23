@@ -1,10 +1,8 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import { mapBounded } from "@/fan-out";
-import {
-  listDescendantAgents,
-  type DescendantAgent,
-} from "@/chat/child-agents/list";
+import type { DescendantAgent } from "@/threads/sql/child-agents";
+import { listDescendantAgents } from "@/threads/sql/child-agents";
 import { addThreadNote } from "@/threads/notes";
 import {
   cancelWatch,

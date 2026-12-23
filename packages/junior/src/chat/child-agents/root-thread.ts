@@ -9,7 +9,7 @@ import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
 import { readParentAgentTask } from "@/chat/input-tags";
 import { readActorIdentity } from "@/chat/identities/viewer";
-import { isParentMessageAuthor } from "./parent-message";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 
 const MAX_ROOT_MESSAGES = 16;
 const MAX_ROOT_MESSAGE_CHARS = 4_000;

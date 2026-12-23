@@ -1,10 +1,6 @@
-import * as z from "zod";
+import type { AgentType } from "@/threads/agent-type";
 
 export const AGENT_TYPES = ["explore", "reviewer"] as const;
-
-export const agentTypeSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
-
-export type AgentType = z.output<typeof agentTypeSchema>;
 
 type AgentTypeDefinition = {
   whenToUse: string;

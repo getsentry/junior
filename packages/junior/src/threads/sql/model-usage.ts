@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
-import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
+import { legacyNotInheritedByForkChild } from "@/threads/legacy-fork-history";
 import { legacyNotCopiedByFork } from "@/threads/sql/fork-note";
 import {
   readSubtreeEventWatermarks,

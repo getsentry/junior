@@ -1,31 +1,11 @@
 import { sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import { readAgentConfig } from "@/threads/sql/agent-config";
 import { listWatches } from "@/chat/events/store";
 import { hasUnreadInput } from "@/core/turn/inbox";
 import { juniorTurnInbox } from "@/db/schema";
-import { hasPendingThreadDelivery } from "@/delivery/thread-pending";
-import { readChildThreadSender } from "./child-input";
-import { listOpenChildAgents } from "./list";
-
-export async function getChildAgentLabel(
-  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
-  childThreadId: string,
-) {
-  const [sender, options] = await Promise.all([
-    readChildThreadSender(app, childThreadId),
-    readAgentConfig(app, childThreadId),
-  ]);
-  return sender && options
-    ? {
-        agentName: sender.agentName ?? null,
-        agentType: options.agentType ?? null,
-        fork: options.fork ?? false,
-        title: sender.title ?? null,
-      }
-    : undefined;
-}
+import { hasPendingThreadDelivery } from "@/chat/child-agents/pending-updates";
+import { listOpenChildAgents } from "@/threads/sql/child-agents";
 
 export async function childAgentStillWorks(
   app: Pick<BaseContext, "config" | "sql" | "state"> &

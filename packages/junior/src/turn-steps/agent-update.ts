@@ -3,7 +3,7 @@ import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
-import { readChildThreadSender } from "@/chat/child-agents/child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
 import { parentResultActor } from "@/threads/kind-behavior";
 import { findUpdateWatches } from "@/threads/actions/publish-agent-update";
@@ -24,7 +24,7 @@ import {
   threadDestinationKey,
   watchDestination,
   watchDestinationKey,
-} from "@/delivery/destination";
+} from "@/chat/child-agents/update-destination";
 import type { HostEngineContext } from "./engine-context";
 import { failedTurnAgentUpdate } from "./turn-failure";
 import { inputSource } from "./input-source";

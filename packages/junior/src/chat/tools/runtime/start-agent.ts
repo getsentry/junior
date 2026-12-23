@@ -9,9 +9,9 @@ import {
 } from "@/chat/child-agents/errors";
 import {
   agentNameSchema,
-  CHILD_AGENT_KINDS,
   PARENT_AGENT_TARGET,
 } from "@/chat/child-agents/types";
+import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";

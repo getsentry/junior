@@ -22,7 +22,7 @@ import { deliverToThread, type ThreadWake } from "@/delivery/thread";
 import {
   threadDestinationSchema,
   watchDestinationSchema,
-} from "@/delivery/destination";
+} from "@/chat/child-agents/update-destination";
 import {
   deliveryStreamLockKey,
   publishDeliveryRetry,
