@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import {
   bindEventAutomationCredentialSubject,
   bindScheduledAutomationCredentialSubject,
@@ -21,16 +24,10 @@ export function eventAutomationDispatchId(idempotencyKey: string): string {
 }
 
 export async function dispatchEventAutomation(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     automationId: string;
     nowMs: number;
@@ -76,16 +73,10 @@ export async function dispatchEventAutomation(
 }
 
 export async function dispatchScheduledAutomation(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     automationId: string;
     nowMs: number;
@@ -131,7 +122,7 @@ export async function dispatchScheduledAutomation(
 }
 
 export async function getScheduledAutomationDispatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   id: string,
 ) {
   return await getPluginDispatchProjection(app, { plugin: "scheduler", id });

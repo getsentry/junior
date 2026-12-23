@@ -1,5 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { TurnStepsContext } from "@/engine-app-context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { BotNames } from "@/chat/bot-name";
-import type { AppContext } from "@/app/context-types";
 import { listReferenceFiles } from "@/chat/discovery";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -241,7 +244,7 @@ function isUserContentPart(value: unknown): value is UserContentPart {
 }
 
 export async function loadUserCustomization(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   if (!isExperimentalFeatureEnabled(app, "user-customization"))
@@ -251,7 +254,7 @@ export async function loadUserCustomization(
 }
 
 export async function loadAskerTimezone(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
@@ -348,10 +351,10 @@ export function promptPlatform(
 }
 
 export async function assemblePrompt(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "builtSystemPrompts" | "paths" | "plugins"
-  >,
+  app: Pick<BaseContext, "paths"> &
+    Pick<PluginsContext, "plugins"> &
+    Pick<TurnStepsContext, "builtSystemPrompts"> &
+    CoreHooksContext,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     bot: BotNames;

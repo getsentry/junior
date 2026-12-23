@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import * as z from "zod";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
@@ -41,20 +46,12 @@ export const stopAgentToolDefinition = zodToolDefinition({
 });
 
 export function createStopAgentTool(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
 ) {
   return zodTool({

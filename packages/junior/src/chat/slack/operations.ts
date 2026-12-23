@@ -1,5 +1,7 @@
+import type { AppContext } from "@/app/context-types";
 import {
   defineOperation,
+  type OperationServices,
   type SignedInOperation,
   writeAnnotations,
 } from "@/operations/operation";
@@ -17,8 +19,11 @@ const continueThreadInSlackOperation = defineOperation({
   input: continueThreadInSlackBodySchema.extend(threadIdInput),
   output: continueThreadInSlackResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { threadId, ...body }, services) =>
-    continueThreadInSlackForViewer(services.app, viewer, threadId, body),
+  run: (
+    viewer,
+    { threadId, ...body },
+    services: OperationServices<AppContext>,
+  ) => continueThreadInSlackForViewer(services.app, viewer, threadId, body),
   api: {
     method: "POST",
     path: "/api/threads/:threadId/continue-in-slack",

@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { TurnStepsContext } from "@/turn-steps/context";
+import type { TurnStepsContext } from "@/engine-app-context";
 import { renderTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";

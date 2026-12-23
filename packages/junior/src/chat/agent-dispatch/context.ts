@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
   EventPublisher,
@@ -32,7 +36,7 @@ import {
 const MAX_DISPATCHES_PER_HEARTBEAT = 25;
 
 function bindDispatchCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   options: SlackDispatchOptions,
   plugin: string,
 ): BoundDispatchOptions {
@@ -67,16 +71,10 @@ function bindDispatchCredentialSubject(
 }
 
 export async function dispatchAgent(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     nowMs: number;
     options: BoundDispatchOptions;
@@ -101,7 +99,7 @@ export async function dispatchAgent(
 }
 
 export function createHeartbeatContext(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: EventPublisher;
   nowMs: number;

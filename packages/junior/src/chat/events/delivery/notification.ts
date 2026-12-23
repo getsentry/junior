@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ThreadsContext } from "@/threads/context";
 import type { ObjectType } from "@sentry/junior-plugin-api";
 import {
   eventTaskFactsSchema,
@@ -54,7 +56,7 @@ export interface EventNotification {
 }
 
 export function eventTaskFacts(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   subscription: Pick<Watch, "guidance" | "intent" | "label" | "resourceType">,
   event: Pick<
     EventNotification,
@@ -87,7 +89,7 @@ export function eventTaskFacts(
 }
 
 export function timerWatchCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   threadId: string,
   messages: readonly InboundMessage[],
 ): CredentialSubject | undefined {
@@ -325,7 +327,7 @@ export function createEventInboundMessage(input: {
 }
 
 export async function addQuietEventNote(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     event: EventNotification;
     subscription: Pick<Watch, "threadId" | "id" | "label">;
@@ -341,10 +343,9 @@ export async function addQuietEventNote(
 }
 
 export async function enqueueEventNotification(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     author?: AuthorTrust;
     doneBy?: EventDoneBy | undefined;

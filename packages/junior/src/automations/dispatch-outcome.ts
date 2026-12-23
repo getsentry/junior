@@ -1,5 +1,5 @@
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { AppContext } from "@/app/context-types";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { blockEventAutomation } from "@/automations/events/store";
 import { recordAutomationExecution } from "@/automations/execution-stats";
@@ -17,7 +17,9 @@ function dispatchedEventAutomationId(
 }
 
 export async function recordDispatchOutcome(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   dispatch: SettledDispatch,
   status: "blocked" | "completed" | "failed",
 ): Promise<void> {

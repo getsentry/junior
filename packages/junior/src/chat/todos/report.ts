@@ -1,5 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import { listTodos } from "./store";
 import type { Todo } from "./types";
 import { isOpenTodoStatus } from "@/db/schema/todo-status";
@@ -60,10 +63,10 @@ function reportTodo(
 }
 
 export async function requireThreadTodos(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadTodosReport> {

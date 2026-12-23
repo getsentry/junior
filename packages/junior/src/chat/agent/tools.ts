@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
 import { type AgentTools } from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,
@@ -20,7 +20,7 @@ import type { Guardian } from "@/chat/guardian/guardian";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
 
 export function appGuardian(
-  app: AppContext,
+  app: EngineAppContext,
 ): (batch: GuardianBatch) => Guardian {
   const options = {
     completeObject,

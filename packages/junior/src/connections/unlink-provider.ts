@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { deleteProviderIdentityForSlackUser } from "@/chat/identities/sql";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import {
@@ -8,7 +8,7 @@ import {
 } from "@/chat/mcp/auth-store";
 
 export async function unlinkProvider(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,

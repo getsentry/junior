@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
@@ -130,6 +131,7 @@ import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events"
 import type {
   CreateToolsOptions,
   ToolHooks,
+  CreateTools,
   ToolRuntimeContext,
   ToolState,
 } from "@/chat/tool-runtime/types";
@@ -147,10 +149,12 @@ import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 
 type ModelCost = { threadId: string; turnId?: string };
 
+type AppToolContext = ToolRuntimeContext<AppContext>;
+
 interface ToolRun {
   availableSkills: SkillMetadata[];
   hooks: ToolHooks;
-  context: ToolRuntimeContext;
+  context: AppToolContext;
   listedTools: TurnBehavior["tools"];
   options: CreateToolsOptions;
   state: ToolState;
@@ -809,10 +813,15 @@ function once<T>(build: () => T): () => T {
   return () => (value ??= { current: build() }).current;
 }
 
+export function createToolsFor(app: AppContext): CreateTools {
+  return (skills, hooks, context, options) =>
+    createTools(skills, hooks, { ...context, app }, options);
+}
+
 export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
-  context: ToolRuntimeContext,
+  context: AppToolContext,
   options: CreateToolsOptions,
 ) {
   const slack = getSlackToolContext(context);

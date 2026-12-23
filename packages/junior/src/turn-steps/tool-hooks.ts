@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
@@ -167,7 +167,7 @@ function timedOutResult(): ToolResult {
 }
 
 export async function recordToolStart(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   turn: { threadId: string; turnId: string },
   call: Pick<ToolCall, "id" | "name">,
 ): Promise<void> {

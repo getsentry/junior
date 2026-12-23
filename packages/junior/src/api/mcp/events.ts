@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   EventsError,
   EventsExtension,
@@ -77,7 +78,7 @@ function turnEndedUpdates(
 }
 
 async function messageUpdates(
-  { app }: McpToolContext,
+  { app }: McpToolContext<AppContext>,
   threadId: string,
   events: readonly ThreadReportEvent[],
 ): Promise<SequencedUpdate[]> {
@@ -96,7 +97,7 @@ async function messageUpdates(
 }
 
 async function readThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   afterSeq: number,
   maxEvents: number,
@@ -129,7 +130,7 @@ async function readThreadUpdates(
 }
 
 async function checkThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   cursor: string | null,
   maxEvents: number,
@@ -151,7 +152,7 @@ async function checkThreadUpdates(
 
 function registerThreadUpdatedEvent(
   events: EventsExtension,
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
 ): void {
   events.registerEvent("thread.updated", {
     description:
@@ -168,7 +169,7 @@ function registerThreadUpdatedEvent(
 }
 
 export function createMcpEvents(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   scopes: readonly McpScope[],
 ): EventsExtension | undefined {
   const registrations = [

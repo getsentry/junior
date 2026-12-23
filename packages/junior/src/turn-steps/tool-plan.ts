@@ -1,4 +1,4 @@
-import type { TurnStepsContext } from "@/turn-steps/context";
+import type { TurnStepsContext } from "@/engine-app-context";
 import { planTools } from "@/chat/agent/tools";
 import type { ToolPlan } from "@/chat/tool-exposure";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";

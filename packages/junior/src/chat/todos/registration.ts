@@ -1,5 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { PromptMessage } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox-items/subjects";
 import { findSlackMentionedUserId } from "@/chat/identities/slack-mentioned-user";
@@ -37,10 +39,9 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
 }
 
 export function todosRegistration(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
 ): CoreRegistration {
   return {
     manifest: {

@@ -30,8 +30,10 @@ services.
 `scripts/check-import-layers.mjs` holds the layer of each folder. A new folder
 needs an entry there.
 
-## Exceptions
+## Context types
 
-Shared services, the engine, and features may import `AppContext` until they have context
-types of their own. Base code and Memory may not. Code that needs only the
-config, database, state, queue, or clock takes `BaseContext`.
+`AppContext` belongs to app setup, so only the edges import it. Other code takes
+the context of the service that it uses, such as `ThreadsContext`. Code that
+needs only the config, database, state, queue, or clock takes `BaseContext`.
+Engine code that runs a whole Turn, and operations, may take `EngineAppContext`,
+which holds no Slack client and nothing from a feature.

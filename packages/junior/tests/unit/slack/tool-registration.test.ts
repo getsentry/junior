@@ -51,17 +51,17 @@ function eventPlugin() {
 
 function ctx(
   app: AppContext,
-): Extract<ToolRuntimeContext, { source: { kind: "local" } }>;
+): Extract<ToolRuntimeContext<AppContext>, { source: { kind: "local" } }>;
 function ctx(
   app: AppContext,
   channelId: string,
   sourceVisibility?: "private" | "public",
-): Extract<ToolRuntimeContext, { source: { kind: "slack" } }>;
+): Extract<ToolRuntimeContext<AppContext>, { source: { kind: "slack" } }>;
 function ctx(
   app: AppContext,
   channelId?: string,
   sourceVisibility?: "private" | "public",
-): ToolRuntimeContext {
+): ToolRuntimeContext<AppContext> {
   if (!channelId) {
     return {
       app,

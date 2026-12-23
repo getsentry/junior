@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { NotificationsContext } from "@/chat/notifications/context";
 import type { JuniorDatabase } from "@/db/db";
 import { listClearedInboxItemPushes } from "@/inbox-items/deliveries";
 import { logInfo } from "@/chat/logging";
@@ -46,7 +47,7 @@ export interface PushNotificationResult {
 const CLOSE_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 export function readPushConfig(
-  app: Pick<AppContext, "apns" | "config">,
+  app: NotificationsContext & Pick<BaseContext, "config">,
 ): PushConfig | undefined {
   const web = readWebPushConfig(app);
   const { apns } = app;

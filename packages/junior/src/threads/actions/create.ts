@@ -1,3 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentUploadError,
@@ -13,7 +17,6 @@ import {
   createThreadId,
 } from "@/threads/actions/web-input";
 import { webMessageId } from "@/threads/web-message-id";
-import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
 import { hasInput } from "@/core/turn/inbox";
@@ -54,7 +57,7 @@ async function verifyUploads(
 }
 
 export async function requireWebMessageThread(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   threadId: string | undefined,
   idempotencyKey: string,
@@ -98,10 +101,9 @@ interface WebInputServices {
 }
 
 export async function createThreadForViewer(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   viewer: User,
   body: CreateThreadBody,
   services: WebInputServices,
@@ -155,16 +157,10 @@ export async function createThreadForViewer(
 }
 
 export async function appendThreadMessageForViewer(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   viewer: User,
   threadId: string,
   body: CreateThreadMessageBody,

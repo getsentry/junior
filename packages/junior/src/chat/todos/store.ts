@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
@@ -96,10 +97,9 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 }
 
 async function withTodosLock<T>(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
   callback: (
@@ -129,10 +129,9 @@ async function withTodosLock<T>(
 }
 
 export async function changeTodos(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
@@ -229,10 +228,9 @@ export async function changeTodos(
 }
 
 export async function setTodoStatusByUser(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -326,10 +324,9 @@ export async function listParentTodoIds(
 }
 
 export async function closeTodosForChild(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: {
     childThreadId: string;
@@ -421,10 +418,9 @@ async function readChildArchives(
 }
 
 async function settleChildTodos(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
   todos: readonly Todo[],
@@ -494,10 +490,9 @@ async function settleChildTodos(
 }
 
 export async function listTodos(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
 ): Promise<Todo[]> {

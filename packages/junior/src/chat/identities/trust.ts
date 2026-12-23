@@ -1,9 +1,9 @@
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   AuthorTrust,
   EventAuthorFacts,
   UntrustedReason,
 } from "@/chat/author-trust";
-import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
@@ -61,10 +61,9 @@ export function isAllowedDomain(
   return normalized ? options.allowedDomains.includes(normalized) : false;
 }
 
-type TrustContext = Pick<
-  AppContext,
-  "config" | "plugins" | "slackWorkspace" | "sql" | "state"
->;
+type TrustContext = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<PluginsContext, "plugins"> &
+  SlackWorkspaceContext;
 
 type Decision =
   | { trusted: true; actor?: SlackActor; user?: LinkedSlackUser["user"] }

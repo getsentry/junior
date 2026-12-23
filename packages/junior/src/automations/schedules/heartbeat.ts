@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ThreadsContext } from "@/threads/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { slackMention } from "@/chat/slack-format/mention";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
@@ -140,7 +145,9 @@ async function logRunOutcome(args: {
 }
 
 async function applyDispatchResult(
-  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   args: {
     dispatch: Dispatch;
     db: JuniorDatabase;
@@ -228,7 +235,9 @@ async function applyDispatchResult(
 }
 
 async function finishClaimedRun(
-  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   args: {
     db: JuniorDatabase;
     errorMessage: string;
@@ -276,20 +285,12 @@ async function finishClaimedRun(
 }
 
 export async function runScheduledAutomationHeartbeat(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "coreRegistrations"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   args: {
     nowMs: number;
   },

@@ -1,5 +1,6 @@
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { AppContext } from "@/app/context-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
 import type { BaseContext } from "@/base-context";
@@ -128,19 +129,12 @@ function editView(
 }
 
 export async function createViewerAutomation(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    GatewayProvidersContext &
+    SkillsContext &
+    SlackWorkspaceContext,
   user: User,
   input: AutomationCreate,
 ): Promise<AutomationEdit> {

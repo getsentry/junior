@@ -1,6 +1,6 @@
+import type { BaseContext } from "@/base-context";
 import { and, eq, sql } from "drizzle-orm";
 import type * as z from "zod";
-import type { AppContext } from "@/app/context-types";
 import {
   replyFailedContentSchema,
   replyFailedEvent,
@@ -60,7 +60,7 @@ export async function recordReplyFailed(
 }
 
 export function replyFailedNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   row: Pick<EventRow, "type" | "payload">,
 ): string | undefined {
   const failure = readReplyFailure(row);

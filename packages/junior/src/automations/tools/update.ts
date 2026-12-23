@@ -1,4 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -71,17 +77,11 @@ type UpdateInput = {
 type Editor = ReturnType<typeof automationEditor>;
 
 async function updateScheduled(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -157,17 +157,11 @@ async function updateScheduled(
 }
 
 async function updateEvent(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -258,20 +252,13 @@ async function updateEvent(
 
 /** @runBuilt updateAutomation */
 export function createUpdateAutomationTool(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    ObjectCardsContext &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   context: AutomationToolContext,
   catalog: EventCatalog,
   skills: readonly SkillMetadata[] = [],

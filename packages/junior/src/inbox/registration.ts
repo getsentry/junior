@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { logException, logInfo } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { closeInboxItemsAnsweredByReply } from "./actions";
@@ -12,16 +15,10 @@ import {
 } from "./snoozes/triggers";
 
 export function inboxRegistration(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   delivery: InboxItemDelivery,
 ): CoreRegistration {
   return {

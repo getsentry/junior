@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { and, eq } from "drizzle-orm";
 import {
   getDispatchThreadId,
@@ -44,10 +46,9 @@ export async function recordEventAutomationRunStarted(
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
 export async function settleEventAutomationRuns(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

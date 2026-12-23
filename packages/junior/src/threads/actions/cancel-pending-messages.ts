@@ -1,6 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { cancelPendingInputs } from "@/threads/actions/cancel-inputs";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/operations/http";
 import type {
   CancelThreadPendingMessagesBody,
@@ -9,10 +11,9 @@ import type {
 import { readThreadAccessFromSql } from "@/threads/access";
 
 export async function cancelThreadPendingMessagesForViewer(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "coreRegistrations" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    CoreHooksContext,
   viewer: User,
   threadId: string,
   body: CancelThreadPendingMessagesBody = {},

@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
@@ -37,7 +39,7 @@ export type InboxItemChange =
   | { kind: "closed"; reason: string };
 
 export function renderInboxItemMessage(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: InboxItem,
   change: InboxItemChange,
 ): string {
@@ -93,7 +95,7 @@ export function renderInboxItemMessage(
 }
 
 async function openThreadIds(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadIds: readonly string[],
 ): Promise<string[]> {
   if (threadIds.length === 0) return [];
@@ -132,7 +134,9 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
 }
 
 async function recordInboxItemChange(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     authorIdentityId: string | undefined;
     change: RecordedChange;
@@ -185,10 +189,9 @@ async function recordInboxItemChange(
 }
 
 async function sendOne(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     authorIdentityId: () => Promise<string | undefined>;
     change: InboxItemChange;
@@ -265,10 +268,9 @@ async function sendOne(
 }
 
 export async function sendInboxItemMessages(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     change: InboxItemChange;
     exceptThreadId?: string | undefined;

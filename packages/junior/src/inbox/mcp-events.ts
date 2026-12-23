@@ -1,3 +1,4 @@
+import type { EngineAppContext } from "@/engine-app-context";
 import {
   EventsError,
   type EventResult,
@@ -65,7 +66,7 @@ function seenEntry(item: InboxItem): Cursor["seen"][number] {
 }
 
 function readOpenItemsSince(
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<EngineAppContext>,
   reader: InboxItemReader,
   sinceMs: number,
   limit: number,
@@ -80,7 +81,7 @@ function readOpenItemsSince(
 }
 
 async function readAddedItems(
-  context: McpToolContext,
+  context: McpToolContext<EngineAppContext>,
   cursor: string | null,
   maxEvents: number,
 ): Promise<EventResult<InboxItemAdded>> {
@@ -128,7 +129,7 @@ async function readAddedItems(
 
 export function registerInboxItemAddedEvent(
   events: EventsExtension,
-  context: McpToolContext,
+  context: McpToolContext<EngineAppContext>,
 ): void {
   events.registerEvent("inbox_item.added", {
     description:

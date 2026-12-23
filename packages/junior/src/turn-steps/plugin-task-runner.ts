@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
@@ -76,7 +76,7 @@ const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
 const PLUGIN_TASK_LOCK_TTL_MS = 5 * 60 * 1000;
 
 interface ProcessPluginTaskOptions {
-  app: AppContext;
+  app: EngineAppContext;
   deliveryCount?: number | undefined;
   events?: AppEventPublisher | undefined;
   sendPluginTask?: SendPluginTask | undefined;

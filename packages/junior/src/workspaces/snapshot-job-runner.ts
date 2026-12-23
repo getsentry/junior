@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
@@ -27,20 +32,12 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 const JOB_STOP_BUFFER_MS = 40_000;
 
 function createSnapshotBuildHelpers(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+    ObjectCardsContext &
+    SandboxContext &
+    CoreHooksContext,
 ) {
   const credentials = credentialContextForActor(SNAPSHOT_BUILD_SYSTEM_ACTOR);
   const pluginHooks = createPluginHookRunner(app);
@@ -72,20 +69,12 @@ function shouldStopJob(): boolean {
 }
 
 export async function processWorkspaceSnapshotJob(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+    ObjectCardsContext &
+    SandboxContext &
+    CoreHooksContext,
   message: WorkspaceSnapshotJobMessage,
   options: {
     publishEvent: (

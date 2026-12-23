@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
@@ -301,7 +302,10 @@ describe("Quick questions", () => {
       createReadThreadEventTool({
         app: testApp(),
         threadId: forkId,
-      } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
+      } as ToolRuntimeContext<AppContext>).execute!(
+        { seq: replyEvent!.seq },
+        {},
+      ),
     ).resolves.toMatchObject({
       thread_id: forkId,
       seq: replyEvent!.seq,

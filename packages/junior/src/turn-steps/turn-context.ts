@@ -1,7 +1,9 @@
+import type { EngineAppContext } from "@/engine-app-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import { artifactCommentsText } from "@/threads/artifact-comments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
@@ -100,7 +102,7 @@ export async function readTurnDestination(
 }
 
 export async function resolveTurnConfiguration(
-  app: AppContext,
+  app: EngineAppContext,
   threadId: string,
   destination: Destination,
 ): Promise<Record<string, unknown>> {
@@ -114,7 +116,7 @@ export async function resolveTurnConfiguration(
 }
 
 export type TurnContextDeps = Pick<EngineContext, "executor"> & {
-  app: AppContext;
+  app: EngineAppContext;
   attachmentStorage?: AttachmentStorage | undefined;
 };
 
@@ -185,7 +187,7 @@ function slackChannelContext(
 }
 
 async function loadNotes(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   { turn, inputs }: PromptBuildContext,
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
@@ -269,7 +271,7 @@ async function loadTurnContext(
 }
 
 async function loadDispatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
   { requester }: TurnRequester,
 ) {

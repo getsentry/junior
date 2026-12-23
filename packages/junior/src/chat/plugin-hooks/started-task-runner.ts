@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type {
   PluginRegistration,
   PluginStartedTaskContext,
@@ -31,17 +35,10 @@ interface StartedTaskOptions {
 }
 
 function startedTaskContext(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "plugins"> &
+    SlackWorkspaceContext,
   plugin: PluginRegistration,
   name: string,
   payload: unknown,
@@ -78,18 +75,11 @@ function startedTaskContext(
 }
 
 export async function processStartedPluginTask(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "plugins"> &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,
 ): Promise<void> {

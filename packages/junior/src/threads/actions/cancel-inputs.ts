@@ -1,5 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { and, inArray, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { runTurnHooks } from "@/turn-steps/turn-hooks";
@@ -8,10 +10,9 @@ import { juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 export async function cancelPendingInputs(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "coreRegistrations" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    CoreHooksContext,
   args: {
     threadId: string;
     inboundMessageIds?: readonly string[];
@@ -43,7 +44,7 @@ export async function cancelPendingInputs(
 }
 
 async function settleDroppedWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<void> {
   const db = app.sql.db();

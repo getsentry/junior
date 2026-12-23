@@ -1,3 +1,6 @@
+import type { BaseContext } from "@/base-context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   and,
@@ -13,7 +16,6 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
@@ -420,17 +422,9 @@ function threadFeedFilter(options: {
 }
 
 export async function readThreadFeedFromSql(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "coreRegistrations"
-    | "plugins"
-    | "sql"
-    | "state"
-  >,
+  app: PluginsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    ObjectCardsContext,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -754,17 +748,9 @@ export async function readThreadFeedFromSql(
 }
 
 export async function readThreadFeed(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "coreRegistrations"
-    | "plugins"
-    | "sql"
-    | "state"
-  >,
+  app: PluginsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    ObjectCardsContext,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

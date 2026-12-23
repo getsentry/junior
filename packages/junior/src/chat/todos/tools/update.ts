@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import {
   definePluginTool,
@@ -210,10 +211,9 @@ async function splitParentUpdates(
 }
 
 async function updateTodos(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   context: Pick<ToolRuntimeContext, "threadId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -297,10 +297,9 @@ async function updateTodos(
 }
 
 export function createUpdateTodosTool(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   context: Pick<ToolRuntimeContext, "threadId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

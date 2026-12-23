@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { StateAdapter } from "chat";
 import {
   cancelWaitingParentMessages,
@@ -23,20 +28,12 @@ function stopClaimKey(message: StopRequest): string {
 }
 
 export async function stopThread(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   args: {
     threadId: string;
     threadStore?: ThreadStore | undefined;
@@ -85,20 +82,12 @@ export async function stopThread(
 }
 
 export async function stopThreadAndChildAgents(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   args: Omit<Parameters<typeof stopThreadTree>[2], "nowMs"> & {
     threadId: string;
     nowMs: number;

@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
@@ -42,10 +47,9 @@ export type StopThreadWorkResult =
   | { runId: string; status: "requested"; droppedInputs: SourcedUnreadInput[] };
 
 export async function enqueueAutomatedInput(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendInboundMessageResult | { status: "held" }> {
   if (args.message.source !== "event") {
@@ -59,20 +63,12 @@ export async function enqueueAutomatedInput(
 }
 
 export async function stopThreadTree(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadIds: readonly string[],
   options: {
     threadStore?: ThreadStore | undefined;
@@ -227,7 +223,7 @@ function once(callback: (() => void) | undefined): () => void {
 }
 
 function coreStopOptions(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   threadId: string,
   options: {
     returnedToUserIds?: readonly string[] | undefined;
@@ -253,7 +249,7 @@ function coreStopOptions(
 }
 
 async function finishCoreStop(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   threadId: string,
   { returned }: StoppedTurns,
   owed: CoreStopRecord | undefined,

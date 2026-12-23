@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { Event } from "@sentry/junior-plugin-api";
 import { isFeedbackEvent } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -7,10 +9,9 @@ import { resolveEventAuthor } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
 
 export async function resolveAdmittedAuthor(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackWorkspace" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   event: Event,
 ): Promise<AuthorTrust | undefined> {
   const author = await resolveEventAuthor(app, event, event.author);

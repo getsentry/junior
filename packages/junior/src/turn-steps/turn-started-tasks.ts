@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
 import { logException } from "@/chat/logging";
 import {
   processPluginTask,
@@ -10,7 +10,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { readsFirstTurnInputs } from "./requester";
 
 export async function runTurnStartedTasks(
-  app: AppContext,
+  app: EngineAppContext,
   ctx: Pick<EngineContext, "executor">,
   turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: readonly unknown[],

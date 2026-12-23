@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { automationTaskText } from "@/db/automation-task";
 import { slackMention } from "@/chat/slack-format/mention";
 import { createHash } from "node:crypto";
@@ -83,20 +88,12 @@ function eventInput(
 }
 
 export async function ingestEventAutomations(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   input: unknown,
   options: {
     admit?: () => Promise<boolean>;

@@ -1,5 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
   createWebSource,
@@ -156,7 +158,8 @@ function eventPartition(
 }
 
 async function eventFacts(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   message: InboundMessage,
   { threadStore }: IngressDeps,
 ): Promise<InputFacts> {
@@ -210,7 +213,7 @@ async function eventFacts(
 }
 
 async function dispatchFacts(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   message: InboundMessage,
   { threadStore }: IngressDeps,
 ): Promise<InputFacts> {
@@ -254,7 +257,7 @@ async function dispatchFacts(
 }
 
 async function parentMessageFacts(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   message: InboundMessage,
 ): Promise<InputFacts> {
   const parentMessage = readParentMessage(message);
@@ -308,7 +311,9 @@ function parentMessagePartition({
 }
 
 async function inputFacts(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   message: InboundMessage,
   deps: IngressDeps,
 ): Promise<InputFacts> {
@@ -327,7 +332,7 @@ async function inputFacts(
 }
 
 async function coreInput(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<PluginsContext, "plugins">,
   message: InboundMessage,
   facts: InputFacts,
 ) {
@@ -415,10 +420,9 @@ async function coreInput(
   };
 }
 
-type AppendApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "sql" | "state" | "stores"
->;
+type AppendApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins">;
 
 export async function appendInput(
   app: AppendApp,
@@ -489,10 +493,9 @@ async function appendAcceptedInput(
 }
 
 export async function appendExclusiveCoreInboundMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   message: InboundMessage,
   deps: IngressDeps,
 ): Promise<AppendInboundMessageResult | { status: "active" }> {
@@ -541,7 +544,7 @@ export async function appendInputs(
 }
 
 export async function writeCoreParentMessage(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<PluginsContext, "plugins">,
   message: InboundMessage,
 ): Promise<void> {
   await writeSavedInput(
@@ -575,7 +578,7 @@ function mailboxSenderTurnId(message: InboundMessage): string {
 }
 
 async function agentInputFacts(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   message: InboundMessage,
   { childActor, senderTurnId }: AgentInputSender,
 ): Promise<InputFacts> {
@@ -611,7 +614,9 @@ async function agentInputFacts(
 }
 
 export async function writeCoreAgentInput(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
@@ -622,10 +627,9 @@ export async function writeCoreAgentInput(
 }
 
 export async function appendCoreAgentInput(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
@@ -640,7 +644,8 @@ export async function appendCoreAgentInput(
 }
 
 export async function wakeCoreInput(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   message: Pick<InboundMessage, "threadId" | "inboundMessageId">,
 ): Promise<void> {
   await wakeForInput(createEngineContext(app), {
@@ -650,10 +655,9 @@ export async function wakeCoreInput(
 }
 
 export function coreTurnInbox(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
 ): ChildTurnInbox {
   return {
     write: async (message) => await writeCoreParentMessage(app, message),

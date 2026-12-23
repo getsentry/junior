@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 import { discoverRunSkills } from "@/chat/agent/skills";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
@@ -11,7 +13,9 @@ const CAPABILITY_SECTIONS_TIMEOUT_MS = 15_000;
 
 export function capabilitySectionsFragment(
   app: StepToolPlans &
-    Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery" | "sql">,
+    Pick<BaseContext, "config" | "paths" | "sql"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
 ) {
   return fragment("capability-sections", {
     loader: loader(

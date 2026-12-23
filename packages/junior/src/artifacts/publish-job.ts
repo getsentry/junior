@@ -1,6 +1,6 @@
+import type { EngineAppContext } from "@/engine-app-context";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -72,7 +72,7 @@ export async function sendArtifactPublishJob(
 }
 
 export function createVercelArtifactPublishJobCallback(
-  app: AppContext,
+  app: EngineAppContext,
 ): (request: Request) => Promise<Response> {
   return queueCallback<ArtifactPublishJobMessage>(app, {
     maxDeliveries: MAX_DELIVERIES,
@@ -112,7 +112,7 @@ function failureMessage(botName: string, error: unknown): string {
 }
 
 export async function processArtifactPublishJob(
-  app: AppContext,
+  app: EngineAppContext,
   message: ArtifactPublishJobMessage,
   metadata: Pick<QueueMessageMetadata, "createdAt" | "deliveryCount">,
 ): Promise<void> {
@@ -159,7 +159,7 @@ export async function processArtifactPublishJob(
 }
 
 async function publishDraft(
-  app: AppContext,
+  app: EngineAppContext,
   request: ArtifactPublishRequest,
 ): Promise<void> {
   const config = artifactToolConfig(app);

@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
@@ -49,7 +53,7 @@ async function runWithTimeout<T>(
 }
 
 async function runPluginHeartbeats(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   limit?: number;
@@ -103,16 +107,10 @@ async function runPluginHeartbeats(args: {
 }
 
 export async function recoverPendingDispatchMailboxAppends(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     nowMs: number;
   },
@@ -156,7 +154,7 @@ export async function recoverPendingDispatchMailboxAppends(
 }
 
 export async function runHeartbeat(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   nowMs: number;

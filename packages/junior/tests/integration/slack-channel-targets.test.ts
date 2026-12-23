@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { AutomationToolContext } from "@/automations/tool-access";
@@ -196,7 +197,7 @@ describe("Slack channel targets", () => {
         hasParent: false,
         personInput: false,
       }).tools,
-    } as ToolRuntimeContext);
+    } as ToolRuntimeContext<AppContext>);
 
     await expect(
       tool.guardian?.({ automation_id: "a1" }),

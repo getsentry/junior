@@ -20,6 +20,7 @@ import { readWebPushConfig } from "@/chat/notifications/web-push";
 import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
+  type OperationServices,
   type SignedInOperation,
   readAnnotations,
   writeAnnotations,
@@ -135,7 +136,7 @@ export const saveApnsTokenOperation = defineOperation({
   input: apnsTokenBodySchema,
   output: notificationSettingsSchema,
   annotations: writeAnnotations,
-  run: async (viewer, token, { app }) => {
+  run: async (viewer, token, { app }: OperationServices<AppContext>) => {
     const { apns } = app;
     if (!apns) {
       throwApiError(503, "Apple push notifications are not configured.");
@@ -191,7 +192,7 @@ export const sendTestNotificationOperation = defineOperation({
   input: z.object({}),
   output: testNotificationResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: async (viewer, _input, { app }) => {
+  run: async (viewer, _input, { app }: OperationServices<AppContext>) => {
     const config = readPushConfig(app);
     if (!config) throwApiError(503, "Push notifications are not configured.");
     const result = await sendPushNotificationToUser({

@@ -1,7 +1,7 @@
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { TurnStepsContext } from "@/turn-steps/context";
+import type { TurnStepsContext } from "@/engine-app-context";
 import type { BaseContext } from "@/base-context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";

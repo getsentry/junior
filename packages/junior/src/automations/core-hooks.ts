@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { syncAutomationAlerts } from "@/automations/alert-items";
 import { recordDispatchOutcome } from "@/automations/dispatch-outcome";
 import { ingestEventAutomations } from "@/automations/events/ingest";
@@ -19,19 +24,14 @@ import { logException, logInfo } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 
 export type AutomationHooksApp = Pick<
-  AppContext,
-  | "catalog"
-  | "config"
-  | "coreRegistrations"
-  | "paths"
-  | "plugins"
-  | "queue"
-  | "skillDiscovery"
-  | "slackWorkspace"
-  | "sql"
-  | "state"
-  | "stores"
->;
+  BaseContext,
+  "config" | "paths" | "queue" | "sql" | "state"
+> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "catalog" | "plugins"> &
+  SkillsContext &
+  SlackWorkspaceContext &
+  CoreHooksContext;
 
 export function automationCoreHooks(
   app: AutomationHooksApp,

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
@@ -19,7 +20,7 @@ export function getMcpOAuthClientMetadataPath(provider: string): string {
 }
 
 function requirePluginWithMcp(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): PluginDefinition {
   const plugin = app.catalog.getDefinition(provider);
@@ -30,7 +31,8 @@ function requirePluginWithMcp(
 }
 
 export async function createMcpOAuthClientProvider(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   input: {
     provider: string;
     threadId?: string | undefined;
@@ -89,7 +91,8 @@ export async function createMcpOAuthClientProvider(
 }
 
 export async function finalizeMcpAuthorization(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   provider: string,
   authSessionId: string,
   authorizationCode: string,

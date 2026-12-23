@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import {
   getDispatchIdForThread,
   getDispatchInputMessageId,
@@ -31,15 +34,10 @@ import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { threadId: string; turnId: string };
-type SettleApp = Pick<
-  AppContext,
-  | "config"
-  | "coreRegistrations"
-  | "plugins"
-  | "slackWorkspace"
-  | "sql"
-  | "state"
->;
+type SettleApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<PluginsContext, "plugins"> &
+  SlackWorkspaceContext &
+  CoreHooksContext;
 
 export function automationTurnEndedConsumer(
   app: SettleApp,

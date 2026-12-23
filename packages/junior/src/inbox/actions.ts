@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ThreadsContext } from "@/threads/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { User } from "@sentry/junior-plugin-api";
 import { logWarn } from "@/chat/logging";
 import type {
@@ -46,7 +50,7 @@ import { inboxItemQuestion } from "@/questions/request";
 export type InboxItemAction = "take" | "submit" | "dismiss" | "done";
 
 export async function readInboxItemForUser(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
 ): Promise<InboxItem> {
@@ -113,21 +117,12 @@ function submittedAnswer(
 }
 
 export async function actOnInboxItem(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   args: {
     action: InboxItemAction;
     answer?: UserInputAnswer;
@@ -287,7 +282,7 @@ export async function actOnInboxItem(
 }
 
 async function leavePluginItemOnDismiss(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -328,7 +323,7 @@ async function notifyItemHandled(
 }
 
 async function closeSubjectItem(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -383,10 +378,9 @@ function messageAnswer(
 }
 
 export async function closeInboxItemsAnsweredByReply(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     canAnswer?: () => Promise<boolean>;
     threadId: string;

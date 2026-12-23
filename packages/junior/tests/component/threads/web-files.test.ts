@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
@@ -42,7 +43,7 @@ async function webFiles() {
     ["/tmp/mobile.png", Buffer.from("mobile image")],
   ]);
   const storage = createMemoryAttachmentStorage();
-  const context: ToolRuntimeContext = {
+  const context: ToolRuntimeContext<AppContext> = {
     app: testApp(),
     turnTools: rootTurnTools,
     threadId,

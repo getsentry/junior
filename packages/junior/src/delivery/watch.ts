@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { deliverAgentUpdate } from "@/threads/actions/agent-update-delivery";
@@ -12,10 +14,9 @@ import { readAgentUpdate } from "@/turn-steps/agent-update";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 export async function deliverToWatch(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   row: {
     rowId: string;
@@ -101,7 +102,7 @@ export async function deliverToWatch(
 }
 
 async function turnSiblings(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   row: { rowId: string; threadId: string; eventSeq: number },
   watch: Watch,

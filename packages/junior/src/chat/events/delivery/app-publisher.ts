@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { Event, PublishResult } from "@sentry/junior-plugin-api";
 import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
@@ -20,17 +24,11 @@ export type EventAppPublisher = {
   publish(event: Event): Promise<PublishResult>;
 };
 
-type PublisherApp = Pick<
-  AppContext,
-  | "config"
-  | "coreRegistrations"
-  | "plugins"
-  | "queue"
-  | "slackWorkspace"
-  | "sql"
-  | "state"
-  | "stores"
->;
+type PublisherApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins"> &
+  SlackWorkspaceContext &
+  CoreHooksContext;
 
 function watchConsumer(app: PublisherApp): EventConsumer {
   return {

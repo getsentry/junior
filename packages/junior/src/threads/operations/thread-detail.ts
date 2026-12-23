@@ -1,10 +1,14 @@
+import type { BaseContext } from "@/base-context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { mapBounded } from "@/fan-out";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
 import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Thread } from "@/threads/store";
 import type { SpaceRef } from "@/threads/sql/thread-space";
-import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
 import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
@@ -48,7 +52,7 @@ import { readThreadAuthors } from "@/threads/participants";
 import { readThreadTreeStates } from "@/threads/tree-state";
 
 function projectThreadDetail(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     access?: ThreadAccess | undefined;
     appendCursor?: string;
@@ -153,7 +157,7 @@ function projectThreadDetail(
 }
 
 async function readThreadSource(
-  app: Pick<AppContext, "coreRegistrations">,
+  app: CoreHooksContext,
   input: { threadId: string; viewer: User | undefined },
 ): Promise<ThreadSourceTask | undefined> {
   const sources = await mapBounded(
@@ -164,18 +168,11 @@ async function readThreadSource(
 }
 
 async function readThreadDetailFromSql(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+    ObjectCardsContext &
+    CoreHooksContext,
   threadId: string,
   options: {
     after?: string | undefined;
@@ -401,18 +398,11 @@ async function readThreadDetailFromSql(
 const DETAIL_LATEST_TURNS = 3;
 
 export async function readThreadDetail(
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+    ObjectCardsContext &
+    CoreHooksContext,
   threadId: string,
   options: {
     after?: string | undefined;

@@ -1,3 +1,6 @@
+import type { NotificationsContext } from "@/chat/notifications/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import type {
   PluginRunContext,
@@ -8,7 +11,6 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import type { AppContext } from "@/app/context-types";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import {
   pushNewAutomationAlerts,
@@ -107,10 +109,11 @@ function skip(reason: SkipReason): void {
 }
 
 async function notifyReply(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "state" | "stores"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -199,16 +202,11 @@ async function notifyReply(
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 export function notificationsRegistration(
-  app: Pick<
-    AppContext,
-    | "apns"
-    | "config"
-    | "plugins"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
 ): CoreRegistration {
   const hasPush = readPushConfig(app) !== undefined;
   return {

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
 import type {
   PluginTaskQueueMessage,
   SendPluginTask,
@@ -35,7 +35,6 @@ import { readTurnThread } from "./turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
 type SaveSlackUserNames = (
-  app: AppContext,
   teamId: string,
   userIds: readonly string[],
 ) => Promise<void>;
@@ -46,7 +45,7 @@ type TurnEndDeps = {
 };
 
 export function turnEndTasksConsumer(
-  app: AppContext,
+  app: EngineAppContext,
   engineCtx: HostEngineContext,
   deps: TurnEndDeps,
 ): QueueConsumer {
@@ -58,7 +57,7 @@ export function turnEndTasksConsumer(
 }
 
 async function runCoreTurnEndTasks(
-  app: AppContext,
+  app: EngineAppContext,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
   deps: TurnEndDeps,
@@ -87,7 +86,7 @@ async function runCoreTurnEndTasks(
 }
 
 async function runEndedTurnTasks(
-  app: AppContext,
+  app: EngineAppContext,
   ctx: Pick<EngineContext, "executor">,
   turn: TurnRecord,
   deps: TurnEndDeps,
@@ -114,7 +113,7 @@ async function runEndedTurnTasks(
 }
 
 async function saveMentionedNames(
-  app: AppContext,
+  app: EngineAppContext,
   threadId: string,
   thread: ReturnType<typeof coerceThreadState>,
   { saveSlackUserNames }: TurnEndDeps,
@@ -126,11 +125,11 @@ async function saveMentionedNames(
   const teamId = (await loadThreadSlackTenantIds(app.sql, [threadId])).get(
     threadId,
   );
-  if (teamId) await saveSlackUserNames(app, teamId, userIds);
+  if (teamId) await saveSlackUserNames(teamId, userIds);
 }
 
 async function runTask(
-  app: AppContext,
+  app: EngineAppContext,
   message: PluginTaskQueueMessage,
   threadId: string,
   turnId: string,
@@ -148,7 +147,7 @@ async function runTask(
 }
 
 async function runTurnEndTasks(args: {
-  app: AppContext;
+  app: EngineAppContext;
   behavior: Pick<TurnBehavior, "threadMetadata" | "sessionTasks">;
   completed: boolean;
   threadId: string;

@@ -1,3 +1,5 @@
+import type { EngineAppContext } from "@/engine-app-context";
+import type { NotificationsContext } from "@/chat/notifications/context";
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { BaseContext } from "@/base-context";
@@ -7,6 +9,7 @@ import {
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
+  type OperationServices,
 } from "@/operations/operation";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
@@ -96,7 +99,11 @@ export const startLiveActivityOperation = defineOperation({
   input: apnsTokenSchema.extend(threadIdInput),
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
-  run: async (viewer, { threadId, ...activity }, { app }) => {
+  run: async (
+    viewer,
+    { threadId, ...activity },
+    { app }: OperationServices<EngineAppContext & NotificationsContext>,
+  ) => {
     if (!app.apns) {
       throwApiError(503, "Apple push notifications are not configured.");
     }
@@ -142,7 +149,11 @@ export const setThreadLiveActivityOperation = defineOperation({
   input: z.object({ ...threadIdInput, enabled: z.boolean() }),
   output: threadLiveActivitySchema,
   annotations: writeAnnotations,
-  run: async (viewer, { threadId, enabled }, { app }) => {
+  run: async (
+    viewer,
+    { threadId, enabled },
+    { app }: OperationServices<EngineAppContext & NotificationsContext>,
+  ) => {
     await requireThread(app, viewer, threadId);
     await setFollow(app.sql.db(), viewer.id, { threadId }, enabled, Date.now());
     const result = await readThreadLiveActivity(app, viewer, threadId);

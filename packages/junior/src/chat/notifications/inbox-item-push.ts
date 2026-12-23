@@ -1,5 +1,5 @@
+import type { NotificationsContext } from "@/chat/notifications/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { AppContext } from "@/app/context-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { and, eq, gte, notExists, or } from "drizzle-orm";
@@ -254,10 +254,10 @@ function pushesToAssignees(item: InboxItem) {
 }
 
 export async function syncInboxItemPush(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   itemId: string,
   options: { item?: InboxItem | undefined; slackWaited?: boolean } = {},
 ): Promise<void> {
@@ -326,10 +326,10 @@ function wakePushUrl(
 }
 
 export async function pushInboxSnoozeWakes(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
   await reloadWidgets(
@@ -375,10 +375,10 @@ export async function pushInboxSnoozeWakes(
 }
 
 export async function pushThreadInboxItemsNow(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   rootThreadId: string,
 ): Promise<void> {
   if (!readPushConfig(app)) return;
@@ -415,10 +415,10 @@ export async function pushThreadInboxItemsNow(
 }
 
 export async function pushNewAutomationAlerts(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   nowMs: number,
 ): Promise<void> {
   if (!readPushConfig(app)) return;
@@ -494,10 +494,10 @@ async function pushAfterSlackCard(
 }
 
 export async function runInboxItemPushTimers(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackWorkspace" | "state"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

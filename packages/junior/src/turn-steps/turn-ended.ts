@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnEndedWork } from "@/core/turn/ended";
@@ -27,16 +30,10 @@ const TURN_ENDED_MAX_ATTEMPTS =
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(

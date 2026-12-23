@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { FileUpload } from "chat";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
@@ -77,8 +81,8 @@ export interface ToolHooks {
     | undefined;
 }
 
-interface BaseToolRuntimeContext {
-  app: AppContext;
+interface BaseToolRuntimeContext<TApp> {
+  app: TApp;
   attachmentStorage?: AttachmentStorage | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
@@ -123,32 +127,38 @@ interface BaseToolRuntimeContext {
   supportsImageInput?: () => boolean;
 }
 
-interface SlackToolRuntimeContext extends BaseToolRuntimeContext {
+interface SlackToolRuntimeContext<
+  TApp = EngineAppContext,
+> extends BaseToolRuntimeContext<TApp> {
   destination: SlackDestination;
   actor?: SlackActor | undefined;
   source: SlackSource;
   slackActionToken?: SlackActionToken | undefined;
 }
 
-interface LocalToolRuntimeContext extends BaseToolRuntimeContext {
+interface LocalToolRuntimeContext<
+  TApp = EngineAppContext,
+> extends BaseToolRuntimeContext<TApp> {
   destination: LocalDestination;
   actor?: LocalActor | undefined;
   source: LocalSource;
   slackActionToken?: never | undefined;
 }
 
-interface WebToolRuntimeContext extends BaseToolRuntimeContext {
+interface WebToolRuntimeContext<
+  TApp = EngineAppContext,
+> extends BaseToolRuntimeContext<TApp> {
   destination: Destination;
   actor?: WebActor | undefined;
   source: WebSource;
   slackActionToken?: never | undefined;
 }
 
-export type ToolRuntimeContext =
-  | LocalToolRuntimeContext
-  | SlackToolRuntimeContext
-  | WebToolRuntimeContext
-  | (BaseToolRuntimeContext & {
+export type ToolRuntimeContext<TApp = EngineAppContext> =
+  | LocalToolRuntimeContext<TApp>
+  | SlackToolRuntimeContext<TApp>
+  | WebToolRuntimeContext<TApp>
+  | (BaseToolRuntimeContext<TApp> & {
       destination: Destination;
       actor?: Actor | undefined;
       source:
@@ -183,6 +193,9 @@ export interface ToolDefinitionsKey {
 }
 
 export type ListToolDefinitions = (
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   key: ToolDefinitionsKey,
 ) => ToolRegistry;

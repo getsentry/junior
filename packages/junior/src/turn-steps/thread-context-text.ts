@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { isHeldInputMessage } from "@/threads/held-input";
 import {
   loadSlackFiles,
@@ -189,7 +190,7 @@ export function buildThreadContext(
 }
 
 export async function buildTurnThreadContext(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: {
     assistantName: string;
     canViewImages: boolean;

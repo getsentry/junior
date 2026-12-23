@@ -1,6 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
 import { canMoveToSpace } from "@/threads/kind-behavior";
-import type { AppContext } from "@/app/context-types";
 import { getSpaceRoot } from "@/threads/sql/spaces";
 import { setThreadSpace } from "@/threads/sql/thread-space";
 import { readSpace } from "@/threads/sql/spaces";
@@ -11,7 +13,9 @@ import { requireSpaceForWork } from "@/threads/space";
 import { mapBounded } from "@/fan-out";
 
 export async function setThreadSpaceForViewer(
-  app: Pick<AppContext, "coreRegistrations" | "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    CoreHooksContext,
   viewer: User,
   threadId: string,
   body: { spaceId: string | null },

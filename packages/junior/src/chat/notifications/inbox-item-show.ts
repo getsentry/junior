@@ -1,20 +1,19 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { NotificationsContext } from "@/chat/notifications/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ThreadsContext } from "@/threads/context";
 import { getInboxItem, type InboxItem } from "@/inbox-items/store";
 import { endDismissedQuestionLiveActivities } from "@/chat/notifications/live-activities/push";
 import { syncInboxItemPush } from "./inbox-item-push";
 import { reloadWidgets } from "./widget-push";
 
 export async function showInboxItemOnDevices(
-  app: Pick<
-    AppContext,
-    | "apns"
-    | "config"
-    | "plugins"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
   itemId: string,
   item: InboxItem | undefined,
 ): Promise<void> {

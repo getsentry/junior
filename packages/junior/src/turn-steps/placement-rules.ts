@@ -1,5 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
 import { runTurnHooks } from "./turn-hooks";
@@ -130,10 +132,9 @@ export function decidePlacement({
 }
 
 export function createTurnPlacementRules(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "coreRegistrations" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    CoreHooksContext,
 ): PlacementRules {
   return {
     async decide(threadId, inputs, context) {

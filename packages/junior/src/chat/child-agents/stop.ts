@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { and, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { StateAdapter } from "chat";
 import { stopThreadTree } from "@/threads/actions/session-stop";
@@ -15,20 +20,12 @@ import { recordStoppedChildAgentEnded } from "./markers";
 import { getChildAgentLockName } from "./ids";
 
 export async function stopChildAgent(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   args: {
     childThreadId: string;
     parentThreadId: string;
@@ -56,20 +53,12 @@ export async function stopChildAgent(
 }
 
 export async function stopChildAgentsOf(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
   state?: StateAdapter,
 ): Promise<void> {
@@ -92,20 +81,12 @@ export async function stopChildAgentsOf(
 }
 
 export async function stopChildAgentsBelow(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
   options: {
     nowMs: number;
@@ -127,7 +108,7 @@ export async function stopChildAgentsBelow(
 }
 
 async function dropUnreadLoopReplies(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">,
   mailboxIds: readonly string[],
   stoppedIds: readonly string[],
 ): Promise<void> {
@@ -138,7 +119,8 @@ async function dropUnreadLoopReplies(
 }
 
 export async function dropOwnUnreadLoopReplies(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<void> {
   const parents = await app.sql
@@ -154,20 +136,12 @@ export async function dropOwnUnreadLoopReplies(
 }
 
 async function finishStoppedTree(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadIdsToStop: string[],
   options: Omit<Parameters<typeof stopThreadTree>[2], "onStopSaved">,
 ): Promise<void> {
@@ -181,7 +155,8 @@ async function finishStoppedTree(
 }
 
 export async function cancelWaitingParentMessages(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   threadId: string,
   options: { nowMs?: number | undefined; state?: StateAdapter | undefined },
 ): Promise<void> {
@@ -189,10 +164,9 @@ export async function cancelWaitingParentMessages(
 }
 
 export async function reportPersonStopToParent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   options: { stoppedAtMs: number },
 ): Promise<void> {
@@ -224,7 +198,7 @@ export async function reportPersonStopToParent(
 }
 
 async function lockAgentThreadTree(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<string[]> {
   const executor = app.sql;
@@ -258,7 +232,7 @@ async function lockAgentThreadTree(
 }
 
 async function withChildAgentsCreatedAfter(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   threadIds: readonly string[],
   createdAfterMs: number,
@@ -295,7 +269,7 @@ async function withChildAgentsCreatedAfter(
 }
 
 async function lockOwnedChildAgentTree(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     childThreadId: string;
     parentThreadId: string;
@@ -316,7 +290,7 @@ async function lockOwnedChildAgentTree(
 }
 
 async function lockChildAgentTree(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   options: { createdAfterMs?: number } = {},
 ): Promise<string[]> {

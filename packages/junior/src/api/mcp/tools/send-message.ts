@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
@@ -22,7 +23,7 @@ import { isThreadParticipant } from "@/threads/access";
 
 export function registerSendMessageTool(
   server: McpServer,
-  { app, attachmentStorage, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "sendMessage",

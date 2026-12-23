@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
@@ -70,7 +72,9 @@ export interface McpAuthOrchestration {
 }
 
 export function createMcpAuthOrchestration(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog">,
   input: McpAuthOrchestrationInput,
 ): McpAuthOrchestration {
   const pendingPauses = new Map<string, McpSignInPause>();

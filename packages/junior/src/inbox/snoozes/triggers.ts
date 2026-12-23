@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import {
   eventMatches,
@@ -31,7 +31,7 @@ type SnoozeEvent = Pick<Event, "eventType" | "namespace"> & {
 };
 
 async function closeResolvedSubjects(
-  app: Pick<AppContext, "coreRegistrations" | "sql">,
+  app: Pick<BaseContext, "sql"> & CoreHooksContext,
   resolved: readonly { inboxItemId: string; userId: string }[],
   nowMs: number,
 ): Promise<Set<string>> {
@@ -67,7 +67,7 @@ async function closeResolvedSubjects(
 }
 
 async function fireTriggers(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
@@ -124,7 +124,7 @@ async function fireTriggers(
 }
 
 export async function fireInboxSnoozeTriggers(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
@@ -195,7 +195,7 @@ export async function scheduleInboxSnoozeTimer(
 }
 
 export async function runInboxSnoozeTimers(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   nowMs: number,
 ): Promise<number> {
   const state = app.state;

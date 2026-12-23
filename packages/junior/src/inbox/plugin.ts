@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ThreadsContext } from "@/threads/context";
 import { hasAssigneeRoles } from "@/inbox-items/access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
@@ -31,7 +33,7 @@ import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
 import { subjectKindActions, subjectKindLabel } from "@/inbox-items/subjects";
 
 async function assigneeUsers(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
   threadId: string,
@@ -68,7 +70,7 @@ function sameContent(item: InboxItem, content: InboxItemContent): boolean {
 const NOBODY_LEFT_REASON = "Nobody on the item has an ask now.";
 
 export function legacyChoiceAction(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: InboxItem,
 ): string | undefined {
   const label = item.answer?.values["choice"]?.[0];
@@ -171,10 +173,9 @@ export async function closePluginInboxItem(
 }
 
 export function createPluginInboxItems(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     threadId: string;
     plugin: string;

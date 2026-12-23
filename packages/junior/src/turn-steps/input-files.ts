@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/engine-app-context";
 import {
   attachmentContentParts,
   type UserContentPart,
@@ -39,7 +39,7 @@ export type StepInputs = {
 
 export function stepInputsLoader(
   deps: Pick<EngineContext, "executor"> & {
-    app: AppContext;
+    app: EngineAppContext;
     attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Loader<StepInputs> {

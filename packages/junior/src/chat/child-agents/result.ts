@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -129,7 +131,7 @@ function renderMessageInput(
 }
 
 async function listWatchLabels(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
 ): Promise<string[]> {
   const watches = await listWatches(app, { threadId });
@@ -204,7 +206,8 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
@@ -257,10 +260,9 @@ async function buildStarterUpdate(
 }
 
 export async function enqueueStarterUpdate(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: StarterUpdate,
 ): Promise<void> {
   const { message } = await buildStarterUpdate(app, args);
@@ -268,7 +270,8 @@ export async function enqueueStarterUpdate(
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
   const senderId = args.sender.childThreadId;

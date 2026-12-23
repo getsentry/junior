@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { mapBounded } from "@/fan-out";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
@@ -42,7 +43,7 @@ function isConnectable(plugin: PluginDefinition): boolean {
 }
 
 async function hasMcpAccount(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   userId: string,
   plugin: PluginDefinition,
 ): Promise<boolean> {
@@ -54,7 +55,8 @@ async function hasMcpAccount(
 }
 
 export async function listConnections(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   userId: string,
   userTokenStore: UserTokenStore,
 ): Promise<Connection[]> {
@@ -84,7 +86,7 @@ export async function listConnections(
 }
 
 export function isConnectableProvider(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): boolean {
   const plugin = app.catalog.getDefinition(provider);
@@ -92,7 +94,8 @@ export function isConnectableProvider(
 }
 
 export async function startConnection(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   provider: string,
   actor: WebActor,
 ): Promise<
@@ -122,7 +125,7 @@ export async function startConnection(
 }
 
 export async function disconnectConnection(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
   userTokenStore: UserTokenStore,

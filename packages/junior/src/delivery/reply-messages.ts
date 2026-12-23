@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
@@ -264,7 +265,7 @@ function replyMessageId(turnId: string, eventSeq: number): string {
 }
 
 export async function loadReplyAgentMessage(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   threadId: string,
   messageId: string,
 ): Promise<ThreadEvent | undefined> {
@@ -285,7 +286,7 @@ export async function loadReplyAgentMessage(
 }
 
 async function legacyLoadReplyAgentMessage(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   threadId: string,
   messageId: string,
 ): Promise<ThreadEvent | undefined> {
@@ -296,7 +297,7 @@ async function legacyLoadReplyAgentMessage(
 }
 
 async function loadTurnAgentMessage(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   threadId: string,
   turnId: string,
   seq: number,

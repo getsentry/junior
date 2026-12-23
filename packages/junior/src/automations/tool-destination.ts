@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import {
   parseSlackTeamId,
@@ -31,7 +33,7 @@ interface ToolDestination {
 }
 
 async function requireDestinationTeamId(
-  app: Pick<AppContext, "config" | "slackWorkspace">,
+  app: Pick<BaseContext, "config"> & SlackWorkspaceContext,
   context: Pick<AutomationToolContext, "destination">,
   caller: Pick<AutomationToolCaller, "viewer">,
 ): Promise<SlackTeamId> {
@@ -63,7 +65,9 @@ async function requireDestinationTeamId(
 }
 
 export async function resolveToolDestination(
-  app: Pick<AppContext, "config" | "slackWorkspace" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    SlackWorkspaceContext,
   context: Pick<AutomationToolContext, "destination" | "visibility">,
   caller: Pick<AutomationToolCaller, "viewer">,
   value: z.output<typeof automationDestinationParam>,
@@ -115,7 +119,10 @@ export async function resolveToolDestination(
 }
 
 export async function automationDeliveryTarget(
-  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   value: z.output<typeof automationDestinationParam>,
 ): Promise<NonNullable<Action["target"]>> {
@@ -156,7 +163,10 @@ export async function storedAutomationDeliveryTarget(
 }
 
 async function namedChannelId(
-  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   value: string,
 ): Promise<SlackChannelId | undefined> {

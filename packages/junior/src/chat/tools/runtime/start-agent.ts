@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -121,17 +126,12 @@ export const startAgentToolDefinition = zodToolDefinition({
 });
 
 export function createStartAgentTool(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "threadLinkTypes"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    ObjectCardsContext &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },

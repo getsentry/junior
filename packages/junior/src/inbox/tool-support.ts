@@ -1,5 +1,6 @@
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { cutInboxItemTitle } from "@/inbox-items/subject-heads";
-import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { InboxItemDelivery } from "@/inbox/changes";
 import type { ShowInboxItem } from "@/inbox-items/deliveries";
@@ -65,7 +66,7 @@ export function ownerLinks(item: InboxItem | undefined): string[] {
 }
 
 export async function readableItem(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   id: string,
   scope: InboxItemAgentScope,
 ): Promise<InboxItem> {
@@ -78,7 +79,7 @@ export async function readableItem(
   return item;
 }
 
-export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
+export function itemResult(app: Pick<BaseContext, "config">, item: InboxItem) {
   const url = getDashboardInboxItemLink(app, item.id);
   return {
     id: item.id,

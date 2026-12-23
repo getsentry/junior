@@ -1,7 +1,7 @@
+import type { EngineAppContext } from "@/engine-app-context";
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
@@ -9,8 +9,8 @@ import type { WaitUntilFn } from "@/wait-until";
 import type { McpScope } from "./mcp-scopes";
 import type { Viewer } from "./viewer";
 
-export interface OperationServices {
-  app: AppContext;
+export interface OperationServices<TApp = EngineAppContext> {
+  app: TApp;
   attachmentStorage: AttachmentStorage;
   waitUntil: WaitUntilFn;
 }

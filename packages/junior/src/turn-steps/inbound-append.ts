@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ThreadStore } from "@/threads/store";
 import { hasInput } from "@/core/turn/inbox";
 import { createEngineContext } from "@/turn-steps/engine-context";
@@ -11,13 +13,13 @@ import type {
   InboundMessage,
 } from "@/turn-steps/inbound-message";
 
-type IngressApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "sql" | "state" | "stores"
->;
+type IngressApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins">;
 
 export async function isInboundMessageSaved(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     inboundMessageId: string;

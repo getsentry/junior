@@ -1,5 +1,5 @@
+import type { EngineAppContext } from "@/engine-app-context";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import type { AppContext } from "@/app/context-types";
 import {
   createCacheWarmingRecorder,
   type CacheWarmingRecorder,
@@ -29,7 +29,7 @@ export type TurnCacheWarming = {
 };
 
 export function cacheWarmingWake(
-  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  deps: Pick<EngineContext, "executor"> & { app: EngineAppContext },
   clientWith: ModelClientFactory,
   listToolDefinitions: ListToolDefinitions,
 ) {
@@ -88,7 +88,7 @@ export function cacheWarmingWake(
 }
 
 async function startRecorder(
-  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  deps: Pick<EngineContext, "executor"> & { app: EngineAppContext },
   turn: ClaimedTurn,
   listToolDefinitions: ListToolDefinitions,
 ): Promise<CacheWarmingRecorder> {

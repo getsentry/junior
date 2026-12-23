@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { JuniorApp } from "@/app";
@@ -51,7 +52,7 @@ function agentAutomationTools({ context: app }: JuniorApp): string[] {
         personInput: true,
       }).tools,
       workspace: {} as ToolRuntimeContext["workspace"],
-    } as ToolRuntimeContext,
+    } as ToolRuntimeContext<AppContext>,
     { toolState: createToolState() },
   );
   return Object.entries(tools)

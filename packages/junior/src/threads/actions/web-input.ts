@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
@@ -183,7 +185,7 @@ export function buildWebInboundMessage(args: {
 }
 
 export async function recordWebThreadActivity(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     actor: WebActor;
     threadId: string;
@@ -244,10 +246,9 @@ export async function recordWebThreadActivity(
 }
 
 export async function createAndEnqueueThread(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: CreateThreadInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted> {
@@ -278,26 +279,23 @@ export async function createAndEnqueueThread(
 }
 
 export function appendAndEnqueueWebMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive: true },
 ): Promise<WebMessageResult>;
 export function appendAndEnqueueWebMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: AppendWebMessageInput,
   options: EnqueueOptions,
 ): Promise<WebMessageAccepted>;
 export async function appendAndEnqueueWebMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {

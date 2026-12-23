@@ -1,5 +1,5 @@
 import { saveSlackTimezone, upsertIdentity } from "@/chat/identities/sql";
-import { createTools } from "@/app/tool-support/create-tools";
+import { createToolsFor } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { engineQueue } from "@/core/engine-context";
 import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
@@ -80,7 +80,7 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
   return createTurnTools(
     {
-      createTools,
+      createTools: createToolsFor(app),
       executor: appContext.sql,
       app,
       deliverSlackSignIn,

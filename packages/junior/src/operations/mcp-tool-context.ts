@@ -1,11 +1,10 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 
-export interface McpToolContext {
-  app: AppContext;
+export interface McpToolContext<TApp> {
+  app: TApp;
   attachmentStorage: AttachmentStorage;
   user: User;
 }

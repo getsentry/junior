@@ -1,5 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import { setThreadDeliveryForViewer } from "@/threads/actions/delivery";
 import { renameThread } from "@/threads/rename";
 import type {
@@ -9,10 +12,10 @@ import type {
 import { setThreadSpaceForViewer } from "@/threads/actions/space";
 
 export async function updateThread(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   viewer: User,
   threadId: string,
   body: UpdateThreadBody,

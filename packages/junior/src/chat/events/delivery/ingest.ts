@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import { logException } from "@/chat/logging";
@@ -23,10 +25,9 @@ import {
 import { slackMention } from "@/chat/slack-format/mention";
 
 export async function ingestEvent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: unknown,
   options: {
     author: AuthorTrust;
@@ -136,7 +137,7 @@ export async function ingestEvent(
 }
 
 async function childAgents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
 ): Promise<Set<string>> {

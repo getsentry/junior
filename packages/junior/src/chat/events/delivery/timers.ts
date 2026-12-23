@@ -1,13 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
 import { takeDueTimerWatches } from "@/chat/events/store";
 import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 
 export async function runTimerWatchHeartbeat(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     nowMs: number;
   },

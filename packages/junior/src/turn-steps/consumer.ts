@@ -1,9 +1,11 @@
+import type { EngineAppContext } from "@/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { stopChildAgentsOf } from "@/chat/child-agents/stop";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
-import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -55,7 +57,7 @@ const MAX_ATTEMPTS = 5;
 const MAX_MODEL_ATTEMPTS = 4;
 
 export function createGatewayModelClient(
-  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "config" | "state"> & GatewayProvidersContext,
   wrapSend: WrapModelSend,
 ): ModelClient {
   const send = wrapSend(tracedModelStreamFor(app));
@@ -88,7 +90,7 @@ export async function turnWakeConsumer(
     delivery,
     sendPluginTask,
   }: {
-    app: AppContext;
+    app: EngineAppContext;
     client: ModelClientFactory;
     bot: BotConfig;
     tools: TurnToolsBuilder;

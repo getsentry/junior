@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
@@ -37,10 +39,9 @@ import { deliverToWatch } from "@/delivery/watch";
 import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
-type DeliveryApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "sql" | "state" | "stores"
->;
+type DeliveryApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins">;
 
 export type Delivery = {
   send: (reply: {

@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
-import { createTools } from "@/app/tool-support/create-tools";
+import { createToolsFor } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";
@@ -46,7 +46,8 @@ export function mountCoreQueueRoutes(
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
   const turnEndTasks = turnEndTasksConsumer(context, engineCtx, {
-    saveSlackUserNames,
+    saveSlackUserNames: (teamId, userIds) =>
+      saveSlackUserNames(context, teamId, userIds),
     sendPluginTask: args.sendPluginTask,
   });
   const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
@@ -79,7 +80,7 @@ export function mountCoreQueueRoutes(
           {
             executor: engineCtx.executor,
             app: context,
-            createTools,
+            createTools: createToolsFor(context),
             attachmentStorage,
             sandboxTracePropagation: args.sandboxTracePropagation,
             deliverSlackSignIn,

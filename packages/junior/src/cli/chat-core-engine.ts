@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createTools } from "@/app/tool-support/create-tools";
+import { createToolsFor } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
@@ -180,7 +180,7 @@ export async function startCoreChatSession(
         {
           executor: engineCtx.executor,
           app,
-          createTools,
+          createTools: createToolsFor(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
           deliverSlackSignIn,
           localSignIn: {
@@ -202,7 +202,8 @@ export async function startCoreChatSession(
   );
   const settled = new Set<string>();
   const turnEndTasks = turnEndTasksConsumer(app, engineCtx, {
-    saveSlackUserNames,
+    saveSlackUserNames: (teamId, userIds) =>
+      saveSlackUserNames(app, teamId, userIds),
   });
   const markSettled = readTurnSettledMessages(engineCtx, async ({ turnId }) => {
     settled.add(turnId);

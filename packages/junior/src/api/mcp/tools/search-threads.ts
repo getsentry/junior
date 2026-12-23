@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { readThreadFeed } from "@/threads/list";
@@ -23,7 +24,7 @@ const searchRowSchema = mcpThreadSchema.extend({
 
 export function registerSearchThreadsTool(
   server: McpServer,
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<AppContext>,
 ): void {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const feedQuery = threadFeedQuerySchema.shape;

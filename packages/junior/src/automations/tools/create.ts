@@ -1,4 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import {
   taskOutcomeInputSchema,
@@ -53,21 +60,14 @@ function describeDelivery(input: {
 
 /** @runBuilt createAutomation */
 export function createAutomationTool(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "catalog"
-    | "config"
-    | "threadLinkTypes"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    ObjectCardsContext &
+    GatewayProvidersContext &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   context: AutomationToolContext,
   catalog: EventCatalog,
   skills: readonly SkillMetadata[] = [],

@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import {
   normalizeEventIdentifier,
   eventDataSchema,
@@ -163,17 +167,10 @@ export function createPluginEventPublisher(
 }
 
 export function getPluginRoutes(options: {
-  app: Pick<
-    AppContext,
-    | "pluginServices"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >;
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "plugins"> &
+    SlackWorkspaceContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
@@ -265,10 +262,9 @@ export function getPluginRoutes(options: {
 }
 
 export function getPluginApiRoutes(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
 ): PluginApiRouteRegistration[] {
   const routes: PluginApiRouteRegistration[] = [];
 
@@ -335,7 +331,8 @@ function trustedSlackFooterUrl(
 }
 
 export function getPluginSlackFooterLink(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
 ): SlackFooterLink | undefined {
   for (const plugin of app.plugins) {

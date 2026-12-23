@@ -1,6 +1,7 @@
+import type { NotificationsContext } from "@/chat/notifications/context";
+import type { ThreadsContext } from "@/threads/context";
 import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
@@ -29,7 +30,9 @@ import {
   type StoredLiveActivity,
 } from "@/chat/notifications/live-activities/store";
 
-export type PushApp = Pick<AppContext, "apns" | "sql" | "state" | "stores">;
+export type PushApp = NotificationsContext &
+  Pick<BaseContext, "sql" | "state"> &
+  Pick<ThreadsContext, "stores">;
 
 const START_TTL_MS = 30 * 60 * 1000;
 

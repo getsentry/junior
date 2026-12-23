@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createPluginEventPublisher } from "@/chat/plugin-hooks/routes";
 import { basePluginContext } from "@/chat/plugins/base-plugin-context";
@@ -10,18 +14,11 @@ import { createPluginInboxItems } from "./plugin";
 import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 
 export async function runPluginInboxItemAction(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "pluginServices"
-    | "queue"
-    | "slackWorkspace"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "pluginServices"> &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   args: {
     action: string;
     delivery: InboxItemDelivery;

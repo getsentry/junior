@@ -1,5 +1,5 @@
+import type { BaseContext } from "@/base-context";
 import { and, count, eq, inArray, isNull, or } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import type { LogAttributes } from "@/chat/log-context";
 import { logInfo, logWarn, summarizeMessageText } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -17,7 +17,7 @@ import { readTurnThread } from "./turn-behavior";
 const OPEN_TURN_STATES: TurnState[] = ["queued", "running", "waiting"];
 
 export function logTurnStarted(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   turn: Pick<ClaimedTurn, "stepSeq" | "attempts">,
   requester: SourcedTurnInput | undefined,
 ): void {
@@ -40,7 +40,7 @@ export function logTurnStarted(
 }
 
 export async function logTurnEnded(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   report: Pick<TurnEndReport, "outcome" | "threadId" | "turnId">,
   load: () => Promise<{ history: PiMessage[]; counts: LogAttributes }>,
 ): Promise<void> {

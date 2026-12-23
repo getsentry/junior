@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import {
   missingToolAnnotationKeys,
   type PluginSandbox,
@@ -94,7 +95,7 @@ function pluginToolDefinitions(
 }
 
 export function getStaticPluginToolDefinitions(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins"> & CoreHooksContext,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
   for (const plugin of getRegistrations(app)) {

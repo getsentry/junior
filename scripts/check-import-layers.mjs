@@ -83,6 +83,7 @@ const LAYERS = {
     "chat/tool-runtime",
     "chat/tools",
     "delivery",
+    "engine-app-context.ts",
     "operations/operation.ts",
     "threads/actions",
     "threads/operations",
@@ -135,10 +136,7 @@ const LAYERS = {
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
-// TODO: Remove when shared services, the engine, and features have a context type of their own.
-const APP_CONTEXT = "app/context-types.ts";
 const LAYERS_WITHOUT_LOOPS = [BASE, SHARED_SERVICES];
-const NEVER_IMPORTS_APP_CONTEXT = new Set(["chat/memory"]);
 
 const ENTRIES = Object.entries(LAYERS)
   .flatMap(([layer, entries]) => entries.map((entry) => ({ entry, layer })))
@@ -159,9 +157,6 @@ function breaksLayers(file, target) {
   const from = findLayer(file);
   const to = findLayer(target);
   if (!from || !to) return false;
-  if (target === APP_CONTEXT) {
-    return from.layer === BASE || NEVER_IMPORTS_APP_CONTEXT.has(from.entry);
-  }
   if (from.layer === FEATURES && to.layer === FEATURES) {
     return from.entry !== to.entry;
   }

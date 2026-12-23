@@ -1,6 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
-import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/operations/http";
 import type {
   SteerThreadPendingMessagesBody,
@@ -13,7 +14,8 @@ import { juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 export async function steerThreadPendingMessagesForViewer(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   viewer: User,
   threadId: string,
   body: SteerThreadPendingMessagesBody,

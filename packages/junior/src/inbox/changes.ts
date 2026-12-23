@@ -1,5 +1,7 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ShowInboxItem } from "@/inbox-items/deliveries";
-import type { AppContext } from "@/app/context-types";
 import { withSpan } from "@/chat/logging";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
 import type { InboxItem } from "@/inbox-items/store";
@@ -9,10 +11,9 @@ export interface InboxItemDelivery {
 }
 
 export async function deliverInboxItemChange(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     change?: InboxItemChange;
     delivery: InboxItemDelivery;

@@ -1,7 +1,12 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { stopThread } from "@/threads/actions/stop";
-import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import {
   threadAncestors,
@@ -28,7 +33,7 @@ type ArchiveResult =
   | { status: "restored" };
 
 export async function setThreadArchive(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: { applyToChildren: boolean; threadId: string } & (
     | { archived: true; lastSeenAt?: string }
     | { archived: false; userId: string }
@@ -125,20 +130,12 @@ export async function setThreadArchive(
 }
 
 export async function stopArchivedWork(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
 ): Promise<void> {
   const db = app.sql.db();
@@ -174,21 +171,12 @@ export async function stopArchivedWork(
   );
 }
 
-type ArchiveApp = Pick<
-  AppContext,
-  | "pluginServices"
-  | "attachmentStorage"
-  | "catalog"
-  | "config"
-  | "coreRegistrations"
-  | "threadTitles"
-  | "gatewayProviderCopies"
-  | "plugins"
-  | "queue"
-  | "sql"
-  | "state"
-  | "stores"
->;
+type ArchiveApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  ThreadsContext &
+  Pick<PluginsContext, "pluginServices" | "catalog" | "plugins"> &
+  Pick<AttachmentsContext, "attachmentStorage"> &
+  GatewayProvidersContext &
+  CoreHooksContext;
 
 async function archiveThread(
   app: ArchiveApp,

@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
@@ -11,7 +13,7 @@ import { updateEventKey, type UpdateKey } from "@/chat/events/agent-events";
 export type MatchedWatch = { eventType: string; watch: Watch };
 
 export async function findUpdateWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   threadId: string,
   nowMs: number,
   state: StateAdapter | undefined,
@@ -30,10 +32,9 @@ export async function findUpdateWatches(
 }
 
 export async function publishAgentUpdate(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   key: UpdateKey,
   options: {

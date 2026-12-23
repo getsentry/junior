@@ -117,7 +117,7 @@ function createContext(
     source?: SlackSource;
     teamId?: string;
   } = {},
-): AutomationToolContext & { runtime: ToolRuntimeContext } {
+): AutomationToolContext & { runtime: ToolRuntimeContext<AppContext> } {
   const {
     actor: actorOverride,
     channelId = "C123",
@@ -170,7 +170,7 @@ function createContext(
       ),
       ...(user ? { user } : undefined),
     }),
-  } as ToolRuntimeContext;
+  } as ToolRuntimeContext<AppContext>;
   return {
     ...automationToolContext(runtime),
     runtime,

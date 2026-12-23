@@ -30,7 +30,7 @@ export function context(
     : "private",
   threadTs?: string,
   workspaceTeamId = teamId,
-): ToolRuntimeContext {
+): ToolRuntimeContext<AppContext> {
   const destination = {
     platform: "slack" as const,
     teamId: workspaceTeamId,
@@ -67,7 +67,7 @@ export function context(
       hasParent: false,
       personInput: true,
     }).tools,
-  } as ToolRuntimeContext;
+  } as ToolRuntimeContext<AppContext>;
 }
 
 export async function execute<TInput>(
