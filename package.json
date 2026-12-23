@@ -101,7 +101,7 @@
     "squawk-cli": "2.72.0",
     "tsx": "^4.22.3",
     "typescript": "catalog:",
-    "yaml": "^2.9.0"
+    "yaml": "catalog:"
   },
   "engines": {
     "node": "24.x"

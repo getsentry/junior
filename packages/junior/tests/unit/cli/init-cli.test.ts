@@ -19,6 +19,21 @@ function readJsonFile<T>(filePath: string): T {
   return JSON.parse(fs.readFileSync(filePath, "utf8")) as T;
 }
 
+/** Replaces each `catalog:` reference with its version, as `pnpm pack` does. */
+function resolveCatalog(
+  dependencies: Record<string, string>,
+): Record<string, string> {
+  const { catalog } = parseYaml(
+    fs.readFileSync(path.join(repoRoot, "pnpm-workspace.yaml"), "utf8"),
+  ) as { catalog: Record<string, string> };
+  return Object.fromEntries(
+    Object.entries(dependencies).map(([name, range]) => [
+      name,
+      range === "catalog:" ? catalog[name]! : range,
+    ]),
+  );
+}
+
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempRoots.push(dir);
@@ -269,9 +284,9 @@ describe("init cli", () => {
         ([name]) => !name.startsWith("@sentry/junior"),
       ),
     );
-    expect(scaffoldNonPluginDeps).toEqual(exampleNonPluginDeps);
+    expect(scaffoldNonPluginDeps).toEqual(resolveCatalog(exampleNonPluginDeps));
     expect(scaffoldPackage.devDependencies).toEqual(
-      examplePackage.devDependencies,
+      resolveCatalog(examplePackage.devDependencies),
     );
     expect(scaffoldPackage.engines).toEqual(examplePackage.engines);
     const rootPackage = readJsonFile<{ packageManager: string }>(
