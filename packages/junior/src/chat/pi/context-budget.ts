@@ -5,6 +5,7 @@ const COMPACTION_TRIGGER_RATIO = 0.9;
 const CONTEXT_INPUT_LIMIT_RATIO = 0.95;
 const COMPACTION_TARGET_RATIO = 0.8;
 const BACKGROUND_COMPACTION_MARK_RATIO = 0.85;
+const IDLE_COMPACTION_MARK_RATIO = 0.5;
 const FALLBACK_CONTEXT_WINDOW_TOKENS = 400_000;
 
 export interface ModelContextBudget {
@@ -75,6 +76,14 @@ export function getAgentBackgroundCompactionMarkTokens(
         BACKGROUND_COMPACTION_MARK_RATIO,
     ),
   );
+}
+
+export function getAgentIdleCompactionMarkTokens(
+  modelId: string,
+  contextWindowTokens: number,
+): number {
+  const { contextWindow } = getModelContextBudget(modelId, contextWindowTokens);
+  return Math.max(1, Math.floor(contextWindow * IDLE_COMPACTION_MARK_RATIO));
 }
 
 export function getAgentContextInputLimitTokens(
