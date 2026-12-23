@@ -2,6 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client";
 import {
+  extractWWWAuthenticateParams,
   UnauthorizedError,
   type OAuthClientProvider,
 } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -72,6 +73,26 @@ type HostManagedSessionProvider = OAuthClientProvider & {
 export interface PluginMcpClientOptions {
   authProvider?: HostManagedSessionProvider;
   fetch?: typeof fetch;
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  return new URL(input instanceof Request ? input.url : input).href;
+}
+
+function withoutRefreshTokenOnStepUp(
+  provider: HostManagedSessionProvider,
+  isStepUp: () => boolean,
+): HostManagedSessionProvider {
+  const tokens = async () => {
+    const stored = await provider.tokens();
+    if (!stored || !isStepUp()) return stored;
+    const { refresh_token: _refreshToken, ...withoutRefreshToken } = stored;
+    return withoutRefreshToken;
+  };
+  return new Proxy(provider, {
+    get: (target, key: keyof HostManagedSessionProvider) =>
+      key === "tokens" ? tokens : target[key],
+  });
 }
 
 function isMissingSessionError(error: unknown): boolean {
@@ -244,19 +265,36 @@ export class PluginMcpClient {
     this.lastAttemptedTransportSessionId = sessionId;
     const loginProvider = this.options.authProvider;
     const mcpLoginOwner = loginProvider?.mcpLoginOwner?.bind(loginProvider);
-    const providerFetch = mcpLoginOwner
-      ? serializeMcpTokenRefresh(this.app, mcpLoginOwner, this.options.fetch)
-      : this.options.fetch;
-    const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
+    const providerFetch =
+      (mcpLoginOwner
+        ? serializeMcpTokenRefresh(this.app, mcpLoginOwner, this.options.fetch)
+        : this.options.fetch) ?? globalThis.fetch;
+    const serverUrl = new URL(mcp.url);
+    let stepUp = false;
+    const stepUpFetch: typeof fetch = async (input, init) => {
+      const response = await providerFetch(input, init);
+      if (requestUrl(input) === serverUrl.href) {
+        stepUp ||=
+          response.status === 403 &&
+          extractWWWAuthenticateParams(response).error === "insufficient_scope";
+      }
+      return response;
+    };
+    const transport = new StreamableHTTPClientTransport(serverUrl, {
       ...(headers ? { requestInit: { headers } } : undefined),
-      fetch: fetchWithBoundedOAuthErrorBodies(providerFetch, (status) => {
+      fetch: fetchWithBoundedOAuthErrorBodies(stepUpFetch, (status) => {
         const store = this.providerStatusStore.getStore();
         if (store) {
           store.status = status;
         }
       }),
-      ...(this.options.authProvider
-        ? { authProvider: this.options.authProvider }
+      ...(loginProvider
+        ? {
+            authProvider: withoutRefreshTokenOnStepUp(
+              loginProvider,
+              () => stepUp,
+            ),
+          }
         : undefined),
       ...(sessionId ? { sessionId } : undefined),
     });
