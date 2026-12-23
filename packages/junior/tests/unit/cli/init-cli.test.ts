@@ -19,7 +19,6 @@ function readJsonFile<T>(filePath: string): T {
   return JSON.parse(fs.readFileSync(filePath, "utf8")) as T;
 }
 
-/** Replaces each `catalog:` reference with its version, as `pnpm pack` does. */
 function resolveCatalog(
   dependencies: Record<string, string>,
 ): Record<string, string> {
