@@ -5,7 +5,6 @@ import { ProviderError } from "@/chat/services/provider-error";
 import {
   listCatalogTools,
   searchCatalogTools,
-  summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
@@ -19,7 +18,7 @@ const CHOICE_INSTRUCTIONS =
 const SOURCE_PREFERENCE =
   "When the query names a product or provider, prefer the tools from that source.";
 
-type DecisionOutcome = "picked" | "none" | "fallback";
+type DecisionOutcome = "picked" | "none" | "keyword_lead" | "fallback";
 
 export interface CatalogToolMatches {
   matches: string[];
@@ -37,7 +36,7 @@ interface CatalogToolQuery {
 
 function toolCriterion(name: string, definition: AnyToolDefinition): string {
   const source = definition.source ? ` (source: ${definition.source.id})` : "";
-  return `${name}${source}: ${summarizeModelVisibleDescription(definition.description)}`;
+  return `${name}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`;
 }
 
 async function decideTools(
@@ -74,6 +73,10 @@ async function decideTools(
       metadata: { modelId },
     });
     const { choice, probabilities } = answers.tool;
+    setSpanAttributes({
+      "app.tool_search.rerank.choice_probability": probabilities?.[choice],
+      "app.tool_search.rerank.none_probability": probabilities?.[NONE_OPTION],
+    });
     if (choice === NONE_OPTION) return [];
     const probabilityOf = (option: string) => probabilities?.[option] ?? 0;
     const others = [...options.keys()]
@@ -104,7 +107,7 @@ export async function findCatalogTools(
   app: Pick<AppContext, "config" | "stores">,
   args: CatalogToolQuery,
 ): Promise<CatalogToolMatches> {
-  const { matches, ranked, exactToolName } = searchCatalogTools(
+  const { matches, ranked, clearLead, exactToolName } = searchCatalogTools(
     args.tools,
     args.query,
     args.source,
@@ -118,12 +121,20 @@ export async function findCatalogTools(
   if (candidates.length === 0) return { matches: [] };
   const startedAt = Date.now();
   const picked = await decideTools(app, args, candidates);
-  const decision =
-    picked === undefined ? "fallback" : picked.length > 0 ? "picked" : "none";
+  const [decision, found]: [DecisionOutcome, string[]] =
+    picked === undefined
+      ? ["fallback", matches]
+      : picked.length > 0
+        ? ["picked", picked]
+        : clearLead !== undefined
+          ? ["keyword_lead", [clearLead]]
+          : ["none", []];
   setSpanAttributes({
+    "app.tool_search.keyword.first_tool_name": ranked[0],
+    "app.tool_search.keyword.clear": clearLead !== undefined,
     "app.tool_search.rerank.candidate.count": candidates.length,
     "app.tool_search.rerank.outcome": decision,
     "app.tool_search.rerank_ms": Date.now() - startedAt,
   });
-  return { matches: picked ?? matches, decision };
+  return { matches: found, decision };
 }

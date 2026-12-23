@@ -82,7 +82,7 @@ When the app root contains `skill-findability.json`, the command also checks tha
 }
 ```
 
-For each request, the command searches the deployment's skills, catalog tools, and MCP providers by keyword, with the search that `searchTools` uses when its decision model call fails. It fails when the skill is not in the top 3 results. It also fails when a listed skill does not exist or the model cannot load it. Without the file, the check does not run.
+For each request, the command searches the deployment's skills, catalog tools, and MCP providers with the keyword search that `searchTools` falls back to. It fails when the skill is not in the top 3 results. It also fails when a listed skill does not exist or the model cannot load it. Without the file, the check does not run.
 
 The check builds the tools from the plugins in `plugins.ts`, so the app config must load: set `JUNIOR_ENCRYPTION_KEYS` and `DATABASE_URL`. The check opens no database connection and decrypts nothing, so a test key and a placeholder URL such as `postgresql://ci:ci@localhost/ci` work in CI. Tools whose plugins need credentials that are not set are not in the search. The check is deterministic and calls no model.
 

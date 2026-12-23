@@ -18,6 +18,8 @@ const SYNONYM_WEIGHT = 0.6;
 
 const NAME_MATCH_BOOST = 1;
 
+const CLEAR_LEAD_RATIO = 0.7;
+
 const SEARCH_SYNONYM_GROUPS = [
   ["get", "fetch", "read", "view", "show", "retrieve", "look"],
   ["update", "edit", "change", "modify", "set", "rename"],
@@ -448,6 +450,7 @@ function namesActionAndObject(
 export interface CatalogSearch {
   matches: string[];
   ranked: string[];
+  clearLead?: string;
   exactToolName?: string;
 }
 
@@ -488,7 +491,18 @@ export function searchCatalogTools(
   const exactToolName = documents.find(
     ({ name }) => name === query.trim(),
   )?.name;
-  if (!exactToolName) return { matches, ranked: rankedNames };
+  if (!exactToolName) {
+    const [best, next] = ranked;
+    const clear =
+      best !== undefined &&
+      best.nameMatch > 0 &&
+      (next === undefined || next.score < CLEAR_LEAD_RATIO * best.score);
+    return {
+      matches,
+      ranked: rankedNames,
+      ...(clear ? { clearLead: best.name } : undefined),
+    };
+  }
   const exactFirst = (names: string[]) => [
     exactToolName,
     ...names.filter((name) => name !== exactToolName),

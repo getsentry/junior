@@ -22,6 +22,8 @@ const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
   "No tool fits this query. Try other words, or search with only source to list its tools.";
+const KEYWORD_LEAD_NOTE =
+  "This tool matches the words of the query, but may not do what it asks. Check its description before you call it, or try other words.";
 
 const searchToolsSourceSchema = z
   .object({
@@ -198,6 +200,9 @@ export function createSearchToolsTool(
         "app.tool_search.total_matches": allMatches.length,
       });
       const matches = allMatches.slice(0, maxResults);
+      if (hasQuery) {
+        setSpanAttributes({ "app.tool_search.result.tool_names": matches });
+      }
       const sources = !sourceExists
         ? knownSources
         : (query ?? "").trim()
@@ -235,6 +240,8 @@ export function createSearchToolsTool(
       };
       if (allMatches.length === 0 && (query ?? "").trim()) {
         result.note = NO_MATCH_NOTE;
+      } else if (search.decision === "keyword_lead") {
+        result.note = KEYWORD_LEAD_NOTE;
       }
       return result;
     },

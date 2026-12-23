@@ -648,6 +648,26 @@ describe("searchTools", () => {
     });
   });
 
+  it("returns the clear keyword match with a caution when the decision says that none fits", async () => {
+    model.decide(
+      toolAnswer(mixedCatalog(), "memory", {
+        memory_createMemory: 0.3,
+        none: 0.7,
+      }),
+    );
+    const result = await createSearchToolsTool(
+      testApp(),
+      mixedCatalog(),
+      NO_COST,
+    ).execute!({ query: "create memory", source: "memory" }, {});
+
+    expect(result).toMatchObject({
+      total_matches: 1,
+      tools: [{ tool_name: "memory_createMemory" }],
+      note: expect.stringContaining("may not do what it asks"),
+    });
+  });
+
   it("returns the picked tool and at most 2 other likely tools", async () => {
     const found = async (answer: Record<string, number>) => {
       model.decide(toolAnswer(mixedCatalog(), null, answer));
