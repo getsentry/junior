@@ -1,4 +1,4 @@
-import type { ArtifactComments } from "@/artifacts/comments";
+import type { ArtifactComments } from "@/threads/artifact-comments";
 import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";

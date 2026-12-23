@@ -10,7 +10,7 @@ import {
 } from "@/threads/sql/destination-upsert";
 import { withThreadMutationLock } from "@/threads/sql/store";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
-import { isSpaceRoot, rootSpaceIdSql } from "@/spaces/tree-space";
+import { isSpaceRoot, rootSpaceIdSql } from "@/threads/sql/space-root";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 

@@ -18,7 +18,7 @@ import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
 import { resolveViewerUser } from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { changeTodos } from "@/chat/todos/store";
-import type { TodoStatus } from "@/chat/todos/types";
+import type { TodoStatus } from "@/db/schema/todo-status";
 import {
   fallbackShortTitle,
   SHORT_TITLE_MAX_LENGTH,

@@ -19,7 +19,7 @@ import {
 import { upsertIdentity } from "@/chat/identities/sql";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { renderSlackObjectCard } from "@/chat/slack/object-card";
 import {

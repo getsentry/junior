@@ -13,12 +13,15 @@ import {
 import type { JuniorDatabase } from "@/db/db";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
-import type { Workspace, WorkspaceSnapshot } from "./types";
+import type {
+  Workspace,
+  WorkspaceSnapshot,
+} from "@/chat/sandbox/workspaces/types";
 import {
   normalizeWorkspaceRecipe,
   WorkspaceValidationError,
   type WorkspaceRecipeInput,
-} from "./validation";
+} from "@/chat/sandbox/workspaces/validation";
 
 const UNIQUE_VIOLATION = "23505";
 

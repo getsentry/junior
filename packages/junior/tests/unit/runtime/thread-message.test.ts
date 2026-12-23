@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Message } from "chat";
 import { bindMessageActorIdentity } from "@/chat/identities/message-actor";
-import { bindMessageInboxItemChange } from "@/inbox/message-change";
+import { bindMessageInboxItemChange } from "@/chat/runtime/message-inbox-item-change";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 
 function createMessage(authorUserId = "U039RR91S") {

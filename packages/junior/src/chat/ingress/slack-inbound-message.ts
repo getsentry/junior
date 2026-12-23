@@ -14,7 +14,7 @@ import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
 } from "@/chat/identities/message-actor";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { createSlackDestination } from "@/chat/destination";
 import {
   serializedSlackThreadSchema,

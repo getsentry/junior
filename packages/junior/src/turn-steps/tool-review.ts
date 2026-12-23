@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import * as z from "zod";
-import { artifactCommentsInput } from "@/artifacts/comments";
+import { artifactCommentsInput } from "@/turn-steps/artifact-comments";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -27,7 +27,7 @@ import {
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { getWorkspace } from "@/workspaces/store";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
 import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import { juniorThreadEvents } from "@/db/schema";
 import {

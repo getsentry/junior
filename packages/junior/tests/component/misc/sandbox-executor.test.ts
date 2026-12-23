@@ -33,8 +33,8 @@ import {
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import { createWorkspace } from "@/workspaces/store";
-import type { Workspace } from "@/workspaces/types";
+import { createWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";

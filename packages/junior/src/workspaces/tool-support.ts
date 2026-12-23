@@ -1,9 +1,9 @@
 import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { workspaceRepoCheckoutPath } from "./checkout-path";
-import { WorkspaceValidationError } from "./store";
-import type { Workspace } from "./types";
+import { workspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import { WorkspaceValidationError } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 export const WORKSPACES_TOOL_SOURCE = {
   id: "workspaces",

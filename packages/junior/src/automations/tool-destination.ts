@@ -16,7 +16,7 @@ import {
 } from "@/chat/slack/tool-support/channel-target";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { Action } from "@/chat/guardian/guardian";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import type { AutomationDestination } from "./creator";
 import {
   requireToolDestination,

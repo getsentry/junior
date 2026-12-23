@@ -1,5 +1,5 @@
-import { tryWorkspaceRepoCheckoutPath } from "./checkout-path";
-import type { WorkspaceRepo } from "./types";
+import { tryWorkspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import type { WorkspaceRepo } from "@/chat/sandbox/workspaces/types";
 
 const WORKSPACE_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
 const PROVIDER_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;

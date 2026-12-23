@@ -9,9 +9,9 @@ import {
 } from "@/chat/sandbox/snapshot/profile";
 import { getCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { workspaceRepoCheckoutPath } from "./checkout-path";
-import { WorkspaceValidationError } from "./store";
-import type { Workspace } from "./types";
+import { workspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import { WorkspaceValidationError } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 function snapshotView(
   app: Pick<BaseContext, "config" | "sql" | "state"> &

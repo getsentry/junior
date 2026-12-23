@@ -18,14 +18,11 @@ import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
 import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
-import {
-  isOpenTodoStatus,
-  OPEN_TODO_STATUSES,
-  type ClosedTodoStatus,
-  type Todo,
-  type TodoStatus,
-  UPDATE_TODOS_TOOL_NAME,
-} from "./types";
+import { type Todo, UPDATE_TODOS_TOOL_NAME } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import { OPEN_TODO_STATUSES } from "@/db/schema/todo-status";
+import type { ClosedTodoStatus } from "@/db/schema/todo-status";
+import type { TodoStatus } from "@/db/schema/todo-status";
 
 const TODOS_LOCK_PREFIX = "junior:todos";
 

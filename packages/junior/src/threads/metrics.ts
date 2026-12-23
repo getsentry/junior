@@ -9,7 +9,7 @@ import {
 } from "@/usage";
 import type { ThreadRunMetrics } from "./store";
 import { nextDetailVersion } from "@/db/thread-detail-version";
-import { costMicroUsdExpr } from "@/automations/run-cost";
+import { costMicroUsdExpr } from "@/threads/aggregate";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { microUsdToUsd, microUsdToUsdSql, usdToMicroUsd } from "@/db/micro-usd";
 

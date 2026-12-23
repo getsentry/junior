@@ -1,5 +1,5 @@
 import type { Message } from "chat";
-import type { InboxItemChangeRecord } from "./change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 
 const messageChangeRecords = new WeakMap<Message, InboxItemChangeRecord>();
 

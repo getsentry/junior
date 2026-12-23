@@ -1,5 +1,5 @@
 import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
-import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
+import { isPushServiceHost } from "@/net/push-service";
 import { redactOAuthGatewayPath } from "@/chat/oauth-gateway-path";
 import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
 import { redactPayloadSecrets } from "@/chat/secret-redaction";

@@ -1,3 +1,4 @@
+import { ANNOTATION_SUBJECT_KINDS } from "@/threads/annotations";
 import type {
   PluginInboxKindAction,
   PluginInboxSubjectKind,
@@ -8,7 +9,7 @@ import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
 import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 
 export const INBOX_SUBJECT_KINDS = {
-  automation: "automation",
+  automation: ANNOTATION_SUBJECT_KINDS.automation,
   question: QUESTION_SUBJECT_KIND,
   reply: "reply",
   todo: "todo",

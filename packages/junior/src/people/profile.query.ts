@@ -34,7 +34,6 @@ import {
   emptyActivityDay,
   emptyTotals,
   metricSum,
-  normalizeEmail,
   personRootJoin,
   personRoots,
   personTotalColumns,
@@ -42,8 +41,9 @@ import {
   rootAggregateColumns,
   statsItems,
   turnRoot,
-  verifiedActorWhere,
 } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
+import { normalizeEmail } from "@/chat/identities/verified-user";
 import { trailingUtcHourWindow } from "@/reporting/window";
 
 type AggregateRow = {

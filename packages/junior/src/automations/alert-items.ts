@@ -22,7 +22,7 @@ import {
   type InboxItemRequest,
 } from "@/questions/request";
 import { USER_INPUT_LIMITS } from "@/questions/user-input-request";
-import { eventAutomationTriggerSchema } from "@/automations/events/types";
+import { eventAutomationTriggerSchema } from "@/db/event-automation";
 import { mapBounded } from "@/fan-out";
 import {
   dismissOpenInboxItems,

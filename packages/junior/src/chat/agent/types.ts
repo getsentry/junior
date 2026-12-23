@@ -7,7 +7,7 @@ import type {
 import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { SwitchSandbox } from "@/workspaces/pending-switch";
+import type { SwitchSandbox } from "@/chat/sandbox/workspaces/pending-switch";
 import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,

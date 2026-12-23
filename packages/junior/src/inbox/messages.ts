@@ -22,7 +22,7 @@ import {
   userInputQuestionText,
 } from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
-import type { InboxItemChangeRecord } from "./change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";

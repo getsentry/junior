@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import { touchThreadDetail } from "@/db/thread-detail-version";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
   juniorThreadParticipants,

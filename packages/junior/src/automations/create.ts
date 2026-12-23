@@ -10,7 +10,7 @@ import {
   createEventAutomation,
   getEventAutomation,
 } from "@/automations/events/store";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { logInfo } from "@/chat/logging";
 import {
@@ -28,7 +28,7 @@ import { getThreadAccess } from "@/automations/schedules/tool-support";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomationPrincipal,
-} from "@/automations/schedules/types";
+} from "@/db/scheduled-automation";
 import { resolveTaskTitle } from "@/threads/short-title";
 import { requireSlackChannelMessageScope } from "@/chat/slack/channel-message-events";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";

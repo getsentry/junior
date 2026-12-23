@@ -1,5 +1,8 @@
 import { logInfo } from "@/chat/logging";
-import type { ScheduledRun, ScheduledAutomation } from "./types";
+import type {
+  ScheduledRun,
+  ScheduledAutomation,
+} from "@/db/scheduled-automation";
 
 export function scheduledAutomationAttributes(
   task: Pick<

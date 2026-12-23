@@ -20,7 +20,7 @@ import type {
 } from "./schema/thread";
 import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type { ThreadReportStatus } from "./schema/status";
-import type { SpaceRef } from "@/spaces/threads";
+import type { SpaceRef } from "@/threads/sql/thread-space";
 import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
 import { leaveEndsAccess, type ThreadAccess } from "./access";
 import { canPauseThreadDelivery } from "./delivery-pause";

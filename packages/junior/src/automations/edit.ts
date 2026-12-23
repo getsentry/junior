@@ -24,7 +24,7 @@ import {
 import { editEventAutomation } from "@/automations/events/edit";
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
 import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   deleteScheduledAutomation,
@@ -35,7 +35,7 @@ import {
   weekdaySchema,
   type ScheduleIntent,
 } from "@/automations/schedules/schedule-intent";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { createAutomation, requireAutomationCreator } from "./create";
 import type { Viewer } from "@/operations/viewer";
 import { automationRevision, requireAutomationRevision } from "./revision";

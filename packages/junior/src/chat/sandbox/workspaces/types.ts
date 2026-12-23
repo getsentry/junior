@@ -1,3 +1,8 @@
+import type {
+  WorkspaceSnapshotBuildPhase,
+  WorkspaceSnapshotBuildStatus,
+} from "@/db/workspace-snapshot";
+
 export interface WorkspaceRepo {
   provider: string;
   repo: string;
@@ -10,13 +15,6 @@ export interface WorkspaceSnapshot {
   sizeBytes: number | null;
   profileHash: string;
 }
-
-export type WorkspaceSnapshotBuildStatus = "building" | "failed";
-export type WorkspaceSnapshotStatus = WorkspaceSnapshotBuildStatus | "ready";
-export type WorkspaceSnapshotBuildPhase =
-  | "created"
-  | "dependencies_installed"
-  | "repositories_prepared";
 
 export interface WorkspaceSnapshotBuild {
   id: string;

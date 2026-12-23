@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewerUser } from "@/chat/identities/viewer";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import {
   connectMcpTools,

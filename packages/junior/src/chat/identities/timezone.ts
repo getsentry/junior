@@ -6,7 +6,7 @@ import {
   readUserTimezone,
   saveUserTimezone,
 } from "@/chat/identities/sql";
-import { isValidTimeZone } from "@/automations/schedules/cadence";
+import { isValidTimeZone } from "@/time-zone";
 import type { BaseContext } from "@/base-context";
 
 interface UserTimezone {

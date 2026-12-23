@@ -11,8 +11,8 @@ import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import { getWorkspace } from "@/workspaces/store";
-import type { Workspace } from "@/workspaces/types";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { workspaceSnapshotFinishedEvent } from "@/chat/events/workspace-snapshot";
 import {
   sendNextWorkspaceSnapshotJob,

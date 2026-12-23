@@ -1,7 +1,7 @@
 import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Thread } from "@/threads/store";
-import type { SpaceRef } from "@/spaces/threads";
+import type { SpaceRef } from "@/threads/sql/thread-space";
 import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";

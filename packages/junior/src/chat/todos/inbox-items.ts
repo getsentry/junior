@@ -20,7 +20,7 @@ import {
   juniorInboxItems,
   juniorTodos,
 } from "@/db/schema";
-import { isOpenTodoStatus } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
 
 function todoSubjectId(threadId: string, todoId: number): string {
   return `${threadId}:${todoId}`;

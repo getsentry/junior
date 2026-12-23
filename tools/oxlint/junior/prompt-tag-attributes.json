@@ -31,7 +31,7 @@
   "packages/junior/src/chat/skill-load.ts": {
     "invoked-skill": ["name"]
   },
-  "packages/junior/src/artifacts/comments.ts": {
+  "packages/junior/src/turn-steps/artifact-comments.ts": {
     "artifact-comments": ["artifact"],
     "comment": ["element", "source"]
   },

@@ -7,7 +7,7 @@ import {
 } from "@/automations/edit-rules";
 import { compileScheduleIntent, ScheduleIntentError } from "./schedule-intent";
 import { defaultTimezone } from "@/chat/identities/timezone";
-import type { ScheduledAutomation } from "./types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import type * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";

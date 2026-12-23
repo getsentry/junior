@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -9,11 +9,7 @@ import {
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
-import {
-  juniorThreads,
-  juniorSpaceConfigurations,
-  juniorSpaces,
-} from "@/db/schema";
+import { juniorThreads, juniorSpaceConfigurations } from "@/db/schema";
 
 const rootThread = alias(juniorThreads, "space_config_root");
 
@@ -24,7 +20,7 @@ export interface SpaceConfigEntry {
 }
 
 export async function listSpaceConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   spaceId: string,
 ): Promise<SpaceConfigEntry[]> {
   const rows = await app.sql
@@ -44,7 +40,7 @@ export async function listSpaceConfiguration(
 }
 
 export async function setSpaceConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     key: string;
     spaceId: string;
@@ -74,7 +70,7 @@ export async function setSpaceConfiguration(
 }
 
 export async function unsetSpaceConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   spaceId: string,
   key: string,
 ): Promise<void> {
@@ -89,39 +85,8 @@ export async function unsetSpaceConfiguration(
     );
 }
 
-export interface ThreadSpace {
-  id: string;
-  name: string;
-  instructions: string | null;
-}
-
-export async function readThreadSpace(
-  app: Pick<AppContext, "sql">,
-  threadId: string,
-): Promise<ThreadSpace | undefined> {
-  const [row] = await app.sql
-    .db()
-    .select({
-      id: juniorSpaces.id,
-      name: sql<string>`coalesce(${rootThread.title}, '')`,
-      instructions: juniorSpaces.instructions,
-    })
-    .from(juniorThreads)
-    .innerJoin(
-      rootThread,
-      eq(
-        rootThread.threadId,
-        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
-      ),
-    )
-    .innerJoin(juniorSpaces, eq(juniorSpaces.id, rootThread.spaceId))
-    .where(eq(juniorThreads.threadId, threadId))
-    .limit(1);
-  return row;
-}
-
 export async function readThreadSpaceConfiguration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<Record<string, ConfigValue>> {
   const rows = await app.sql

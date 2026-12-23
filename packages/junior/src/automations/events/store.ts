@@ -27,7 +27,7 @@ import {
   eventAutomationSchema,
   type EventAutomation,
   type EventAutomationStatus,
-} from "./types";
+} from "@/db/event-automation";
 
 type AutomationRow = typeof juniorAutomations.$inferSelect;
 

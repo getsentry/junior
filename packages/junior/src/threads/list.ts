@@ -17,7 +17,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import { isSpaceRootThread } from "@/threads/kind-behavior";
 import {
   juniorThreadAnnotations,
@@ -56,7 +56,7 @@ import { listThreadWork } from "@/threads/unfinished-work";
 import { readThreadTrees } from "@/threads/sql/thread-tree";
 import { lastMessageAtSql } from "@/threads/sql/last-message";
 import { isThreadPriority } from "./priority";
-import { readSpaceRefs } from "@/spaces/threads";
+import { readSpaceRefs } from "@/threads/sql/thread-space";
 import { readLastUserMessageAtByThread } from "./user-message-activity";
 import {
   latestMessageSeqQuery,

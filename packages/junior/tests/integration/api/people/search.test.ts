@@ -5,7 +5,7 @@ import type { JuniorApiEnv } from "@/operations/route-env";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/identities/viewer";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { useAppContext } from "../../../fixtures/app-context";

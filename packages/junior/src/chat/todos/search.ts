@@ -14,7 +14,8 @@ import {
   SEARCH_RANK_WINDOW,
 } from "@/search/text-match";
 import type { TypedQuery } from "@/search/typed-query";
-import { isOpenTodoStatus, type TodoStatus } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import type { TodoStatus } from "@/db/schema/todo-status";
 
 export interface TodoSearchMatch {
   threadId: string;

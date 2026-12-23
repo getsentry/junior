@@ -5,7 +5,7 @@ import {
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { eventAutomationTriggerSchema } from "@/automations/events/types";
+import { eventAutomationTriggerSchema } from "@/db/event-automation";
 import type { Viewer } from "@/operations/viewer";
 import {
   and,

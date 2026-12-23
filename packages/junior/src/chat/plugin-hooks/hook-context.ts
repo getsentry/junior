@@ -11,7 +11,7 @@ import {
 import {
   getWorkspace,
   listWorkspaceNamesByRepository,
-} from "@/workspaces/store";
+} from "@/chat/sandbox/workspaces/store";
 import type {
   SandboxCommandInput,
   SandboxWorkspace,

@@ -38,7 +38,7 @@ import { readActorIdentity } from "@/chat/identities/viewer";
 import { resolveWorkOwner } from "@/threads/work-owner";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
-import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
+import { workspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
 import { getRegistrations } from "@/chat/plugins/registrations";
 
 export interface ToolHookInput {

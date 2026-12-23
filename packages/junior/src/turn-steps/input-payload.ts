@@ -4,7 +4,7 @@ import {
   replyAttributionSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { artifactCommentsSchema } from "@/artifacts/comments";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
 import {

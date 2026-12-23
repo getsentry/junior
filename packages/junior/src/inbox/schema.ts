@@ -110,7 +110,7 @@ export const inboxItemSchema = z
   .strict();
 
 export type InboxItemPayload = z.output<typeof inboxItemSchema>;
-export type { InboxItemChangeRecord } from "@/inbox/change-record";
+export type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 
 export const inboxItemListQuerySchema = z
   .object({

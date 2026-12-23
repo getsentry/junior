@@ -23,7 +23,7 @@ export {
   userInputQuestionText,
 } from "@/questions/user-input-request";
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "@/questions/request";
-export type { ArtifactComments } from "../artifacts/comments";
+export type { ArtifactComments } from "@/threads/artifact-comments";
 export {
   ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
   artifactOpenPath,
@@ -399,14 +399,12 @@ export {
   spaceListQuerySchema,
   spaceListSchema,
   spaceParamsSchema,
-  spaceRefSchema,
   spaceSchema,
   spaceVisibilitySchema,
   updateSpaceBodySchema,
 } from "../spaces/schema/space";
 export type {
   SpaceListReport,
-  SpaceRefReport,
   SpaceReport,
   SpaceKind,
   SpaceVisibilityReport,
@@ -558,3 +556,7 @@ export type {
 } from "./schema/search";
 export { VERSIONS_THREAD_LIMIT, versionsSchema } from "./schema/versions";
 export type { Versions } from "./schema/versions";
+export {
+  spaceRefSchema,
+  type SpaceRefReport,
+} from "../threads/schema/space-ref";

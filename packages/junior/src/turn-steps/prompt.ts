@@ -1,4 +1,4 @@
-import { artifactCommentsInput } from "@/artifacts/comments";
+import { artifactCommentsInput } from "@/turn-steps/artifact-comments";
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";

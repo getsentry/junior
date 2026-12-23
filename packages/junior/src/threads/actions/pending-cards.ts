@@ -10,7 +10,7 @@ import { listThreadAnnotations } from "@/threads/annotations";
 import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { juniorThreads } from "@/db/schema";
 import { topLevelThread } from "@/threads/sql/listed";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 import type { ThreadEventStore } from "@/threads/history";
 import { mapBounded } from "@/fan-out";

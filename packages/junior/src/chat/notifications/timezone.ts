@@ -1,8 +1,8 @@
 import type { JuniorDatabase } from "@/db/db";
 import { linkedSlackUser } from "@/chat/identities/sql";
 import { defaultTimezone, findUserTimezone } from "@/chat/identities/timezone";
-import { isValidTimeZone } from "@/automations/schedules/cadence";
-import type { NotificationSchedule } from "./schedule";
+import { isValidTimeZone } from "@/time-zone";
+import type { NotificationSchedule } from "@/db/notification-schedule";
 import type { BaseContext } from "@/base-context";
 
 export type NotificationTimezoneSource =

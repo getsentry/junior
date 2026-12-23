@@ -7,12 +7,12 @@ import {
 } from "@/chat/configuration/validation";
 import {
   listSpaceConfiguration,
-  readThreadSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
-} from "@/spaces/configuration";
+} from "@/chat/configuration/space";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { readSpace } from "@/spaces/store";
+import { readSpace } from "@/threads/sql/spaces";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";

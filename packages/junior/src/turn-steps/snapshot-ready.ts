@@ -10,7 +10,7 @@ import {
   switchOnSnapshotReady,
   type SnapshotReadyEvent,
   type SwitchSandbox,
-} from "@/workspaces/pending-switch";
+} from "@/chat/sandbox/workspaces/pending-switch";
 import { turnInputPayloadSchema } from "./input-payload";
 import { inputSource } from "./input-source";
 

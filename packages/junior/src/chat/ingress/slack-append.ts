@@ -29,8 +29,8 @@ import {
 } from "@/chat/slack/message/metadata";
 import type { VisibleMessage } from "@/turn-steps/input-message";
 import type { SlackFile } from "@/turn-steps/input-payload";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import { bindMessageInboxItemChange } from "@/inbox/message-change";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
+import { bindMessageInboxItemChange } from "@/chat/runtime/message-inbox-item-change";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 import {
   bindMessageActorIdentity,

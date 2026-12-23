@@ -3,7 +3,7 @@ import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelThread } from "./listed";
 import { assertThreadTakesDestination } from "../destination-rule";
-import { rootSpaceIdSql } from "@/spaces/tree-space";
+import { rootSpaceIdSql } from "@/threads/sql/space-root";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { recordThreadParticipant } from "@/db/thread-participants";
 import { readThreadRunMetrics } from "../metrics";

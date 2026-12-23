@@ -1,4 +1,4 @@
-import { getMessageInboxItemChange } from "@/inbox/message-change";
+import { getMessageInboxItemChange } from "@/chat/runtime/message-inbox-item-change";
 import { getSlackFileId } from "@/chat/slack/attachments";
 import type { Message } from "chat";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";

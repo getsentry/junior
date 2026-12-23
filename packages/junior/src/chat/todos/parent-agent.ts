@@ -4,12 +4,8 @@ import * as z from "zod";
 import { renderTodoAssignee } from "./prompt";
 import { listTodos } from "./store";
 import { outputTodo, todoOutputSchema } from "./tool-output";
-import {
-  isOpenTodoStatus,
-  SELF_TODO_ASSIGNEE,
-  UPDATE_TODOS_TOOL_NAME,
-  type Todo,
-} from "./types";
+import { SELF_TODO_ASSIGNEE, UPDATE_TODOS_TOOL_NAME, type Todo } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
 
 function parentTodo(todo: Todo, threadId: string) {
   const { assignee } = todo;

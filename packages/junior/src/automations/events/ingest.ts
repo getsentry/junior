@@ -38,7 +38,7 @@ import {
 import type { AuthorTrust } from "@/chat/author-trust";
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { eventAuthorText, resolveEventAuthor } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";

@@ -19,8 +19,8 @@ import { createPluginModelCostRecorder } from "@/chat/plugin-hooks/model-cost";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
-import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
-import { getWorkspace } from "@/workspaces/store";
+import { workspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
 import {
   escapeTagTextAndQuotes,
   renderInlineTag,

@@ -1,13 +1,13 @@
 import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
-import { artifactCommentsSchema } from "@/artifacts/comments";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { messageCardRefSchema } from "@/threads/cards";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 import * as z from "zod";
 import { threadReadPositionSchema } from "./read-position";
 import { threadKindSchema } from "./kind";
 import { threadReportStatusSchema } from "./status";
-import { spaceRefSchema } from "@/spaces/schema/space";
+import { spaceRefSchema } from "@/threads/schema/space-ref";
 import {
   objectTypeSchema,
   threadSidebarAnnotationSchema,

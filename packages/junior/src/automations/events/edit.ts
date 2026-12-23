@@ -12,7 +12,7 @@ import {
   slackChannelMessageTrigger,
 } from "@/chat/slack/channel-message-events";
 import { requireEventAutomationTrigger } from "./tool-support";
-import type { EventAutomation } from "./types";
+import type { EventAutomation } from "@/db/event-automation";
 import type * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";

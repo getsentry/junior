@@ -35,7 +35,10 @@ import {
   logScheduledAutomationRunSkipped,
   scheduledAutomationRunAttributes,
 } from "./telemetry";
-import type { ScheduledRun, ScheduledAutomation } from "./types";
+import type {
+  ScheduledRun,
+  ScheduledAutomation,
+} from "@/db/scheduled-automation";
 
 const SCHEDULED_AUTOMATION_HEARTBEAT_LIMIT = 10;
 

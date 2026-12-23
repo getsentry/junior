@@ -1,7 +1,7 @@
 import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { setThreadArchive, stopArchivedWork } from "@/threads/actions/archive";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
-import { getSpaceRoot } from "../root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import {
   archiveSpaceBodySchema,
   spaceIdFields,

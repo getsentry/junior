@@ -40,7 +40,7 @@ import {
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/automations/events/edit";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { changedEventMatch } from "@/automations/events/tool-support";
 import { saveEventAutomation } from "@/automations/events/store";
 import type { EventCatalog } from "@/chat/events/catalog";

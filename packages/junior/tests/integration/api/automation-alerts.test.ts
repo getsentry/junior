@@ -30,7 +30,7 @@ import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { measureSql } from "../../fixtures/sql-budget";
 import { createThreadFixture } from "../../fixtures/thread";
 import {

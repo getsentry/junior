@@ -10,7 +10,10 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomations } from "@/db/schema/automations";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { scheduledAutomationSchema, type ScheduledAutomation } from "./types";
+import {
+  scheduledAutomationSchema,
+  type ScheduledAutomation,
+} from "@/db/scheduled-automation";
 
 const SCHEDULER_KEY_PREFIX = "junior:scheduler";
 

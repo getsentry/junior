@@ -1,5 +1,6 @@
 import type { BaseContext } from "@/base-context";
-import { readSpace, type Space } from "@/spaces/store";
+import { readSpace } from "@/threads/sql/spaces";
+import type { Space } from "@/threads/sql/spaces";
 import { throwApiError } from "@/operations/http";
 import type { SpaceReport } from "./schema/space";
 

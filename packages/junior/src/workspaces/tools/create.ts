@@ -3,7 +3,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { createWorkspace } from "../store";
+import { createWorkspace } from "@/chat/sandbox/workspaces/store";
 import {
   describeWorkspaceWrite,
   prepareWorkspaceWriteArguments,

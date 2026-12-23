@@ -13,7 +13,7 @@ import {
 import type {
   ScheduledAutomation,
   ScheduledAutomationThreadAccess,
-} from "./types";
+} from "@/db/scheduled-automation";
 import { automationTaskSchema } from "@/db/automation-task";
 
 export const compactTaskResultSchema = z

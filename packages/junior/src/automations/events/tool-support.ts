@@ -11,7 +11,7 @@ import {
 import * as z from "zod";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { StoredEventAutomation } from "@/automations/events/store";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import {
   eventNamespaceSchema,
   automationEventCatalog,

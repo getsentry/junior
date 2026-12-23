@@ -23,7 +23,7 @@ import {
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { listThreadAnnotations } from "@/threads/annotations";
 import { createTools } from "@/app/tool-support/create-tools";

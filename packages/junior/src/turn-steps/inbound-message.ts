@@ -1,7 +1,7 @@
 import { destinationSchema, webActorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { artifactCommentsSchema } from "@/artifacts/comments";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 
 const inboundMessageSourceSchema = z.enum([
   "api",

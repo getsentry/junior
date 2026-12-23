@@ -14,7 +14,7 @@ import { readBuildOutput } from "./build-output";
 import { runArtifactStep } from "./checkout";
 import { commentsDashboardOrigin } from "./preview-server";
 import { artifactToolConfig, GIT_TIMEOUT_MS } from "./tool-support";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 import { uploadArtifactFiles } from "./upload";
 
 const BUILD_TIMEOUT_MS = 2 * 60_000;

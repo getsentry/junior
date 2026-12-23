@@ -10,7 +10,7 @@ import {
   setWorkspaceSnapshot,
   setWorkspaceSnapshotBuild,
 } from "@/chat/sandbox/snapshot/store";
-import { getWorkspaceByName } from "@/workspaces/store";
+import { getWorkspaceByName } from "@/chat/sandbox/workspaces/store";
 
 export function engineWorkspaceSnapshots({ app }: { app: AppContext }) {
   const profileOf = async (name: string) => {

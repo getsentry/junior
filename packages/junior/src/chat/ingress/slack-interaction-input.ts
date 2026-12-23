@@ -1,6 +1,6 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { Message } from "chat";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { SlackInteractivePayload } from "./slack-payload";
 

@@ -30,7 +30,7 @@ import {
   canAddThreadMessages,
   readThreadAccessFromSql,
 } from "@/threads/access";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { requireSpaceForWork } from "@/threads/space";
 
 async function verifyUploads(

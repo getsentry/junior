@@ -2,7 +2,7 @@ import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import {
   artifactCommentsSchema,
   type ArtifactComments,
-} from "@/artifacts/comments";
+} from "@/threads/artifact-comments";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
@@ -19,7 +19,7 @@ import type { ThreadEvent } from "@/threads/history";
 import { renderJuniorNativeThreadEvent } from "@/threads/structured-events";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { renderPluginThreadEvent } from "@/threads/plugin-events";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
 import { compactionDetailsSchema } from "@/threads/compaction-event";
 import * as z from "zod";

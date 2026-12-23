@@ -14,8 +14,8 @@ import {
   recordWorkspaceSwitch,
   stopPendingSwitch,
   watchPendingSwitch,
-} from "../pending-switch";
-import { getWorkspaceByName } from "../store";
+} from "@/chat/sandbox/workspaces/pending-switch";
+import { getWorkspaceByName } from "@/chat/sandbox/workspaces/store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
 function buildingWorkspaceResult(input: {

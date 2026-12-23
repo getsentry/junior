@@ -5,7 +5,7 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { deleteWorkspace } from "../store";
+import { deleteWorkspace } from "@/chat/sandbox/workspaces/store";
 import { workspaceWrite, WORKSPACES_TOOL_SOURCE } from "../tool-support";
 
 export const deleteWorkspaceToolDefinition = zodToolDefinition({

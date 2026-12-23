@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { readThreadSpaceConfiguration } from "@/spaces/configuration";
+import { readThreadSpaceConfiguration } from "@/chat/configuration/space";
 
 export async function resolveThreadConfiguration(
   app: Pick<BaseContext, "config" | "sql">,

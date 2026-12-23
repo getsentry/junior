@@ -21,8 +21,8 @@ import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-bui
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { mapBounded } from "@/fan-out";
 import { incrementStat } from "@/stats";
-import { getWorkspace } from "./store";
-import type { Workspace } from "./types";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 type PendingSwitchApp = Pick<
   BaseContext,

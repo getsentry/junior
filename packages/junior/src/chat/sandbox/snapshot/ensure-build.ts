@@ -4,7 +4,7 @@ import type { SandboxContext } from "@/chat/sandbox/context";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import {
   sendNextWorkspaceSnapshotJob,
   sendWorkspaceSnapshotJob,

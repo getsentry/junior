@@ -49,7 +49,6 @@ import {
   touchThreadDetail,
 } from "@/db/thread-detail-version";
 import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 
 const table = juniorThreadAnnotations;
 const otherRow = alias(juniorThreadAnnotations, "other_annotation");
@@ -57,7 +56,7 @@ const otherRow = alias(juniorThreadAnnotations, "other_annotation");
 export const ANNOTATION_SUBJECT_KINDS = {
   artifact: "artifact",
   artifactPreview: "artifact_preview",
-  automation: INBOX_SUBJECT_KINDS.automation,
+  automation: "automation",
   htmlPage: "html_page",
   link: "link",
 } as const;

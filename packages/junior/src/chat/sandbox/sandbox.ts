@@ -45,7 +45,7 @@ import {
   workspaceSnapshotNotReadyUserMessage,
 } from "@/chat/sandbox/snapshot/not-ready-error";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import { tryWorkspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
+import { tryWorkspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
 import { readRepositoryInstructions } from "@/chat/sandbox/repository-instructions";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
@@ -65,7 +65,7 @@ import {
   type SandboxWorkspace,
 } from "@/chat/sandbox/workspace";
 import type { SkillMetadata } from "@/chat/skill-types";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import {
   isMissingPathError,
   positiveInteger,

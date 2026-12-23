@@ -71,7 +71,7 @@ import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
-import { createShowHtmlPageTool } from "@/chat/tools/show-html-page";
+import { createShowHtmlPageTool } from "@/chat/html-pages/tools/show";
 import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { leaveThread } from "@/threads/participation";
 import { juniorIdentities, juniorThreadParticipants } from "@/db/schema";

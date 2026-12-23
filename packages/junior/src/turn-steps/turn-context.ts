@@ -1,7 +1,7 @@
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { artifactCommentsText } from "@/artifacts/comments";
+import { artifactCommentsText } from "@/threads/artifact-comments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
 import {
@@ -28,7 +28,7 @@ import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
-import { readThreadSpace } from "@/spaces/configuration";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import {
   resolveSlackChannelContext,
   type SlackChannelContext,

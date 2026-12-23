@@ -15,7 +15,7 @@ import { readThreadFeedFromSql } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { stopThreadTree } from "@/threads/actions/session-stop";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
 import { resolveViewerUser } from "@/chat/identities/viewer";

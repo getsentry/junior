@@ -36,7 +36,7 @@ import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";

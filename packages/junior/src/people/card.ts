@@ -23,7 +23,8 @@ import {
   PERSON_CARD_RECENT_LIMIT,
   type PersonCardReport,
 } from "./schema/person";
-import { normalizeEmail, verifiedActorWhere } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
+import { normalizeEmail } from "@/chat/identities/verified-user";
 
 const RECENT_DAYS = 30;
 const RECENT_CANDIDATES = 10;

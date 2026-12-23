@@ -23,8 +23,8 @@ import { isThreadWorkDone, listThreadWork } from "@/threads/unfinished-work";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import type { ArchiveThreadsResponse } from "./schema/archive";
 import { resolveRootThreadId } from "@/db/thread-participants";
-import { isSpaceRoot } from "@/spaces/tree-space";
-import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
+import { isSpaceRoot } from "@/threads/sql/space-root";
+import { OPEN_TODO_STATUSES } from "@/db/schema/todo-status";
 import {
   juniorThreadParticipants,
   juniorThreads,

@@ -43,7 +43,7 @@ import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
-import { getWorkspace } from "@/workspaces/store";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type {
   StepTools,

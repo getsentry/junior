@@ -8,7 +8,7 @@ import {
 } from "@/db/schema/artifacts";
 import { readVisibleArtifactPreview } from "./preview";
 import { readArtifactSession } from "./sign-in";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 import { artifactFileKey } from "./upload";
 
 function artifactAssetsPath(slug: string): string {

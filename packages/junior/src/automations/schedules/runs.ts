@@ -36,7 +36,7 @@ import {
   type ScheduledRun,
   type ScheduledAutomation,
   type ScheduledAutomationStatus,
-} from "./types";
+} from "@/db/scheduled-automation";
 
 const PENDING_CLAIM_STALE_MS = 60_000;
 const MISSED_RUN_MAX_AGE_MS = 24 * 60 * 60 * 1000;

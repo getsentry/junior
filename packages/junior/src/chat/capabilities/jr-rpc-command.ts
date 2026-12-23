@@ -2,7 +2,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { readThreadSpaceConfiguration } from "@/spaces/configuration";
+import { readThreadSpaceConfiguration } from "@/chat/configuration/space";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;

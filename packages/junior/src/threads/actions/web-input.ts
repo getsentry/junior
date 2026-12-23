@@ -13,7 +13,7 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   type InboundMessage,
@@ -25,7 +25,7 @@ import {
 } from "@/turn-steps/inbound-append";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
-import type { ArtifactComments } from "@/artifacts/comments";
+import type { ArtifactComments } from "@/threads/artifact-comments";
 import { webMessageId } from "@/threads/web-message-id";
 import { isThread, isTopLevel } from "@/threads/kind-behavior";
 

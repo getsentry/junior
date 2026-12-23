@@ -6,7 +6,7 @@ import {
   eventTaskFacts,
   timerWatchCredentialSubject,
 } from "@/chat/events/delivery/notification";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";

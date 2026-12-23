@@ -10,7 +10,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { rootSpaceIdSql } from "@/spaces/tree-space";
+import { rootSpaceIdSql } from "@/threads/sql/space-root";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { threadIsActiveSql } from "@/threads/sql/status";
 

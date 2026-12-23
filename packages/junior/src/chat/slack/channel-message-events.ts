@@ -3,7 +3,7 @@ import {
   type Event,
   type EventInput,
 } from "@sentry/junior-plugin-api";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import type { EventRegistrationInput } from "@/chat/events/catalog";
 import type { SlackBotId } from "@/chat/slack/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

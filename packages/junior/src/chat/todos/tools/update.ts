@@ -23,13 +23,10 @@ import {
   todoRef,
   todoRefSchema,
 } from "@/chat/todos/tool-output";
-import {
-  isOpenTodoStatus,
-  TODO_STATUSES,
-  SELF_TODO_ASSIGNEE,
-  type ClosedTodoStatus,
-  type Todo,
-} from "@/chat/todos/types";
+import { SELF_TODO_ASSIGNEE, type Todo } from "@/chat/todos/types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import type { ClosedTodoStatus } from "@/db/schema/todo-status";
+import { TODO_STATUSES } from "@/db/schema/todo-status";
 import { resolveAssignee, type FindMentionedUserId } from "@/inbox/assignees";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

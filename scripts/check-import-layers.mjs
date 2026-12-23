@@ -23,6 +23,7 @@ const LAYERS = {
     "queue",
     "search",
     "thread-events",
+    "time-zone.ts",
   ],
   [SHARED_SERVICES]: [
     "chat/attachments",

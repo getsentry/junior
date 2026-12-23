@@ -2,7 +2,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import type {
   PluginRuntimeDependency,
   PluginRuntimePostinstallCommand,

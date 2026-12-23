@@ -5,7 +5,7 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { updateWorkspace } from "../store";
+import { updateWorkspace } from "@/chat/sandbox/workspaces/store";
 import {
   describeWorkspaceWrite,
   prepareWorkspaceWriteArguments,

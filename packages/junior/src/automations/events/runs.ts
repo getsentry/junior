@@ -10,7 +10,7 @@ import {
 } from "@/automations/execution-stats";
 import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";

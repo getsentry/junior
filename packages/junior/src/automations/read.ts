@@ -66,7 +66,7 @@ import {
 import { describeEventAutomationTrigger } from "@/automations/events/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { parseScheduledAutomationRow } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import {
   juniorAutomations,
   juniorDestinations,

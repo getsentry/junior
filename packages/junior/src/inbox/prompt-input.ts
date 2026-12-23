@@ -8,7 +8,7 @@ import {
   type UserInputAnswer,
   type UserInputRequest,
 } from "@/questions/user-input-request";
-import type { InboxItemChangeRecord } from "./change-record";
+import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { personName } from "./messages";
 import { getInboxItem, type InboxItem } from "./store";
 import { askToolCallId, inboxItemQuestion } from "@/questions/request";

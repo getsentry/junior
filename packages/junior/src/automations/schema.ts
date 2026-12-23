@@ -1,10 +1,10 @@
 import { scheduleIntentSchema } from "@/automations/schedules/schedule-intent";
-import { scheduledAutomationSchema } from "@/automations/schedules/types";
+import { scheduledAutomationSchema } from "@/db/scheduled-automation";
 import {
   eventAutomationPrincipalSchema,
   eventAutomationSchema,
   eventAutomationTriggerSchema,
-} from "@/automations/events/types";
+} from "@/db/event-automation";
 import { automationKindEditSchema } from "@/automations/edit-schema";
 import {
   eventMatchFieldsSchema,

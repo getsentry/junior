@@ -2,7 +2,7 @@ import { scheduleIntentSchema } from "@/automations/schedules/schedule-intent";
 import {
   eventAutomationTriggerSchema,
   EVENT_AUTOMATION_IDENTIFIER_MAX_LENGTH,
-} from "@/automations/events/types";
+} from "@/db/event-automation";
 import {
   eventMatchSchema,
   eventTypeSchema,
