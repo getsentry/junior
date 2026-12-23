@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { readSentMessageFollowUp } from "@/api/mcp/thread";
 import { createThreadBodySchema } from "../schema/create";
 import { createThreadForViewer } from "../create";

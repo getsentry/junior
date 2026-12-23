@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { readLinkObjectType, readObjectLinkTypes } from "@/api/objects/resolve";
 import {
   inboxItemCountQuerySchema,

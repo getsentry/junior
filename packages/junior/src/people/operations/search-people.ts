@@ -1,5 +1,5 @@
 import { readableSlackTeamId, readThreadAccessFromSql } from "@/threads/access";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   peopleSearchQuerySchema,
   peopleSearchReportSchema,

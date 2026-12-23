@@ -23,10 +23,13 @@ test("reports an import of a higher layer or another feature", () => {
 
 test("uses the layer of a file before the layer of its folder", () => {
   const imports = new Map([
-    ["inbox/operations.ts", ["api/operation.ts", "api/thread.ts"]],
+    [
+      "threads/run.ts",
+      ["chat/plugins/hooks.ts", "chat/plugins/core-registrations.ts"],
+    ],
   ]);
   assert.deepEqual(findLayerCrossings(imports), [
-    "packages/junior/src/inbox/operations.ts -> packages/junior/src/api/thread.ts",
+    "packages/junior/src/threads/run.ts -> packages/junior/src/chat/plugins/core-registrations.ts",
   ]);
 });
 

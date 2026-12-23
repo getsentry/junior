@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { setThreadTitle } from "@/threads/sql/title";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 
 export async function renameThread(

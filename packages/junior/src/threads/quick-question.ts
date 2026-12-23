@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 import { ThreadForkError, forkThreadAtReply } from "./fork";
 import type { StartQuickQuestionBody } from "./schema/quick-question";

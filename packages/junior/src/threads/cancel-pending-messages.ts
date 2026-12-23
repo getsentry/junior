@@ -1,7 +1,7 @@
 import { cancelPendingInputs } from "./cancel-inputs";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   CancelThreadPendingMessagesBody,
   CancelThreadPendingMessagesResponse,

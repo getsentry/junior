@@ -7,7 +7,7 @@ import { expect, vi } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createJuniorApi } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { buildInboxItemHeads } from "@/inbox/subject-heads";

@@ -7,8 +7,8 @@ import {
   automationToolResultSchema,
 } from "@/automations/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import type { Viewer } from "@/api/viewer";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import type { Viewer } from "@/operations/viewer";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   automationEditSchema,
   automationVersionActivateSchema,

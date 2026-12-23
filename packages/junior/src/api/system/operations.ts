@@ -7,12 +7,12 @@ import {
   readPluginOperationalReportFeed,
   readSkillDetailReport,
 } from "@/reporting";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { type StatReport, statsReportSchema } from "../schema/stats";
 import { readStatsReport } from "../stats";
 import { agentSystemRead } from "./agent-tool";

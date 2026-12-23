@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { setSentryUser } from "@/chat/logging";
 import {
   threadCatchUpBodySchema,

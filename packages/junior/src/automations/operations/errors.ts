@@ -4,7 +4,7 @@ import { AutomationEditError } from "@/automations/edit-rules";
 import { ViewerTaskNotFoundError } from "@/automations/read";
 import { AutomationConflictError } from "@/automations/revision";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { jsonResponse } from "@/api/http";
+import { jsonResponse } from "@/operations/http";
 import { automationEditErrorSchema } from "../schema";
 
 function throwAutomationError(

@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
-import type { McpScope } from "@/api/oauth/scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
 import { createMcpEvents } from "./events";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";

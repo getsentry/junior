@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { readSpace, type Space } from "@/spaces/store";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { SpaceReport } from "./schema/space";
 
 export function spaceReport(space: Space): SpaceReport {

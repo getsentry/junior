@@ -2,7 +2,8 @@ import { resolvePublicOrigin } from "@/api/public-origin";
 import type { AppContext } from "@/app/context-types";
 import { MCP_PATH } from "@/api/mcp/paths";
 import { MCP_GATEWAY_PATH } from "@/mcp-gateway/path";
-import { API_SCOPE, MCP_GATEWAY_SCOPE, MCP_SCOPES } from "./scopes";
+import { MCP_SCOPES } from "@/operations/mcp-scopes";
+import { API_SCOPE, MCP_GATEWAY_SCOPE } from "./scopes";
 
 export const API_PATH = "/api";
 

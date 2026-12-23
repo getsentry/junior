@@ -10,7 +10,7 @@ import {
   setArchivedAt,
 } from "@/threads/sql/thread-tree";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type * as z from "zod";
 import type {
   ArchiveThreadsResponse,

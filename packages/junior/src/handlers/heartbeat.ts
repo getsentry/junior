@@ -6,7 +6,7 @@ import { logException } from "@/chat/logging";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 export interface HeartbeatHandlerOptions {
   app: AppContext;

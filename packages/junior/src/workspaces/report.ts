@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { logException } from "@/chat/logging";
 import {
   create as createSnapshotProfile,

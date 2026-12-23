@@ -11,7 +11,7 @@ import {
 } from "@/chat/slack/continue-in-slack";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { juniorDestinations } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   ContinueThreadInSlackBody,
   ContinueThreadInSlackResponse,

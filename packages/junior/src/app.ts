@@ -97,7 +97,7 @@ import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
 import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "./wait-until";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";

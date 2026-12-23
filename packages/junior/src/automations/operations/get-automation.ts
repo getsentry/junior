@@ -1,8 +1,8 @@
 import * as z from "zod";
 import { readViewerAutomationSummary } from "@/automations/read";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { attachAutomationMentions } from "../mentions";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationSummarySchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 

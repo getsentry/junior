@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_VERSION_HEADER,
   threadDetailReportSchema,

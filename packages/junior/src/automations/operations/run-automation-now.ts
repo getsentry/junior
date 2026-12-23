@@ -6,9 +6,9 @@ import {
   requireToolCaller,
 } from "@/automations/tool-access";
 import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { automationEditSchema } from "../schema";
 import {
   agentAutomationInput,

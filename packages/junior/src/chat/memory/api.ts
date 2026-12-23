@@ -6,8 +6,11 @@ import {
   type PluginRouteApp,
   type User,
 } from "@sentry/junior-plugin-api";
-import { contentVersion, contentVersionHeaders } from "@/api/content-version";
-import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
+import {
+  contentVersion,
+  contentVersionHeaders,
+} from "@/operations/content-version";
+import { CONTENT_VERSION_HEADER } from "@/operations/response-schema";
 import type { MemoryDb } from "./store";
 import {
   archiveMemory,

@@ -322,8 +322,11 @@ export type {
   PersonCardReport,
   PersonParams,
 } from "../people/schema/person";
-export { apiErrorSchema, CONTENT_VERSION_HEADER } from "./schema/response";
-export type { ApiError } from "./schema/response";
+export {
+  apiErrorSchema,
+  CONTENT_VERSION_HEADER,
+} from "../operations/response-schema";
+export type { ApiError } from "../operations/response-schema";
 export {
   connectionListSchema,
   connectionParamsSchema,

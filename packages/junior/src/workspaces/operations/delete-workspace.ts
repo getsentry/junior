@@ -1,5 +1,5 @@
-import { defineOperation } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import {
   deleteWorkspaceResponseSchema,
   workspaceParamsSchema,

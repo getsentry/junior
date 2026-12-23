@@ -1,8 +1,8 @@
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import { inboxItemListQuerySchema, inboxItemListSchema } from "@/inbox/schema";
 import {
   inboxItemReaderForUser,

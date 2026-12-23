@@ -10,7 +10,7 @@ import {
   reportedEventCheck,
 } from "@/api/mcp/event-check";
 import type { McpToolContext } from "@/api/mcp/tool-context";
-import { encodePageCursor } from "@/api/page-cursor";
+import { encodePageCursor } from "@/operations/page-cursor";
 import { inboxItemReaderForUser, type InboxItemReader } from "@/inbox/access";
 import {
   mcpInboxItem,

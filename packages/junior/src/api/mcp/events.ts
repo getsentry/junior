@@ -4,7 +4,7 @@ import {
   type EventResult,
 } from "@modelcontextprotocol/server/ext/events";
 import * as z from "zod";
-import type { McpScope } from "@/api/oauth/scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
 import { logException } from "@/chat/logging";
 import { registerInboxItemAddedEvent } from "@/inbox/mcp-events";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";

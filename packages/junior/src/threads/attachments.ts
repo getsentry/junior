@@ -17,7 +17,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql, type ThreadAccess } from "./access";
 
 const INLINE_TYPES: readonly string[] = [

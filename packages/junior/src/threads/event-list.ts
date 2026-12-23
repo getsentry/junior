@@ -12,7 +12,7 @@ import { formatThreadEventText } from "./display-markdown";
 import { attachThreadMentions } from "./mentions";
 import { readThreadRecordFromSql } from "./record";
 import { threadEventHistory } from "./summary";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import {

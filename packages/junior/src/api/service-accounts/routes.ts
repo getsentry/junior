@@ -7,15 +7,15 @@ import {
 import { logInfo } from "@/chat/logging";
 import { escapeHtml } from "@/api/html";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { jsonResponse } from "../http";
-import type { OperationServices } from "../operation";
-import type { JuniorApiEnv } from "../route";
+import { jsonResponse } from "@/operations/http";
+import type { OperationServices } from "@/operations/operation";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   serviceAccountParamsSchema,
   startServiceAccountSignInResponseSchema,
 } from "../schema/service-account";
-import { validateRequest } from "../validation";
-import { requireAdmin } from "../viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireAdmin } from "@/operations/viewer";
 import { requirePlugin } from "./operations";
 
 function callbackUrl(

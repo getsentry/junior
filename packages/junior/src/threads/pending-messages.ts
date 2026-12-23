@@ -4,7 +4,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { lookupSlackUser } from "@/chat/slack/user";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import {
   findUnreadInputsWhere,
   type SourcedUnreadInput,

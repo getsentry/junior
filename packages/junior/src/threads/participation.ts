@@ -10,7 +10,7 @@ import {
   juniorThreads,
   juniorUsers,
 } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   ThreadInviteBody,
   ThreadInviteResponse,

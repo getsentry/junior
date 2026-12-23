@@ -85,7 +85,7 @@ import {
   withSpan,
   type LogContext,
 } from "@/chat/logging";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 function slackEventLogContext(
   event: SlackInboundEvent | undefined,

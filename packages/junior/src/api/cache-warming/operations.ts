@@ -1,12 +1,12 @@
 import * as z from "zod";
 import { closeBreaker, connectedState } from "@/chat/cache-warming/request";
 import { logInfo } from "@/chat/logging";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   cacheHealthQuerySchema,
   cacheHealthReportSchema,
@@ -17,7 +17,7 @@ import {
   closeCacheWarmingBreakerResponseSchema,
 } from "../schema/cache-warming";
 import { agentSystemRead } from "../system/agent-tool";
-import { assertAdmin } from "../viewer";
+import { assertAdmin } from "@/operations/viewer";
 import {
   agentCacheHealth,
   agentCacheHealthSchema,

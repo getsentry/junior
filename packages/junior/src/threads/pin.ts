@@ -5,7 +5,7 @@ import { setSpanAttributes } from "@/chat/logging";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   PinThreadBody,
   PinThreadResponse,

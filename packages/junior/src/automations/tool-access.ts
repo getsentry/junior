@@ -8,7 +8,7 @@ import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 

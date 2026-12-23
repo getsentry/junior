@@ -1,8 +1,8 @@
 import * as z from "zod";
 import { deleteViewerTask } from "@/automations/edit";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { removedCardSchema } from "@/threads/cards";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   agentAutomationInput,
   agentAutomationWrite,

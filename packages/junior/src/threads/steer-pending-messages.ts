@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   SteerThreadPendingMessagesBody,
   SteerThreadPendingMessagesResponse,

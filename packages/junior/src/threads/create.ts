@@ -20,7 +20,7 @@ import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   AcceptedThreadMessage,
   CreateThreadBody,
