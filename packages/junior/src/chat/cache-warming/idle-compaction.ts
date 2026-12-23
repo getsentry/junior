@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { logWarn } from "@/chat/logging";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/pi/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import {
   swapPreparedCompactionOnIdle,
   writeCompactionPlan,
@@ -53,7 +53,7 @@ export function mayCompactOnIdle(
 ): boolean {
   return (
     input.prefixTokens >=
-    getAgentBackgroundCompactionMarkTokens(
+    getAgentIdleCompactionMarkTokens(
       input.modelId,
       app.config.bot.contextWindowTokens,
     )

@@ -10,13 +10,14 @@ import {
   TooltipTrigger,
 } from "../../../components/ui/tooltip";
 import { Link } from "react-router";
-import { CircleHelp, Pencil, Trash2 } from "lucide-react";
+import { CircleHelp, Pencil, Play, Trash2 } from "lucide-react";
 import type { AutomationListItem } from "@sentry/junior/api/schema";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { StableLabel } from "../../../components/ui/stable-label";
 import { FormNotice } from "../../../components/FormNotice";
 import { DashboardApiError } from "../../../http";
 import { useAutomationLifecycle } from "../../../pages/automations/useAutomationLifecycle";
+import { useRunAutomationNow } from "../../../pages/automations/useRunAutomationNow";
 
 export function AutomationActions({
   automation,
@@ -34,7 +35,14 @@ export function AutomationActions({
   const blocked = automation.status === "blocked";
   const canPause = !completed;
   const action = paused || blocked ? "resume" : "pause";
-  const mutation = useAutomationLifecycle(automation, action);
+  const canRunNow =
+    automation.kind === "scheduled" &&
+    automation.status === "active" &&
+    (automation.ownedByViewer || automation.credentialMode === "system");
+  const lifecycle = useAutomationLifecycle(automation, action);
+  const runNow = useRunAutomationNow(automation.id);
+  const pending = lifecycle.isPending || runNow.isPending;
+  const error = lifecycle.error ?? runNow.error;
   return (
     <div className="grid min-w-0 justify-items-stretch gap-3 md:justify-items-end">
       <div
@@ -51,15 +59,33 @@ export function AutomationActions({
             Edit automation
           </Link>
         )}
+        {canRunNow ? (
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              lifecycle.reset();
+              runNow.mutate();
+            }}
+          >
+            <Play aria-hidden="true" size={14} />
+            <StableLabel labels={["Queuing…", "Run now"]}>
+              {runNow.isPending ? "Queuing…" : "Run now"}
+            </StableLabel>
+          </Button>
+        ) : null}
         {canPause ? (
           <>
             <Button
               variant="outline"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate()}
+              disabled={pending}
+              onClick={() => {
+                runNow.reset();
+                lifecycle.mutate();
+              }}
             >
               <StableLabel labels={["Updating…", "Pause", "Resume"]}>
-                {mutation.isPending
+                {lifecycle.isPending
                   ? "Updating…"
                   : action === "pause"
                     ? "Pause"
@@ -104,7 +130,7 @@ export function AutomationActions({
                 size="icon"
                 variant="destructive"
                 onClick={(event) => onDelete(event.currentTarget)}
-                disabled={mutation.isPending}
+                disabled={pending}
               >
                 <Trash2 aria-hidden="true" size={16} />
               </Button>
@@ -113,12 +139,19 @@ export function AutomationActions({
           <TooltipContent size="compact">Delete automation</TooltipContent>
         </Tooltip>
       </div>
-      {mutation.error ? (
+      {error ? (
         <div className="max-w-sm">
-          <FormNotice tone="error" title="Could not update this automation.">
-            {mutation.error instanceof DashboardApiError
-              ? (mutation.error.apiError ?? "Try again.")
-              : mutation.error.message}
+          <FormNotice
+            tone="error"
+            title={
+              runNow.error
+                ? "Could not run this automation."
+                : "Could not update this automation."
+            }
+          >
+            {error instanceof DashboardApiError
+              ? (error.apiError ?? "Try again.")
+              : error.message}
           </FormNotice>
         </div>
       ) : null}
