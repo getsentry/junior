@@ -10,8 +10,11 @@ returns a result that shows the model its next step.
   arguments, and its result hold the contract, not prompt text that a model
   can skip.
 - The model sees only the tools and arguments that can work in the current
-  Turn. Each direct tool costs context in every Turn, so a tool that few
-  Threads use waits behind tool search.
+  Turn. Each direct tool costs context in every Turn, so only a small,
+  fixed set of tools is direct. Other tools, skills, and MCP providers wait
+  in one pool behind one search tool.
+- The context that each Turn costs does not grow when an operator adds a
+  skill, a tool, or an MCP provider.
 - A result tells the model what happened and what to do next. The model
   never needs a second call to check that a call worked, or to guess why it
   failed.
@@ -54,6 +57,15 @@ returns a result that shows the model its next step.
 - A skill may list the catalog tools that it calls. Loading the skill
   returns their schemas, so the model does not search for them. The list
   grants no tool: a tool that the Turn cannot call stays out.
+- Each pool entry has one ID with its kind as a prefix: `skill:<name>`,
+  `tool:<name>`, or `mcp:<provider>`. A skill and an MCP provider can have
+  the same name, so the prefix is part of the ID.
+- A search result names the tool that runs each entry: `loadSkill` for a
+  skill, `executeTool` for a tool, and `callMcpTool` for an MCP tool.
+- A search result does not repeat an entry that the current history already
+  shows. It gives the ID of that entry and says that it is in context.
+- The direct set is the same in each Turn of a deployment, so the tool list
+  and the system prompt stay in the prompt cache.
 
 ## Gaps
 
@@ -74,3 +86,5 @@ returns a result that shows the model its next step.
 - A skill that a person invokes with `$name` returns no tool schemas: its
   `<invoked-skill>` block renders before the Turn's tools exist. This breaks
   "loading the skill returns their schemas".
+- Skills and MCP providers are not in the search pool. `<available-skills>`
+  and the `searchMcpTools` description list each of them in every Turn.
