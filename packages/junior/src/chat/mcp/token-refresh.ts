@@ -82,6 +82,9 @@ export function serializeMcpTokenRefresh(
                 : sentRefreshToken,
           },
         });
+        if (tokens["scope"] === undefined && current.scope !== undefined) {
+          return Response.json({ ...tokens, scope: current.scope });
+        }
         return response;
       },
       { keepAlive: true, ttlMs: REFRESH_LOCK_TTL_MS, waitMs: REFRESH_WAIT_MS },
