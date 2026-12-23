@@ -3,6 +3,7 @@ import type {
   PluginInboxSubjectKind,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
+import { webLink } from "@/chat/plugins/subject-links";
 import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
 import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 
@@ -12,10 +13,6 @@ export const INBOX_SUBJECT_KINDS = {
   reply: "reply",
   todo: "todo",
 } as const;
-
-export interface InboxItemLinkSource {
-  subject: InboxItemSubject;
-}
 
 export function questionLinks(item: {
   request?: { related?: ReadonlyArray<{ url?: string }> } | null | undefined;
@@ -27,17 +24,6 @@ export function questionLinks(item: {
     return url ? [url] : [];
   });
   return [...new Set(links)];
-}
-
-function webLink(value: string): string | undefined {
-  const url = URL.parse(value);
-  return url?.protocol === "https:" || url?.protocol === "http:"
-    ? value
-    : undefined;
-}
-
-export function subjectLink(subject: InboxItemSubject): string | undefined {
-  return webLink(subject.id);
 }
 
 function registeredSubjectKind(

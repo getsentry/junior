@@ -17,7 +17,7 @@ import {
 } from "drizzle-orm";
 import * as z from "zod";
 import type { CodeChangeState, User } from "@sentry/junior-plugin-api";
-import { codeChangeUrl, codeRepositoryUrl } from "@/chat/code/links";
+import { codeChangeUrl, codeRepositoryUrl } from "@/chat/plugins/code-links";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,

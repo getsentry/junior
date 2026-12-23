@@ -15,7 +15,7 @@ import {
   getPluginRoutes,
 } from "@/chat/plugins/hooks/routes";
 import type { MemoryOptions } from "@/chat/memory/registration";
-import { readObjectLinkTypes } from "@/api/objects/resolve";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
   hasConfiguredPluginCatalog,
   validateBuildIncludesPluginPackages,
@@ -342,7 +342,6 @@ export async function createApp(
       context,
       dashboard,
       options,
-      plugins,
       build,
       shouldValidatePluginCatalog,
     });
@@ -358,7 +357,6 @@ interface AppMount {
   context: AppContext;
   dashboard: JuniorAppOptions["dashboard"];
   options: JuniorAppOptions | undefined;
-  plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
   shouldValidatePluginCatalog: boolean;
 }
 
@@ -368,7 +366,6 @@ async function mountApp({
   context,
   dashboard,
   options,
-  plugins,
   shouldValidatePluginCatalog,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
@@ -417,7 +414,7 @@ async function mountApp({
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
-    readObjectLinkTypes(context, plugins);
+    readObjectLinkTypes(context);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());

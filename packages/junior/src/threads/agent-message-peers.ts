@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { isAgentMessageEventType } from "@/threads/agent-event-type";
 import type { ThreadEvent } from "@/threads/history";
 import { canAccessThread, readThreadAccessFromSql } from "./access";

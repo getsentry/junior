@@ -76,5 +76,7 @@ export function createAppContext(input: AppContextInput): AppContext {
       await Promise.all([state.close(), sql.close(), apns?.close()]);
     },
   };
-  return { ...app, coreRegistrations: coreRegistrations(app) };
+  const context: AppContext = { ...app, coreRegistrations: [] };
+  context.coreRegistrations = coreRegistrations(context);
+  return context;
 }

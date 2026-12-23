@@ -123,7 +123,13 @@ export const startAgentToolDefinition = zodToolDefinition({
 export function createStartAgentTool(
   app: Pick<
     AppContext,
-    "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import { getChildAgentLabel } from "@/chat/child-agents/store";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readThreadLineage } from "@/threads/lineage";
 import type { ThreadKind } from "@/threads/store";
 import type { ThreadAgentTreeNode } from "./schema/thread";

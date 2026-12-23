@@ -30,8 +30,9 @@ export function patchConfig(
 
 function withConfig(app: AppContext, config: ChatConfig): AppContext {
   const apns = createApnsClient(config.apns);
-  const next = {
+  const next: AppContext = {
     ...app,
+    coreRegistrations: [],
     apns,
     config,
     queue: createQueueProvider(config),
@@ -39,5 +40,6 @@ function withConfig(app: AppContext, config: ChatConfig): AppContext {
       await apns?.close();
     },
   };
-  return { ...next, coreRegistrations: coreRegistrations(next) };
+  next.coreRegistrations = coreRegistrations(next);
+  return next;
 }

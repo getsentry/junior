@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, or, sql } from "drizzle-orm";
-import { readLiveAnnotations } from "@/api/objects/live-annotations";
+import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
 import { juniorThreads } from "@/db/schema";
@@ -152,9 +152,7 @@ export async function loadPendingMessageCards(
     | "catalog"
     | "config"
     | "plugins"
-    | "slackAdapter"
-    | "slackTeamDomains"
-    | "slackUsers"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"

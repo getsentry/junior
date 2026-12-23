@@ -14,7 +14,7 @@ import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import { hasOpenQuestion } from "@/inbox/waiting";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import type { StoredThreadStatus } from "@/threads/store";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { threadWorkOpen } from "@/threads/sql/status";
 import { readTurnReasoning, type TurnReasoning } from "./reasoning";

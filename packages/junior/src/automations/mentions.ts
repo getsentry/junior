@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "@/chat/identities/mentions";
 import type { AutomationListItem } from "./schema";

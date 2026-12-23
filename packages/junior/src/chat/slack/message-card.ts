@@ -25,7 +25,7 @@ import {
   type SlackMessageReference,
 } from "@/chat/slack/tool-support/slack-message-url";
 import { lookupSlackUser, lookupSlackUserNames } from "@/chat/slack/user";
-import { messageObjectCard } from "./cards";
+import { messageObjectCard } from "@/chat/object-cards/cards";
 
 export const SLACK_MESSAGE_LINK_FILTER: ObjectLinkFilter = {
   host: "*.slack.com",

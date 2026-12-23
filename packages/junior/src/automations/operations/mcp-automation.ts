@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { AutomationListItem } from "@/automations/schema";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 import { destinationFilterValue } from "@/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";

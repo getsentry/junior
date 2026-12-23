@@ -92,7 +92,10 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
 });
 
 export function createListAutomationRunsTool(context: {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >;
   threadId: string;
   db: JuniorDatabase;
   embedder?: PluginEmbedder;

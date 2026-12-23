@@ -10,7 +10,7 @@ import {
   resolveViewerTaskCandidate,
 } from "@/automations/read";
 import { automationCardStatus } from "@/automations/card";
-import { automationTaskDescription } from "@/automations/task";
+import { automationTaskDescription } from "@/db/automation-task";
 import {
   getDashboardTaskLink,
   parseDashboardTaskLink,

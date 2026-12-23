@@ -5,7 +5,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { EventAutomation } from "@/automations/events/types";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { findAutomationSkill } from "./skill";
-import type { AutomationTask } from "./task";
+import type { AutomationTask } from "@/db/automation-task";
 import type { AppContext } from "@/app/context-types";
 
 export class AutomationEditError extends ToolInputError {

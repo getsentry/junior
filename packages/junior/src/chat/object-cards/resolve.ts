@@ -25,32 +25,34 @@ import { createPluginEgress } from "@/chat/egress/plugin";
 import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
-import { replaceAnnotationSubjectId } from "@/chat/plugins/annotations";
+import {
+  CORE_ANNOTATION_PLUGIN,
+  replaceAnnotationSubjectId,
+} from "@/chat/plugins/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createBatchedReads } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
-import { canViewAutomationLink, resolveAutomationLink } from "./automation";
 import {
   canViewThreadLink,
   prefetchThreadLinks,
   resolveThreadLink,
-} from "./thread";
+} from "@/threads/object-card";
 import {
   assertNoObjectLinkConflicts,
   findObjectLinkType,
   linkTypeName,
   type ObjectLinkPrefetched,
+  type LinkTypesApp,
   type ObjectLinkApp,
   type ObjectLinkRead,
   type ObjectLinkType,
-} from "@/chat/plugins/object-link-types";
-import { resolvePersonByAccount, resolvePersonLink } from "./person";
+} from "@/chat/object-cards/link-types";
 import {
-  resolveSlackMessageLink,
-  SLACK_MESSAGE_LINK_FILTER,
-} from "./slack-message";
-import { webPageLinkType } from "./web-page/resolve";
+  resolvePersonByAccount,
+  resolvePersonLink,
+} from "@/chat/identities/person-card";
+import { webPageLinkType } from "@/chat/object-cards/web-page/resolve";
 
 export const OBJECT_LINK_TTL_MS = 60_000;
 
@@ -103,32 +105,13 @@ const noProviderCall = () =>
 const NO_PROVIDER_EGRESS: PluginEgress = { fetch: noProviderCall };
 const NO_PROVIDER_MCP: PluginViewerMcp = { callTool: noProviderCall };
 
-function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
-  const slack: ObjectLinkType = {
-    cacheCards: true,
-    canView: async () => true,
-    filters: [SLACK_MESSAGE_LINK_FILTER],
-    objectTypes: ["message"],
-    owner: "junior",
-    resolve: (app, viewer, url) => resolveSlackMessageLink(app, viewer, url),
-  };
-  const automations = getDashboardLinkFilter(app, "/automations/*");
+function sharedLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
   const threads = getDashboardLinkFilter(app, "/conversations/*");
   const people = getDashboardLinkFilter(app, "/people/*");
   const webPages = webPageLinkType();
-  if (!automations || !threads || !people) return [slack, webPages];
+  if (!threads || !people) return [webPages];
   return [
-    slack,
     webPages,
-    {
-      canView: (app, viewer, url) => canViewAutomationLink(app, viewer, url),
-      filters: [automations],
-      cacheOnlyReads: true,
-      label: () => "Automation",
-      objectTypes: ["automation"],
-      owner: "junior",
-      resolve: (app, viewer, url) => resolveAutomationLink(app, viewer, url),
-    },
     {
       cacheCards: true,
       cacheOnlyReads: true,
@@ -136,7 +119,7 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
         canViewThreadLink(app, app.sql.db(), viewer, url),
       filters: [threads],
       objectTypes: ["conversation"],
-      owner: "junior",
+      owner: CORE_ANNOTATION_PLUGIN,
       prefetch: (app, viewer, urls) =>
         prefetchThreadLinks(app, app.sql.db(), viewer, urls),
       resolve: (app, viewer, url) =>
@@ -147,7 +130,7 @@ function coreLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
       canView: async () => true,
       filters: [people, { scheme: "mailto" }],
       objectTypes: ["person"],
-      owner: "junior",
+      owner: CORE_ANNOTATION_PLUGIN,
       resolve: (app, _viewer, url) => resolvePersonLink(app, app.sql.db(), url),
     },
   ];
@@ -246,9 +229,12 @@ function objectLinkContext(
   };
 }
 
-function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
-  const name = plugin.manifest.name;
-  return (plugin.objectLinks ?? []).map((link) => ({
+function registeredLinkTypes(
+  registration: PluginRegistration,
+  owner: string,
+): ObjectLinkType[] {
+  const name = registration.manifest.name;
+  return (registration.objectLinks ?? []).map((link) => ({
     ...(link.cacheCards ? { cacheCards: true } : undefined),
     ...(link.cacheOnlyReads ? { cacheOnlyReads: true } : undefined),
     canView: (app, viewer, url, prefetched, read) =>
@@ -259,7 +245,7 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
     filters: link.filters,
     ...(link.label ? { label: link.label } : undefined),
     objectTypes: link.objectTypes,
-    owner: name,
+    owner,
     ...(link.prefetch
       ? {
           prefetch: async (
@@ -283,22 +269,24 @@ function pluginLinkTypes(plugin: PluginRegistration): ObjectLinkType[] {
   }));
 }
 
-export function readObjectLinkTypes(
-  app: Pick<AppContext, "config">,
-  plugins: readonly PluginRegistration[],
-): ObjectLinkType[] {
+export function readObjectLinkTypes(app: LinkTypesApp): ObjectLinkType[] {
   const linkTypes = [
-    ...coreLinkTypes(app),
-    ...plugins.flatMap(pluginLinkTypes),
+    ...sharedLinkTypes(app),
+    ...app.coreRegistrations.flatMap((registration) =>
+      registeredLinkTypes(registration, CORE_ANNOTATION_PLUGIN),
+    ),
+    ...app.plugins.flatMap((plugin) =>
+      registeredLinkTypes(plugin, plugin.manifest.name),
+    ),
   ];
   assertNoObjectLinkConflicts(linkTypes);
   return linkTypes;
 }
 
 export function readLinkObjectType(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: LinkTypesApp,
   url: string,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app),
 ): ObjectType | undefined {
   if (!URL.canParse(url)) return undefined;
   const objectTypes = findObjectLinkType(linkTypes, new URL(url))?.objectTypes;
@@ -363,10 +351,7 @@ export async function viewerCanViewPluginLink(
   url: URL,
   plugin: string,
 ): Promise<boolean> {
-  const linkType = findObjectLinkType(
-    readObjectLinkTypes(app, app.plugins),
-    url,
-  );
+  const linkType = findObjectLinkType(readObjectLinkTypes(app), url);
   if (linkType?.owner !== plugin) return false;
   return await withCardReadDeadline(async (signal) => {
     const read = { now: true, signal } as const;
@@ -416,7 +401,7 @@ export async function resolveObjectLinks(
   urls: readonly string[],
   read: Pick<ObjectLinkRead, "cacheOnly"> = {},
 ): Promise<Array<{ object: OwnedObjectAnnotation; url: string }>> {
-  const linkTypes = readObjectLinkTypes(app, app.plugins);
+  const linkTypes = readObjectLinkTypes(app);
   const links = [...new Set(urls)].flatMap((url) => {
     const parsed = URL.canParse(url) ? new URL(url) : undefined;
     const linkType = parsed && findObjectLinkType(linkTypes, parsed);

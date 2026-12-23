@@ -10,7 +10,7 @@ import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { userAvatarUrlsFromIdentities } from "@/chat/identities/avatar";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import { readCachedUserByEmail } from "@/chat/identities/user-cache";
-import { personObjectCard } from "./cards";
+import { personObjectCard } from "@/chat/object-cards/cards";
 
 function linkEmail(
   app: Pick<AppContext, "config">,

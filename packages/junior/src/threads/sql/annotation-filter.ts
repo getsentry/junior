@@ -1,8 +1,8 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { findObjectLinkType } from "@/chat/plugins/object-link-types";
-import { codeChangeSubjectKinds } from "@/inbox/subject-links";
+import { findObjectLinkType } from "@/chat/object-cards/link-types";
+import { codeChangeSubjectKinds } from "@/chat/plugins/subject-links";
 import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
 import type { JuniorDatabase } from "@/db/db";
 import {

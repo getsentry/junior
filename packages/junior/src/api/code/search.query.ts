@@ -12,7 +12,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
-import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
+import { codeChangeUrl, linkedCodeProviders } from "@/chat/plugins/code-links";
 import { listedThread } from "@/threads/sql/listed";
 import {
   juniorCodeChanges,

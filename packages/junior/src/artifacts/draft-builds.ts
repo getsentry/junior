@@ -29,7 +29,7 @@ const packageScriptsSchema = z.object({
   scripts: z.record(z.string(), z.unknown()).optional(),
 });
 
-type DraftBuildApp = Pick<AppContext, "config" | "sql">;
+type DraftBuildApp = Pick<AppContext, "coreRegistrations" | "config" | "sql">;
 type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 

@@ -5,10 +5,13 @@ import { imagePath } from "@/chat/images/ids";
 import type { StateAdapter } from "chat";
 import { createCache } from "@/chat/state/cache";
 import { guardedFetch } from "@/net/guarded-fetch";
-import { webPageObjectCard } from "../cards";
-import type { ObjectLinkType } from "@/chat/plugins/object-link-types";
-import { parsePageMeta } from "./meta";
-import { oembedRequestUrl, parseOembedResponse } from "./oembed";
+import { webPageObjectCard } from "@/chat/object-cards/cards";
+import type { ObjectLinkType } from "@/chat/object-cards/link-types";
+import { parsePageMeta } from "@/chat/object-cards/web-page/meta";
+import {
+  oembedRequestUrl,
+  parseOembedResponse,
+} from "@/chat/object-cards/web-page/oembed";
 import type { AppContext } from "@/app/context-types";
 
 export const MAX_WEB_PAGE_BYTES = 256 * 1024;

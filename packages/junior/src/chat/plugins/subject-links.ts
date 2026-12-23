@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
-import { codeChangeUrl } from "@/chat/code/links";
+import { codeChangeUrl } from "@/chat/plugins/code-links";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
@@ -9,7 +9,21 @@ import {
   subjectKindPlugin,
   type InboxItemSubject,
 } from "@/db/subject";
-import { subjectLink, type InboxItemLinkSource } from "./subjects";
+
+export interface InboxItemLinkSource {
+  subject: InboxItemSubject;
+}
+
+export function webLink(value: string): string | undefined {
+  const url = URL.parse(value);
+  return url?.protocol === "https:" || url?.protocol === "http:"
+    ? value
+    : undefined;
+}
+
+function subjectLink(subject: InboxItemSubject): string | undefined {
+  return webLink(subject.id);
+}
 
 export function subjectKey(subject: InboxItemSubject): string {
   return `${subject.kind}\n${subject.id}`;

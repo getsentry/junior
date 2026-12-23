@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { automationSkillNameSchema } from "@/automations/task";
+import { automationSkillNameSchema } from "@/db/automation-task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/automations/schema";

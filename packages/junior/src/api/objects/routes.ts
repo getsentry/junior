@@ -8,7 +8,10 @@ import {
 } from "../schema/object-link";
 import { validateRequest } from "@/operations/validation";
 import { requireViewer } from "@/operations/viewer";
-import { OBJECT_LINK_TTL_MS, resolveObjectLinks } from "./resolve";
+import {
+  OBJECT_LINK_TTL_MS,
+  resolveObjectLinks,
+} from "@/chat/object-cards/resolve";
 
 export function createObjectRoutes(options: {
   app: AppContext;

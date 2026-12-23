@@ -1,11 +1,11 @@
-import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
+import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import type { User } from "@sentry/junior-plugin-api";
-import type { ObjectLinkRead } from "@/chat/plugins/object-link-types";
+import type { ObjectLinkRead } from "@/chat/object-cards/link-types";
 import {
   resolveObjectCards,
   type ObjectCardView,
-} from "@/api/objects/subject-cards";
-import { subjectKey } from "@/inbox/subject-links";
+} from "@/chat/object-cards/subject-cards";
+import { subjectKey } from "@/chat/plugins/subject-links";
 import type { InboxItem } from "@/inbox/store";
 
 export type InboxSubjectView = ObjectCardView;

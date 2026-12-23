@@ -22,7 +22,10 @@ export const ARTIFACTS_TOOL_SOURCE = {
 } as const;
 
 export interface ArtifactToolArgs {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >;
   threadId: string;
   domain: string;
   repository: string;

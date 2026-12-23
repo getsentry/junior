@@ -5,7 +5,10 @@ import { findRelatedThreads } from "./find";
 const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
 export function relatedThreadsRegistration(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
 ): PluginRegistration {
   return {
     manifest: {

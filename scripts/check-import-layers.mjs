@@ -38,6 +38,7 @@ const LAYERS = {
     "chat/identities",
     "chat/images",
     "chat/mcp",
+    "chat/object-cards",
     "chat/pi",
     "chat/plugins",
     "chat/queue",

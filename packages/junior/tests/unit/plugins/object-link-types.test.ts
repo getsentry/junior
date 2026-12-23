@@ -3,8 +3,8 @@ import {
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { findObjectLinkType } from "@/chat/plugins/object-link-types";
-import { readObjectLinkTypes } from "@/api/objects/resolve";
+import { findObjectLinkType } from "@/chat/object-cards/link-types";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -26,7 +26,7 @@ function plugin(name: string, filters: ObjectLinkFilter[]) {
 
 function ownerOf(url: string, plugins: ReturnType<typeof plugin>[]) {
   return findObjectLinkType(
-    readObjectLinkTypes(testApp(), plugins),
+    readObjectLinkTypes({ ...testApp(), plugins }),
     new URL(url),
   )?.owner;
 }
@@ -67,19 +67,21 @@ describe("object link types", () => {
     ]);
   });
 
-  it("matches dashboard pages and mailto links to core types", () => {
+  it("matches dashboard pages, Slack messages, and mailto links to core types", () => {
     const configured = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    const types = readObjectLinkTypes(configured, []);
+    const types = readObjectLinkTypes({ ...configured, plugins: [] });
     expect(
       [
         "https://junior.example.com/conversations/slack%3AC1%3A1.2",
         "https://junior.example.com/conversations/a/b",
         "https://junior.example.com/people/alice%40example.com",
         "mailto:alice@example.com",
+        "https://junior.example.com/automations/daily",
+        "https://acme.slack.com/archives/C1/p1712345000100",
         "https://other.example.com/conversations/a",
       ].map((url) => findObjectLinkType(types, new URL(url))?.objectTypes),
     ).toEqual([
@@ -87,22 +89,30 @@ describe("object link types", () => {
       ["web_page"],
       ["person"],
       ["person"],
+      ["automation"],
+      ["message"],
       ["web_page"],
     ]);
   });
 
   it("rejects two link types that claim the same URLs", () => {
     expect(() =>
-      readObjectLinkTypes(testApp(), [
-        plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
-        plugin("second", [{ host: "x.com", pathPattern: "/jack/*/*" }]),
-      ]),
+      readObjectLinkTypes({
+        ...testApp(),
+        plugins: [
+          plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
+          plugin("second", [{ host: "x.com", pathPattern: "/jack/*/*" }]),
+        ],
+      }),
     ).toThrow(/"first\/item" and "second\/item" claim the same URLs/);
     expect(() =>
-      readObjectLinkTypes(testApp(), [
-        plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
-        plugin("second", [{ host: "x.com", pathPattern: "/*/likes/*" }]),
-      ]),
+      readObjectLinkTypes({
+        ...testApp(),
+        plugins: [
+          plugin("first", [{ host: "x.com", pathPattern: "/*/status/*" }]),
+          plugin("second", [{ host: "x.com", pathPattern: "/*/likes/*" }]),
+        ],
+      }),
     ).not.toThrow();
 
     const chooser = (host: string) => ({
@@ -111,16 +121,22 @@ describe("object link types", () => {
       target: { param: "continue", filters: [{ host }] },
     });
     expect(() =>
-      readObjectLinkTypes(testApp(), [
-        plugin("first", [chooser("calendar.example.com")]),
-        plugin("second", [chooser("docs.example.com")]),
-      ]),
+      readObjectLinkTypes({
+        ...testApp(),
+        plugins: [
+          plugin("first", [chooser("calendar.example.com")]),
+          plugin("second", [chooser("docs.example.com")]),
+        ],
+      }),
     ).not.toThrow();
     expect(() =>
-      readObjectLinkTypes(testApp(), [
-        plugin("first", [chooser("calendar.example.com")]),
-        plugin("second", [chooser("calendar.example.com")]),
-      ]),
+      readObjectLinkTypes({
+        ...testApp(),
+        plugins: [
+          plugin("first", [chooser("calendar.example.com")]),
+          plugin("second", [chooser("calendar.example.com")]),
+        ],
+      }),
     ).toThrow(/claim the same URLs/);
     const chooserOf = (target: Omit<ObjectLinkFilter, "target">) => ({
       host: "accounts.example.com",
@@ -133,12 +149,15 @@ describe("object link types", () => {
       { host: "calendar.example.com", pathPrefix: "/r" },
     ]) {
       expect(() =>
-        readObjectLinkTypes(testApp(), [
-          plugin("first", [chooserOf(broad)]),
-          plugin("second", [
-            chooserOf({ host: "calendar.example.com", path: "/r/event" }),
-          ]),
-        ]),
+        readObjectLinkTypes({
+          ...testApp(),
+          plugins: [
+            plugin("first", [chooserOf(broad)]),
+            plugin("second", [
+              chooserOf({ host: "calendar.example.com", path: "/r/event" }),
+            ]),
+          ],
+        }),
       ).toThrow(/claim the same URLs/);
     }
 
@@ -148,7 +167,10 @@ describe("object link types", () => {
       },
     });
     expect(() =>
-      readObjectLinkTypes(configured, [plugin("mail", [{ scheme: "mailto" }])]),
+      readObjectLinkTypes({
+        ...configured,
+        plugins: [plugin("mail", [{ scheme: "mailto" }])],
+      }),
     ).toThrow(/"junior\/person" and "mail\/item"/);
   });
 });
