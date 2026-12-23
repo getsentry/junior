@@ -65,6 +65,8 @@ returns a result that shows the model its next step.
   and the result of a tool is data.
 - A search result does not repeat an entry that the current history already
   shows. It gives the ID of that entry and says that it is in context.
+- A tool or a skill is direct only when many Threads use it or the system
+  prompt names it.
 - The direct set is the same in each Turn of a deployment, so the tool list
   and the system prompt stay in the prompt cache.
 
@@ -87,5 +89,7 @@ returns a result that shows the model its next step.
 - A skill that a person invokes with `$name` returns no tool schemas: its
   `<invoked-skill>` block renders before the Turn's tools exist. This breaks
   "loading the skill returns their schemas".
-- Skills and MCP providers are not in the search pool. `<available-skills>`
-  and the `searchMcpTools` description list each of them in every Turn.
+- Skills and MCP providers are not in the search pool yet.
+  `<available-skills>` and the `searchMcpTools` description list each of
+  them in every Turn, and `callMcpTool` runs MCP tools. This breaks "other
+  tools, skills, and MCP providers wait in one pool".
