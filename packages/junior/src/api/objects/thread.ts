@@ -12,7 +12,7 @@ import { readThreadParticipants } from "@/threads/participants";
 import { threadSummaryFromStoredThread } from "@/threads/summary";
 import { readThreadRecordsFromSql } from "@/threads/record";
 import { threadObjectCard } from "./cards";
-import type { PrefetchedObjectCard } from "./link-types";
+import type { PrefetchedObjectCard } from "@/chat/plugins/object-link-types";
 
 export async function canViewThreadLink(
   app: Pick<AppContext, "config">,

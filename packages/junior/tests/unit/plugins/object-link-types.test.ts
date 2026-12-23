@@ -3,7 +3,7 @@ import {
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { findObjectLinkType } from "@/api/objects/link-types";
+import { findObjectLinkType } from "@/chat/plugins/object-link-types";
 import { readObjectLinkTypes } from "@/api/objects/resolve";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";

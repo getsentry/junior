@@ -8,7 +8,7 @@ import {
   sumUtcHoursIntoSixHours,
   startOfUtcSixHour,
   utcSixHourKey,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 describe("reporting-window six-hour buckets", () => {
   const nowMs = Date.parse("2026-06-15T14:30:00.000Z");

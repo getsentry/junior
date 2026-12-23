@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
 import { jsonResponse, throwApiError } from "@/operations/http";
-import { imageResponse } from "@/api/images/response";
+import { imageResponse } from "@/chat/images/response";
 import type { OperationServices } from "@/operations/operation";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import {

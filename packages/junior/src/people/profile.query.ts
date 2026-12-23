@@ -44,7 +44,7 @@ import {
   turnRoot,
   verifiedActorWhere,
 } from "./person-report";
-import { trailingUtcHourWindow } from "@/api/reporting-window";
+import { trailingUtcHourWindow } from "@/reporting/window";
 
 type AggregateRow = {
   active: number;

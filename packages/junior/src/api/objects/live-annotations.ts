@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/api/objects/link-types";
+import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
 import {
   objectPresentation,
   type ThreadAnnotation,
@@ -7,7 +7,7 @@ import {
   type User,
 } from "@sentry/junior-plugin-api";
 import { annotationSubject } from "@/chat/plugins/annotations";
-import type { ObjectLinkRead } from "./link-types";
+import type { ObjectLinkRead } from "@/chat/plugins/object-link-types";
 import { readObjectLinkTypes } from "./resolve";
 import {
   ownerLinkLabel,

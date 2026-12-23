@@ -1,5 +1,5 @@
 import { defineOperation, readAnnotations } from "@/operations/operation";
-import { threadWatchesReportSchema } from "@/api/schema/watch";
+import { threadWatchesReportSchema } from "@/threads/schema/watch";
 import { requireThreadWatches } from "../watches";
 import { threadIdOnly } from "./inputs";
 

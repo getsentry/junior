@@ -5,7 +5,7 @@ import {
   startServiceAccountSignIn,
 } from "@/chat/credentials/service-account";
 import { logInfo } from "@/chat/logging";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
 import { jsonResponse } from "@/operations/http";
 import type { OperationServices } from "@/operations/operation";

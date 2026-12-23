@@ -30,7 +30,7 @@ import {
   withMcpReactions,
 } from "@/api/mcp/thread";
 import { readMcpQuestions } from "@/api/mcp/questions";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const RECENT_EVENT_LIMIT = 100;
 

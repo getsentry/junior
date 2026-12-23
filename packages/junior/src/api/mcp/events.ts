@@ -22,8 +22,15 @@ import {
   mcpToolMessageSchema,
   withMcpReactions,
 } from "./thread";
-import { eventLimit, POLL_ONLY, reportedEventCheck } from "./event-check";
-import { isThreadParticipant, type McpToolContext } from "./tool-context";
+import {
+  eventLimit,
+  POLL_ONLY,
+  reportedEventCheck,
+} from "@/operations/mcp-event-check";
+import {
+  isThreadParticipant,
+  type McpToolContext,
+} from "@/operations/mcp-tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
 

@@ -25,7 +25,7 @@ import {
   sumUtcHoursIntoSixHours,
   trailingUtcDayWindow,
   trailingUtcHourWindow,
-} from "../reporting-window";
+} from "@/reporting/window";
 import {
   threadAggregateColumns,
   threadRangeColumns,

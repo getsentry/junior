@@ -25,7 +25,7 @@ import {
   trailingUtcDayWindow,
   trailingUtcHourWindow,
   trailingUtcSixHourWindow,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 const DIRECTORY_ACTIVITY_DAYS = 90;
 

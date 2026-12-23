@@ -8,7 +8,7 @@ import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
 import type { McpScope } from "@/operations/mcp-scopes";
 import { createMcpEvents } from "./events";
-import type { McpToolContext } from "./tool-context";
+import type { McpToolContext } from "@/operations/mcp-tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";

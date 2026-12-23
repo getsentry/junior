@@ -25,7 +25,7 @@ import {
 } from "./api/service-accounts/routes";
 import { INBOX_ITEMS_API_PATH, createInboxItemRoutes } from "./inbox/routes";
 import type { JuniorApiEnv, JuniorApiVariables } from "./operations/route-env";
-import { apiErrorSchema } from "./operations/response-schema";
+import { apiErrorSchema } from "./operations/schema/response";
 import {
   healthReportSchema,
   pluginsSchema,
@@ -50,7 +50,7 @@ export {
   readUserSettings,
   updateUserSettings,
   type UserSettings,
-} from "./api/user-settings";
+} from "./chat/identities/user-settings";
 export {
   readViewerAvatarUrl,
   resolveViewerUser,

@@ -14,7 +14,7 @@ import {
   mcpToolMessageSchema,
 } from "@/api/mcp/thread";
 import { readMcpQuestions } from "@/api/mcp/questions";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
 

@@ -254,7 +254,7 @@
     },
     {
       "files": [
-        "packages/junior/src/api/html.ts",
+        "packages/junior/src/html-page.ts",
         "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
         "packages/junior/src/api/oauth/consent-page.ts",

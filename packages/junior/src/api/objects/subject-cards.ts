@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/api/objects/link-types";
+import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
 import type {
   ObjectType,
   OwnedObjectAnnotation,
@@ -11,7 +11,7 @@ import {
   findObjectLinkType,
   type ObjectLinkRead,
   type ObjectLinkType,
-} from "./link-types";
+} from "@/chat/plugins/object-link-types";
 import { readObjectLinkTypes, resolveObjectLinks } from "./resolve";
 
 export interface ObjectCardSource {

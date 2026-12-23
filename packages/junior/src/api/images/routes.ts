@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { decodeImageId } from "@/chat/images/ids";
 import { readImage } from "@/chat/images/read";
 import { throwApiError } from "@/operations/http";
-import { imageResponse } from "./response";
+import { imageResponse } from "@/chat/images/response";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { imageParamsSchema, imageQuerySchema } from "../schema/image";
 import { validateRequest } from "@/operations/validation";

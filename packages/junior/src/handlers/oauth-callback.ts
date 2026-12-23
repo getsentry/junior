@@ -26,7 +26,7 @@ import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
 import { recordAuthenticationLinked } from "@/threads/projection";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import {
   getDashboardSettingsLink,
   getDashboardThreadLink,

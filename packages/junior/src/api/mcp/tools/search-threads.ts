@@ -5,7 +5,10 @@ import { threadFeedQuerySchema } from "@/threads/schema/feed";
 import { threadKindSchema } from "@/threads/schema/kind";
 import { spaceRefSchema } from "@/spaces/schema/space";
 import { mcpThread, mcpThreadSchema } from "../thread";
-import { mcpToolResult, type McpToolContext } from "../tool-context";
+import {
+  mcpToolResult,
+  type McpToolContext,
+} from "@/operations/mcp-tool-context";
 
 const searchRowSchema = mcpThreadSchema.extend({
   kind: threadKindSchema.describe(

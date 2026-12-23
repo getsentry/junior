@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { jsonResponse } from "@/operations/http";
 import type { JuniorApiEnv } from "@/operations/route-env";
-import { apiErrorSchema } from "@/operations/response-schema";
+import { apiErrorSchema } from "@/operations/schema/response";
 import {
   inboxItemActionSchema,
   inboxItemParamsSchema,

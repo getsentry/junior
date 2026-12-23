@@ -1,4 +1,4 @@
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import type { AppContext } from "@/app/context-types";
 import { serviceAccountOnly } from "@/chat/credentials/service-account";
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";

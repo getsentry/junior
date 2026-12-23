@@ -44,7 +44,7 @@ import {
   type ObjectLinkApp,
   type ObjectLinkRead,
   type ObjectLinkType,
-} from "./link-types";
+} from "@/chat/plugins/object-link-types";
 import { resolvePersonByAccount, resolvePersonLink } from "./person";
 import {
   resolveSlackMessageLink,
