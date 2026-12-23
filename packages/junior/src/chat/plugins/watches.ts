@@ -13,7 +13,7 @@ import {
   turnEvents,
   type CreateWatchInput,
 } from "@/chat/events/store";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 export function createPluginWatches(
@@ -85,10 +85,15 @@ export function createPluginWatches(
         requesterIdentityId,
         resourceType: input.resource.type,
       });
+      const quiet = deliveredQuietEvents(
+        subscription,
+        registration.events,
+        await isChildAgent(app, threadId),
+      );
       return {
-        events: (await receivesQuietEvents(app, threadId))
-          ? turnEvents(subscription)
-          : subscription.events,
+        events: subscription.events.filter(
+          (eventType) => !quiet.includes(eventType),
+        ),
         id: subscription.id,
       };
     },
