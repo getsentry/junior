@@ -4,7 +4,7 @@ import { logWarn } from "@/chat/logging";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-export const TOOL_RESULT_MAX_CHARS = 32_000;
+export const TOOL_RESULT_MAX_CHARS = 16_000;
 
 const FULL_RESULT_DIR = `${SANDBOX_SCRATCH_ROOT}/spills`;
 
