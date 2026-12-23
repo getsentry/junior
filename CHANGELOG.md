@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.363.0
+
+### New Features ✨
+
+#### iOS
+
+- Show the status text in the compact Live Activity by @armcknight with @sentry-junior in [#6022](https://github.com/getsentry/junior/pull/6022)
+- Answer questions from the Inbox by @armcknight with @sentry-junior in [#6023](https://github.com/getsentry/junior/pull/6023)
+- Show questions, answers, and agent messages in the transcript by @armcknight with @sentry-junior in [#5901](https://github.com/getsentry/junior/pull/5901)
+- Add push notification settings by @armcknight with @sentry-junior in [#6025](https://github.com/getsentry/junior/pull/6025)
+- Serve the iOS app's site association for dashboard links by @armcknight and @sebastianv1 with @sentry-junior in [#5940](https://github.com/getsentry/junior/pull/5940)
+- Open universal links to the dashboard in the app by @armcknight and @sebastianv1 with @sentry-junior in [#5938](https://github.com/getsentry/junior/pull/5938)
+
+#### Other
+
+- (acp) Ask the client to connect an account while a prompt's Turn waits by @markatsentry with @sentry-junior in [#5954](https://github.com/getsentry/junior/pull/5954)
+- (sandbox) Keep the files of a sandbox with work at risk across a stop by @BYK with @sentry-junior in [#5991](https://github.com/getsentry/junior/pull/5991)
+- (slack) List thread files for Junior to open by @thomasjiangcy with @sentry-junior in [#6008](https://github.com/getsentry/junior/pull/6008)
+
+### Bug Fixes 🐛
+
+#### iOS
+
+- Keep the Inbox badge equal to the To do section by @armcknight with @sentry-junior in [#6031](https://github.com/getsentry/junior/pull/6031)
+- Tighten the Live Activity in the Dynamic Island by @armcknight with @sentry-junior in [#6010](https://github.com/getsentry/junior/pull/6010)
+
+#### Other
+
+- (db) Apply the SQL statement timeout as a role default by @BYK with @sentry-junior in [#5831](https://github.com/getsentry/junior/pull/5831)
+
+### Internal Changes 🔧
+
+#### Threads
+
+- Pass the web actor on the inbound message by @thomasjiangcy with @sentry-junior in [#6015](https://github.com/getsentry/junior/pull/6015)
+- Read queued and stopped messages from the inbox rows by @thomasjiangcy with @sentry-junior in [#6014](https://github.com/getsentry/junior/pull/6014)
+- Delete the unused pending reaction cleanup by @thomasjiangcy with @sentry-junior in [#6012](https://github.com/getsentry/junior/pull/6012)
+
+#### Types
+
+- Declare the build-time modules with light types by @thomasjiangcy with @sentry-junior in [#6017](https://github.com/getsentry/junior/pull/6017)
+- Check the dashboard and evals against Junior's declarations by @thomasjiangcy with @sentry-junior in [#6013](https://github.com/getsentry/junior/pull/6013)
+
+#### Other
+
+- (cache-warming) Drop the compat prefix and main's engine field by @thomasjiangcy with @sentry-junior in [#5878](https://github.com/getsentry/junior/pull/5878)
+- (deps) Bump Sentry JavaScript SDK to 11.29.0 by @sentry-junior in [#5976](https://github.com/getsentry/junior/pull/5976)
+- (guardian) Remove MCP hints and Turn helpers that nothing reads by @sentry-junior in [#6019](https://github.com/getsentry/junior/pull/6019)
+- (notifications) Drop the junior_push_subscriptions table by @armcknight with @sentry-junior in [#5995](https://github.com/getsentry/junior/pull/5995)
+- (plugins) Build core registrations once at the composition root by @thomasjiangcy with @sentry-junior in [#5908](https://github.com/getsentry/junior/pull/5908)
+- (slack) Remove the default repo shortcut by @thomasjiangcy with @sentry-junior in [#6009](https://github.com/getsentry/junior/pull/6009)
+- (turns) Find child result senders by Turn id by @thomasjiangcy with @sentry-junior in [#5880](https://github.com/getsentry/junior/pull/5880)
+- Keep the app context types light by @thomasjiangcy with @sentry-junior in [#6020](https://github.com/getsentry/junior/pull/6020)
+- Break the snapshot-build and thread-schema import cycles by @thomasjiangcy with @sentry-junior in [#6018](https://github.com/getsentry/junior/pull/6018)
+- Split light helpers out of files that load the engine by @thomasjiangcy with @sentry-junior in [#6016](https://github.com/getsentry/junior/pull/6016)
+
 ## 0.362.0
 
 ### New Features ✨
