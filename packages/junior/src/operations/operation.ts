@@ -68,6 +68,7 @@ export interface ApiOverrides {
   status?: 201 | 204;
   bodyLimit?: number;
   headers?: Record<string, string>;
+  jsonBody?: true;
 }
 
 export interface McpOverrides<
