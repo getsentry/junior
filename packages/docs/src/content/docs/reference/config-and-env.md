@@ -595,8 +595,8 @@ likely to cost less than that write.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no
   requests and drops warmups that are already in the queue. The default is
   `true`.
-- Compaction on idle: when the cached prefix is at or above the background
-  compaction mark (85% of the compaction threshold), a warmup first looks
+- Compaction on idle: when the cached prefix is at or above the idle
+  compaction mark (50% of the context window), a warmup first looks
   for a background summary that is ready. When it finds one, it takes the
   cheapest of three options: warm the full prefix, swap the summary in, or
   stop. A swap replaces the history and warming stops for that idle period.
