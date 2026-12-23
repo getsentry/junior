@@ -11,6 +11,10 @@ import {
   type BackgroundRequestPrefix,
 } from "@/chat/services/background-compaction";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import {
+  getAgentBackgroundCompactionMarkTokens,
+  getAgentIdleCompactionMarkTokens,
+} from "@/chat/services/context-budget";
 import type { EngineContext } from "@/core/engine-context";
 import { loadAgentHistory } from "@/core/history/read";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
@@ -23,6 +27,10 @@ export type TurnBackgroundCompactionDeps = {
     GatewayProvidersContext;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
+};
+
+export type TurnEndCompactionDeps = TurnBackgroundCompactionDeps & {
+  app: Pick<BaseContext, "config">;
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
@@ -48,16 +56,17 @@ function requestPrefix(
 }
 
 async function requestWithPrefix(
-  { app, bot, queue }: TurnBackgroundCompactionDeps,
+  { app, queue }: Pick<TurnBackgroundCompactionDeps, "app" | "queue">,
   threadId: string,
   history: PiMessage[],
   { threadPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+  markTokens: number,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
     threadId,
     threadPrivacy,
     modelId,
-    contextWindowTokens: bot.contextWindowTokens,
+    markTokens,
     queue,
     history,
     prefix: () => prefix,
@@ -96,11 +105,27 @@ export async function requestBeforeModelCall(
     turn.threadId,
     request.history.map((entry) => entry.message),
     prefix,
+    getAgentBackgroundCompactionMarkTokens(
+      prefix.modelId,
+      deps.bot.contextWindowTokens,
+    ),
   );
 }
 
+function turnEndMarkTokens(
+  { app, bot }: TurnEndCompactionDeps,
+  modelId: string,
+): number {
+  const { cacheWarmingEnabled, idleCompactionEnabled } = app.config;
+  const mark =
+    cacheWarmingEnabled && idleCompactionEnabled
+      ? getAgentIdleCompactionMarkTokens
+      : getAgentBackgroundCompactionMarkTokens;
+  return mark(modelId, bot.contextWindowTokens);
+}
+
 export async function requestAfterTurnEnded(
-  deps: TurnBackgroundCompactionDeps,
+  deps: TurnEndCompactionDeps,
   { executor }: Pick<EngineContext, "executor">,
   { threadId, outcome, turnId }: TurnEndReport,
 ): Promise<void> {
@@ -140,14 +165,20 @@ export async function requestAfterTurnEnded(
   }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
   if (saved) {
-    await requestWithPrefix(deps, threadId, [reply], saved);
+    await requestWithPrefix(
+      deps,
+      threadId,
+      [reply],
+      saved,
+      turnEndMarkTokens(deps, saved.modelId),
+    );
     return;
   }
   await requestBackgroundCompaction(deps.app, {
     threadId,
     threadPrivacy: undefined,
     modelId: reply.model,
-    contextWindowTokens: deps.bot.contextWindowTokens,
+    markTokens: turnEndMarkTokens(deps, reply.model),
     queue: deps.queue,
     history: [reply],
     prefix: () => undefined,

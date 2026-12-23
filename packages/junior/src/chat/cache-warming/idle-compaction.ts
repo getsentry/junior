@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { logWarn } from "@/chat/logging";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/services/context-budget";
 import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";
 import { withThreadEventLock } from "@/thread-events/lock";
 import type { CompactionWrite } from "@/chat/services/context-compaction-plan";
@@ -51,7 +51,7 @@ export function mayCompactOnIdle(
 ): boolean {
   return (
     input.prefixTokens >=
-    getAgentBackgroundCompactionMarkTokens(
+    getAgentIdleCompactionMarkTokens(
       input.modelId,
       app.config.bot.contextWindowTokens,
     )
