@@ -2,7 +2,6 @@ import type { SignedInOperation } from "@/operations/operation";
 import { archiveThreadsOperation } from "./operations/archive-threads";
 import { cancelThreadWatchOperation } from "./operations/cancel-thread-watch";
 import { cancelQueuedMessagesOperation } from "./operations/cancel-queued-messages";
-import { catchUpOnThreadOperation } from "./operations/catch-up-on-thread";
 import { continueThreadInSlackOperation } from "./operations/continue-thread-in-slack";
 import { createAttachmentUploadOperation } from "./operations/create-attachment-upload";
 import { createThreadOperation } from "./operations/create-thread";
@@ -14,7 +13,6 @@ import { joinThreadOperation } from "./operations/join-thread";
 import { leaveThreadOperation } from "./operations/leave-thread";
 import { listThreadAgentsOperation } from "./operations/list-thread-agents";
 import { listThreadMessagesOperation } from "./operations/list-thread-messages";
-import { listThreadQuestionsOperation } from "./operations/list-thread-questions";
 import { listThreadWatchesOperation } from "./operations/list-thread-watches";
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
 import { markThreadReadOperation } from "./operations/mark-thread-read";
@@ -30,7 +28,6 @@ import { updateThreadOperation } from "./operations/update-thread";
 export const threadOperations: readonly SignedInOperation[] = [
   cancelThreadWatchOperation,
   cancelQueuedMessagesOperation,
-  catchUpOnThreadOperation,
   continueThreadInSlackOperation,
   createAttachmentUploadOperation,
   createThreadOperation,
@@ -41,7 +38,6 @@ export const threadOperations: readonly SignedInOperation[] = [
   joinThreadOperation,
   listThreadAgentsOperation,
   listThreadMessagesOperation,
-  listThreadQuestionsOperation,
   listThreadWatchesOperation,
   listQueuedMessagesOperation,
   reorderPinnedThreadsOperation,

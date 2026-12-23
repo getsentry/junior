@@ -30,7 +30,7 @@ import { requireViewer } from "@/operations/viewer";
 import { createThreadAccessReader } from "./access";
 import { threadAttachmentResponse } from "./attachments";
 import { writeAttachmentUploadForViewer } from "@/threads/actions/attachment-uploads";
-import { readThreadDetail } from "./detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadDetailEtag } from "./detail-etag";
 import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";

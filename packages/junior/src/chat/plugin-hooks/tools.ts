@@ -21,7 +21,6 @@ import { parseSlackTeamId } from "@/chat/slack/ids";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { createPluginAnnotations } from "@/threads/annotations";
 import { annotateToolResult } from "@/threads/annotation-results";
-import { createPluginThreads } from "@/threads/plugin-search";
 import { recordToolReply } from "@/threads/tool-replies";
 import { logWarn } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugin-hooks/model-cost";
@@ -178,13 +177,17 @@ export function getPluginTools(
         ? { threadLink: { url: dashboardThreadUrl } }
         : undefined),
       threadId: context.threadId,
-      threads: createPluginThreads(context.app, context.threadId, pluginName, {
-        embedder,
-        reranker: createPluginReranker(context.app.config, pluginName, {
-          onCost,
-        }),
-        requesterUserId: async () => (await resolveActor())?.user?.id,
-      }),
+      threads: context.app.pluginServices.threads(
+        pluginName,
+        context.threadId,
+        {
+          embedder,
+          reranker: createPluginReranker(context.app.config, pluginName, {
+            onCost,
+          }),
+          requesterUserId: async () => (await resolveActor())?.user?.id,
+        },
+      ),
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
       userText: context.userText,

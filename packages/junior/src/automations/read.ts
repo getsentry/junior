@@ -882,7 +882,7 @@ export async function readThreadSourceTask(
   app: Pick<BaseContext, "sql" | "state">,
   args: {
     threadId: string;
-    viewer?: User;
+    viewer?: User | undefined;
   },
 ): Promise<ThreadSourceTask | undefined> {
   const execution = await readThreadAutomationRun(app, args.threadId);

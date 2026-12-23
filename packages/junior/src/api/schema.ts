@@ -43,7 +43,7 @@ export type {
   UserInputRequest,
 } from "@/questions/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
-export type { AutomationCard } from "../automations/card";
+export type { AutomationCard } from "@/threads/cards";
 export type { AutomationTask } from "@/db/automation-task";
 export {
   annotationCard,
@@ -185,11 +185,8 @@ export type { ThreadReadPosition } from "../threads/schema/read-position";
 export {
   threadCatchUpBodySchema,
   threadCatchUpSchema,
-} from "../threads/schema/catch-up";
-export type {
-  ThreadCatchUp,
-  ThreadCatchUpBody,
-} from "../threads/schema/catch-up";
+} from "@/chat/catch-up/schema";
+export type { ThreadCatchUp, ThreadCatchUpBody } from "@/chat/catch-up/schema";
 export {
   pinThreadBodySchema,
   pinThreadResponseSchema,
@@ -276,11 +273,8 @@ export {
   threadQuestionsQuerySchema,
   threadQuestionsReportSchema,
   THREAD_QUESTIONS_MAX_IDS,
-} from "../threads/schema/questions";
-export type {
-  ThreadQuestion,
-  ThreadQuestionsReport,
-} from "../threads/schema/questions";
+} from "@/inbox/schema";
+export type { ThreadQuestion, ThreadQuestionsReport } from "@/inbox/schema";
 export {
   threadTodoSchema,
   threadTodosReportSchema,

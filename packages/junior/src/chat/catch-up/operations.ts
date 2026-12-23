@@ -1,13 +1,17 @@
-import { defineOperation, readAnnotations } from "@/operations/operation";
+import {
+  defineOperation,
+  readAnnotations,
+  type SignedInOperation,
+} from "@/operations/operation";
 import { setSentryUser } from "@/chat/logging";
 import {
   threadCatchUpBodySchema,
   threadCatchUpSchema,
-} from "../schema/catch-up";
-import { catchUpOnThread } from "../catch-up";
-import { threadIdInput } from "./inputs";
+} from "@/chat/catch-up/schema";
+import { catchUpOnThread } from "@/chat/catch-up/thread";
+import { threadIdInput } from "@/threads/operations/inputs";
 
-export const catchUpOnThreadOperation = defineOperation({
+const catchUpOnThreadOperation = defineOperation({
   name: "catchUpOnThread",
   description:
     "Summarize what happened in a range of a conversation that you can read.",
@@ -29,3 +33,7 @@ export const catchUpOnThreadOperation = defineOperation({
     path: "/api/threads/:threadId/catch-up",
   },
 });
+
+export const catchUpOperations: readonly SignedInOperation[] = [
+  catchUpOnThreadOperation,
+];

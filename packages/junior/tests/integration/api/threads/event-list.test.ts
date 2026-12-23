@@ -8,7 +8,7 @@ import {
   threadEventPageSchema,
   type ThreadReportEvent,
 } from "@/api/schema";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();

@@ -2,9 +2,9 @@ import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   threadQuestionsQuerySchema,
   threadQuestionsReportSchema,
-} from "../schema/questions";
-import { requireThreadQuestions } from "../questions";
-import { threadIdInput } from "./inputs";
+} from "@/inbox/schema";
+import { requireThreadQuestions } from "@/inbox/thread-questions";
+import { threadIdInput } from "@/threads/operations/inputs";
 
 export const listThreadQuestionsOperation = defineOperation({
   name: "listThreadQuestions",

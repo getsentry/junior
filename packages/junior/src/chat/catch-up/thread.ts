@@ -8,9 +8,9 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "@/operations/http";
-import type { ThreadCatchUp, ThreadCatchUpBody } from "./schema/catch-up";
-import { readThreadAccessFromSql } from "./access";
-import { readThreadEventPage } from "./event-page";
+import type { ThreadCatchUp, ThreadCatchUpBody } from "@/chat/catch-up/schema";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { readThreadEventPage } from "@/threads/event-page";
 
 const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;

@@ -3,7 +3,7 @@ import {
   createPluginAnnotations,
   listThreadAnnotations,
 } from "@/threads/annotations";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { saveAutomationCardResult } from "@/automations/result";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";

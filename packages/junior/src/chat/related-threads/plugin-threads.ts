@@ -1,12 +1,13 @@
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import type { PluginsContext } from "@/chat/plugins/context";
+import type {
+  PluginsContext,
+  PluginThreadSearch,
+} from "@/chat/plugins/context";
 import type {
   PluginThreadMatch,
   PluginThreadToolContext,
-  PluginEmbedder,
-  PluginReranker,
 } from "@sentry/junior-plugin-api";
 import { findRelatedWork } from "@/chat/related-threads/work";
 import { logWarn } from "@/chat/logging";
@@ -41,11 +42,7 @@ export function createPluginThreads(
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,
-  related: {
-    embedder: PluginEmbedder;
-    requesterUserId: () => Promise<string | undefined>;
-    reranker: PluginReranker;
-  },
+  related: PluginThreadSearch,
 ): PluginThreadToolContext {
   return {
     async findRelated(input) {

@@ -1,5 +1,5 @@
 import { getDashboardObjectIconLink } from "@/chat/dashboard-link";
-import type { AutomationCard } from "@/automations/card";
+import type { AutomationCard } from "@/threads/cards";
 import type { SlackCard } from "./cards";
 import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
 import type { AppContext } from "@/app/context-types";

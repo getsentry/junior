@@ -17,7 +17,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
 import { hasInput } from "@/core/turn/inbox";
-import { markThreadRead } from "@/threads/read-position";
+import { markThreadRead } from "@/threads/actions/read";
 import { mapBounded } from "@/fan-out";
 import { throwApiError } from "@/operations/http";
 import type {
@@ -208,7 +208,7 @@ export async function appendThreadMessageForViewer(
         threadId,
       });
     });
-    await markThreadRead(app.sql.db(), viewer, threadId, {
+    await markThreadRead(app, viewer, threadId, {
       lastReadSeq: Number.MAX_SAFE_INTEGER,
     });
   };

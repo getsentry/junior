@@ -4,7 +4,7 @@ import * as z from "zod";
 import { throwApiError } from "@/operations/http";
 import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import {
   cutThreadEventPage,
   readThreadEventPageAfter,

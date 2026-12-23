@@ -25,11 +25,8 @@ import {
   juniorThreads,
   juniorDestinations,
   juniorIdentities,
-  juniorInboxItems,
   juniorUsers,
 } from "@/db/schema";
-import { inboxItemNeedsInput } from "@/inbox/access";
-import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { threadSummaryFromStoredThread } from "./summary";
@@ -276,18 +273,17 @@ function shownActivityMinute(active: SQLWrapper, lastActivityAt: SQLWrapper) {
 const feedTree = alias(juniorThreads, "feed_tree");
 const feedAnnotated = alias(juniorThreads, "feed_annotated");
 
-export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
+export function threadFeedVersionQuery(
+  db: JuniorDatabase,
+  userId: string,
+  waitingItemsVersion: (threadId: AnyPgColumn) => SQL,
+) {
   const pin = juniorThreadParticipants;
   const threadId = juniorThreads.threadId;
-  const ownedItemsVersion = (thread: AnyPgColumn) =>
-    sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
-      inboxItemOwnedByThread(thread),
-      inboxItemNeedsInput(),
-    )})`;
   const rowState = (row: typeof juniorThreads) =>
     sql`case
       when ${threadIsActiveSql(row)}
-      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.threadId)})
+      then concat('active:', ${row.status}, ':', ${waitingItemsVersion(row.threadId)})
       else ${row.detailVersion}::text
     end`;
   const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootThreadId}, ${threadId})`;
@@ -299,7 +295,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
         count(*),
         sum(${feedTree.detailVersion}) filter (where ${child} and not ${active}),
         count(*) filter (where ${child} and ${active}),
-        md5(string_agg(${ownedItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
+        md5(string_agg(${waitingItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
           where ${child} and ${active}
         )),
         count(*) filter (where ${child} and ${active} and ${feedTree.archivedAt} is not null),

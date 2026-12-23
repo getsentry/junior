@@ -1,4 +1,4 @@
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";

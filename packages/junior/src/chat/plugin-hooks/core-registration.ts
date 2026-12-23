@@ -5,6 +5,10 @@ import type {
   Source,
   User,
 } from "@sentry/junior-plugin-api";
+import type { SQLWrapper } from "drizzle-orm";
+import type { JuniorDatabase } from "@/db/db";
+import type { ThreadSourceTask } from "@/threads/schema/thread";
+import type { Thread } from "@/threads/store";
 import type { AuthorTrust } from "@/chat/author-trust";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 
@@ -40,6 +44,18 @@ export interface TurnStepHooks {
   close(): Promise<void>;
 }
 
+interface ThreadPurge {
+  nowMs: number;
+  scrubMetadata: boolean;
+  threadIds: string[];
+}
+
+export interface RetentionHooks {
+  deleteExpired(db: JuniorDatabase, nowMs: number): Promise<void>;
+  purgeThreads(db: JuniorDatabase, purge: ThreadPurge): Promise<void>;
+  threadIdsToPurge(db: JuniorDatabase, content: "any" | "private"): SQLWrapper;
+}
+
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
     dispatchExpired?(dispatch: SettledDispatch): Promise<void>;
@@ -54,6 +70,24 @@ export interface CoreRegistration extends PluginRegistration {
       text: string;
       threadId: string;
     }): Promise<void>;
+    retention?: RetentionHooks;
+    threadDeliveryChanged?(change: {
+      paused: boolean;
+      person: User;
+      thread: Thread;
+    }): Promise<void>;
+    threadRead?(
+      db: JuniorDatabase,
+      read: { nowMs: number; threadId: string; userId: string },
+    ): Promise<void>;
+    threadSource?(input: {
+      threadId: string;
+      viewer?: User | undefined;
+    }): Promise<ThreadSourceTask | undefined>;
     turnStep?(step: TurnStep): TurnStepHooks | undefined;
   };
+}
+
+export interface CoreHooksContext {
+  coreRegistrations: CoreRegistration[];
 }

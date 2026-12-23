@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
-import { createPluginThreads } from "@/threads/plugin-search";
+import { createPluginThreads } from "@/chat/related-threads/plugin-threads";
 import {
   createPluginEmbedder,
   createPluginReranker,

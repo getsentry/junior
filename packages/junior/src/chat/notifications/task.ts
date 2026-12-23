@@ -12,6 +12,7 @@ import type { AppContext } from "@/app/context-types";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import {
   pushNewAutomationAlerts,
+  pushThreadInboxItemsNow,
   runInboxItemPushTimers,
 } from "@/chat/notifications/inbox-item-push";
 import type { ThreadsContext } from "@/threads/context";
@@ -202,6 +203,8 @@ export function notificationsTaskRegistration(
       description: "Push notifications for dashboard replies",
     },
     coreHooks: {
+      threadDeliveryChanged: async ({ thread }) =>
+        await pushThreadInboxItemsNow(app, thread.threadId),
       async heartbeat(nowMs) {
         try {
           await runInboxItemPushTimers(app, app.sql.db(), nowMs);

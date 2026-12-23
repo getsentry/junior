@@ -4,6 +4,7 @@ import { cacheWarmingOperations } from "./cache-warming/operations";
 import { connectionOperations } from "../connections/operations";
 import { codeOperations } from "./code/operations";
 import { threadOperations } from "../threads/operations";
+import { catchUpOperations } from "../chat/catch-up/operations";
 import { todoOperations } from "../chat/todos/operations";
 import { gatewayProviderOperations } from "./gateway-providers/operations";
 import { inboxOperations } from "../inbox/operations";
@@ -24,6 +25,7 @@ import type { SignedInOperation } from "@/operations/operation";
 
 export const operations: readonly SignedInOperation[] = [
   ...threadOperations,
+  ...catchUpOperations,
   ...todoOperations,
   ...automationOperations,
   ...inboxOperations,

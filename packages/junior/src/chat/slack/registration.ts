@@ -1,5 +1,8 @@
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import { runBestEffort } from "@/chat/logging";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import { runWithSlackInstallation } from "./adapter-context";
+import { postSlackDetachNotice } from "./detach-notice";
 import {
   resolveSlackMessageLink,
   SLACK_MESSAGE_LINK_FILTER,
@@ -10,12 +13,33 @@ export function slackMessagesRegistration(
     AppContext,
     "config" | "slackAdapter" | "slackTeamDomains" | "slackUsers" | "state"
   >,
-): PluginRegistration {
+): CoreRegistration {
   return {
     manifest: {
       name: "slack-messages",
       displayName: "Slack messages",
       description: "Cards for links to Slack messages",
+    },
+    coreHooks: {
+      async threadDeliveryChanged({ paused, person, thread }) {
+        const { location, threadId } = thread;
+        if (!paused || location?.provider !== "slack") return;
+        await runBestEffort(
+          () =>
+            runWithSlackInstallation(app, {
+              adapter: app.slackAdapter(),
+              installation: { teamId: location.teamId },
+              task: () =>
+                postSlackDetachNotice(app, {
+                  actorName: person.displayName ?? person.email,
+                  threadId,
+                  location,
+                }),
+            }),
+          "conversation.detach_notice.failed",
+          { "app.conversation.id": threadId },
+        );
+      },
     },
     objectLinks: [
       {

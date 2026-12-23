@@ -1,14 +1,23 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { setThreadDeliveryForViewer } from "./delivery";
-import { renameThread } from "./rename";
-import type { UpdateThreadBody, UpdateThreadResponse } from "./schema/update";
-import { setThreadSpaceForViewer } from "./space";
+import { setThreadDeliveryForViewer } from "@/threads/actions/delivery";
+import { renameThread } from "@/threads/rename";
+import type {
+  UpdateThreadBody,
+  UpdateThreadResponse,
+} from "@/threads/schema/update";
+import { setThreadSpaceForViewer } from "@/threads/space";
 
 export async function updateThread(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackAdapter" | "sql" | "state" | "stores"
+    | "config"
+    | "coreRegistrations"
+    | "plugins"
+    | "slackAdapter"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   viewer: User,
   threadId: string,

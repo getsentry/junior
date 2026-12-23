@@ -3,6 +3,8 @@ import { logException, logInfo } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { closeInboxItemsAnsweredByReply } from "./actions";
 import type { InboxItemDelivery } from "./changes";
+import { closeReadReplyNotice } from "./reply-notice";
+import { inboxRetention } from "./retention";
 import {
   collectInboxSnoozeMatchKeys,
   fireInboxSnoozeTriggers,
@@ -49,6 +51,8 @@ export function inboxRegistration(
           logException(error, "inbox_snoozes.heartbeat.failed");
         }
       },
+      retention: inboxRetention,
+      threadRead: async (db, read) => await closeReadReplyNotice(db, read),
       async personReplied({ person, text, threadId }) {
         await closeInboxItemsAnsweredByReply(app, {
           delivery,

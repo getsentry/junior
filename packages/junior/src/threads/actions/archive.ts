@@ -18,7 +18,7 @@ import type {
 } from "@/threads/schema/archive";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { archiveViewerDoneThreads } from "@/threads/auto-archive";
-import { markThreadRead } from "@/threads/read-position";
+import { markThreadRead } from "@/threads/actions/read";
 
 type ArchiveResult =
   | { status: "conflict" | "missing" }
@@ -180,6 +180,7 @@ type ArchiveApp = Pick<
   | "attachmentStorage"
   | "catalog"
   | "config"
+  | "coreRegistrations"
   | "threadTitles"
   | "gatewayProviderCopies"
   | "plugins"
@@ -221,7 +222,7 @@ async function archiveThread(
   switch (result.status) {
     case "archived":
       await stopArchivedWork(app, threadId);
-      await markThreadRead(db, viewer, threadId, {
+      await markThreadRead(app, viewer, threadId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
       return { archivedAt: result.archivedAt };

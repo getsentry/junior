@@ -1,11 +1,11 @@
 import type { BaseContext } from "@/base-context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { collectAttachmentGarbage } from "@/chat/attachments/store";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, logInfo, withLogContext } from "@/chat/logging";
-import { deleteExpiredInboxSnoozes } from "@/inbox/snoozes/store";
-import { purgeThreadTree, selectExpiredRoots } from "./sql/purge";
+import { purgeThreadTree, selectExpiredRoots } from "@/threads/actions/purge";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,8 +25,9 @@ export interface RetentionPurgeResult {
 }
 
 export async function runRetentionPurge(
-  app: Pick<BaseContext, "sql"> &
-    Pick<PluginsContext, "plugins" | "coreRegistrations">,
+  app: CoreHooksContext &
+    Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     attachmentStorage?: AttachmentStorage;
     nowMs: number;
@@ -35,7 +36,7 @@ export async function runRetentionPurge(
 ): Promise<RetentionPurgeResult> {
   const limit = args.limit ?? RETENTION_BATCH_LIMIT;
   const startedAtMs = Date.now();
-  const roots = await selectExpiredRoots(app.sql, {
+  const roots = await selectExpiredRoots(app, {
     nowMs: args.nowMs,
     publicWindowMs: CONTENT_RETENTION_MS.public,
     privateWindowMs: CONTENT_RETENTION_MS.private,
@@ -81,14 +82,13 @@ export async function runRetentionPurge(
         storage: args.attachmentStorage,
       })
     : { deleted: 0 };
-  const inboxSnoozes = await deleteExpiredInboxSnoozes(
-    app.sql.db(),
-    args.nowMs,
-  );
+  for (const { coreHooks } of app.coreRegistrations) {
+    // oxlint-disable-next-line no-await-in-loop -- Delete for one feature at a time to bound database load.
+    await coreHooks?.retention?.deleteExpired(app.sql.db(), args.nowMs);
+  }
   logInfo("retention.purge.completed", {
     "app.retention.attachments": attachmentResult.deleted,
     "app.retention.attachment_uploads": uploadResult.deleted,
-    "app.retention.inbox_snoozes": inboxSnoozes,
     "app.retention.scanned": roots.length,
     "app.retention.purged": purged,
     "app.retention.failed": failed,
@@ -105,8 +105,9 @@ export async function runRetentionPurge(
 }
 
 export async function purgeThread(
-  app: Pick<BaseContext, "sql"> &
-    Pick<PluginsContext, "plugins" | "coreRegistrations">,
+  app: CoreHooksContext &
+    Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   opts: { nowMs?: number } = {},
 ): Promise<void> {

@@ -1,4 +1,5 @@
 import type { BaseContext } from "@/base-context";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
 import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
@@ -11,27 +12,16 @@ import {
   lt,
   max,
   ne,
-  not,
-  notExists,
   notInArray,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
-import {
-  inboxItemIsPrivate,
-  inboxItemOwnedByThreads,
-  inboxItemOwnerThreadId,
-  joinInboxItemOwner,
-} from "@/inbox/owner";
 import { alias, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { withStatementTimeout } from "@/db/statement-timeout";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
-import { inboxItemAddedByAnyAutomation } from "@/inbox/access";
-import { itemQuestion } from "@/inbox/question-content";
-import { dismissOpenInboxItems } from "@/inbox/store";
 import { purgePluginThreadContent } from "@/chat/plugins/purge-threads";
 import { purgeTurns } from "@/core/turn/purge";
 import { HISTORY_BASE_TYPE } from "@/core/history/items";
@@ -40,16 +30,14 @@ import {
   juniorThreadEmbeddings,
   juniorThreads,
   juniorAgentBindings,
-  juniorInboxItems,
-  juniorQuestions,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import { touchThreadDetail } from "@/db/thread-detail-version";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { PURGED_SEARCH_WATERMARK } from "@/thread-events/search-watermark";
-import { deleteMessageLinks } from "./message-links";
-import { withThreadMutationLock } from "./store";
+import { deleteMessageLinks } from "@/threads/sql/message-links";
+import { withThreadMutationLock } from "@/threads/sql/store";
 import { isPublicThread } from "@/threads/sql/privacy";
 
 // TODO(dcramer): Delete with the migration that drops the table.
@@ -131,7 +119,7 @@ function treeRootId(thread: {
 const EXPIRED_ROOTS_STATEMENT_TIMEOUT_MS = 120_000;
 
 export async function selectExpiredRoots(
-  executor: JuniorSqlDatabase,
+  app: CoreHooksContext & Pick<BaseContext, "sql">,
   args: {
     nowMs: number;
     publicWindowMs: number;
@@ -139,7 +127,7 @@ export async function selectExpiredRoots(
     limit: number;
   },
 ): Promise<ExpiredRoot[]> {
-  const db = executor.db();
+  const db = app.sql.db();
   const publicCutoff = new Date(args.nowMs - args.publicWindowMs).toISOString();
   const privateCutoff = new Date(
     args.nowMs - args.privateWindowMs,
@@ -172,6 +160,17 @@ export async function selectExpiredRoots(
     isNull(expiredTrees.visibility),
     ne(expiredTrees.visibility, "public"),
   );
+  const heldByFeatures = (content: "any" | "private") =>
+    app.coreRegistrations.flatMap(({ coreHooks }) =>
+      coreHooks?.retention
+        ? [
+            inArray(
+              node.threadId,
+              coreHooks.retention.threadIdsToPurge(db, content),
+            ),
+          ]
+        : [],
+    );
   const nodeHasWork = or(
     exists(
       db
@@ -191,18 +190,7 @@ export async function selectExpiredRoots(
         .select({ id: juniorAgentBindings.childThreadId })
         .from(juniorAgentBindings),
     ),
-    inArray(
-      node.threadId,
-      db
-        .select({ id: inboxItemOwnerThreadId() })
-        .from(juniorInboxItems)
-        .where(
-          and(
-            eq(juniorInboxItems.status, "open"),
-            not(inboxItemAddedByAnyAutomation()),
-          ),
-        ),
-    ),
+    ...heldByFeatures("any"),
     inArray(
       node.threadId,
       db.select({ id: juniorTurns.threadId }).from(juniorTurns),
@@ -230,23 +218,7 @@ export async function selectExpiredRoots(
             .select({ id: juniorThreadEmbeddings.threadId })
             .from(juniorThreadEmbeddings),
         ),
-        inArray(
-          node.threadId,
-          joinInboxItemOwner(
-            db
-              .select({ id: inboxItemOwnerThreadId() })
-              .from(juniorInboxItems)
-              .$dynamic(),
-          ).where(
-            and(
-              inboxItemIsPrivate(),
-              or(
-                ne(juniorInboxItems.status, "open"),
-                not(inboxItemAddedByAnyAutomation()),
-              ),
-            ),
-          ),
-        ),
+        ...heldByFeatures("private"),
       ),
     ),
   );
@@ -301,8 +273,9 @@ export async function selectExpiredRoots(
 }
 
 export async function purgeThreadTree(
-  app: Pick<BaseContext, "sql"> &
-    Pick<PluginsContext, "plugins" | "coreRegistrations">,
+  app: CoreHooksContext &
+    Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     rootThreadId: string;
     scrubMetadata?: boolean;
@@ -399,14 +372,18 @@ export async function purgeThreadTree(
             inArray(juniorAgentBindings.childThreadId, ids),
           ),
         );
-      await dismissOpenInboxItems(app.sql.db(), {
-        ownerThreadIds: ids,
-        nowMs: args.nowMs,
-        reason: "Thread purged",
-      });
+      const scrubMetadata =
+        (args.retention ? !isPublic : resolvedScrubMetadata) ?? false;
+      for (const { coreHooks } of app.coreRegistrations) {
+        // oxlint-disable-next-line no-await-in-loop -- The hooks share one purge transaction, which runs one query at a time.
+        await coreHooks?.retention?.purgeThreads(app.sql.db(), {
+          nowMs: args.nowMs,
+          scrubMetadata,
+          threadIds: ids,
+        });
+      }
       await purgePluginThreadContent(app, app.sql.db(), ids);
       await requestAttachmentDeletion(app.sql, ids, args.nowMs);
-      const scrubMetadata = args.retention ? !isPublic : resolvedScrubMetadata;
       await app.sql
         .db()
         .update(juniorThreads)
@@ -435,45 +412,6 @@ export async function purgeThreadTree(
           .db()
           .delete(juniorThreadEmbeddings)
           .where(inArray(juniorThreadEmbeddings.threadId, ids));
-        await app.sql
-          .db()
-          .delete(juniorInboxItems)
-          .where(
-            and(
-              inboxItemOwnedByThreads(ids),
-              inArray(
-                juniorInboxItems.id,
-                joinInboxItemOwner(
-                  app.sql
-                    .db()
-                    .select({ id: juniorInboxItems.id })
-                    .from(juniorInboxItems)
-                    .$dynamic(),
-                ).where(
-                  and(inboxItemOwnedByThreads(ids), inboxItemIsPrivate()),
-                ),
-              ),
-              or(
-                ne(juniorInboxItems.status, "open"),
-                not(inboxItemAddedByAnyAutomation()),
-              ),
-            ),
-          );
-        await app.sql
-          .db()
-          .delete(juniorQuestions)
-          .where(
-            and(
-              inArray(juniorQuestions.threadId, ids),
-              notExists(
-                app.sql
-                  .db()
-                  .select({ id: juniorInboxItems.id })
-                  .from(juniorInboxItems)
-                  .where(itemQuestion),
-              ),
-            ),
-          );
       }
       await touchThreadDetail(app.sql.db(), ids);
       return { purged: true, conversations: ids.length };

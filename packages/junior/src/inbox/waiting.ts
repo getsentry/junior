@@ -1,6 +1,7 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
 import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { inboxItemSnoozedBy, inboxSnoozesVersion } from "@/inbox/snoozes/store";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,
@@ -229,4 +230,11 @@ export async function listWaitingThreads(
   return [...waiting.values()].sort((left, right) =>
     left.threadId.localeCompare(right.threadId),
   );
+}
+
+export function threadWaitingItemsVersion(threadId: AnyPgColumn): SQL {
+  return sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
+    inboxItemOwnedByThread(threadId),
+    inboxItemNeedsInput(),
+  )})`;
 }

@@ -14,7 +14,7 @@ import { historyItemFromPiMessage } from "@/core/history/items";
 import { contextProvenance } from "@/chat/provenance";
 import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
-import { purgeThreadTree } from "@/threads/sql/purge";
+import { purgeThreadTree } from "@/threads/actions/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { HistoryBaseMissingError, loadModelSession } from "@/core/history/base";

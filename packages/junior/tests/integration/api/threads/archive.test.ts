@@ -2,7 +2,7 @@ import { recordInputParticipants } from "@/threads/sql/history";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeed, readThreadFeedFromSql } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import {

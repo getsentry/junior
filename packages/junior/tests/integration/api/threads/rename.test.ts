@@ -5,7 +5,7 @@ import {
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeed } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { resolveViewerUser } from "@/chat/identities/viewer";

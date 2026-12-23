@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_DETAIL_VERSION_HEADER,

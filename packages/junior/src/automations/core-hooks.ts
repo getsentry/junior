@@ -6,6 +6,7 @@ import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
 } from "@/automations/events/store";
+import { readThreadSourceTask } from "@/automations/read";
 import { linkAutomationRunThread } from "@/automations/execution-stats";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -33,6 +34,7 @@ export function automationCoreHooks(
   app: AutomationHooksApp,
 ): NonNullable<CoreRegistration["coreHooks"]> {
   return {
+    threadSource: async (input) => await readThreadSourceTask(app, input),
     async dispatchExpired(dispatch) {
       await recordDispatchOutcome(app, dispatch, "failed");
     },

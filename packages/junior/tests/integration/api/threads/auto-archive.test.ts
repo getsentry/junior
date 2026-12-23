@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/chat/identities/user-settings";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeedFromSql } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { setThreadStatus } from "@/threads/sql/stored-status";

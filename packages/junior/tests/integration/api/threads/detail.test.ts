@@ -13,7 +13,7 @@ import { createJuniorApi } from "@/api";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
 import { createPluginAnnotations } from "@/threads/annotations";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { storeThreadMetadataFixture } from "../../../fixtures/thread-metadata";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq } from "drizzle-orm";

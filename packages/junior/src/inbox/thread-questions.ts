@@ -13,8 +13,8 @@ import { listOpenQuestionItems } from "@/inbox/store";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
 import { throwApiError } from "@/operations/http";
 import { resolveMentions } from "@/chat/identities/mentions";
-import type { ThreadQuestionsReport } from "./schema/questions";
-import { readThreadAccessFromSql } from "./access";
+import type { ThreadQuestionsReport } from "@/inbox/schema";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 export async function requireThreadQuestions(
   app: Pick<BaseContext, "config" | "sql" | "state"> &

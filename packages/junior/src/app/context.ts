@@ -35,11 +35,13 @@ export interface AppContextInput {
 type FeatureField = "coreRegistrations" | "pluginServices";
 
 export function withFeatures(app: Omit<AppContext, FeatureField>): AppContext {
-  const context: AppContext = {
+  const shared: Omit<AppContext, "pluginServices"> = {
     ...app,
     coreRegistrations: [],
-    pluginServices: createPluginServices(app),
   };
+  const context: AppContext = Object.assign(shared, {
+    pluginServices: createPluginServices(shared),
+  });
   context.coreRegistrations = coreRegistrations(context);
   return context;
 }

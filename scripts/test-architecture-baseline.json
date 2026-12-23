@@ -32,7 +32,7 @@
     "packages/junior/src/threads/lineage.ts": 1,
     "packages/junior/src/threads/sql/thread-row.ts": 1,
     "packages/junior/src/threads/sql/thread-tree.ts": 2,
-    "packages/junior/src/threads/sql/purge.ts": 2,
+    "packages/junior/src/threads/actions/purge.ts": 2,
     "packages/junior/src/threads/sql/store.ts": 7,
     "packages/junior/src/chat/ingress/slack-thread-unfurl.ts": 1,
     "packages/junior/src/chat/plugin-hooks/context.ts": 1,

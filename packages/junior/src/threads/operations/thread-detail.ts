@@ -1,3 +1,5 @@
+import { mapBounded } from "@/fan-out";
+import type { ThreadSourceTask } from "@/threads/schema/thread";
 import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Thread } from "@/threads/store";
@@ -7,35 +9,43 @@ import { startSpan } from "@/chat/sentry";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
 import { readThreadModelUsageFromSql } from "@/threads/sql/model-usage";
-import { decodeThreadCursor, encodeThreadCursor } from "./cursor";
-import { readThreadAgentTree } from "./agent-tree";
-import { readFirstHumanMessageTexts } from "./first-message";
+import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
+import { readThreadAgentTree } from "@/threads/agent-tree";
+import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import {
   readThreadEventPage,
   readThreadEventPageAfter,
   readThreadEventPageAround,
-} from "./event-page";
-import { threadEventPageReport } from "./event-list";
-import { formatThreadEventText } from "./display-markdown";
-import { attachThreadMentions } from "./mentions";
-import { threadEventHistory, threadSummaryFromStoredThread } from "./summary";
+} from "@/threads/event-page";
+import { threadEventPageReport } from "@/threads/event-list";
+import { formatThreadEventText } from "@/threads/display-markdown";
+import { attachThreadMentions } from "@/threads/mentions";
+import {
+  threadEventHistory,
+  threadSummaryFromStoredThread,
+} from "@/threads/summary";
 import {
   canInviteToThread,
   createThreadAccessReader,
   type ThreadAccess,
-} from "./access";
-import { readThreadDetailState, type DetailStateRead } from "./detail-etag";
-import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
-import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
-import { THREAD_EVENT_PAGE_LIMIT } from "./schema/thread";
-import type { ThreadDetailReport } from "./schema/thread";
+} from "@/threads/access";
+import {
+  readThreadDetailState,
+  type DetailStateRead,
+} from "@/threads/detail-etag";
+import {
+  childAgentTotalsReport,
+  readThreadTreeMetricsFromSql,
+} from "@/threads/usage";
+import { readThreadAuxiliaryCostsFromSql } from "@/threads/auxiliary-costs";
+import { THREAD_EVENT_PAGE_LIMIT } from "@/threads/schema/thread";
+import type { ThreadDetailReport } from "@/threads/schema/thread";
 import { objectPreviewImages } from "@/chat/images/objects";
 import { listThreadAnnotationsById } from "@/threads/annotations";
 import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
-import { readThreadSourceTask } from "@/automations/read";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
-import { readThreadAuthors } from "./participants";
-import { readThreadTreeStates } from "./tree-state";
+import { readThreadAuthors } from "@/threads/participants";
+import { readThreadTreeStates } from "@/threads/tree-state";
 
 function projectThreadDetail(
   app: Pick<AppContext, "config">,
@@ -140,6 +150,17 @@ function projectThreadDetail(
       : undefined),
     ...(args.sourceTask ? { sourceTask: args.sourceTask } : undefined),
   };
+}
+
+async function readThreadSource(
+  app: Pick<AppContext, "coreRegistrations">,
+  input: { threadId: string; viewer: User | undefined },
+): Promise<ThreadSourceTask | undefined> {
+  const sources = await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) => await coreHooks?.threadSource?.(input),
+  );
+  return sources.find((source) => source !== undefined);
 }
 
 async function readThreadDetailFromSql(
@@ -261,10 +282,7 @@ async function readThreadDetailFromSql(
       : readThreadModelUsageFromSql(app, executor, subtree),
     readThreadTreeMetricsFromSql(db, subtree),
     readThreadAuthors(db, threadId),
-    readThreadSourceTask(app, {
-      threadId,
-      ...(options.viewer ? { viewer: options.viewer } : undefined),
-    }),
+    readThreadSource(app, { threadId, viewer: options.viewer }),
     resolveSlackTeamDomains(
       app,
       record.conversation.location?.provider === "slack"

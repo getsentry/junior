@@ -8,7 +8,7 @@ import {
   threadEventSchema,
   newThreadEventSchema,
 } from "@/threads/history";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import {
   hydrateThreadMessages,
   persistThreadMessageWindow,
