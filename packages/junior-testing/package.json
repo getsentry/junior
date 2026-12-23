@@ -21,12 +21,12 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.4.6",
     "drizzle-orm": "catalog:",
-    "pg": "^8.16.3",
+    "pg": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/pg": "^8.15.6",
+    "@types/pg": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
