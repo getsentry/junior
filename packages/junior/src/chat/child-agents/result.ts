@@ -13,7 +13,7 @@ import { childAgentStillWorks } from "./store";
 import { escapeTagText } from "@sentry/junior-plugin-api";
 import { listWatches } from "@/chat/events/store";
 import { renderDataTag } from "@/chat/input-tags";
-import { labelMentions } from "@/api/mentions";
+import { labelMentions } from "@/chat/identities/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { listUnreportedCoreSiblingAgents } from "./list";
 import { recordCoreChildAgentEnded, type SubagentOutcome } from "./markers";
@@ -211,7 +211,7 @@ async function buildStarterUpdate(
   const { status } = args.update;
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = {
-    output: await labelMentions(app, args.update.text),
+    output: await labelMentions(app.sql, args.update.text),
     status,
   };
   const stillWorks =

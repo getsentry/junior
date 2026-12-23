@@ -8,7 +8,7 @@ import type {
 import { actorFromRun } from "@/chat/agent/types";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { Actor } from "@/chat/actor";
-import { labelMentions } from "@/api/mentions";
+import { labelMentions } from "@/chat/identities/mentions";
 import { findChildAgentThreadId } from "./bindings";
 import { readChildThreadSender } from "./child-input";
 import { AgentMessageTargetError } from "./errors";
@@ -62,7 +62,7 @@ export function bindMessageAgent(
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         sender,
-        text: await labelMentions(app, input.text),
+        text: await labelMentions(app.sql, input.text),
       };
       await options.agentInbox(agentMessageToParentInput(message), actor);
       return {

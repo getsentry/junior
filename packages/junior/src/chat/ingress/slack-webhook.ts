@@ -330,6 +330,7 @@ async function routeParsedMessage(
 
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
+      teamId: args.installation.teamId,
       threadId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,

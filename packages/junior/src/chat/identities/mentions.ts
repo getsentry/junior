@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -10,10 +9,9 @@ import {
   labelSlackMentions,
   slackMentionedUserIds,
 } from "@/chat/identities/slack-mention";
-import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import type { ActorIdentity } from "../threads/schema/thread";
+import type { ActorIdentity } from "@/threads/schema/thread";
 
 export type MentionSource = {
   tenantId?: string | undefined;
@@ -29,7 +27,6 @@ function mentionedSlackUserIds(source: MentionSource): string[] {
 }
 
 export async function resolveMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   sources: readonly MentionSource[],
 ): Promise<ActorIdentity[][]> {
@@ -48,7 +45,7 @@ export async function resolveMentions(
         async ([tenantId, ids]) =>
           [
             tenantId,
-            await readMentionedPeople(app, executor, tenantId, [...ids]),
+            await readMentionedPeople(executor, tenantId, [...ids]),
           ] as const,
       ),
     ),
@@ -63,12 +60,10 @@ export async function resolveMentions(
 }
 
 export async function labelMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  executor: JuniorSqlDatabase,
   text: string,
 ): Promise<string> {
-  const [people = []] = await resolveMentions(app, app.sql, [
-    { texts: [text] },
-  ]);
+  const [people = []] = await resolveMentions(executor, [{ texts: [text] }]);
   const names = new Map<string, string>();
   for (const person of people) {
     const name = person.fullName ?? person.slackUserName;
@@ -80,7 +75,6 @@ export async function labelMentions(
 const userPhotos = alias(juniorIdentities, "mention_user_photos");
 
 async function readMentionedPeople(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   tenantId: string | undefined,
   userIds: string[],
@@ -135,24 +129,6 @@ async function readMentionedPeople(
       ...(row.handle ? { slackUserName: row.handle } : undefined),
       ...(email ? { email } : undefined),
     });
-  }
-
-  const unnamed = userIds.filter((id) => {
-    const person = people.get(id);
-    return !person?.fullName && !person?.slackUserName;
-  });
-  if (tenantId && unnamed.length > 0) {
-    const profiles = await lookupSlackUserNames(app, tenantId, unnamed);
-    for (const id of unnamed) {
-      const profile = profiles.get(id);
-      if (!profile?.fullName && !profile?.userName) continue;
-      people.set(id, {
-        ...people.get(id),
-        slackUserId: id,
-        ...(profile.fullName ? { fullName: profile.fullName } : undefined),
-        ...(profile.userName ? { slackUserName: profile.userName } : undefined),
-      });
-    }
   }
   return people;
 }

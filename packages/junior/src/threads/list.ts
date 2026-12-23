@@ -633,7 +633,6 @@ export async function readThreadFeedFromSql(
   const [visibleActivityPreviews, sidebarAnnotationsByThread] =
     await Promise.all([
       attachActivityPreviewMentions(
-        app,
         app.sql,
         new Map(
           [...activityPreviewByThread].filter(

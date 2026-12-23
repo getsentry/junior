@@ -5,7 +5,7 @@ import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { juniorThreadEvents } from "@/db/schema";
 import { outlineMessagePredicate } from "@/db/schema/thread-events";
-import { resolveMentions } from "@/api/mentions";
+import { resolveMentions } from "@/chat/identities/mentions";
 import {
   THREAD_OUTLINE_TEXT_LENGTH,
   type ThreadOutline,
@@ -21,7 +21,7 @@ const legacyAgentInvocationIdSql = sql<
 >`${payload}->'meta'->>'agentInvocationId'`;
 
 export async function readThreadOutline(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "sql">,
   threadId: string,
   options: { viewer?: User } = {},
 ): Promise<ThreadOutline | undefined> {
@@ -94,7 +94,6 @@ export async function readThreadOutline(
     threadId,
   );
   const mentions = await resolveMentions(
-    app,
     app.sql,
     items.map((item) => ({ tenantId, texts: [item.text, item.reply] })),
   );
