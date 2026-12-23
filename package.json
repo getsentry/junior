@@ -33,6 +33,7 @@
     "test-architecture:check": "node scripts/check.mjs test-architecture",
     "comments:check": "node scripts/check.mjs comments",
     "core-import-closure:check": "node scripts/check.mjs core-import-closure",
+    "import-layers:check": "node scripts/check.mjs import-layers",
     "mcp-gateway-import-closure:check": "node scripts/check.mjs mcp-gateway-import-closure",
     "type-assertions:check": "node scripts/check.mjs type-assertions",
     "await-in-loop:check": "node scripts/check.mjs await-in-loop",
