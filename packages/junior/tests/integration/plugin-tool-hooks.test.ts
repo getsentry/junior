@@ -187,7 +187,7 @@ describe("plugin tool hooks", { timeout: 60_000 }, () => {
       ]);
       expect(JSON.parse(String(results[0]?.content))).toMatchObject({
         sources: [{ id: "hooked" }],
-        tools: [{ tool_name: "hooked_lookup" }],
+        results: [{ tool_name: "hooked_lookup" }],
       });
       expect(results[1]).toEqual({ content: '{"id":"7"}', isError: false });
       expect(ran).toEqual(["lookup:7"]);

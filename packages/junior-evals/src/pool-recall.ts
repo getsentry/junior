@@ -15,13 +15,15 @@ import {
   estimateTextTokens,
 } from "@/chat/services/token-estimate";
 import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
-import { findCatalogTools } from "@/chat/tool-support/catalog-search-decision";
+import { findCapabilities } from "@/chat/tool-support/catalog-search-decision";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {
-  buildCapabilityPool,
   capabilityEntry,
-  createCapabilityRanker,
   type CapabilityEntry,
+} from "@/chat/tool-support/capability-pool";
+import {
+  buildCapabilityPool,
+  createCapabilityRanker,
 } from "@/cli/capability-pool";
 import { mapBounded } from "@/fan-out";
 import { initSentry } from "@/instrumentation";
@@ -156,11 +158,11 @@ async function buildPool() {
     configured ? { plugins: configured.plugins } : undefined,
   );
   const pool = await buildCapabilityPool(app);
-  const builtKeys = new Set(pool.entries.map(({ key }) => key));
+  const builtIds = new Set(pool.entries.map(({ id }) => id));
   const entries = [
     ...pool.entries,
     ...extraTools
-      .filter(({ tool_name }) => !builtKeys.has(tool_name))
+      .filter(({ tool_name }) => !builtIds.has(`tool:${tool_name}`))
       .map(extraToolEntry),
   ].map(withHint);
   const sections = buildCapabilitySections({
@@ -173,11 +175,9 @@ async function buildPool() {
   const alwaysOn = {
     "available-skills": sections["available-skills"] ?? "",
     "script-tools": sections["script-tools"] ?? "",
-    "searchTools description": createSearchToolsTool(
-      app,
-      pool.toolPlan.catalogTools,
-      { owner: "none" },
-    ).description,
+    "searchTools description": createSearchToolsTool(app, entries, {
+      owner: "none",
+    }).description,
     "searchMcpTools providers": app.catalog
       .getMcpProviders()
       .map(
@@ -332,21 +332,17 @@ function searchToolsRanker(
   entries: PoolEntry[],
   stats: CallStats,
 ): Ranker {
-  const tools = Object.fromEntries(
-    entries.map(({ key, definition }) => [key, definition]),
-  );
-  const idByKey = new Map(entries.map(({ id, key }) => [key, id]));
   return async (query) => {
     const startedAt = performance.now();
-    const { matches, decision } = await findCatalogTools(app, {
+    const { matches, decision } = await findCapabilities(app, {
       cost: { owner: "none" },
+      pool: entries,
       query,
       source: null,
-      tools,
     });
     if (decision) stats.ms.push(performance.now() - startedAt);
     if (decision === "fallback") stats.fallbacks += 1;
-    return matches.map((key) => idByKey.get(key)!);
+    return matches.map(({ id }) => id);
   };
 }
 
@@ -464,7 +460,7 @@ function derivedCases(entries: PoolEntry[]): PoolCase[] {
       for (const [, phrase, name] of sentence.matchAll(
         /([^,;:(]+?)\s*\((?:use )?([a-z0-9-]+)\)/g,
       )) {
-        if (!skillNames.has(name!) || name === entry.key) continue;
+        if (!skillNames.has(name!) || name === entry.name) continue;
         cases.push({
           set: "neighbour",
           category: "near-neighbour skill",

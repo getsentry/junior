@@ -333,9 +333,12 @@ sort=-timestamp
   keyword ranking clearly, so that tool was returned.
 - `fallback`: the model call failed, so the keyword ranking was returned.
 
-It is not set for an exact tool name (`app.tool_search.query.exact_tool_name`)
-or a list without a query. `app.tool_search.rerank.candidate.count` is the
-number of tools that the model chose from.
+It is not set for an exact tool name or ID
+(`app.tool_search.query.exact_tool_name`) or a list without a query.
+`app.tool_search.rerank.candidate.count` is the number of tools, skills, and
+MCP providers that the model chose from. The `*tool_name*` attributes hold the
+name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
+(`mcp:<provider>`).
 
 Share of each outcome, and its latency, by catalog size.
 

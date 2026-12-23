@@ -9,22 +9,32 @@ import {
 } from "../../fixtures/ai-emulator";
 import { installGateway } from "../../fixtures/ai-gateway";
 import {
-  listCatalogTools,
-  searchCatalogTools,
+  listCapabilities,
+  searchCapabilities,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
-import { tool } from "@/chat/tool-support/definition";
+import { capabilityPool } from "@/chat/tool-support/capability-pool";
+import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 
 const NO_COST = { owner: "none" } as const;
 
-type Catalog = Parameters<typeof listCatalogTools>[0];
+const labels = (results: { id: string }[]) =>
+  results.map(({ id }) => id.replace("tool:", ""));
+
+type Catalog = Record<string, AnyToolDefinition>;
+
+function toolPool(catalogTools: Catalog) {
+  return capabilityPool({ skills: [], catalogTools, mcpProviders: [] });
+}
 
 function toolAnswer(
   tools: Catalog,
   source: string | null,
   probabilities: Record<string, number>,
 ) {
-  const names = listCatalogTools(tools, source);
+  const names = listCapabilities(toolPool(tools), source).map(
+    ({ name }) => name,
+  );
   return {
     tool: Object.fromEntries(
       Object.entries(probabilities).map(([name, probability]) => [
@@ -286,11 +296,13 @@ describe("searchTools", () => {
   });
 
   it("discovers deferred catalog tools from metadata and returns their schemas", async () => {
-    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_COST);
-
-    expect(searchTools.description).toContain(
-      "Deferred tools are grouped by source",
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(catalog()),
+      NO_COST,
     );
+
+    expect(searchTools.description).toContain("grouped by source");
     expect(searchTools.description).toContain(
       "- memory: Long-term Junior memory storage and recall",
     );
@@ -314,11 +326,10 @@ describe("searchTools", () => {
             "Agent demo tools for customer health and account planning.",
         },
       ],
-      total_catalog_tools: 2,
+      total_entries: 2,
       total_matches: 1,
-      returned_tools: 1,
-      execution_tool: "executeTool",
-      tools: [
+      returned: 1,
+      results: [
         {
           tool_name: "agentDemo_lookupCustomer",
           description: "Lookup customer health for account review.",
@@ -339,19 +350,11 @@ describe("searchTools", () => {
       ],
     });
     expect(result).not.toHaveProperty("data");
-    expect(result.tools[0]).not.toHaveProperty("params");
-    expect(result.tools[0]).not.toHaveProperty("annotations");
+    expect(result.results[0]).not.toHaveProperty("params");
+    expect(result.results[0]).not.toHaveProperty("annotations");
 
     const privateTraceResult = searchTools.privateTraceResult?.(result);
-    expect(privateTraceResult).toEqual({
-      tools: [
-        {
-          tool_name: "agentDemo_lookupCustomer",
-          description: "Lookup customer health for account review.",
-          input_schema: result.tools[0]?.input_schema,
-        },
-      ],
-    });
+    expect(privateTraceResult).toEqual({ results: result.results });
   });
 
   it("returns the full schema for the first result and a params summary for the rest", async () => {
@@ -364,17 +367,21 @@ describe("searchTools", () => {
     );
     const search = await createSearchToolsTool(
       testApp(),
-      mixedCatalog(),
+      toolPool(mixedCatalog()),
       NO_COST,
     ).execute!({ query: "create memory" }, {});
-    expect(search.tools).toEqual([
+    expect(search.results).toEqual([
       {
+        id: "tool:memory_createMemory",
+        execution_tool: "executeTool",
         tool_name: "memory_createMemory",
         description: "Store an explicit long-term memory.",
         source: "memory",
         input_schema: expect.objectContaining({ required: ["content"] }),
       },
       {
+        id: "tool:memory_searchMemories",
+        execution_tool: "executeTool",
         tool_name: "memory_searchMemories",
         description: "Search active memories visible in the current context.",
         source: "memory",
@@ -385,7 +392,7 @@ describe("searchTools", () => {
     const source = { id: "tracker", description: "Issue tracking" };
     const searchTools = createSearchToolsTool(
       testApp(),
-      {
+      toolPool({
         tracker_updateIssue: tool({
           description: "Update an issue's state, labels, or assignee.",
           source,
@@ -436,17 +443,21 @@ describe("searchTools", () => {
             Type.Object({ key: Type.String(), board: Type.String() }),
           ]),
         }),
-      },
+      }),
       NO_COST,
     );
 
     const listing = await searchTools.execute!({ source: "tracker" }, {});
     expect(
-      listing.tools.map(({ tool_name, input_schema, params }) => ({
-        tool_name,
-        input_schema,
-        params,
-      })),
+      listing.results.map((result) =>
+        result.execution_tool === "executeTool"
+          ? {
+              tool_name: result.tool_name,
+              input_schema: result.input_schema,
+              params: result.params,
+            }
+          : result.id,
+      ),
     ).toEqual([
       { tool_name: "tracker_getIssue", params: "key: string" },
       {
@@ -468,7 +479,11 @@ describe("searchTools", () => {
   });
 
   it("filters by source and omits per-tool source in filtered results", async () => {
-    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(catalog()),
+      NO_COST,
+    );
 
     model.decide(
       toolAnswer(catalog(), "memory", { memory_createMemory: 0.9, none: 0.1 }),
@@ -487,17 +502,17 @@ describe("searchTools", () => {
           description: "Long-term Junior memory storage and recall",
         },
       ],
-      total_eligible_tools: 1,
+      total_eligible: 1,
       total_matches: 1,
-      returned_tools: 1,
-      tools: [
+      returned: 1,
+      results: [
         {
           tool_name: "memory_createMemory",
           description: "Create long-term memory records for explicit requests.",
         },
       ],
     });
-    expect(result.tools[0]).not.toHaveProperty("source");
+    expect(result.results[0]).not.toHaveProperty("source");
 
     const noMatchResult = await searchTools.execute!(
       { source: "memory", query: "customer" },
@@ -512,10 +527,10 @@ describe("searchTools", () => {
           description: "Long-term Junior memory storage and recall",
         },
       ],
-      total_eligible_tools: 1,
+      total_eligible: 1,
       total_matches: 0,
-      returned_tools: 0,
-      tools: [],
+      returned: 0,
+      results: [],
     });
   });
 
@@ -552,13 +567,16 @@ describe("searchTools", () => {
     ] as const;
 
     for (const [query, expectedTool, source] of cases) {
-      const { matches } = searchCatalogTools(
-        mixedCatalog(),
+      const { matches } = searchCapabilities(
+        toolPool(mixedCatalog()),
         query,
         source ?? null,
       );
 
-      expect({ query, top: matches[0] }).toEqual({ query, top: expectedTool });
+      expect({ query, top: matches[0] }).toEqual({
+        query,
+        top: `tool:${expectedTool}`,
+      });
     }
   });
 
@@ -578,11 +596,15 @@ describe("searchTools", () => {
     ] as const;
 
     for (const [query, expectedTool, source] of cases) {
-      const { matches } = searchCatalogTools(mixedCatalog(), query, source);
+      const { matches } = searchCapabilities(
+        toolPool(mixedCatalog()),
+        query,
+        source,
+      );
 
       expect({ query, matches }).toEqual({
         query,
-        matches: expect.arrayContaining([expectedTool]),
+        matches: expect.arrayContaining([`tool:${expectedTool}`]),
       });
     }
   });
@@ -610,7 +632,11 @@ describe("searchTools", () => {
     };
 
     model.decide({ tool: "none" }, { tool: "none" });
-    const searchTools = createSearchToolsTool(testApp(), tools, NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(tools),
+      NO_COST,
+    );
     for (const [query, sourceId] of [
       ["bigquery_query", null],
       [" bigquery_query ", "bigquery"],
@@ -620,7 +646,7 @@ describe("searchTools", () => {
         {},
       );
 
-      expect(result.tools[0]).toMatchObject({
+      expect(result.results[0]).toMatchObject({
         tool_name: "bigquery_query",
         input_schema: expect.anything(),
       });
@@ -637,14 +663,14 @@ describe("searchTools", () => {
     );
     const result = await createSearchToolsTool(
       testApp(),
-      mixedCatalog(),
+      toolPool(mixedCatalog()),
       NO_COST,
     ).execute!({ query: "create issue template", source: "github" }, {});
 
     expect(result).toMatchObject({
       total_matches: 0,
-      tools: [],
-      note: expect.stringContaining("No tool fits"),
+      results: [],
+      note: expect.stringContaining("Nothing fits"),
     });
   });
 
@@ -657,13 +683,13 @@ describe("searchTools", () => {
     );
     const result = await createSearchToolsTool(
       testApp(),
-      mixedCatalog(),
+      toolPool(mixedCatalog()),
       NO_COST,
     ).execute!({ query: "create memory", source: "memory" }, {});
 
     expect(result).toMatchObject({
       total_matches: 1,
-      tools: [{ tool_name: "memory_createMemory" }],
+      results: [{ tool_name: "memory_createMemory" }],
       note: expect.stringContaining("may not do what it asks"),
     });
   });
@@ -671,12 +697,12 @@ describe("searchTools", () => {
   it("returns the picked tool and at most 2 other likely tools", async () => {
     const found = async (answer: Record<string, number>) => {
       model.decide(toolAnswer(mixedCatalog(), null, answer));
-      const { tools } = await createSearchToolsTool(
+      const { results } = await createSearchToolsTool(
         testApp(),
-        mixedCatalog(),
+        toolPool(mixedCatalog()),
         NO_COST,
       ).execute!({ query: "work with an issue" }, {});
-      return tools.map(({ tool_name }) => tool_name);
+      return labels(results);
     };
 
     expect(
@@ -703,10 +729,15 @@ describe("searchTools", () => {
 
   it("falls back to keyword search when the decision call fails", async () => {
     const search = async (query: string) =>
-      (
-        await createSearchToolsTool(testApp(), mixedCatalog(), NO_COST)
-          .execute!({ query, source: "github" }, {})
-      ).tools.map(({ tool_name }) => tool_name);
+      labels(
+        (
+          await createSearchToolsTool(
+            testApp(),
+            toolPool(mixedCatalog()),
+            NO_COST,
+          ).execute!({ query, source: "github" }, {})
+        ).results,
+      );
 
     const expectKeywordSearch = async () => {
       expect((await search("create pull request"))[0]).toBe(
@@ -725,10 +756,8 @@ describe("searchTools", () => {
 
   it("does not fall back when the caller cancels the search", async () => {
     await expect(
-      createSearchToolsTool(testApp(), mixedCatalog(), NO_COST).execute!(
-        { query: "create issue" },
-        { signal: AbortSignal.abort() },
-      ),
+      createSearchToolsTool(testApp(), toolPool(mixedCatalog()), NO_COST)
+        .execute!({ query: "create issue" }, { signal: AbortSignal.abort() }),
     ).rejects.toThrow("AI provider error");
   });
 
@@ -751,12 +780,14 @@ describe("searchTools", () => {
       reports_zebraCensus: reportTool("Run the zebra census report."),
     };
     model.decide({ tool: "tool_0" }, { tool: "tool_253" });
-    const searchTools = createSearchToolsTool(testApp(), tools, NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(tools),
+      NO_COST,
+    );
 
     const search = async (query: string) =>
-      (await searchTools.execute!({ query }, {})).tools.map(
-        ({ tool_name }) => tool_name,
-      );
+      labels((await searchTools.execute!({ query }, {})).results);
 
     expect(await search("zebra report")).toEqual(["reports_zebraCensus"]);
     expect(await search("zebra report")).toEqual([
@@ -767,17 +798,17 @@ describe("searchTools", () => {
   });
 
   it("drops weak matches that share only common words", () => {
-    const { matches: names } = searchCatalogTools(
-      mixedCatalog(),
+    const { matches: names } = searchCapabilities(
+      toolPool(mixedCatalog()),
       "create pull request",
       "github",
     );
 
-    expect(names[0]).toBe("github_createPullRequest");
+    expect(names[0]).toBe("tool:github_createPullRequest");
     for (const unrelated of [
-      "github_cloneRepository",
-      "github_getRepository",
-      "github_updateIssue",
+      "tool:github_cloneRepository",
+      "tool:github_getRepository",
+      "tool:github_updateIssue",
     ]) {
       expect(names).not.toContain(unrelated);
     }
@@ -788,7 +819,11 @@ describe("searchTools", () => {
       ["version", null],
       ["waterdog", "memory"],
     ] as const) {
-      const { matches } = searchCatalogTools(mixedCatalog(), query, source);
+      const { matches } = searchCapabilities(
+        toolPool(mixedCatalog()),
+        query,
+        source,
+      );
 
       expect({ query, matches }).toEqual({ query, matches: [] });
     }
@@ -797,7 +832,7 @@ describe("searchTools", () => {
   it("lists provider tools when a production search omits its query", async () => {
     const searchTools = createSearchToolsTool(
       testApp(),
-      mixedCatalog(),
+      toolPool(mixedCatalog()),
       NO_COST,
     );
 
@@ -809,10 +844,10 @@ describe("searchTools", () => {
     expect(result).toMatchObject({
       query: null,
       source: "notion",
-      total_eligible_tools: 2,
+      total_eligible: 2,
       total_matches: 2,
-      returned_tools: 2,
-      tools: [
+      returned: 2,
+      results: [
         { tool_name: "mcp__notion__notion-fetch" },
         { tool_name: "mcp__notion__notion-search" },
       ],
@@ -820,7 +855,11 @@ describe("searchTools", () => {
   });
 
   it("returns known sources without throwing for an unknown source", async () => {
-    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(catalog()),
+      NO_COST,
+    );
 
     const result = await searchTools.execute!(
       { source: "missing", query: "memory" },
@@ -830,15 +869,19 @@ describe("searchTools", () => {
     expect(result).toMatchObject({
       source: "missing",
       sources: [{ id: "agent-demo" }, { id: "memory" }],
-      total_eligible_tools: 0,
+      total_eligible: 0,
       total_matches: 0,
-      returned_tools: 0,
-      tools: [],
+      returned: 0,
+      results: [],
     });
   });
 
   it("bounds empty all-source search while listing known sources", async () => {
-    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(catalog()),
+      NO_COST,
+    );
 
     const result = await searchTools.execute!(
       { query: "", max_results: 1 },
@@ -859,15 +902,19 @@ describe("searchTools", () => {
           description: "Long-term Junior memory storage and recall",
         },
       ],
-      total_eligible_tools: 2,
+      total_eligible: 2,
       total_matches: 2,
-      returned_tools: 1,
+      returned: 1,
     });
-    expect(result.tools).toHaveLength(1);
+    expect(result.results).toHaveLength(1);
   });
 
   it("returns compact source ids for mixed-source results", async () => {
-    const searchTools = createSearchToolsTool(testApp(), catalog(), NO_COST);
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      toolPool(catalog()),
+      NO_COST,
+    );
 
     const result = await searchTools.execute!(
       { query: "", max_results: 3 },
@@ -887,8 +934,8 @@ describe("searchTools", () => {
           description: "Long-term Junior memory storage and recall",
         },
       ],
-      returned_tools: 2,
-      tools: [
+      returned: 2,
+      results: [
         {
           tool_name: "agentDemo_lookupCustomer",
           source: "agent-demo",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { toolResults } from "../fixtures/agent-teams";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createEngineFixture } from "../fixtures/engine";
 
 const call = (name: string, args: Record<string, unknown>) => ({
@@ -8,17 +9,20 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-async function resultsOf(
-  ...calls: Array<ReturnType<typeof call>>
-): Promise<string[]> {
-  return await resultsWithDecision([], ...calls);
-}
+const resultsOf = (...calls: Array<ReturnType<typeof call>>) =>
+  resultsIn({}, [], ...calls);
 
-async function resultsWithDecision(
+const resultsWithDecision = (
+  decisions: Array<Record<string, unknown>>,
+  ...calls: Array<ReturnType<typeof call>>
+) => resultsIn({}, decisions, ...calls);
+
+async function resultsIn(
+  options: Parameters<typeof createEngineFixture>[0],
   decisions: Array<Record<string, unknown>>,
   ...calls: Array<ReturnType<typeof call>>
 ): Promise<string[]> {
-  const fixture = await createEngineFixture();
+  const fixture = await createEngineFixture(options);
   fixture.model.decide(...decisions);
   fixture.model.reply(...calls, "Done.");
   await fixture.mention({ text: "Check the inbox.", ts: "1712345.000100" });
@@ -32,9 +36,13 @@ async function resultsWithDecision(
 const searchResultSchema = z.object({
   total_matches: z.number(),
   sources: z.array(z.object({ id: z.string() })),
-  tools: z.array(
+  results: z.array(
     z.object({
-      tool_name: z.string(),
+      id: z.string(),
+      execution_tool: z.string(),
+      tool_name: z.string().optional(),
+      skill_name: z.string().optional(),
+      provider: z.string().optional(),
       input_schema: z.unknown().optional(),
       params: z.string().optional(),
     }),
@@ -115,12 +123,12 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         )
       ).map(searched);
 
-      expect(inbox?.tools).toEqual([
+      expect(inbox?.results).toEqual([
         expect.objectContaining({ tool_name: "searchInboxItems" }),
         expect.objectContaining({ tool_name: "updateInboxItem" }),
       ]);
-      expect(inbox?.tools.some((tool) => tool.input_schema)).toBe(false);
-      expect(unknown?.tools).toEqual([]);
+      expect(inbox?.results.some((tool) => tool.input_schema)).toBe(false);
+      expect(unknown?.results).toEqual([]);
       expect(unknown?.sources.map((source) => source.id)).toContain("inbox");
     });
   });
@@ -134,13 +142,68 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         )
       ).map(searched);
 
-      expect(result?.tools.map((tool) => tool.tool_name)).toEqual([
+      expect(result?.results.map((tool) => tool.tool_name)).toEqual([
         "searchInboxItems",
         "updateInboxItem",
       ]);
-      expect(result?.tools[0]?.input_schema).toBeDefined();
-      expect(result?.tools[1]?.input_schema).toBeUndefined();
-      expect(result?.tools[1]?.params).toBeDefined();
+      expect(result?.results[0]?.input_schema).toBeDefined();
+      expect(result?.results[1]?.input_schema).toBeUndefined();
+      expect(result?.results[1]?.params).toBeDefined();
+    });
+  });
+
+  describe("tools-guardian:search-tools-skills-and-providers", () => {
+    it("finds the skills that the model can load and the MCP providers, each with the tool that takes it", async () => {
+      const [ranked, skills, providers, loaded] = await resultsIn(
+        {
+          plugins: [
+            defineJuniorPlugin({
+              manifest: {
+                name: "handbook",
+                displayName: "Handbook",
+                description: "Company handbook pages",
+                mcp: { transport: "http", url: "https://handbook.test/mcp" },
+              },
+            }),
+          ],
+          skills: [
+            {
+              name: "handbook",
+              description: "Answer questions about the parental leave policy.",
+              body: "Read the policy.",
+            },
+            {
+              name: "manual-only",
+              description: "Change the parental leave policy.",
+              body: "Change it.",
+              disableModelInvocation: true,
+            },
+          ],
+        },
+        [],
+        call("searchTools", { query: "skill:handbook" }),
+        call("searchTools", { source: "skill", max_results: 20 }),
+        call("searchTools", { source: "mcp" }),
+        call("loadSkill", { skill_name: "handbook" }),
+      );
+
+      const skill = {
+        id: "skill:handbook",
+        execution_tool: "loadSkill",
+        skill_name: "handbook",
+      };
+      const provider = {
+        id: "mcp:handbook",
+        execution_tool: "searchMcpTools",
+        provider: "handbook",
+      };
+      expect(searched(ranked!).results[0]).toEqual(skill);
+      expect(searched(skills!).results).toContainEqual(skill);
+      expect(
+        searched(skills!).results.map(({ skill_name }) => skill_name),
+      ).not.toContain("manual-only");
+      expect(searched(providers!).results).toEqual([provider]);
+      expect(loaded).toContain("Read the policy.");
     });
   });
 
@@ -161,9 +224,11 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         )
       ).map(searched);
 
-      expect(result?.tools.length).toBeGreaterThan(0);
+      expect(result?.results.length).toBeGreaterThan(0);
       expect(
-        result?.tools.filter((tool) => modelOnly.includes(tool.tool_name)),
+        result?.results.filter(({ tool_name }) =>
+          modelOnly.includes(tool_name!),
+        ),
       ).toEqual([]);
     });
   });

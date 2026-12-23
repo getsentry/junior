@@ -22,7 +22,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query: "open an issue",
       source: "github",
-      expected: "github_createIssue",
+      expected: "tool:github_createIssue",
     });
   });
 
@@ -38,8 +38,14 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({ query: "spawn agent reviewer", source: null, expected: null });
   });
 
-  it("when no tool searches code, it returns none", async ({ run }) => {
-    await run({ query: "search code", source: null, expected: null });
+  it("when a skill, but no tool, searches code, it picks the skill", async ({
+    run,
+  }) => {
+    await run({
+      query: "search code",
+      source: null,
+      expected: "skill:github-code",
+    });
   });
 
   it("when one tool has the action and another the object, it returns none", async ({
@@ -55,7 +61,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       query:
         "create an issue in the ENG project, our team tracks work in Tracker",
       source: null,
-      expected: "tracker_create_issue",
+      expected: "tool:tracker_create_issue",
     });
   });
 
@@ -65,7 +71,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query: "closing an issue",
       source: "github",
-      expected: "github_updateIssue",
+      expected: "tool:github_updateIssue",
     });
   });
 
@@ -75,7 +81,17 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query: "GitHub events watch pull request issue release deployments",
       source: "resource-watches",
-      expected: "searchEventTypes",
+      expected: "tool:searchEventTypes",
+    });
+  });
+
+  it("when the query asks for work that a skill describes, it picks the skill", async ({
+    run,
+  }) => {
+    await run({
+      query: "how to fix failing GitHub Actions checks on a branch and push",
+      source: null,
+      expected: "skill:github-code",
     });
   });
 
@@ -85,7 +101,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query: "remember something",
       source: "memory",
-      expected: "memory_createMemory",
+      expected: "tool:memory_createMemory",
     });
   });
 
@@ -96,7 +112,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       query:
         "GitHub create issue search issues get repository search code github",
       source: "github",
-      expected: "github_createIssue",
+      expected: "tool:github_createIssue",
     });
   });
 
@@ -117,7 +133,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query: "find conversation by message/title across all conversations",
       source: "agents",
-      expected: "listAgents",
+      expected: "tool:listAgents",
     });
   });
 
@@ -128,7 +144,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       query:
         "create event automation GitHub pull request review changes requested post response to Slack channel",
       source: "automations",
-      expected: "createAutomation",
+      expected: "tool:createAutomation",
     });
   });
 });
