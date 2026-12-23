@@ -29,13 +29,23 @@ overrides:
   "@bruits/satteri-wasm32-wasi>@napi-rs/wasm-runtime": 1.2.0
   "@slack/types": 3.3.0
   ai: 7.0.153
-  "astro>vite": 8.0.14
+  "astro>vite": ^8.1.7
   "@swc/core": 1.15.33
   linkify-it: 5.0.0
   tinyexec: 1.1.2
   tldts: 7.0.30
-  ws: 8.20.1
+  ws: ^8.23.0
   yaml: ^2.9.0
+  # Patched releases that the parent's own range excludes. Drop an entry once
+  # its parent allows the patched version.
+  "@ts-morph/common>minimatch": ^11.0.10
+  "@vercel/cli-config>zod": ^4.6.7
+  "@vercel/queue>minimatch": ^11.0.10
+  "dependency-cruiser>semver": ^7.8.6
+  "node-html-markdown>node-html-parser": ^9.0.22
+  "svgo>css-select": ^7.0.0
+  "svgo>css-what": ^8.1.0
+  "tsup>esbuild": ^0.28.1
 packageExtensions:
   dependency-cruiser:
     dependencies:

@@ -1,0 +1,787 @@
+[
+  {
+    "set": "first",
+    "category": "automations",
+    "source": "evals/integration/coding/scheduled-automations.eval.ts",
+    "input": "every night at 2am Pacific, open PRs to fix failing CI checks in getsentry/junior.",
+    "expected": ["tool:createAutomation"]
+  },
+  {
+    "set": "first",
+    "category": "automations",
+    "source": "evals/integration/scheduler/creation.eval.ts",
+    "input": "remind me to drink water in 1m",
+    "expected": ["tool:createAutomation"]
+  },
+  {
+    "set": "first",
+    "category": "automations",
+    "source": "evals/integration/scheduler/move.eval.ts",
+    "input": "what scheduled automations are in this channel?",
+    "expected": ["tool:searchAutomations"]
+  },
+  {
+    "set": "first",
+    "category": "automations",
+    "source": "evals/integration/coding/event-automations/management.eval.ts",
+    "input": "Can you update the failed deployments automation in this channel to filter out staging deployments?",
+    "expected": ["tool:updateAutomation"]
+  },
+  {
+    "set": "follow-up",
+    "category": "automations",
+    "source": "evals/integration/coding/event-automations/management.eval.ts",
+    "previous": "Pause the issue event automation in this channel.",
+    "input": "Resume it now.",
+    "expected": ["tool:updateAutomation"]
+  },
+  {
+    "set": "follow-up",
+    "category": "automations",
+    "source": "evals/integration/coding/event-automations/management.eval.ts",
+    "previous": "Change the issue task so it only reacts when the issue is reopened and posts a reopening summary.",
+    "input": "Delete that event automation now.",
+    "expected": ["tool:deleteAutomation"]
+  },
+  {
+    "set": "first",
+    "category": "watches",
+    "source": "written for this case set",
+    "input": "what are you keeping an eye on for me here?",
+    "expected": ["tool:listWatches"]
+  },
+  {
+    "set": "first",
+    "category": "watches",
+    "source": "written for this case set",
+    "input": "you can quit pinging me about acme/api#140",
+    "expected": ["tool:stopWatchingResources", "tool:listWatches"]
+  },
+  {
+    "set": "follow-up",
+    "category": "watches",
+    "source": "evals/integration/coding/subscriptions.eval.ts",
+    "previous": "Watch the checks and review feedback on getsentry/junior#691, and keep me posted here.",
+    "input": "you can stop now",
+    "expected": ["tool:stopWatchingResources", "tool:listWatches"]
+  },
+  {
+    "set": "follow-up",
+    "category": "watches",
+    "source": "written for this case set",
+    "previous": "let me know when the deploy finishes",
+    "input": "never mind, i'll check it myself",
+    "expected": ["tool:stopWatchingResources", "tool:listWatches"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "evals/agent/lead.eval.ts",
+    "input": "where's the billing cron migration I started earlier? link me to it",
+    "expected": ["tool:listAgents"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "evals/agent/lead.eval.ts",
+    "input": "move the billing cron migration I started earlier into the payments platform space",
+    "expected": ["tool:listSpaces", "tool:updateThread"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "evals/agent/lead.eval.ts",
+    "input": "the billing cron migration I started earlier belongs here. move it into this space",
+    "expected": ["tool:updateThread"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "evals/conversation/resource-search.eval.ts",
+    "input": "which other threads touched https://github.com/getsentry/junior/pull/4120? i want to know who else is on it before I push",
+    "expected": ["tool:listAgents"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "evals/conversation/resource-search.eval.ts",
+    "input": "did anyone already look into why the billing cron jobs fail on Mondays? find the thread if there is one",
+    "expected": ["tool:listAgents"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "written for this case set",
+    "input": "rename this thread to checkout latency",
+    "expected": ["tool:updateThread"]
+  },
+  {
+    "set": "first",
+    "category": "conversations",
+    "source": "written for this case set",
+    "input": "remind me what we said about the rollout dates way back at the start",
+    "expected": ["tool:searchThreadEvents"]
+  },
+  {
+    "set": "follow-up",
+    "category": "conversations",
+    "source": "evals/conversation/continuity.eval.ts",
+    "previous": "Thanks, that's all for this week.",
+    "input": "When does the certificate on our mail server expire?",
+    "expected": ["tool:searchThreadEvents"]
+  },
+  {
+    "set": "follow-up",
+    "category": "conversations",
+    "source": "evals/agent/threads.eval.ts",
+    "previous": "Good start. Add a line about the new date filter.",
+    "input": "Archive the threads that are done.",
+    "expected": ["tool:archiveAgent"]
+  },
+  {
+    "set": "follow-up",
+    "category": "conversations",
+    "source": "written for this case set",
+    "previous": "can you look into the slow dashboard query?",
+    "input": "did your agents find anything yet?",
+    "expected": ["tool:listAgents"]
+  },
+  {
+    "set": "first",
+    "category": "configuration",
+    "source": "evals/coding/github.eval.ts",
+    "input": "Set the default repo to getsentry/junior for this channel.",
+    "expected": ["tool:setConfiguration"]
+  },
+  {
+    "set": "first",
+    "category": "reactions-inbox-memory",
+    "source": "evals/conversation/actions.eval.ts",
+    "input": "give me a heart reaction",
+    "expected": ["tool:addReaction"]
+  },
+  {
+    "set": "first",
+    "category": "reactions-inbox-memory",
+    "source": "evals/conversation/delivery.eval.ts",
+    "input": "please just mark that this has been seen — no need to reply",
+    "expected": ["tool:addReaction"]
+  },
+  {
+    "set": "first",
+    "category": "reactions-inbox-memory",
+    "source": "evals/inbox/items.eval.ts",
+    "input": "https://github.com/acme/directory/pull/12 got merged, so nobody needs to review the Acme entry anymore. Clean it up in the Inbox.",
+    "expected": ["tool:updateInboxItem", "tool:searchInboxItems"]
+  },
+  {
+    "set": "first",
+    "category": "reactions-inbox-memory",
+    "source": "evals/memory/user.eval.ts",
+    "input": "Please remember that I prefer terse PR summaries.",
+    "expected": ["tool:memory_createMemory"]
+  },
+  {
+    "set": "follow-up",
+    "category": "reactions-inbox-memory",
+    "source": "evals/memory/user.eval.ts",
+    "previous": "Please remember that I prefer terse PR summaries.",
+    "input": "What do you remember about how I like PR summaries?",
+    "expected": ["tool:memory_searchMemories", "tool:memory_listMemories"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture)",
+    "input": "can you pull up our onboarding checklist doc and list the steps?",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture)",
+    "input": "what's in the on-call handoff notes doc? give me the gist",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "evals/memory/user.eval.ts (eval-docs MCP fixture)",
+    "input": "when does the current release freeze end? the policy is in our docs",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "is there a notion page on how parental leave works?",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "can you find the design doc for the new upload flow",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "what does our expense policy say about coworking passes",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "tldr this for me https://www.notion.so/acme/Q3-planning-4f1c2a",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "add rollback steps to the deploy runbook in notion",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "who owns search in the notion projects table?",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "write up what we landed on here as a notion page under Team Docs",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "anything in our docs about how to request a new laptop?",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "docs",
+    "source": "written for this case set",
+    "input": "what were the action items in the last platform sync notes",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "follow-up",
+    "category": "docs",
+    "source": "written for this case set",
+    "previous": "is there a doc for setting up the local dev db?",
+    "input": "that one's out of date, can you fix the port number in it",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "follow-up",
+    "category": "docs",
+    "source": "written for this case set",
+    "previous": "what were the action items from last week's design review?",
+    "input": "leave a comment on that page asking dana for the mockups",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "follow-up",
+    "category": "docs",
+    "source": "written for this case set",
+    "previous": "can you draft a short rfc for moving uploads to signed urls?",
+    "input": "looks good, put it in notion",
+    "expected": ["skill:notion", "mcp:notion"]
+  },
+  {
+    "set": "follow-up",
+    "category": "docs",
+    "source": "written for this case set",
+    "previous": "how many vacation days do we get?",
+    "input": "and can you carry them over to next year?",
+    "expected": [
+      "skill:notion",
+      "mcp:notion",
+      "tool:google_searchGoogleFiles",
+      "tool:google_readGoogleFile"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "evals/conversation/actors.eval.ts (eval-tracker MCP fixture)",
+    "input": "do we already have Linear or GitHub tickets about create-issue modal slowness from product issues or user feedback, and are they the same root cause?",
+    "expected": ["skill:linear", "mcp:linear", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "make a linear ticket for the flaky login test, assign it to me",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "what's left in the current cycle for the mobile team?",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "whats the status of MOB-412",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "MOB-97 is done, can you close it out",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "what am i supposed to be working on this week? check my linear",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "which urgent tickets on the platform board don't have an owner",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "break this into tickets for the api team",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "add a comment to PLAT-230 that we're waiting on legal",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "is there already a ticket for the csv export timing out?",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "linear",
+    "source": "written for this case set",
+    "input": "how's the checkout revamp project going, any blockers?",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "follow-up",
+    "category": "linear",
+    "source": "written for this case set",
+    "previous": "the date picker is broken on safari, can you reproduce it?",
+    "input": "ok file a ticket for it",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "follow-up",
+    "category": "linear",
+    "source": "written for this case set",
+    "previous": "whats the status of MOB-412",
+    "input": "bump it to high and give it to priya",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "follow-up",
+    "category": "linear",
+    "source": "written for this case set",
+    "previous": "show me open tickets for the billing project",
+    "input": "close the first two as duplicates",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "follow-up",
+    "category": "linear",
+    "source": "written for this case set",
+    "previous": "can you list what we finished last cycle",
+    "input": "post that as a project update",
+    "expected": ["skill:linear", "mcp:linear"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "evals/coding/issue-filing.eval.ts",
+    "input": "can you open an issue in acme/storefront? the cart page drops the coupon code when you reload it, so people have to type it again",
+    "expected": ["tool:github_createIssue", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "evals/coding/issue-filing.eval.ts",
+    "input": "the cart page in acme/storefront drops the coupon code when you reload it. file an issue for it, then fix it",
+    "expected": [
+      "tool:github_createIssue",
+      "skill:github-issues",
+      "skill:github-code"
+    ]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "evals/coding/issue-filing.eval.ts",
+    "input": "can you file an issue in acme/payments-docs for the payments docs team? the refunds page still says refunds take 10 days, but they take 5 now. they own that page, I just want it on their radar",
+    "expected": ["tool:github_createIssue", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "can you fix the typo in the readme of acme/storefront and open a pr",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "review https://github.com/acme/storefront/pull/318 pls",
+    "expected": ["skill:github-code", "tool:github_submitPullRequestReview"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "why is ci red on acme/api#77",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "where in acme/api do we set the session timeout?",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "rebase my branch on main and fix the conflicts",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "add a test for the empty cart case in acme/storefront",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "the description on https://github.com/acme/storefront/pull/318 still talks about the old approach, can you update it",
+    "expected": ["tool:github_updatePullRequest", "skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "close acme/storefront#204, it was fixed last week",
+    "expected": ["tool:github_updateIssue", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "what's https://github.com/acme/api/issues/91 about",
+    "expected": ["tool:github_getIssue", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "let them know on https://github.com/acme/api/issues/91 that we're picking it up next sprint",
+    "expected": ["tool:github_commentOnIssue", "skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "label the untriaged issues in acme/docs",
+    "expected": ["skill:github-issues"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "did acme/cli cut a release this week?",
+    "expected": ["tool:github_getRelease"]
+  },
+  {
+    "set": "first",
+    "category": "github",
+    "source": "written for this case set",
+    "input": "is github having problems right now? my checks have been queued forever",
+    "expected": ["tool:github_getStatus"]
+  },
+  {
+    "set": "follow-up",
+    "category": "github",
+    "source": "written for this case set",
+    "previous": "review https://github.com/acme/api/pull/140 pls",
+    "input": "leave that as a comment on the pr",
+    "expected": [
+      "tool:github_commentOnPullRequest",
+      "tool:github_submitPullRequestReview",
+      "skill:github-code"
+    ]
+  },
+  {
+    "set": "follow-up",
+    "category": "github",
+    "source": "written for this case set",
+    "previous": "why does the export job in acme/api run twice?",
+    "input": "yeah fix it and put up a pr",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "follow-up",
+    "category": "github",
+    "source": "written for this case set",
+    "previous": "add a retry to the webhook sender in acme/api",
+    "input": "ci is failing now, can you look",
+    "expected": ["skill:github-code"]
+  },
+  {
+    "set": "follow-up",
+    "category": "github",
+    "source": "written for this case set",
+    "previous": "can you open an issue for the broken search filter in acme/storefront?",
+    "input": "oh there's an old one, reopen that and close this",
+    "expected": ["tool:github_updateIssue", "skill:github-issues"]
+  },
+  {
+    "set": "follow-up",
+    "category": "github",
+    "source": "written for this case set",
+    "previous": "put up a pr for the header fix in acme/storefront",
+    "input": "mark it ready for review",
+    "expected": ["tool:github_updatePullRequest", "skill:github-code"]
+  },
+  {
+    "set": "first",
+    "category": "hex",
+    "source": "written for this case set",
+    "input": "ask hex for signups by plan over the last 6 weeks",
+    "expected": ["skill:hex", "mcp:hex", "tool:hex_runQuery"]
+  },
+  {
+    "set": "first",
+    "category": "hex",
+    "source": "written for this case set",
+    "input": "what's this showing? https://app.hex.tech/acme/thread/0198",
+    "expected": ["tool:hex_getThread", "skill:hex", "mcp:hex"]
+  },
+  {
+    "set": "follow-up",
+    "category": "hex",
+    "source": "written for this case set",
+    "previous": "ask hex how many teams upgraded last month",
+    "input": "split that by region",
+    "expected": ["skill:hex", "mcp:hex", "tool:hex_runQuery"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "evals/skills/routing.eval.ts",
+    "input": "I changed the docs site's responsive navigation and dark theme. How would you verify it in the browser? Don't start yet—I'll send the preview URL next.",
+    "expected": ["skill:visual-web-qa"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "evals/sentry/skills.eval.ts",
+    "input": "what's up with the latest Sentry issues in getsentry?",
+    "expected": ["skill:sentry"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "written for this case set",
+    "input": "getting a ton of TypeErrors on the checkout page since this morning, what's going on",
+    "expected": ["skill:sentry"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "written for this case set",
+    "input": "how many people hit ACME-WEB-3K2 in the last day?",
+    "expected": ["skill:sentry"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "written for this case set",
+    "input": "is the api slower than usual today? p95 looks off",
+    "expected": ["skill:datadog", "skill:sentry"]
+  },
+  {
+    "set": "first",
+    "category": "skills",
+    "source": "written for this case set",
+    "input": "why did my last vercel deploy fail",
+    "expected": ["skill:vercel", "tool:vercel_deploymentInspect"]
+  },
+  {
+    "set": "follow-up",
+    "category": "skills",
+    "source": "written for this case set",
+    "previous": "getting a ton of TypeErrors on the checkout page since this morning, what's going on",
+    "input": "can you set up an alert so we hear about it next time",
+    "expected": ["skill:sentry"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/artifacts/artifacts.eval.ts",
+    "input": "Can you make an interactive explainer of how exponential backoff with jitter works? Something with a slider for the retry count that I can send to the team.",
+    "expected": ["tool:createArtifact"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/artifacts/artifacts.eval.ts",
+    "input": "Can you add a dark mode toggle to https://backoff-explainer.artifacts.example.com/ ?",
+    "expected": ["tool:openArtifactPreview", "tool:publishArtifact"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/conversation/output.eval.ts",
+    "input": "Mock up three empty-state designs for our Automations page so I can flip between them and pick one. Mostly layout and copy, nothing fancy.",
+    "expected": ["tool:showHtmlPage"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/agent/previews.eval.ts",
+    "input": "Can you make me a simple one-page website for my lemonade stand, Sunny Cups? Show the menu with prices.",
+    "expected": ["tool:createPreview"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/integration/conversation/attachments.eval.ts",
+    "input": "Change the ticket number in this screenshot to 1234.",
+    "expected": ["tool:imageGenerate"]
+  },
+  {
+    "set": "first",
+    "category": "artifacts-html-images",
+    "source": "evals/integration/conversation/delivery.eval.ts",
+    "input": "show me an image of a red panda",
+    "expected": ["tool:imageGenerate"]
+  },
+  {
+    "set": "first",
+    "category": "google",
+    "source": "evals/integration/google/calendar.eval.ts",
+    "input": "find 30 minutes for me, sam@example.com and riley@example.com in the next few days",
+    "expected": ["tool:google_findMeetingTimes"]
+  },
+  {
+    "set": "first",
+    "category": "google",
+    "source": "evals/integration/google/calendar.eval.ts",
+    "input": "what meetings does sam@example.com have on their calendar over the next week?",
+    "expected": ["tool:google_listCalendarEvents"]
+  },
+  {
+    "set": "first",
+    "category": "google",
+    "source": "evals/integration/google/calendar.eval.ts",
+    "input": "book a 30 minute meeting called \"Stream prep\" with sam@example.com on tuesday october 13 at 2pm pacific",
+    "expected": ["tool:google_createCalendarEvent"]
+  },
+  {
+    "set": "first",
+    "category": "google",
+    "source": "evals/google/scheduling.eval.ts",
+    "input": "i have a bunch of DNS schedule blocks in the afternoon, but we want to find a time wednesdays and fridays for like 90 minutes to optionally stream, probably in the afternoon, maybe early afternoon?",
+    "expected": ["tool:google_findMeetingTimes"]
+  },
+  {
+    "set": "search-query",
+    "category": "tool-search",
+    "source": "evals/classifiers/tool-search.eval.ts",
+    "input": "open an issue",
+    "expected": ["tool:github_createIssue"]
+  },
+  {
+    "set": "search-query",
+    "category": "tool-search",
+    "source": "evals/classifiers/tool-search.eval.ts",
+    "input": "closing an issue",
+    "expected": ["tool:github_updateIssue"]
+  },
+  {
+    "set": "search-query",
+    "category": "tool-search",
+    "source": "evals/classifiers/tool-search.eval.ts",
+    "input": "GitHub events watch pull request issue release deployments",
+    "expected": ["tool:searchEventTypes"]
+  },
+  {
+    "set": "search-query",
+    "category": "tool-search",
+    "source": "evals/classifiers/tool-search.eval.ts",
+    "input": "remember something",
+    "expected": ["tool:memory_createMemory"]
+  }
+]
