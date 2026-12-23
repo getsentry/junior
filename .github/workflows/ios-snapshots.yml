@@ -1,8 +1,13 @@
 name: iOS Snapshots
 
 # Renders the SwiftUI previews of apps/ios to PNGs on one iPhone
-# (apps/ios/JuniorSnapshotTests).
+# (apps/ios/JuniorSnapshotTests), and uploads them to Sentry Snapshots, which
+# compares a pull request with main.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/ios/**"
   pull_request:
     paths:
       - "apps/ios/**"
@@ -13,7 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-snapshots-${{ github.ref }}
+  # Each commit on main keeps its run: a pull request compares with it.
+  group: ios-snapshots-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -35,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Restore the compilation cache
         id: cache
@@ -57,3 +64,19 @@ jobs:
           name: ios-snapshots
           path: ${{ runner.temp }}/ios-snapshots
           if-no-files-found: error
+      # Only commits that change apps/ios have snapshots on main. HEAD is the
+      # merge commit of the pull request, so HEAD^1 is the main that it renders.
+      - name: Find the main commit to compare with
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/commits?path=apps/ios&per_page=1&sha=$(git rev-parse HEAD^1)" --jq '"sha=" + .[0].sha' >> "$GITHUB_OUTPUT"
+      - name: Upload to Sentry Snapshots
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.IOS_SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: sentry
+          SENTRY_PROJECT: junior-ios
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: sentry-cli snapshots upload "$RUNNER_TEMP/ios-snapshots" --app-id io.sentry.junior --base-sha "$BASE_SHA"
