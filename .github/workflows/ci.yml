@@ -193,6 +193,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm skills:check
+      # Checks the example app and the skills of the plugins it installs.
+      - run: pnpm cli -- check
 
   lint:
     name: lint / workspace

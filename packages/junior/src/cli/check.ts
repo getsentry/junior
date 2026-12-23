@@ -7,6 +7,8 @@ import * as z from "zod";
 import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
+import { skillLoadResult } from "@/chat/skill-load";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
 import {
   JUNIOR_HEARTBEAT_ROUTE,
   LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
@@ -292,6 +294,13 @@ async function validateSkillDirectory(
   ) {
     errors.push(
       `${skillFile}: skill instructions must not hardcode harness tool-discovery or MCP dispatcher mechanics`,
+    );
+  }
+
+  const loadedChars = JSON.stringify(skillLoadResult(parsed.skill)).length;
+  if (loadedChars > TOOL_RESULT_MAX_CHARS) {
+    errors.push(
+      `${skillFile}: skill loads as ${loadedChars.toLocaleString("en-US")} characters, over the ${TOOL_RESULT_MAX_CHARS.toLocaleString("en-US")}-character tool result cap, so its middle would be cut. Move details that only some requests need to files in references/, and say in SKILL.md when to read each one`,
     );
   }
 

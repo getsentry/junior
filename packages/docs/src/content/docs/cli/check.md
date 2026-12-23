@@ -53,6 +53,7 @@ For each file it validates:
 - Skill name matches the containing directory
 - Duplicate plugin names
 - Duplicate skill names across app and plugin skill roots
+- Skill length: a skill must load within the 16,000-character tool result cap, or the model does not see its middle. Move details to `references/`.
 
 For official `@sentry/junior-*` plugin packages, the command warns when the installed package version differs from `@sentry/junior`. This catches partial updates without requiring migration-specific checks.
 
