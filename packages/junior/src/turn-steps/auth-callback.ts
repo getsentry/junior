@@ -5,6 +5,7 @@ import type { AuthorizationKind } from "@/threads/history";
 import { recordAuthorizationCompleted } from "@/threads/projection";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
+import { deleteSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { signInWaitReason } from "./auth-gate";
@@ -57,6 +58,14 @@ export async function resumeSignInTurn(
     });
   });
   await clearWait(ctx, { threadId: link.threadId, reason });
+  await mapBounded(targets, (turnId) =>
+    deleteSignInTokens(ctx, {
+      turnId,
+      kind: target.kind,
+      provider: target.provider,
+      userId: target.userId,
+    }),
+  );
   return targets.length > 0;
 }
 

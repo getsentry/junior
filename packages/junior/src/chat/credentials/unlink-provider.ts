@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { deleteProviderIdentityForSlackUser } from "@/chat/identities/sql";
+import { deleteUserSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import {
   deleteMcpAuthSessionsForUserProvider,
@@ -30,5 +31,6 @@ export async function unlinkProvider(
     deleteMcpStoredOAuthCredentials(app, userId, provider),
     deleteMcpServerSessionId(app, userId, provider),
     deleteMcpAuthSessionsForUserProvider(app, userId, provider),
+    deleteUserSignInTokens(app, userId, provider),
   ]);
 }

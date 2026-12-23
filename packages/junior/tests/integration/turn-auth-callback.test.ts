@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { unlinkProvider } from "@/chat/credentials/unlink-provider";
+import { createEncryptedState } from "@/chat/encryption/state";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -462,5 +464,73 @@ describe("the sign-in callback of a core Turn", () => {
     await expect(harness.turn(turnId)).resolves.toMatchObject({
       state: "completed",
     });
+  });
+});
+
+describe("the token digest of a waiting sign-in", () => {
+  beforeEach(async () => {
+    app = await resetSignInTest();
+    await startHarness(({ credentialContext }) =>
+      egressBash(testApp(), credentialContext),
+    );
+  });
+  afterEach(() => resetTestEnv());
+
+  const signInTokensKey = (turnId: string) =>
+    `junior:sign-in-tokens:${turnId}:plugin:${PROVIDER}:${ACTOR.userId}`;
+
+  async function waitWithRevokedTokens() {
+    captureIssueRequests("revoked-access-token");
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "revoked-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue: Fix login." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    await expect(threadStatus()).resolves.toBe("needs_input");
+    return turnId;
+  }
+
+  it("keeps no readable copy of the account's tokens while the Turn waits", async () => {
+    const turnId = await waitWithRevokedTokens();
+    const record = await createEncryptedState(testApp(), testApp().state).get(
+      signInTokensKey(turnId),
+    );
+
+    expect(record).toEqual({ accessTokenSha256: expect.any(String) });
+    expect(JSON.stringify(record)).not.toContain("revoked-access-token");
+  });
+
+  it("drops the digest when the person finishes the sign-in", async () => {
+    const turnId = await waitWithRevokedTokens();
+
+    await completeSignIn(await openLink());
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(
+      testApp().state.get(signInTokensKey(turnId)),
+    ).resolves.toBeNull();
+  });
+
+  it("forgets the digest when the person disconnects the account", async () => {
+    const turnId = await waitWithRevokedTokens();
+    const tokens = createUserTokenStore(testApp());
+
+    await unlinkProvider(testApp(), ACTOR.userId, PROVIDER, tokens);
+
+    await expect(tokens.get(ACTOR.userId, PROVIDER)).resolves.toBeUndefined();
+    await expect(
+      testApp().state.get(signInTokensKey(turnId)),
+    ).resolves.toBeNull();
   });
 });

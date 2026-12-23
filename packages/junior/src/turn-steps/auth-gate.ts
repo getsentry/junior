@@ -1,7 +1,9 @@
 import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
+import { recordSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import {
   authorizationKindSchema,
@@ -448,6 +450,11 @@ async function sendLink(
       return privateLinkFailedMessage(formatProviderLabel(deps.app, provider));
     }
   }
+  await recordSignInTokens(
+    deps.app,
+    { turnId: turn.turnId, kind: "plugin", provider, userId },
+    (await createUserTokenStore(deps.app).get(userId, provider))?.accessToken,
+  );
   await recordAuthorizationRequested(deps.app, {
     threadId: turn.threadId,
     kind: "plugin",

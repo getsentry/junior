@@ -182,12 +182,15 @@ export const callbackOptions = (
   catalog: app.catalog,
 });
 
-export function captureIssueRequests(): string[] {
+export function captureIssueRequests(revokedToken?: string): string[] {
   const headers: string[] = [];
   mswServer.use(
     http.get(ISSUES_URL, ({ request }) => {
-      headers.push(request.headers.get("authorization") ?? "");
-      return HttpResponse.json([{ title: "Fix login" }]);
+      const authorization = request.headers.get("authorization") ?? "";
+      headers.push(authorization);
+      return authorization === `Bearer ${revokedToken}`
+        ? new HttpResponse(null, { status: 401 })
+        : HttpResponse.json([{ title: "Fix login" }]);
     }),
   );
   return headers;

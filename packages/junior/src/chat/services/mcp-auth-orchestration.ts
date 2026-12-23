@@ -3,10 +3,12 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
+import { recordSignInTokens } from "@/chat/credentials/sign-in-tokens";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
+  getMcpStoredOAuthCredentials,
   MCP_AUTH_SESSION_TTL_MS,
   patchMcpAuthSession,
 } from "@/chat/mcp/auth-store";
@@ -139,11 +141,19 @@ export function createMcpAuthOrchestration(
       await deleteMcpAuthSession(app, authSessionId);
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
-    const authSession = await getMcpAuthSession(app, authSessionId);
+    const [authSession, credentials] = await Promise.all([
+      getMcpAuthSession(app, authSessionId),
+      getMcpStoredOAuthCredentials(app, actorId, provider),
+    ]);
     const scope =
       URL.parse(authSession?.authorizationUrl ?? "")?.searchParams.get(
         "scope",
       ) ?? undefined;
+    await recordSignInTokens(
+      app,
+      { turnId: sessionId, kind: "mcp", provider, userId: actorId },
+      credentials?.tokens?.access_token,
+    );
     const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))
