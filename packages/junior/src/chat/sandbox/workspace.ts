@@ -115,7 +115,7 @@ export interface SandboxSession extends SandboxWorkspace {
   }): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
   update(
-    params: { networkPolicy?: SandboxNetworkPolicy; persistent?: boolean },
+    params: { networkPolicy?: SandboxNetworkPolicy; persistent?: true },
     options?: { signal?: AbortSignal | undefined },
   ): Promise<void>;
   writeFiles(
