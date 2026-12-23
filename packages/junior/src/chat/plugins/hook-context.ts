@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   PluginRegistration,
   PluginSandbox,
@@ -23,7 +23,7 @@ import type {
 } from "@/chat/sandbox/workspace";
 
 export function basePluginContext(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
 ) {
   const name = plugin.manifest.name;

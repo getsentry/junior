@@ -3,6 +3,7 @@
  * after it completes everywhere.
  */
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
@@ -25,7 +26,7 @@ const PAGE_SIZE = 100;
 type UserPageRow = { email: string; id: string; slackUserIds: string[] };
 
 async function listUserPage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   afterUserId: string,
 ): Promise<UserPageRow[]> {
   const db = app.sql.db();
@@ -61,7 +62,7 @@ async function listUserPage(
 }
 
 async function listLinkedProviders(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userIds: string[],
   providers: string[],
 ): Promise<Set<string>> {

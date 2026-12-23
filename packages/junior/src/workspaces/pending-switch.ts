@@ -1,5 +1,6 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   cancelWatch,
   createWatch,
@@ -37,7 +38,7 @@ const latestRequestKey = (threadId: string) =>
   `junior:workspace_switch_request:v1:${threadId}`;
 
 async function latestRequestWatchId(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
 ): Promise<string | undefined> {
   const value = await app.state.get(latestRequestKey(threadId));
@@ -50,7 +51,7 @@ export type SwitchSandbox = (
 ) => Promise<void>;
 
 export async function watchPendingSwitch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: { threadId: string; workspace: Workspace },
 ): Promise<Watch> {
   const watch = workspaceSnapshotWatch({
@@ -77,7 +78,7 @@ export async function watchPendingSwitch(
 }
 
 export async function cancelOtherPendingSwitches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: { threadId: string; workspaceId: string },
 ): Promise<void> {
   const watches = await listWatches(app, {
@@ -93,7 +94,7 @@ export async function cancelOtherPendingSwitches(
 }
 
 export async function stopPendingSwitch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: { threadId: string; id: string },
 ): Promise<void> {
   try {
@@ -107,7 +108,7 @@ export async function stopPendingSwitch(
 }
 
 export async function recordWorkspaceSwitch(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   workspace: Workspace,
 ): Promise<void> {
   try {

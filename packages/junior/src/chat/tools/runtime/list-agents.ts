@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import {
   subscribableResourceSchema,
@@ -149,7 +150,7 @@ const listedAgentFields = z
 type ListedAgent = z.output<typeof listedAgentFields>;
 
 function listedChildAgent(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
@@ -180,7 +181,7 @@ function listedChildAgent(
 }
 
 function listedMatch(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   match: ThreadSearchResult,
 ): ListedAgent {
   const url = getDashboardThreadLink(app, match.threadId);

@@ -1,6 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readThreadAccessFromSql } from "./access";
 import { decodeThreadCursor, encodeThreadCursor } from "./cursor";
 import {
@@ -90,7 +91,7 @@ export async function readThreadEvents(
 }
 
 async function boundaryPosition(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   threadId: string,
   boundary: ThreadEventsBoundary,

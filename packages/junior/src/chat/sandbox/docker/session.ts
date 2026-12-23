@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import path from "node:path";
 import {
   DockerApiError,
@@ -40,7 +41,7 @@ function notFound(filePath: string): Error {
 }
 
 async function readFile(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   filePath: string,
   signal?: AbortSignal,
@@ -61,7 +62,7 @@ async function readFile(
 }
 
 async function writeFiles(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   files: Array<{ content: string | Uint8Array; mode?: number; path: string }>,
   signal?: AbortSignal,
@@ -95,7 +96,7 @@ async function writeFiles(
 }
 
 async function writeFileStream(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   file: SandboxFileStream,
   signal?: AbortSignal,
@@ -124,7 +125,7 @@ async function writeFileStream(
 }
 
 async function statMode(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   filePath: string,
   signal?: AbortSignal,
@@ -151,7 +152,7 @@ async function statMode(
 }
 
 function fileSystem(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
 ): SandboxFileSystem {
   return {
@@ -206,7 +207,7 @@ function fileSystem(
 }
 
 export async function commitSnapshot(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   tag: string,
   signal?: AbortSignal,

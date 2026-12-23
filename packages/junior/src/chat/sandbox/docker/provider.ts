@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
   createContainer,
@@ -81,7 +82,7 @@ async function getSession(
 }
 
 async function createWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
   await createContainer(
@@ -133,7 +134,7 @@ async function getWorkspaceSnapshotBuilder(
 }
 
 async function deleteSnapshotTag(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
 ): Promise<void> {
   try {
@@ -150,7 +151,7 @@ async function deleteSnapshotTag(
 }
 
 async function deleteWorkspaceSnapshotBuilders(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   names: Iterable<string>,
 ): Promise<void> {
   const failures: unknown[] = [];

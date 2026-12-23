@@ -8,13 +8,14 @@ import {
 import { isValidTimeZone } from "@/automations/schedules/cadence";
 import { lookupSlackUser } from "@/chat/slack/user";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 interface UserTimezone {
   source: "slack" | "saved";
   timezone: string;
 }
 
-export function defaultTimezone(app: Pick<AppContext, "config">): string {
+export function defaultTimezone(app: Pick<BaseContext, "config">): string {
   return app.config.deployment.timezone;
 }
 

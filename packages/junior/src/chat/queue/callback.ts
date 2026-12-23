@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   type QueueConsumer,
   type QueueMessageMetadata,
@@ -26,7 +26,7 @@ export interface QueueCallbackOptions<Message> {
 }
 
 export function queueCallback<Message>(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   options: QueueCallbackOptions<Message>,
 ) {
   const consume = async (

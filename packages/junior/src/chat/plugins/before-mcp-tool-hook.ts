@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   PluginRegistration,
   PluginWorkOwner,
@@ -17,7 +17,7 @@ export interface BeforeMcpToolHookInput {
 }
 
 export async function runBeforeMcpToolHook(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: {
     agentName: string;
     plugins: readonly PluginRegistration[];

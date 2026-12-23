@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { readThreadSpaceConfiguration } from "@/spaces/configuration";
@@ -36,7 +37,7 @@ type ConfigRow = {
 };
 
 async function readConfigRows(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   deps: JrRpcDeps,
 ): Promise<ConfigRow[] | undefined> {
   if (!deps.locationConfiguration && !deps.threadId) return undefined;
@@ -82,7 +83,7 @@ function parsePrefixFlag(
 }
 
 async function handleConfigCommand(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: string[],
   deps: JrRpcDeps,
 ): Promise<ReturnType<typeof commandResult>> {

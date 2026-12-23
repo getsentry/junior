@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import {
@@ -82,7 +83,7 @@ function isCoreIdentityProvider(provider: string): boolean {
 }
 
 function isSlackProfileDomainAllowed(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   profile: { email?: string },
 ): boolean {
   const email = profile.email?.trim();
@@ -108,7 +109,7 @@ const SLACK_UNTRUSTED_TTL_MS = 30 * 1000;
 type ActiveMember = Pick<SlackUserProfile, "email" | "name" | "real_name">;
 
 async function readActiveMember(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: SlackUserId,
   teamId: string,
 ): Promise<ActiveMember | null> {
@@ -137,7 +138,7 @@ async function readActiveMember(
 }
 
 async function linkedMemberDecision(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   args: {
     email?: string;
     linked: LinkedSlackUser | undefined;
@@ -213,7 +214,7 @@ async function accountDecision(
 }
 
 async function linkByVerifiedEmail(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: { account: PluginProviderAccount; provider: string; teamId: string },
 ): Promise<Decision> {
   for (const value of args.account.verifiedEmails ?? []) {
@@ -258,7 +259,7 @@ async function linkByVerifiedEmail(
 }
 
 async function findSlackUserByEmail(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: { email: string; teamId: string },
 ): Promise<LinkedSlackUser | undefined> {
   const find = async () =>
@@ -293,7 +294,7 @@ async function findSlackUserByEmail(
 }
 
 async function emailDecision(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: { email: string; teamId: string },
 ): Promise<Decision> {
   return await linkedMemberDecision(app, {
@@ -304,7 +305,7 @@ async function emailDecision(
 }
 
 export async function isTrustedSlackAuthor(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     isBot: boolean;
     state: StateAdapter;

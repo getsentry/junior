@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   definePluginTool,
   PluginToolInputError,
@@ -139,7 +140,7 @@ function outputTodoWithAssignee(todo: Todo) {
 }
 
 async function resolveTodoAssignee(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   context: Pick<ToolRuntimeContext, "threadId">,
   value: string,
   findMentionedUserId: FindMentionedUserId,
@@ -192,7 +193,7 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
 }
 
 async function splitParentUpdates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   update: TodoUpdateInput[],
 ) {

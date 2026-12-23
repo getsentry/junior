@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ProviderTenant } from "@/threads/access";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
@@ -19,7 +19,7 @@ export type FindMentionedUserId = (
 ) => Promise<string | undefined>;
 
 export async function resolveAssignee(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   value: string,
   tenant: ProviderTenant | undefined,

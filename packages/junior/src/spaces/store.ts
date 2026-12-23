@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -75,7 +76,7 @@ function viewerMembership(viewerUserId: string, options?: { joined: true }) {
 }
 
 async function selectSpaces(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerUserId: string,
   where: SQL | undefined,
 ): Promise<Space[]> {
@@ -108,7 +109,7 @@ async function selectSpaces(
 }
 
 export async function listSpaces(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerUserId: string,
   filter: SpaceListFilter,
 ): Promise<Space[]> {
@@ -127,7 +128,7 @@ export async function listSpaces(
 }
 
 export async function readSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space | undefined> {
@@ -171,7 +172,7 @@ export async function createSpace(
 }
 
 export async function updateSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   spaceId: string,
   changes: {
     name?: string | undefined;

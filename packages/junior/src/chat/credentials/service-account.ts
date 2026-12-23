@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   deleteMcpServiceAccountCredentials,
   finishMcpServiceAccountSignIn,
@@ -50,7 +50,7 @@ export function serviceAccountPlugins(
 }
 
 export async function getServiceAccountStatus(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<ServiceAccountStatus> {
   const { manifest } = plugin;
@@ -79,7 +79,7 @@ export async function getServiceAccountStatus(
 }
 
 export async function startServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     plugin: PluginDefinition;
     redirectUrl: string;
@@ -92,7 +92,7 @@ export async function startServiceAccountSignIn(
 }
 
 export async function finishServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     callback: URLSearchParams;
     connectedBy?: string;
@@ -107,7 +107,7 @@ export async function finishServiceAccountSignIn(
 }
 
 export async function disconnectServiceAccount(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   plugin: PluginDefinition,
 ): Promise<void> {
   await (plugin.manifest.mcp

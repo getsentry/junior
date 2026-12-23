@@ -1,10 +1,10 @@
 // TODO(dcramer): Delete after no `oauth-token:dashboard:*` keys remain.
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { findLegacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import type { UserTokenStore } from "./user-token-store";
 
 export function withLegacyWebTokens(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   store: UserTokenStore,
 ): UserTokenStore {
   return {

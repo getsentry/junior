@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, desc, eq, inArray, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ThreadEvent } from "@/threads/history";
@@ -41,7 +41,7 @@ function toolCalls(row: EventRow): { id: string; name: string }[] {
 }
 
 async function forkHistoryBase(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   parentThreadId: string,
   parentToolCallId: string,
 ): Promise<HistoryBase> {
@@ -93,7 +93,7 @@ async function forkHistoryBase(
 }
 
 export async function commitForkHistory(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     childThreadId: string;
     parentThreadId: string;

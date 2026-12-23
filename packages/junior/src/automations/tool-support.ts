@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   ownedObjectAnnotationSchema,
   type AnnotatedObject,
@@ -164,7 +165,7 @@ export function triggerKind(
 }
 
 export function compactAutomation(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   candidate: TaskCandidate,
   catalog: EventCatalog,
 ) {

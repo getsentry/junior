@@ -1,4 +1,5 @@
-import type { AppContext, AppPaths } from "@/app/context-types";
+import type { AppPaths } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
@@ -51,7 +52,7 @@ interface PluginCatalogRuntimeState {
 
 export interface PluginCatalogRuntime {
   createBroker(
-    app: Pick<AppContext, "config" | "state">,
+    app: Pick<BaseContext, "config" | "state">,
     provider: string,
     deps: PluginBrokerDeps,
   ): CredentialBroker;

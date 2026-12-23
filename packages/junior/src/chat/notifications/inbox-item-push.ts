@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, gte, notExists, or } from "drizzle-orm";
 import * as z from "zod";
 import {
@@ -69,7 +70,7 @@ function pushTimerId(itemId: string, userId: string): string {
 }
 
 async function scheduleInboxItemPushTimer(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   id: string,
   atMs: number,
 ): Promise<void> {
@@ -83,7 +84,7 @@ async function scheduleInboxItemPushTimer(
 }
 
 async function scheduleSlackCardPushes(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   item: InboxItem,
 ): Promise<void> {
@@ -207,7 +208,7 @@ async function visibleOwnerTitle(
 }
 
 async function pushText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   item: InboxItem,
   userId: string,
@@ -306,7 +307,7 @@ export async function syncInboxItemPush(
 }
 
 function wakePushUrl(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   item: InboxItem,
   userId: string,
 ): string | undefined {

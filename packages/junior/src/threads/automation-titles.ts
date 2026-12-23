@@ -1,5 +1,5 @@
 import { eq, inArray, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import {
   automationTaskDescription,
@@ -9,7 +9,7 @@ import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 
 export async function readAutomationTitlesByThreadId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threads: ReadonlyArray<{
     threadId: string;
     title?: string | null | undefined;

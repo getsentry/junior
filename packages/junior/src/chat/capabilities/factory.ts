@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import { ProviderCredentialRouter } from "@/chat/capabilities/router";
 import type {
@@ -16,7 +17,7 @@ const sandboxEgressRouters = new WeakMap<
 >();
 
 export function createUserTokenStore(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
 ): UserTokenStore {
   return withLegacyWebTokens(app, new StateAdapterTokenStore(app, app.state));
 }

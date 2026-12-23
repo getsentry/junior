@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { verifyTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import { readThreadLineage } from "@/threads/lineage";
 
 export async function verifiedTimerWatchSubject(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   threadId: string,
   subject: CredentialSubject | undefined,
   fromParent: boolean,

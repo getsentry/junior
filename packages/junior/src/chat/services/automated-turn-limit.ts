@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Lock, StateAdapter } from "chat";
 import * as z from "zod";
@@ -105,7 +105,7 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
 }
 
 export async function getAutomatedTurnLimitState(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     threadId: string;
     state?: StateAdapter;
@@ -118,7 +118,7 @@ export async function getAutomatedTurnLimitState(
 }
 
 export async function countAutomatedTurn(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     threadId: string;
     limit: AutomatedTurnLimit;
@@ -150,7 +150,7 @@ export async function countAutomatedTurn(
 }
 
 export async function resetAutomatedTurnLimit(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     threadId: string;
     nowMs?: number;
@@ -166,7 +166,7 @@ export async function resetAutomatedTurnLimit(
 }
 
 export async function recordFinishedTurnForAutomatedLimit(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   args: {
     threadId: string;
     nowMs?: number;

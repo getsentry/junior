@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -24,7 +24,7 @@ export interface TodoSearchMatch {
 }
 
 export async function searchTodosForViewer(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   query: TypedQuery,
   limit: number,

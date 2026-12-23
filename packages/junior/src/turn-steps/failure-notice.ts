@@ -1,5 +1,5 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
@@ -51,7 +51,7 @@ export async function getsFailureNotice(
 }
 
 export async function recordFailureNotice(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {
@@ -89,7 +89,7 @@ export async function recordFailureNotice(
 }
 
 function failureNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   turn: TurnRecord,
   eventId: string,
   failedText: string | undefined,

@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
@@ -40,7 +40,7 @@ import {
 const liveActivityResponseSchema = z.object(threadIdInput).strict();
 
 async function requireThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
 ): Promise<void> {
@@ -55,7 +55,7 @@ async function requireThread(
 }
 
 async function requireAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   id: string,
 ): Promise<void> {
@@ -65,7 +65,7 @@ async function requireAutomation(
 }
 
 async function readThreadLiveActivity(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
 ): Promise<ThreadLiveActivity> {

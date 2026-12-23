@@ -21,12 +21,12 @@ import {
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
 import { mapBounded } from "@/fan-out";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 // TODO: Revisit these 4 days, chosen so Friday's work outlasts a weekend, after a week of sandbox.work_state spans.
 const PERSISTED_SNAPSHOT_EXPIRATION_MS = 4 * 24 * 60 * 60 * 1000;
 
-function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
+function clientOptions(app: Pick<BaseContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
     if (!signal) return globalThis.fetch(input, init);
     const requestSignal =
@@ -54,7 +54,7 @@ export const vercelSandboxSdk: VercelSandboxSdk = {
 };
 
 function adaptSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   sandbox: Sandbox,
   options?: SandboxSessionOptions,
@@ -227,7 +227,7 @@ async function prepareGuest(
 }
 
 async function createSandboxSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
@@ -261,7 +261,7 @@ async function createSandboxSession(
 }
 
 async function getSandboxSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
@@ -280,7 +280,7 @@ function stopDeadline(session: ReturnType<Sandbox["currentSession"]>): number {
 }
 
 async function keepSandboxRunningUntil(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: { name: string; untilMs: number },
 ): Promise<boolean> {
@@ -309,7 +309,7 @@ async function keepSandboxRunningUntil(
 }
 
 async function createWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
@@ -326,7 +326,7 @@ async function createWorkspaceSnapshotBuilder(
 }
 
 async function getWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   name: string,
   signal?: AbortSignal,
@@ -357,7 +357,7 @@ async function getWorkspaceSnapshotBuilder(
 }
 
 async function deleteWorkspaceSnapshotBuilders(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   names: Iterable<string>,
 ): Promise<void> {
@@ -382,7 +382,7 @@ async function deleteWorkspaceSnapshotBuilders(
 }
 
 export function createVercelSandboxProvider(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
 ): SandboxProvider {
   return {

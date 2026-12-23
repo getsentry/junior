@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginAuthorizationSchema,
@@ -75,7 +76,7 @@ function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
 }
 
 function basePluginContext(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: NonNullable<ReturnType<typeof pluginFor>>,
 ) {
   const pluginName = plugin.manifest.name;

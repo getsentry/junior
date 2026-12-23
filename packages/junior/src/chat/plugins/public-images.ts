@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PluginPublicImages } from "@sentry/junior-plugin-api";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { publishImage, unpublishImage } from "@/chat/files/store";
 
 export function createPluginPublicImages(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   storage: AttachmentStorage | undefined,
   threadId: string,
 ): PluginPublicImages | undefined {

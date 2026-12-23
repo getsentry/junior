@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import * as z from "zod";
@@ -59,7 +60,7 @@ export function getThreadAccess(
 }
 
 export function compactTask(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   task: ScheduledAutomation,
   isCreator: boolean,
 ) {

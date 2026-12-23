@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { threadVisibleTo } from "@/threads/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -59,7 +60,7 @@ const KEEP_RUNNING_MS = 10 * 60_000;
 const SANDBOX_CHECK_TTL_MS = 60_000;
 
 export function artifactPreviewSecret(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   preview: { sandboxId: string; slug: string },
 ): string {
   const secret = app.config.secrets.juniorSecret;

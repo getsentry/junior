@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import type {
   CredentialBroker,
@@ -176,7 +176,7 @@ function shouldRefreshStoredToken(
 }
 
 async function serviceAccountToken(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   oauth: NonNullable<PluginManifest["oauth"]>,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
@@ -217,7 +217,7 @@ async function serviceAccountToken(
 }
 
 export function createOAuthBearerBroker(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   manifest: PluginManifest,
   credentials: OAuthBearerCredentials,
   deps: { userTokenStore: UserTokenStore },

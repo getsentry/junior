@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { BotConfig } from "@/chat/config";
 import {
   getCurrentThreadPrivacy,
@@ -84,7 +84,7 @@ const FAILED_RUN_REPORTS = new Set<FailureReport["kind"]>([
 
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql">;
+    app: Pick<BaseContext, "config" | "sql">;
   },
   bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<

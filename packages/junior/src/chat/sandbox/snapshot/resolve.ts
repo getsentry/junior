@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import * as install from "@/chat/sandbox/snapshot/install";
@@ -73,7 +74,7 @@ function profileLockKey(profileHash: string): string {
 }
 
 export async function getCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
 ): Promise<CachedSnapshot | null> {
   const state = app.state;
@@ -96,7 +97,7 @@ export async function getCachedSnapshot(
 }
 
 export async function setCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   entry: CachedSnapshot,
 ): Promise<void> {
   const state = app.state;
@@ -165,7 +166,7 @@ async function build(
 }
 
 async function withBuildLock(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
   timeoutMs: number,
   callback: () => Promise<{

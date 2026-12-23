@@ -5,6 +5,7 @@ import {
   isSpaceRootThread,
 } from "@/threads/kind-behavior";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { getSpaceRoot } from "@/spaces/root";
 import { runBestEffort } from "@/chat/logging";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
@@ -18,7 +19,7 @@ import type { SpaceRefReport } from "@/spaces/schema/space";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireSpaceForWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   spaceId: string,
 ): Promise<Space> {

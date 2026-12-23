@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { mapBounded } from "@/fan-out";
 import { runBestEffort } from "@/chat/logging";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -10,7 +10,7 @@ function previewOriginKey(origin: string, email: string): string {
 }
 
 export async function recordPreviewOrigin(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     ownerEmail: string;
     url: string;
@@ -24,7 +24,7 @@ export async function recordPreviewOrigin(
 }
 
 export async function renewPreviewOrigins(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   sandbox: Pick<SandboxWorkspace, "previewUrls">,
   resolveOwner: () => Promise<{ email: string } | undefined>,
 ): Promise<void> {
@@ -40,7 +40,7 @@ export async function renewPreviewOrigins(
 }
 
 export async function previewOriginBelongsTo(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     email: string;
     origin: string;

@@ -10,7 +10,7 @@ import {
   type SubscribedReplyRoute,
   type SubscribedReplyRouterQuestions,
 } from "@/chat/services/subscribed-reply-router-policy";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
@@ -417,7 +417,7 @@ export function getSubscribedReplyPreflightDecision(args: {
 }
 
 export async function decideSubscribedSlackThreadReply(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     botUserName: string;
     modelId: string;

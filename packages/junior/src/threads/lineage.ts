@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { desc, eq, sql } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
 import { threadKindOf } from "./sql/thread-row";
@@ -11,7 +11,7 @@ export interface ThreadLineageEntry {
 }
 
 export async function readThreadLineage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<ThreadLineageEntry[]> {
   const lineage = sql`(

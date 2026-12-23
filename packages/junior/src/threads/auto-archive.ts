@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { logInfo } from "@/chat/logging";
 import {
@@ -356,7 +357,7 @@ export async function archiveViewerDoneThreads(
 }
 
 export async function setThreadAutoArchive(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
   autoArchive: boolean,

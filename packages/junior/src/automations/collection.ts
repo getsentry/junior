@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   automationEventCatalog,
   registeredEventTriggerProblems,
@@ -30,7 +31,7 @@ import {
 } from "@/db/schema";
 
 export function viewerAutomationCollection(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
 ) {
   const db = app.sql.db();
@@ -208,7 +209,7 @@ export async function selectViewerAutomations(
 }
 
 export async function readAutomationActivityPage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   { collection, where }: AutomationListSelection,
   pageSize: number,
   after?: AutomationActivityPosition,
@@ -306,7 +307,7 @@ export async function readAutomationCollection(
 }
 
 export async function readAutomationFacets(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   { collection, where }: AutomationListSelection,
 ) {
   const db = app.sql.db();

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readSpace, type Space } from "@/spaces/store";
 import { throwApiError } from "@/operations/http";
 import type { SpaceReport } from "./schema/space";
@@ -15,7 +15,7 @@ export function spaceReport(space: Space): SpaceReport {
 }
 
 export async function requireSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space> {
@@ -25,7 +25,7 @@ export async function requireSpace(
 }
 
 export async function requireMemberSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerUserId: string,
   spaceId: string,
 ): Promise<Space> {

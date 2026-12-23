@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { Workspace } from "@/workspaces/types";
 import type {
@@ -153,7 +154,7 @@ export function hash(
 }
 
 export function isStale(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   profile: Profile,
   createdAtMs: number,
 ): boolean {

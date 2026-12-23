@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createAuthMiddleware } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { betterAuth } from "better-auth/minimal";
@@ -91,7 +91,7 @@ function withHttps(host: string): string {
 }
 
 export function resolveSignInAuthConfig(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   agentName: string,
   allowedDomains: string[],
   options: SignInAuthOptions = {},
@@ -130,7 +130,7 @@ function required(value: string | undefined, name: string): string {
 }
 
 function createBetterAuth(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ) {
   const secret = required(
@@ -246,7 +246,7 @@ function createBetterAuth(
 }
 
 export function createSignInAuth(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;

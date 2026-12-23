@@ -1,5 +1,6 @@
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   ANNOTATION_SUBJECT_KINDS,
   CORE_ANNOTATION_PLUGIN,
@@ -35,7 +36,7 @@ export interface ArtifactToolArgs {
 }
 
 export function artifactToolConfig(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): { domain: string; repository: string } | undefined {
   const { domain, repository } = app.config.artifacts;
   return app.config.deployment.baseUrl && domain && repository

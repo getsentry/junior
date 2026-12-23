@@ -4,7 +4,7 @@ import {
   decideSubscribedSlackThreadReply,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 interface SubscribedReplyPolicyDeps {
   bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
@@ -25,7 +25,7 @@ type SubscribedReplyPolicy = (
 ) => Promise<SubscribedReplyDecision>;
 
 export function createSubscribedReplyPolicy(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   deps: SubscribedReplyPolicyDeps,
 ): SubscribedReplyPolicy {
   return async (args) => {

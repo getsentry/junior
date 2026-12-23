@@ -6,9 +6,11 @@ const BASELINE_PATH = "scripts/import-layers-baseline.json";
 const ADVICE =
   "this import breaks the layers in policies/import-layers.md. Move the shared code to a lower layer, or reach the feature through a plugin hook.";
 
+const BASE = "base";
 const FEATURES = "features";
 const LAYERS = {
-  base: [
+  [BASE]: [
+    "base-context.ts",
     "chat/encryption",
     "chat/state",
     "config",
@@ -102,8 +104,9 @@ const LAYERS = {
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
-// TODO: Remove when each layer has a context type of its own.
-const ANY_LAYER_MAY_IMPORT = new Set(["app/context-types.ts"]);
+// TODO: Remove when shared services and features have a context type of their own.
+const APP_CONTEXT = "app/context-types.ts";
+const NEVER_IMPORTS_APP_CONTEXT = new Set(["chat/memory"]);
 
 const ENTRIES = Object.entries(LAYERS)
   .flatMap(([layer, entries]) => entries.map((entry) => ({ entry, layer })))
@@ -121,10 +124,12 @@ export function findLayer(file) {
 }
 
 function breaksLayers(file, target) {
-  if (ANY_LAYER_MAY_IMPORT.has(target)) return false;
   const from = findLayer(file);
   const to = findLayer(target);
   if (!from || !to) return false;
+  if (target === APP_CONTEXT) {
+    return from.layer === BASE || NEVER_IMPORTS_APP_CONTEXT.has(from.entry);
+  }
   if (from.layer === FEATURES && to.layer === FEATURES) {
     return from.entry !== to.entry;
   }

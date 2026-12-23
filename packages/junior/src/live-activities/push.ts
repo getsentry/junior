@@ -1,6 +1,7 @@
 import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
@@ -52,7 +53,7 @@ async function readThread(db: JuniorDatabase, threadId: string) {
 }
 
 async function readShownTitle(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   thread: { threadId: string; title: string | undefined },
 ): Promise<string | undefined> {
   if (thread.title) return thread.title;
@@ -67,7 +68,7 @@ async function readShownTitle(
 }
 
 async function contentState(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   thread: {
     status: StoredThreadStatus;
     threadId: string;
@@ -225,7 +226,7 @@ async function listAskedUserIds(
 }
 
 async function pushState(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   apns: ApnsClient,
   activities: readonly StoredLiveActivity[],
   aps: { event: "end" | "update" } & Record<string, unknown>,

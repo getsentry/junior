@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { CompletedTurn } from "@/threads/completed-turn";
 import {
   threadMessageProvenanceSchema,
@@ -12,7 +12,7 @@ import { findTurnRequester, inputProvenance } from "./requester";
 const CONTEXT: ThreadMessageProvenance = { authority: "context" };
 
 export async function readCoreCompletedTurn(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
   const ctx = { app, executor: app.sql };

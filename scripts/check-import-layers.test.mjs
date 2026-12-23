@@ -33,6 +33,20 @@ test("uses the layer of a file before the layer of its folder", () => {
   ]);
 });
 
+test("reports AppContext in base code and in Memory", () => {
+  const appContext = ["app/context-types.ts"];
+  const imports = new Map([
+    ["chat/memory/store.ts", appContext],
+    ["chat/state/adapter.ts", appContext],
+    ["inbox/store.ts", appContext],
+    ["threads/store.ts", appContext],
+  ]);
+  assert.deepEqual(findLayerCrossings(imports), [
+    "packages/junior/src/chat/memory/store.ts -> packages/junior/src/app/context-types.ts",
+    "packages/junior/src/chat/state/adapter.ts -> packages/junior/src/app/context-types.ts",
+  ]);
+});
+
 test("reports a folder that has no layer", () => {
   assert.deepEqual(
     findUnplacedFolders([

@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { PluginRegistration, User } from "@sentry/junior-plugin-api";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -28,7 +29,7 @@ type ImageSource = (
 const IMAGE_SYSTEM_ACTOR = { platform: "system", name: "image" } as const;
 
 function coreSources(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
 ): Record<string, ImageSource> {
   return {
     avatar: (_viewer, identityId) => readAvatarFetch(app.sql.db(), identityId),

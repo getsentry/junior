@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, desc, eq, ne, or } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -140,7 +140,7 @@ export async function clearWorkspaceSnapshots(
 }
 
 export async function invalidateReadySnapshot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   params: {
     workspaceId: string;
     profileHash: string;
@@ -166,7 +166,7 @@ export async function invalidateReadySnapshot(
 }
 
 export async function setWorkspaceSnapshot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   workspaceId: string,
   snapshot: WorkspaceSnapshot,
   options: { buildId: string },
@@ -223,7 +223,7 @@ export async function setWorkspaceSnapshot(
 }
 
 export async function setWorkspaceSnapshotBuild(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   workspaceId: string,
   build: WorkspaceSnapshotBuild,
   options: {

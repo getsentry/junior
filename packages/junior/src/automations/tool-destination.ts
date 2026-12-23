@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
 import {
@@ -138,7 +139,7 @@ export async function automationDeliveryTarget(
 }
 
 export async function storedAutomationDeliveryTarget(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
 ): Promise<NonNullable<Action["target"]>> {
   const channels = new Set([

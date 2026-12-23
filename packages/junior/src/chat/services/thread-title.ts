@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { hasThreadMetadata } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
 import { readLiveAttachment } from "@/chat/attachments/store";
@@ -96,7 +97,7 @@ async function readAttachmentTitleText(
 }
 
 async function resolveTitleConfiguration(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   destination: Destination | undefined,
 ): Promise<Record<string, unknown>> {
   const defaults = getConfigDefaults(app);

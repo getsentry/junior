@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
   type PluginMcpContent,
@@ -16,7 +17,7 @@ import {
 } from "./oauth-provider";
 
 function viewerAuthProvider(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: PluginDefinition,
   userId: string,
 ): OAuthClientProvider & { mcpLoginOwner(): Promise<McpLoginOwner> } {

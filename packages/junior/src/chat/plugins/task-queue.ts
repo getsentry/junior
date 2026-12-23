@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import type { ShowInboxItem } from "@/inbox/changes";
@@ -118,7 +119,7 @@ export function startedPluginTaskIdempotencyKey(args: {
 }
 
 export function signPluginTaskQueueMessage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   message: PluginTaskQueueMessage,
   nowMs = Date.now(),
 ) {
@@ -131,7 +132,7 @@ export function signPluginTaskQueueMessage(
 }
 
 function verifyPluginTaskQueueMessage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   value: unknown,
   nowMs = Date.now(),
 ) {
@@ -180,7 +181,7 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
 }
 
 export function createVercelPluginTaskSender(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
 ): SendPluginTask {
   return async (message, options = {}) => {
     await app.queue.send(

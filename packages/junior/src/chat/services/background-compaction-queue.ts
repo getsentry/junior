@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   QUEUE_SIGNATURE_MAX_AGE_MS,
   signQueueMessage,
@@ -50,7 +50,7 @@ export function backgroundCompactionId(
 }
 
 export function verifyBackgroundCompactionMessage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   value: unknown,
 ) {
   return verifyQueueMessage(
@@ -61,7 +61,7 @@ export function verifyBackgroundCompactionMessage(
 }
 
 export function createVercelBackgroundCompactionQueue(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
 ): BackgroundCompactionQueue {
   return {
     send: async (message) => {

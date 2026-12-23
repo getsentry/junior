@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   PluginThreadEventReader,
   PluginThreadEventRecord,
@@ -26,7 +26,7 @@ function registeredEventName(
 }
 
 export function createPluginThreadEventReader(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   plugin: PluginRegistration,
 ): PluginThreadEventReader {
   return {
@@ -49,7 +49,7 @@ export function createPluginThreadEventReader(
 }
 
 export function createPluginTurnEventReader(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     threadId: string;
     plugin: PluginRegistration;
@@ -72,7 +72,7 @@ export function createPluginTurnEventReader(
 }
 
 async function listPluginEvents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     eventName: string;
     filters: SQL[];

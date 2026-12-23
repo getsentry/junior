@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
@@ -286,7 +287,7 @@ async function loadThreadContextTranscriptEntries(
 }
 
 async function withPluginTaskLock<T>(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   taskId: string,
   callback: () => Promise<T>,
 ): Promise<T> {

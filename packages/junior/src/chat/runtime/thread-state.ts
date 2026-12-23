@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
@@ -122,7 +122,7 @@ async function getLegacyChannelState(
 }
 
 export function getLocationConfigurationService(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   destination: Destination,
 ): LocationConfigurationService {
   if (destination.platform !== "slack") {

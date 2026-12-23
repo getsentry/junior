@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
@@ -108,7 +109,7 @@ function creatorKey(teamId: string, slackUserId: string): string {
 type CreatorProfile = { email?: string; avatarUrl?: string };
 
 async function creatorProfiles(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   candidates: TaskCandidate[],
 ): Promise<Map<string, CreatorProfile>> {
   const selectors = new Map(
@@ -200,7 +201,7 @@ export function collectionRowTitle(row: {
 }
 
 async function destinationDetails(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   destinations: SlackDestination[],
 ): Promise<Map<string, DestinationDetails>> {
   const selectors = new Map(
@@ -434,7 +435,7 @@ function deliversToViewerLocation(
 }
 
 export async function resolveViewerTaskCandidate(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
   id: string,
 ): Promise<TaskCandidate | undefined> {
@@ -518,7 +519,7 @@ function automationExecutionStatusSixHours(
 }
 
 export async function readTaskCandidates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
   ids: readonly string[],
 ): Promise<TaskCandidate[]> {
@@ -653,7 +654,7 @@ async function readAutomationListItems(
 }
 
 async function readDeletedOwnedScheduledAutomations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<ScheduledAutomation[]> {
   const identityIds = user.identities.map((identity) => identity.id);
@@ -677,7 +678,7 @@ async function readDeletedOwnedScheduledAutomations(
 }
 
 async function readDeletedOwnedEventAutomations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<StoredEventAutomation[]> {
   return await listDeletedEventAutomationsCreatedBy(
@@ -714,7 +715,7 @@ function addDeletedAutomationRun(
 }
 
 export async function readViewerAutomationRuns(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<AutomationRunList> {
   const [taskList, deletedScheduled, deletedEvent] = await Promise.all([
@@ -790,7 +791,7 @@ export class ViewerTaskNotFoundError extends Error {
 }
 
 export async function readViewerAutomationExecutions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   id: string,
 ): Promise<AutomationExecutionList> {
@@ -855,7 +856,7 @@ function eventActionLabel(eventName: string): string {
 }
 
 async function readRunCredential(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   dispatchId: string | undefined,
   creator: {
     fullName?: string | undefined;
@@ -878,7 +879,7 @@ async function readRunCredential(
 }
 
 export async function readThreadSourceTask(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   args: {
     threadId: string;
     viewer?: User;

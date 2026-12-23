@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import type { Thread } from "@/threads/store";
@@ -17,7 +17,7 @@ const rootThread = (threadId: string) =>
   and(eq(juniorThreads.threadId, threadId), topLevelThread());
 
 export async function pauseThreadDelivery(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
@@ -30,7 +30,7 @@ export async function pauseThreadDelivery(
 }
 
 export async function resumeThreadDelivery(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<boolean> {
   const rows = await app.sql
@@ -43,7 +43,7 @@ export async function resumeThreadDelivery(
 }
 
 export async function isThreadDeliveryPaused(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<boolean> {
   const [row] = await app.sql

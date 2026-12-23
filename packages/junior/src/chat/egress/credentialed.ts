@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   credentialAccount,
   credentialAuditAttributes,
@@ -307,7 +308,7 @@ function leaseLogAttributes(input: {
 }
 
 async function recordSandboxPermissionDenied(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: {
     credentialContext: SandboxEgressCredentialContext;
     lease: SandboxEgressCredentialLease;
@@ -330,7 +331,7 @@ async function recordSandboxPermissionDenied(
 }
 
 async function recordSandboxPolicyDenied(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: {
     credentialContext: SandboxEgressCredentialContext;
     message: string;

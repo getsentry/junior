@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
 import {
@@ -218,7 +219,7 @@ export function isTerminalDispatchStatus(status: DispatchStatus): boolean {
 }
 
 async function withDispatchLock<T>(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   dispatchId: string,
   task: (state: StateAdapter) => Promise<T>,
 ): Promise<T> {
@@ -293,7 +294,7 @@ async function updatePendingDispatchMailboxAppendIndex(
 }
 
 export async function getDispatchRecord(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
   const state = app.state;
@@ -302,7 +303,7 @@ export async function getDispatchRecord(
 }
 
 export async function createOrGetDispatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     nowMs: number;
     options: BoundDispatchOptions;
@@ -355,7 +356,7 @@ export async function createOrGetDispatch(
 }
 
 async function transitionDispatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   id: string,
   transition: (record: DispatchRecord) => DispatchRecord,
 ): Promise<DispatchRecord | undefined> {
@@ -480,7 +481,7 @@ export async function markDispatchFailed(
 }
 
 export async function confirmDispatchMailboxAppend(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   id: string,
 ): Promise<void> {
   const state = app.state;
@@ -491,7 +492,7 @@ export async function confirmDispatchMailboxAppend(
 }
 
 export async function listPendingDispatchMailboxAppends(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
 ): Promise<string[]> {
   const state = app.state;
   await state.connect();
@@ -502,7 +503,7 @@ export async function listPendingDispatchMailboxAppends(
 }
 
 export async function claimDispatchMailboxAppend(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   id: string,
 ): Promise<DispatchRecord | undefined> {
   return await withDispatchLock(app, id, async (state) => {
@@ -511,7 +512,7 @@ export async function claimDispatchMailboxAppend(
 }
 
 export async function getPluginDispatchProjection(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   args: {
     id: string;
     plugin: string;

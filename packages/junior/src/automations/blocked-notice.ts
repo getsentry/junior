@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { automationTaskDescription } from "@/db/automation-task";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { getEventAutomation } from "@/automations/events/store";
@@ -18,7 +18,7 @@ export interface BlockedAutomationRef {
 }
 
 function buildBlockedNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   automationId: string,
   title: string,
   reason: string,
@@ -34,7 +34,7 @@ function buildBlockedNoticeText(
 }
 
 export async function notifyAutomationBlocked(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   ref: BlockedAutomationRef & {
     dispatchId?: string;
     reason: string;

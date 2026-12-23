@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ownLocalDestination } from "@/threads/destination";
@@ -53,7 +53,7 @@ export interface SpaceMoveTarget {
 }
 
 export async function setThreadSpace(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   target: SpaceMoveTarget | null,
   fromSpaceId: string | null,

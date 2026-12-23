@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
@@ -36,7 +37,7 @@ export const MAX_ACTIVE_CHILD_AGENTS = 8;
 type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
 async function assertCanGiveChildWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   parentThreadId: string,
 ): Promise<void> {
   if (

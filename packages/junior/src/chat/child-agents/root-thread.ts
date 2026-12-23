@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
 import type { ThreadEvent } from "@/threads/history";
@@ -48,7 +49,7 @@ function messageAuthor(root: Thread, data: MessageData): Actor | undefined {
 }
 
 async function actorIdentityIds(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   actor: Actor,
 ): Promise<Set<string>> {
   const resolved = await readActorIdentity(app, actor);

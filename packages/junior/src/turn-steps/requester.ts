@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { Source } from "@sentry/junior-plugin-api";
 import { asc, count, eq } from "drizzle-orm";
 import { isPersonSource } from "@/threads/kind-behavior";
@@ -78,7 +78,7 @@ export type TurnRequester = {
 };
 
 async function verifiedSubject(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   threadId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
@@ -88,7 +88,7 @@ async function verifiedSubject(
 }
 
 async function delegatedSubject(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   threadId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
@@ -140,7 +140,7 @@ export async function findTurnRequester(
     app,
     executor,
   }: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql">;
+    app: Pick<BaseContext, "config" | "sql">;
   },
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<TurnRequester> {

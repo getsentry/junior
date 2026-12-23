@@ -12,10 +12,10 @@ import {
   isCutOffStopReason,
   type AgentRunResult,
 } from "@/chat/services/turn-result";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export function buildTurnFailureResponse(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   eventId: string,
 ): string {
   return `I ran into an internal error while processing that. Reference: ${formatSentryEventReference(app, eventId)}.`;
@@ -51,7 +51,7 @@ export function getTurnFailureReason(
 }
 
 export function buildProviderFailureResponse(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   error: unknown,
   eventId: string,
 ): string | undefined {
@@ -94,7 +94,7 @@ function runProviderError(
 }
 
 function finalizeFailedTurnReplyWithEvent(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     reply: AgentRunResult;
   },
@@ -133,7 +133,7 @@ function finalizeFailedTurnReplyWithEvent(
 }
 
 export function finalizeFailedTurnReply(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: Parameters<typeof finalizeFailedTurnReplyWithEvent>[1],
 ): AgentRunResult {
   return finalizeFailedTurnReplyWithEvent(app, args).reply;

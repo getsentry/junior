@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomBytes } from "node:crypto";
 import {
   actorSchema,
@@ -89,7 +90,7 @@ export function formatProviderLabel(
 }
 
 export async function deliverOAuthAuthorization(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   providerRequest: OAuthAuthorizationRequest,
   input: {
     authorization: OAuthAuthorization;

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
@@ -6,7 +6,7 @@ import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
 
-async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
+async function readHolds(app: Pick<BaseContext, "sql">, threadId: string) {
   const [row] = await app.sql
     .db()
     .select({
@@ -20,14 +20,14 @@ async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
 }
 
 export async function getThreadStoppedAtMs(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<number | undefined> {
   return (await readHolds(app, threadId))?.stoppedAt?.getTime();
 }
 
 export async function getThreadHolds(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<{ stoppedAtMs: number | undefined; atTurnLimit: boolean }> {
   const row = await readHolds(app, threadId);
@@ -38,7 +38,7 @@ export async function getThreadHolds(
 }
 
 export async function isHoldingAutomatedInput(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<boolean> {
   const row = await readHolds(app, threadId);
@@ -46,7 +46,7 @@ export async function isHoldingAutomatedInput(
 }
 
 export async function setAutomatedTurnLimit(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   at: Date | SQL,
 ): Promise<void> {
@@ -63,7 +63,7 @@ export async function setAutomatedTurnLimit(
 }
 
 export async function resumeThreadTree(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   sentAtMs: number,
 ): Promise<void> {

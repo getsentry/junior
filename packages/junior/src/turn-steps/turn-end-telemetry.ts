@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
@@ -29,7 +29,7 @@ import {
 
 export function turnEndTelemetry(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql">;
+    app: Pick<BaseContext, "config" | "sql">;
   },
   bot: Pick<BotConfig, "modelId" | "reasoningLevel">,
 ): ReportTurnEnded {

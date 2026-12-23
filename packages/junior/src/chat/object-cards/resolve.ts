@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import {
@@ -105,7 +105,7 @@ const noProviderCall = () =>
 const NO_PROVIDER_EGRESS: PluginEgress = { fetch: noProviderCall };
 const NO_PROVIDER_MCP: PluginViewerMcp = { callTool: noProviderCall };
 
-function sharedLinkTypes(app: Pick<AppContext, "config">): ObjectLinkType[] {
+function sharedLinkTypes(app: Pick<BaseContext, "config">): ObjectLinkType[] {
   const threads = getDashboardLinkFilter(app, "/conversations/*");
   const people = getDashboardLinkFilter(app, "/people/*");
   const webPages = webPageLinkType();

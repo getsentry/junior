@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import type { AgentAttachment } from "@/chat/agent/types";
 import type { MessageAttachment } from "./input";
@@ -34,7 +34,7 @@ export function buildStoredAttachmentPromptText(args: {
 }
 
 async function readStoredBytes(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     attachment: MessageAttachment;
     threadId: string;
@@ -63,7 +63,7 @@ async function readStoredBytes(
 }
 
 export async function loadInputAttachments(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     attachments: readonly MessageAttachment[];
     threadId: string;

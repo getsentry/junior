@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export interface TurnRequestDeadline {
   deadlineAtMs: number;
@@ -10,7 +10,7 @@ export interface TurnRequestDeadline {
 const requestDeadlineStorage = new AsyncLocalStorage<TurnRequestDeadline>();
 
 function createTurnRequestDeadline(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   startedAtMs: number,
 ): TurnRequestDeadline {
   const requestBudgetMs = Math.max(
@@ -29,7 +29,7 @@ export function getTurnRequestDeadline(): TurnRequestDeadline | undefined {
 }
 
 export function runWithTurnRequestDeadline<T>(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   callback: () => T,
   startedAtMs = Date.now(),
 ): T {
@@ -42,7 +42,7 @@ export function runWithTurnRequestDeadline<T>(
 }
 
 export function runWithNewTurnRequestDeadline<T>(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   callback: () => T,
   startedAtMs = Date.now(),
 ): T {

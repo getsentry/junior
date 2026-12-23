@@ -2,7 +2,7 @@
  * TODO(dcramer): Delete with its callers after that input and those
  * authorizations expire and no `dashboard:` credential keys remain.
  */
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
@@ -25,7 +25,7 @@ export function webActorUserIds(
 }
 
 export async function findLegacyWebActorUserId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
   if (!USER_ID_PATTERN.test(userId)) return undefined;

@@ -6,6 +6,7 @@ import {
   writeAttachmentUpload,
 } from "@/chat/attachments/uploads";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { throwApiError } from "@/operations/http";
 import type {
   AttachmentUpload,
@@ -54,7 +55,7 @@ export async function createAttachmentUploadForViewer(
 }
 
 export async function writeAttachmentUploadForViewer(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     readBody: () => Promise<ArrayBuffer>;
     storage: AttachmentStorage;

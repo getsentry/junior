@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { automationSkillNameSchema } from "@/db/automation-task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -151,7 +151,7 @@ const NOT_FOUND =
   "Automation was not found. Use searchAutomations to find its id. Automations in private channels and DMs can be managed only from there or by their creator.";
 
 export async function requireToolAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   caller: Pick<AutomationToolCaller, "viewer">,
   id: string,
 ): Promise<TaskCandidate> {

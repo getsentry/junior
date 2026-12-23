@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { isAgentMessageEventType } from "@/threads/agent-event-type";
 import type { ThreadEvent } from "@/threads/history";
@@ -54,7 +54,7 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
 }
 
 export async function readAgentMessagePeers(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   events: readonly ThreadEvent[],
 ): Promise<Map<number, AgentMessagePeer[]>> {

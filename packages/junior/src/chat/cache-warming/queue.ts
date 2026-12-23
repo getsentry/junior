@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -50,7 +51,7 @@ const cacheWarmupSign = {
 };
 
 export async function sendCacheWarmup(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: CacheWarmupMessage,
   delayMs: number,
 ): Promise<void> {

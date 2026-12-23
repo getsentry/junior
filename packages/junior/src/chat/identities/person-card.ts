@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import {
@@ -13,7 +13,7 @@ import { readCachedUserByEmail } from "@/chat/identities/user-cache";
 import { personObjectCard } from "@/chat/object-cards/cards";
 
 function linkEmail(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: URL,
 ): string | undefined {
   if (url.protocol !== "mailto:")
@@ -26,7 +26,7 @@ function linkEmail(
 }
 
 export async function resolvePersonLink(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {
@@ -68,7 +68,7 @@ export async function resolvePersonLink(
 }
 
 export async function resolvePersonByAccount(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   account: {
     handle: string;

@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -90,7 +91,7 @@ type TopLevelAgentMessage = {
 };
 
 async function readSenderIdentityId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   actor: Actor,
 ): Promise<string | undefined> {
   const id = await findActorIdentityId(app.sql.db(), actor);

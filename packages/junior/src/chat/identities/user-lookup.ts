@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
@@ -101,7 +102,7 @@ function slackMentionProfileFromIdentity(
 }
 
 async function storedSlackUserByEmail(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   teamId: SlackTeamId,
   email: string,
 ): Promise<SlackUserProfile | undefined> {
@@ -130,7 +131,7 @@ async function storedSlackUserByEmail(
 }
 
 async function linkedIdentitiesBySlackUser(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
   providers: string[],
@@ -174,7 +175,7 @@ async function linkedIdentitiesBySlackUser(
 }
 
 async function slackUserIdsWithUser(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
 ): Promise<Set<string>> {
@@ -207,7 +208,7 @@ function slackUserIdFromQuery(query: string) {
 }
 
 async function findSlackUsers(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   query: string,
 ): Promise<ProviderMatches> {
@@ -244,7 +245,7 @@ async function findSlackUsers(
 }
 
 async function findStoredUsers(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   providers: string[],
   query: string,
@@ -366,7 +367,7 @@ async function findPluginUsers(
 }
 
 async function lookupResult(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   args: {
     teamId: SlackTeamId;
     providers: string[];

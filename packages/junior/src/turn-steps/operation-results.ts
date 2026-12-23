@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorTurnOperationResults } from "@/db/schema";
@@ -10,7 +10,7 @@ function storedOperationKey(operationKey: string): string {
 }
 
 export async function loadTurnToolState(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   turnId: string,
 ): Promise<ToolState> {
   const rows = await app.sql

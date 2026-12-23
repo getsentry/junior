@@ -1,5 +1,5 @@
 import { and, eq, like } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
 import {
@@ -43,7 +43,7 @@ async function readPublishedManifest(
 }
 
 async function readVersionManifest(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   args: { commitPrefix: string; request: Request; slug: string },
 ): Promise<ArtifactManifest | undefined> {
   const { slug } = args;
@@ -86,7 +86,7 @@ async function readVersionManifest(
 }
 
 export async function readHostManifest(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   host: { request: Request; slug: string; version?: string },
 ): Promise<ArtifactManifest | undefined> {
   return host.version

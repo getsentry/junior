@@ -10,6 +10,7 @@ import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
@@ -53,7 +54,7 @@ async function readTurnReply(
 }
 
 async function starterUserId(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   run: PluginRunContext,
 ): Promise<string | undefined> {

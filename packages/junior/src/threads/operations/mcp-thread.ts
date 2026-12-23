@@ -14,6 +14,7 @@ import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { readThreadAuthors } from "@/threads/participants";
 import { readMessageReactions } from "@/threads/reactions";
@@ -82,7 +83,7 @@ export const mcpThreadSchema = z
 type McpThread = z.output<typeof mcpThreadSchema>;
 
 export function mcpThread(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   summary: ThreadSummaryReport,
 ): McpThread {
   const { threadId } = summary;

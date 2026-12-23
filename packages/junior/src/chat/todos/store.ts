@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
@@ -377,7 +378,7 @@ type ChildWorkEnd = {
 };
 
 async function readChildStops(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<ChildWorkEnd[]> {
   return (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>

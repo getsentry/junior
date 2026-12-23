@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   Api,
   AssistantMessage,
@@ -47,7 +48,7 @@ export interface ModelRequest {
   startedAtMs: number;
 }
 
-export async function connectedState(app: Pick<AppContext, "state">) {
+export async function connectedState(app: Pick<BaseContext, "state">) {
   const state = app.state;
   await state.connect();
   return state;

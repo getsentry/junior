@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   eventTriggerProblems,
   normalizeEventIdentifier,
@@ -17,7 +17,7 @@ import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 export function createPluginWatches(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   threadId: string,
   {
@@ -96,7 +96,7 @@ export function createPluginWatches(
 }
 
 export function createPluginThreadWatches(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   threadId: string,
 ): PluginThreadWatches {

@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import {
   agentEventKeys,
@@ -203,7 +204,7 @@ export function describeEventAutomationTrigger(
 }
 
 export function compactEventAutomation(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,

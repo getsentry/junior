@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logException, withSpan } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
@@ -51,7 +52,7 @@ const artifactPublishJobSign = {
 };
 
 export async function sendArtifactPublishJob(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   request: Pick<ArtifactPublishRequest, "id" | "slug">,
 ): Promise<void> {
   const message = { id: request.id, slug: request.slug };

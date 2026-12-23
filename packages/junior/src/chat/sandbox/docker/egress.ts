@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
@@ -97,7 +98,7 @@ interface Connection {
 let proxyPromise: Promise<Proxy> | undefined;
 
 export async function egressCaPem(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): Promise<string> {
   return (await loadEgressCa(dockerSandboxDir(app))).certPem;
 }
@@ -441,7 +442,7 @@ async function handleConnection(
   server.emit("connection", target);
 }
 
-async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+async function startProxy(app: Pick<BaseContext, "config">): Promise<Proxy> {
   const proxy: Proxy = {
     port: 0,
     ca: await loadEgressCa(dockerSandboxDir(app)),
@@ -486,7 +487,7 @@ async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
   return proxy;
 }
 
-function getProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+function getProxy(app: Pick<BaseContext, "config">): Promise<Proxy> {
   proxyPromise ??= startProxy(app).catch((error: unknown) => {
     proxyPromise = undefined;
     throw error;

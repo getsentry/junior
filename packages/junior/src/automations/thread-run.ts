@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readAutomationExecutionByThreadId } from "@/automations/execution-stats";
 import { readThreadRoot } from "@/threads/root";
 
@@ -10,7 +10,7 @@ export interface ThreadAutomationRun {
 }
 
 export async function readThreadAutomationRun(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
   const run = await readAutomationExecutionByThreadId(app, {
@@ -27,7 +27,7 @@ export async function readThreadAutomationRun(
 }
 
 export async function readRootAutomationRun(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
   const root = await readThreadRoot(app, threadId);

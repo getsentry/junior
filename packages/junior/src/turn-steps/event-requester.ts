@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { asc, eq } from "drizzle-orm";
 import { childAgentInput } from "@/chat/child-agents/child-input";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -13,7 +13,7 @@ import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { inputRequesterIdentityId } from "./input-requester";
 
 async function firstRequesterIdentityId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<string | undefined> {
   const [first] = await app.sql
@@ -34,7 +34,7 @@ async function firstRequesterIdentityId(
  * active Watch has one.
  */
 async function legacyRequesterIdentityId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   metadata: EventMailboxMetadata,
 ): Promise<string | undefined> {
@@ -49,7 +49,7 @@ async function legacyRequesterIdentityId(
 }
 
 export async function eventRequesterIdentityId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   message: InboundMessage,
   metadata: EventMailboxMetadata,
 ): Promise<string | undefined> {

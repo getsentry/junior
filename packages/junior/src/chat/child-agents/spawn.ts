@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { ThreadStore } from "@/threads/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
@@ -13,7 +14,7 @@ type SpawnOptions = {
 };
 
 async function assertCanStartChildAgent(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   maxAgentDepth: number,
 ): Promise<void> {

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type * as z from "zod";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
@@ -62,7 +62,10 @@ function fromBase64Url(input: string): string {
   return Buffer.from(input, "base64url").toString("utf8");
 }
 
-function signPayload(app: Pick<AppContext, "config">, payload: string): string {
+function signPayload(
+  app: Pick<BaseContext, "config">,
+  payload: string,
+): string {
   return createHmac("sha256", getSandboxEgressSecret(app))
     .update(`${SANDBOX_EGRESS_HMAC_CONTEXT}:${payload}`)
     .digest("base64url");
@@ -105,7 +108,7 @@ function parseLease(value: unknown): SandboxEgressCredentialLease | undefined {
   return result.data;
 }
 
-function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
+function getSandboxEgressSecret(app: Pick<BaseContext, "config">): string {
   const secret = app.config.secrets.juniorSecret;
   if (secret) {
     return secret;
@@ -114,7 +117,7 @@ function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
 }
 
 export function createSandboxEgressCredentialToken(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     threadId?: string | undefined;
     credentials: CredentialContext;
@@ -140,7 +143,7 @@ export function createSandboxEgressCredentialToken(
 }
 
 export function parseSandboxEgressCredentialToken(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   token: string | undefined,
 ): SandboxEgressCredentialContext | undefined {
   if (!token) {
@@ -169,7 +172,7 @@ export function parseSandboxEgressCredentialToken(
 }
 
 export async function setSandboxEgressCredentialLease(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   _context: SandboxEgressCredentialContext,
   lease: SandboxEgressCredentialLease,
 ): Promise<void> {
@@ -191,7 +194,7 @@ export async function setSandboxEgressCredentialLease(
 }
 
 export async function getSandboxEgressCredentialLease(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
   _context: SandboxEgressCredentialContext,
@@ -210,7 +213,7 @@ export async function getSandboxEgressCredentialLease(
 }
 
 export async function clearSandboxEgressCredentialLease(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   provider: string,
   grant: SandboxEgressCredentialLease["grant"],
   _context: SandboxEgressCredentialContext,
@@ -224,7 +227,7 @@ export async function clearSandboxEgressCredentialLease(
 }
 
 export async function setSandboxEgressAuthRequiredSignal(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   context: SandboxEgressCredentialContext,
   signal: Omit<SandboxEgressAuthRequiredSignal, "createdAtMs" | "kind"> & {
     kind?: SandboxEgressAuthRequiredSignal["kind"];
@@ -240,7 +243,7 @@ type PermissionDeniedSignalInput<T> = T extends unknown
   : never;
 
 export async function setSandboxEgressPermissionDeniedSignal(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   context: SandboxEgressCredentialContext,
   signal: PermissionDeniedSignalInput<SandboxEgressPermissionDeniedSignal>,
 ): Promise<void> {
@@ -250,7 +253,7 @@ export async function setSandboxEgressPermissionDeniedSignal(
 }
 
 async function appendSignal(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   context: SandboxEgressCredentialContext,
   entry: z.input<typeof sandboxEgressSignalsResponseSchema>,
 ): Promise<void> {
@@ -278,7 +281,7 @@ function pickSignal<
 }
 
 export async function readSandboxEgressSignals(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   egressId: string | undefined,
   window: SandboxEgressSignalWindow,
 ): Promise<SandboxEgressSignals> {

@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
@@ -148,7 +149,7 @@ const snapshotAttributes = (size: SnapshotSize) => ({
 });
 
 async function scheduleWarmup(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: Omit<
     Extract<CacheWarmupMessage, { kind: "warmup" }>,
     "cacheExpiresAtMs"
@@ -317,7 +318,7 @@ async function startIdlePeriod(
 }
 
 async function recordSavings(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   idle: IdlePeriod,
   request: ModelRequest,
   message: AssistantMessage,
@@ -433,7 +434,7 @@ export async function recordModelCall(
 }
 
 export async function stopIdleWarmups(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
 ): Promise<void> {
   try {

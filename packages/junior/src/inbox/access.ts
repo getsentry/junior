@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   inboxItemIsPrivate,
@@ -216,7 +217,7 @@ export function canReadInboxItem(
 }
 
 export async function canUserReadInboxItem(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   item: InboxItem,
   user: User,
 ): Promise<boolean> {
@@ -255,7 +256,7 @@ export async function canUserReadInboxItem(
 }
 
 export async function inboxItemReaderForUserInThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   threadId: string,
 ): Promise<InboxItemReader> {
@@ -278,7 +279,7 @@ export interface InboxItemAgentScope {
 }
 
 export async function readInboxItemAgentScope(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   context: Pick<
     ToolRuntimeContext,
     "actorIsApp" | "threadId" | "resolveActorIdentity" | "source"
@@ -345,7 +346,7 @@ export function canAgentChangeInboxItem(
 }
 
 export async function requireInboxItemLinks(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     allowedIds: ReadonlySet<string>;
     threadIds: readonly string[];

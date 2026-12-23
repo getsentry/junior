@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PluginHttpCache } from "@sentry/junior-plugin-api";
 import { readThroughHttpCache } from "@/chat/egress/http-cache";
 
 export function createPluginHttpCache(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   plugin: string,
 ): PluginHttpCache {
   return {

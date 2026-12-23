@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { PluginState } from "@sentry/junior-plugin-api";
 import { withLock } from "@/chat/state/locks";
@@ -27,7 +27,7 @@ function validatePluginStateKey(key: string): void {
 }
 
 export function createPluginState(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   plugin: string,
 ): PluginState {
   return {

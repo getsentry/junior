@@ -2,7 +2,7 @@ import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { formatSentryEventReference } from "@/chat/sentry-links";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export class TurnToolCallLimitExceededError extends Error {
   constructor(maxToolCalls: number) {
@@ -32,7 +32,7 @@ export const GATED_TURN_LIMIT_WRAP_UP_MESSAGE =
   "when the work cannot continue.";
 
 export function buildTurnLimitResponse(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   eventId: string,
 ): string {
   return (

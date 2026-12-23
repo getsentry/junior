@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   eventTriggerText,
   type ObjectAnnotation,
@@ -48,7 +49,7 @@ function automationObjectCard(
 }
 
 export async function canViewAutomationLink(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   viewer: User,
   url: URL,
 ): Promise<boolean> {

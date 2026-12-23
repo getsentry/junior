@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { logWarn } from "@/chat/logging";
 import { verifyVercelSandboxOidcToken } from "@/chat/sandbox/egress/oidc";
 import {
@@ -42,7 +43,7 @@ function jsonError(message: string, status: number): Response {
 }
 
 function forwardUrl(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   credentialToken: string,
 ): string {
   const baseUrl = app.config.deployment.baseUrl;
@@ -58,7 +59,7 @@ function forwardUrl(
 }
 
 export function toVercelNetworkPolicy(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   policy: SandboxNetworkPolicy,
 ): VercelSandboxNetworkPolicy {
   if (policy === "allow-all") {

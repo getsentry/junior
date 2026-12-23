@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { linkedSlackUser } from "@/chat/identities/sql";
 import { isSlackDndActive } from "@/chat/slack/dnd";
@@ -9,7 +9,7 @@ import { createCache } from "@/chat/state/cache";
 const SLACK_PAUSE_BUCKET_MS = 60_000;
 
 export async function isPausedBySlack(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,
@@ -34,7 +34,7 @@ export async function isPausedBySlack(
 }
 
 export async function isActiveInSlack(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   userId: string,
 ): Promise<boolean> {

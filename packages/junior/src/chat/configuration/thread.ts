@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
 export async function resolveThreadConfiguration(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   args: {
     configuration?: Record<string, unknown> | undefined;
     threadId: string;

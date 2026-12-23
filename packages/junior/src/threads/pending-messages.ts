@@ -1,5 +1,5 @@
 import type { SlackActor, User, WebActor } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { throwApiError } from "@/operations/http";
@@ -95,7 +95,7 @@ async function attachPendingMentions(
 }
 
 export async function findViewerWebAuthorizations(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
   viewer: User,
 ) {
@@ -118,7 +118,7 @@ export async function findViewerWebAuthorizations(
 }
 
 export async function readThreadPendingMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
@@ -153,7 +153,7 @@ export async function readThreadPendingMessages(
 }
 
 export async function requireThreadPendingMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   threadId: string,
   options: {
     readAccess?: ThreadAccessReader;

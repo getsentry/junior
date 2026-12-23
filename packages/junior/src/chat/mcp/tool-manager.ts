@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -227,11 +227,11 @@ export class McpToolManager {
   private readonly toolsByProvider = new Map<string, ManagedMcpTool[]>();
   private readonly forgottenClients: PluginMcpClient[] = [];
 
-  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
+  private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
-    app: Pick<AppContext, "config" | "sql" | "state">,
+    app: Pick<BaseContext, "config" | "sql" | "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {

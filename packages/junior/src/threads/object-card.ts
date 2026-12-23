@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
@@ -15,7 +15,7 @@ import { threadObjectCard } from "@/chat/object-cards/cards";
 import type { PrefetchedObjectCard } from "@/chat/object-cards/link-types";
 
 export async function canViewThreadLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
@@ -29,7 +29,7 @@ export async function canViewThreadLink(
 }
 
 export async function resolveThreadLink(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
@@ -41,7 +41,7 @@ export async function resolveThreadLink(
 }
 
 export async function prefetchThreadLinks(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],

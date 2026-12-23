@@ -1,10 +1,10 @@
 import type { TaskOutcomeInput } from "./task-outcomes-schema";
 import type { SlackDestination, TaskOutcome } from "@sentry/junior-plugin-api";
 import { openSlackDirectMessage } from "@/chat/slack/outbound";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export async function resolveTaskOutcomes(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   outcomes: TaskOutcomeInput[] | undefined,
   currentDestination: SlackDestination,
   creatorSlackUserId: string,

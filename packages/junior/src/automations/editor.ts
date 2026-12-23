@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { automationEventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -30,7 +31,7 @@ export function readAutomationEventCatalog(
 }
 
 export async function previewAutomationSchedule(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   id: string,
   intent: ScheduleIntent,

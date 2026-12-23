@@ -2,6 +2,7 @@ import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
 import { parentResultActor } from "@/threads/kind-behavior";
@@ -137,7 +138,7 @@ export async function recordAgentUpdate(
 }
 
 async function findTurnWatchIds(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   turn: TurnRecord,
   endedAt: Date,

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   Actor,
   Identity,
@@ -23,7 +23,7 @@ function samePerson(
 }
 
 export async function resolveWorkOwner(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   input: {
     actor?: Actor | undefined;
     requesterIdentityId?: string | undefined;

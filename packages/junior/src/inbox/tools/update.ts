@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { deliverInboxItemChange } from "@/inbox/changes";
 import {
@@ -30,7 +30,10 @@ import {
   type InboxItemToolServices,
 } from "@/inbox/tool-support";
 
-function alreadyClosedResult(app: Pick<AppContext, "config">, item: InboxItem) {
+function alreadyClosedResult(
+  app: Pick<BaseContext, "config">,
+  item: InboxItem,
+) {
   return { already_closed: true, item: itemResult(app, item) };
 }
 

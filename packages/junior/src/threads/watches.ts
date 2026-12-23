@@ -1,5 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { listOwnedWatches } from "@/chat/events/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -67,7 +68,7 @@ export async function requireThreadWatches(
 }
 
 export async function cancelThreadWatchForViewer(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   viewer: User,
   threadId: string,
   watchId: string,

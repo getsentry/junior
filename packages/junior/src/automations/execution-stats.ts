@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   and,
   asc,
@@ -129,7 +130,7 @@ export function existingThreadId(threadId: string): SQL {
 }
 
 export async function linkAutomationRunThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     threadId: string;
     runId: string;
@@ -236,7 +237,7 @@ export async function recordAutomationExecution(
 }
 
 export async function readAutomationExecutionSummaries(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   automationIds: string[],
   options: { nowMs?: number } = {},
 ): Promise<Map<string, AutomationExecutionSummary>> {
@@ -305,7 +306,7 @@ export async function readAutomationExecutionSummaries(
 }
 
 export async function readAutomationRowStats(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   automationIds: string[],
 ): Promise<Map<string, AutomationRowStats>> {
   if (automationIds.length === 0) return new Map();
@@ -376,7 +377,7 @@ function positiveDuration(value: number | null): number | undefined {
 }
 
 export async function readAutomationExecutionByThreadId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     threadId: string;
   },
@@ -408,7 +409,7 @@ export async function readAutomationExecutionByThreadId(
 }
 
 export async function readAutomationExecutions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     limit: number;
@@ -448,7 +449,7 @@ export async function readAutomationExecutions(
 }
 
 export async function readAutomationRuns(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationIds: string[];
     limit: number;
@@ -568,7 +569,7 @@ function mapAutomationExecutionRecord(row: {
 }
 
 export async function readAutomationExecutionStatusDays(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     dayCount?: number;
@@ -599,7 +600,7 @@ export async function readAutomationExecutionStatusDays(
 }
 
 export async function readAutomationExecutionStatusHours(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     hourCount?: number;
@@ -653,7 +654,7 @@ function applyExecutionStatusBuckets(
 }
 
 async function readExecutionStatusBuckets(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     bucket: SQL<string>;

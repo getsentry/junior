@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
@@ -137,7 +138,7 @@ export type DescendantAgent = {
 };
 
 export async function listDescendantAgents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<DescendantAgent[]> {
   const rows = await app.sql
@@ -197,7 +198,7 @@ export async function listAgentRelatives(
 }
 
 async function readParentAgent(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<ParentAgent | undefined> {
   const [row] = await app.sql

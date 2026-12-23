@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
@@ -80,7 +80,7 @@ function userFromRows(userRow: UserRow, identityRows: IdentityRow[]): User {
 }
 
 async function readUserByNormalizedEmail(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   normalizedEmail: string,
 ): Promise<User | undefined> {
@@ -89,7 +89,7 @@ async function readUserByNormalizedEmail(
 }
 
 export async function resolveViewerUserFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   email: string,
 ): Promise<User | undefined> {
@@ -123,14 +123,14 @@ export async function resolveViewerUserFromSql(
 }
 
 export async function resolveViewerUser(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   email: string,
 ): Promise<User | undefined> {
   return await resolveViewerUserFromSql(app, app.sql.db(), email);
 }
 
 export async function findUserByEmailFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   email: string,
 ): Promise<User | undefined> {
@@ -140,14 +140,14 @@ export async function findUserByEmailFromSql(
 }
 
 export async function findUserByEmail(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   email: string,
 ): Promise<User | undefined> {
   return await findUserByEmailFromSql(app, app.sql.db(), email);
 }
 
 export async function updateViewerDisplayNameFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   userId: string,
   displayName: string,
@@ -163,14 +163,14 @@ export async function updateViewerDisplayNameFromSql(
 }
 
 export async function readViewerAvatarUrl(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
   return (await readUserAvatarUrls(app.sql.db(), [userId])).get(userId);
 }
 
 export async function updateViewerDisplayName(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   userId: string,
   displayName: string,
 ): Promise<User | undefined> {
@@ -183,7 +183,7 @@ export async function updateViewerDisplayName(
 }
 
 export async function setUserAdminFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   email: string,
   isAdmin: boolean,
@@ -237,7 +237,7 @@ export async function listAdminUsersFromSql(
 }
 
 export async function readActorIdentityFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   actor: Actor,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
@@ -248,14 +248,14 @@ export async function readActorIdentityFromSql(
 }
 
 export async function readActorIdentity(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   actor: Actor,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
   return await readActorIdentityFromSql(app, app.sql.db(), actor);
 }
 
 export async function readIdentityByIdFromSql(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   identityId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
@@ -292,14 +292,14 @@ export async function readIdentityByIdFromSql(
 }
 
 export async function readIdentityById(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   identityId: string,
 ): Promise<{ identity: Identity; user?: User } | undefined> {
   return await readIdentityByIdFromSql(app, app.sql.db(), identityId);
 }
 
 export async function findLinkedIdentityIds(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   provider: string,
   handles: readonly string[],
 ): Promise<Map<string, string>> {

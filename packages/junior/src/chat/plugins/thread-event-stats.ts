@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   isPluginModelCostEventName,
   type PluginThreadEventCostDay,
@@ -48,7 +48,7 @@ function bucketCacheKey(
 }
 
 async function queryCostBuckets(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     end: Date;
     eventName: string;
@@ -93,7 +93,7 @@ async function queryCostBuckets(
 }
 
 async function readCostBuckets(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: {
     count: number;
     eventName: string;
@@ -174,7 +174,7 @@ function registeredEventName(
 }
 
 export function createPluginThreadEventStats(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
   now: () => number = Date.now,
 ): PluginThreadEventStats {

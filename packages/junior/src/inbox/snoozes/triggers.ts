@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   eventMatches,
   type Event,
@@ -191,7 +192,7 @@ export async function collectInboxSnoozeMatchKeys(
 }
 
 export async function scheduleInboxSnoozeTimer(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   timerId: string,
   firesAtMs: number,
 ): Promise<void> {

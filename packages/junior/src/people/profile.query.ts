@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -224,7 +224,7 @@ function rootBucketRows(
 }
 
 export async function readPeopleProfileFromSql(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   db: JuniorDatabase,
   email: string,
   options: { viewer?: User } = {},

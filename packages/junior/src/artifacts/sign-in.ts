@@ -6,7 +6,7 @@ import {
 } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { AuthenticatedRoute } from "@/dashboard-routes";
 import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
 import { signInBlockedPage } from "./preview-page";
@@ -25,14 +25,14 @@ const CODE_TTL_MS = 60 * 1000;
 
 const codeSchema = artifactSessionSchema;
 
-type SignInApp = Pick<AppContext, "config" | "state">;
+type SignInApp = Pick<BaseContext, "config" | "state">;
 
 function codeKey(code: string): string {
   const hash = createHash("sha256").update(code).digest("hex");
   return `junior:artifacts:v1:code:${hash}`;
 }
 
-function sign(app: Pick<AppContext, "config">, payload: string): string {
+function sign(app: Pick<BaseContext, "config">, payload: string): string {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Cannot sign artifact sessions without JUNIOR_SECRET");
@@ -51,7 +51,7 @@ function sessionToken(
 }
 
 export function readArtifactSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   request: Request,
   host: string,
 ): { userId: string } | undefined {

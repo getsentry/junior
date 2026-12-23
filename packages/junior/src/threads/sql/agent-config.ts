@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { eq } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
 import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
 
 export async function readAgentConfig(
-  app: { sql: Pick<AppContext["sql"], "db"> },
+  app: { sql: Pick<BaseContext["sql"], "db"> },
   threadId: string,
 ): Promise<AgentConfig | undefined> {
   const [row] = await app.sql

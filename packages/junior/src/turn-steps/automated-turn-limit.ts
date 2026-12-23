@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { setAutomatedTurnLimit } from "@/threads/stop-state";
 import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
@@ -18,7 +18,7 @@ export function endsAutomatedTurnLimit(input: Pick<WaitingInput, "source">) {
 }
 
 export async function countTowardAutomatedTurnLimit(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   ctx: Pick<EngineContext, "executor">,
   turn: { threadId: string; turnId: string },
 ): Promise<void> {

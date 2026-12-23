@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { Identity, TaskOutcome } from "@sentry/junior-plugin-api";
 import type { TaskOutcomeInput } from "@/chat/task-outcomes-schema";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
@@ -92,7 +93,7 @@ export interface NewAutomation {
 }
 
 async function readReplayedAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   kind: TaskCandidate["kind"],
   id: string,
 ): Promise<TaskCandidate | undefined> {

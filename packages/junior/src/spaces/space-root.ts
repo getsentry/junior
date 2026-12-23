@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { threadKindSql } from "@/threads/sql/thread-row";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { withThreadMutationLock } from "@/threads/sql/store";
@@ -8,7 +8,7 @@ import { juniorThreads, juniorSpaces } from "@/db/schema";
 import type { SpaceKind } from "./schema/space";
 
 export async function makeSpaceRoot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     threadId: string;
     creatorUserId: string;
@@ -54,7 +54,7 @@ export async function makeSpaceRoot(
 }
 
 export async function removeSpaceFromRoot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: { threadId: string; spaceId: string },
 ): Promise<boolean> {
   const executor = app.sql;

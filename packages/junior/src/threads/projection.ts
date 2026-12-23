@@ -1,5 +1,6 @@
 import type { StateAdapter } from "chat";
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { isDeepStrictEqual } from "node:util";
 import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 import {
@@ -247,7 +248,7 @@ function messageTimestamp(message: PiMessage): number {
 }
 
 export async function commitMessages(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   args: {
     threadId: string;
     messages: PiMessage[];

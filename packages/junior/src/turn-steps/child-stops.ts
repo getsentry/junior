@@ -1,6 +1,6 @@
 import type { Actor } from "@sentry/junior-plugin-api";
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { parentResultActor } from "@/threads/kind-behavior";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
@@ -16,7 +16,7 @@ import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 
 export async function findCutWorkActor(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   threadId: string,
 ): Promise<Actor | undefined> {
   const executor = app.sql;
@@ -52,7 +52,7 @@ type UnreadAgentUpdate = {
 };
 
 export async function findUnreadAgentUpdates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<UnreadAgentUpdate[]> {
   const inputs = await findUnreadInputsWhere(
@@ -75,7 +75,7 @@ export async function findUnreadAgentUpdates(
 }
 
 export async function dropWaitingAgentUpdates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   senderIds: readonly string[],
 ): Promise<void> {

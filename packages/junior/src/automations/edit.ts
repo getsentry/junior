@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { getFirstRunAtMs } from "@/automations/schedules/cadence";
 import {
   AutomationEditError,
@@ -58,7 +59,7 @@ type OwnedAutomation =
   | { kind: "event"; task: StoredEventAutomation };
 
 async function requireEditableAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: Viewer,
   id: string,
 ): Promise<TaskCandidate> {
@@ -184,7 +185,7 @@ export async function createViewerAutomation(
 }
 
 export async function readViewerAutomationEdit(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   id: string,
 ): Promise<AutomationEdit> {
@@ -290,7 +291,7 @@ function scheduleIntent(
 }
 
 async function restorableOutcomes(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   current: TaskCandidate,
   outcomes: TaskOutcome[],
 ): Promise<NonNullable<AutomationEditFields["outcomes"]>> {

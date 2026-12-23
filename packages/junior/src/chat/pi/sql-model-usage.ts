@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { legacyNotInheritedByForkChild } from "@/chat/child-agents/fork-history";
@@ -239,7 +239,7 @@ function mergeModels(
 }
 
 export async function readThreadModelUsageFromSql(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   executor: JuniorSqlDatabase,
   subtree: ThreadSubtreeMembers,
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
