@@ -18,7 +18,7 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   formatUserInputAnswer,
   userInputQuestionText,

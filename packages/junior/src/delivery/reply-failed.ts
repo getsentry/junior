@@ -6,12 +6,12 @@ import {
   replyFailedEvent,
 } from "@/threads/structured-events";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
-import { buildTurnFailureResponse } from "@/turn-steps/turn-failure-response";
+import { buildTurnFailureResponse } from "@/turn-records/turn-failure-response";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { juniorThreadEvents } from "@/db/schema";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 type EventRow = typeof juniorThreadEvents.$inferSelect;
 

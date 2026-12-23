@@ -8,7 +8,7 @@ import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { signInWaitReason } from "./auth-gate";
-import type { HostEngineContext } from "./engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export type SignInTarget = {
   kind: AuthorizationKind;

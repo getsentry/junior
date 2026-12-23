@@ -1,3 +1,4 @@
+import type { ToolResultNudge } from "@/chat/tool-runtime/tool-result-nudge";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -40,11 +41,6 @@ export interface AfterToolHookInput {
   input: Record<string, unknown>;
   name: string;
   signal?: AbortSignal;
-}
-
-export interface ToolResultNudge {
-  message: string;
-  pluginName: string;
 }
 
 export function renderToolResultNudge(nudge: ToolResultNudge): string {

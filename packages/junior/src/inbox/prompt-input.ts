@@ -5,8 +5,8 @@ import {
   type UserInputAnswer,
   type UserInputRequest,
 } from "@/questions/user-input-request";
-import type { AgentInput } from "@/turn-steps/inbound-message";
-import type { RuntimeInput } from "@/turn-steps/input-payload";
+import type { AgentInput } from "@/turn-inputs/inbound-message";
+import type { RuntimeInput } from "@/turn-records/input-payload";
 import type { InboxItemChange } from "./messages";
 import type { InboxItem } from "@/inbox-items/store";
 import { askToolCallId, inboxItemQuestion } from "@/questions/request";

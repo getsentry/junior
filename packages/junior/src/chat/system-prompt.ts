@@ -1,7 +1,7 @@
 import type { BotNames } from "@/chat/bot-name";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { TurnStepsContext } from "@/engine-app-context";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
 import type { Platform } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/registrations";
 import {

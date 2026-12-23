@@ -9,7 +9,7 @@ import {
   isPersonSource,
   steeredInputNamesAuthor,
 } from "@/threads/kind-behavior";
-import { parentTaskText } from "@/chat/child-agents/parent-message";
+import { parentTaskText } from "@/turn-records/parent-task";
 import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -36,18 +36,21 @@ import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
 import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
-import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import {
+  turnInputPayloadSchema,
+  type TurnInputPayload,
+} from "@/turn-records/input-payload";
 import {
   findTurnRequesterSource,
   inputProvenance,
   isInstructionInput,
-} from "./requester";
+} from "@/turn-records/requester";
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import { turnPromptPlatform } from "./turn-prompt-platform";
-import { inputSource } from "./input-source";
+import { inputSource } from "@/turn-records/input-source";
 
 function inputText(
   payload: TurnInputPayload,

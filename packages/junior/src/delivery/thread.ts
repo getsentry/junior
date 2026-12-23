@@ -4,8 +4,8 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { getChildAgentLockName } from "@/chat/child-agents/ids";
 import { starterUpdateInput } from "@/chat/child-agents/result";
-import { readAgentUpdate } from "@/turn-steps/agent-update";
-import { writeCoreAgentInput } from "@/turn-steps/ingress";
+import { readAgentUpdate } from "@/chat/child-agents/turn-update";
+import { writeCoreAgentInput } from "@/turn-inputs/ingress";
 
 export type ThreadWake = {
   threadId: string;

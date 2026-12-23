@@ -13,7 +13,7 @@ import {
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { PARENT_AGENT_TARGET } from "./types";

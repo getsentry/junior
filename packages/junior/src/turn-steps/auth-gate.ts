@@ -46,7 +46,7 @@ import { juniorThreads } from "@/db/schema";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { writeSignInNotice } from "@/delivery/turn-notices";
 import type { TurnMcp } from "./mcp";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import {
   readTurnDestination,
   requestText,

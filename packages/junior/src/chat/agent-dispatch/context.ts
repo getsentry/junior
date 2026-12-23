@@ -1,8 +1,8 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
   EventPublisher,
@@ -24,10 +24,13 @@ import {
   createOrGetDispatch,
   getPluginDispatchProjection,
   isTerminalDispatchStatus,
-} from "./store";
+} from "@/chat/dispatches/store";
 import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import { enqueueAgentDispatch } from "./work";
-import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
+import type {
+  BoundDispatchOptions,
+  SlackDispatchOptions,
+} from "@/chat/dispatches/types";
 import {
   validateDispatchOptions,
   verifyDispatchCredentialSubjectAccess,

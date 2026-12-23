@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { NotificationsContext } from "@/chat/notifications/context";
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -18,7 +18,7 @@ import { savePushToken } from "@/chat/notifications/store";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import { mapBounded } from "@/fan-out";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   pushLiveActivityState,
   startLiveActivities,

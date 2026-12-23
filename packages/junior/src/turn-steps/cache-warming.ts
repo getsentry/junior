@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import {
   createCacheWarmingRecorder,
@@ -12,8 +12,8 @@ import type { EngineContext } from "@/core/engine-context";
 import type { ModelClient, SendModelRequest } from "@/core/model/client";
 import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { findTurnRequesterSource } from "./requester";
-import { readTurnThread } from "./turn-behavior";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import { turnPromptPlatform } from "./turn-prompt-platform";
 
 export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;

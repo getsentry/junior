@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import type * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";

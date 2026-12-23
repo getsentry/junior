@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { AttachmentsContext } from "@/chat/attachments/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { stopThread } from "@/threads/actions/stop";

@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentUploadError,
@@ -18,7 +18,7 @@ import {
 } from "@/threads/actions/web-input";
 import { webMessageId } from "@/threads/web-message-id";
 import type { JuniorSqlExecutor } from "@/db/db";
-import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
+import type { InboundMessageDelivery } from "@/turn-inputs/inbound-message";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "@/threads/actions/read";
 import { mapBounded } from "@/fan-out";

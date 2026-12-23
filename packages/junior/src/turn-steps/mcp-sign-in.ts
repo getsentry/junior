@@ -11,7 +11,7 @@ import {
   type SignInDeps,
   type SignInWaiter,
 } from "./auth-gate";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import type { TurnContextDeps } from "./turn-context";
 
 export type McpSignIn = {

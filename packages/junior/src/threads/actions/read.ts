@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, max, sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   juniorThreadEvents,
   juniorThreadReadPositions,

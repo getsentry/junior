@@ -1,13 +1,13 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { and, eq } from "drizzle-orm";
 import { appendAutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 import { settledTurnReplies } from "@/delivery/turn-replies";
-import { findTurnRequesterSource } from "./requester";
-import { runTurnHooks } from "./turn-hooks";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
 
 export async function noticeAutomatedTurnLimit(
   app: Pick<BaseContext, "config" | "sql"> &

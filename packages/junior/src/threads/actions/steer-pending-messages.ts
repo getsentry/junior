@@ -11,11 +11,9 @@ import { readThreadAccessFromSql } from "@/threads/access";
 import { and, inArray, sql } from "drizzle-orm";
 import { steerWaitingInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
-import { createEngineContext } from "@/turn-steps/engine-context";
 
 export async function steerThreadPendingMessagesForViewer(
-  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
-    Pick<ThreadsContext, "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   threadId: string,
   body: SteerThreadPendingMessagesBody,
@@ -44,7 +42,7 @@ export async function steerThreadPendingMessagesForViewer(
     return { threadId, steeredInboundMessageIds: [] };
   }
   const steeredInboundMessageIds = await steerWaitingInputsWhere(
-    createEngineContext(app),
+    { executor: app.sql },
     threadId,
     and(
       sql`${juniorTurnInbox.source} ->> 'kind' = 'web'`,

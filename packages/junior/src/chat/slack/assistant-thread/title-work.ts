@@ -18,7 +18,7 @@ import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/titl
 import {
   findTurnRequesterSource,
   readsFirstTurnInputs,
-} from "@/turn-steps/requester";
+} from "@/turn-records/requester";
 
 type TitleMessage = { threadId: string; turnId: string };
 

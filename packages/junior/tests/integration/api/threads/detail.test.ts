@@ -573,7 +573,7 @@ describe("conversation detail API", () => {
       await import("@/automations/execution-stats");
     const { createAgentDispatchTestRecord } =
       await import("../../../fixtures/agent-dispatch");
-    const { getDispatchThreadId } = await import("@/chat/agent-dispatch/store");
+    const { getDispatchThreadId } = await import("@/chat/dispatches/store");
     const { bindScheduledAutomationCredentialSubject } =
       await import("@/chat/credentials/subject");
     const fixture = createConfiguredJuniorSqlFixture(testApp());

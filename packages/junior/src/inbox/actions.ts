@@ -8,7 +8,7 @@ import { logWarn } from "@/chat/logging";
 import type {
   CoreHooksContext,
   InboxSubjectHooks,
-} from "@/chat/plugin-hooks/core-registration";
+} from "@/chat/core-hooks/core-registration";
 import { mapBounded } from "@/fan-out";
 import { InboxItemActionError } from "@/inbox-items/action-error";
 import { inboxSubjectHooks } from "./subject-hooks";

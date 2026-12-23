@@ -32,8 +32,8 @@ import type {
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInDeps } from "./auth-gate";
 import { throwAuthRequired } from "./auth-signal";
-import { appendCoreAgentInput, coreTurnInbox } from "./ingress";
-import { inputProvenance, type TurnRequester } from "./requester";
+import { appendCoreAgentInput, coreTurnInbox } from "@/turn-inputs/ingress";
+import { inputProvenance, type TurnRequester } from "@/turn-records/requester";
 import {
   readTurnDestination,
   requestText,
@@ -41,7 +41,7 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 import { openSlackActionToken } from "@/chat/slack-format/action-token";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 
 export type TurnToolDeps = SignInDeps & {
   createTools: CreateTools;

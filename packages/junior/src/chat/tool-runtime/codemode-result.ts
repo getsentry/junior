@@ -1,5 +1,5 @@
 import type { ToolActionRejectionMarker } from "@/chat/guardian/history";
-import type { ToolResultNudge } from "@/chat/plugin-hooks/after-tool-hooks";
+import type { ToolResultNudge } from "@/chat/tool-runtime/tool-result-nudge";
 
 export const CODEMODE_TOOL_NAME = "codemode";
 

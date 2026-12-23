@@ -10,7 +10,7 @@ import {
   trimTrailingAssistantMessages,
 } from "@/chat/pi/transcript";
 import { getAssistantReplyText } from "@/chat/assistant-reply";
-import { asksPerson } from "@/turn-steps/turn-result";
+import { asksPerson } from "@/turn-records/turn-result";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 
 const RUN_ENDING_TOOL_NAMES = new Set([

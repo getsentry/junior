@@ -3,21 +3,21 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { AttachmentsContext } from "@/chat/attachments/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { StateAdapter } from "chat";
 import {
   cancelWaitingParentMessages,
   dropOwnUnreadLoopReplies,
   reportPersonStopToParent,
   stopChildAgentsBelow,
-} from "@/chat/child-agents/stop";
+} from "@/threads/actions/stop-child-agents";
 import {
   stopThreadTree,
   type StopThreadWorkResult,
 } from "@/threads/actions/session-stop";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { ThreadStore } from "@/threads/store";
-import type { InboundMessageClaim } from "@/turn-steps/inbound-message";
+import type { InboundMessageClaim } from "@/turn-inputs/inbound-message";
 
 export type StopRequest = InboundMessageClaim & { createdAtMs: number };
 

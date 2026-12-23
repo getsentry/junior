@@ -18,7 +18,10 @@ import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";
 import { GET as oauthCallback } from "@/handlers/oauth-callback";
 import { createAuthGate } from "@/turn-steps/auth-gate";
-import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
+import {
+  findTurnRequester,
+  type TurnRequester,
+} from "@/turn-records/requester";
 import { mswServer } from "../msw/server";
 import { EVAL_OAUTH_CODE } from "../msw/handlers/eval-oauth";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";

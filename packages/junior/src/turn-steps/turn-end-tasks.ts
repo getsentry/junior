@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type {
   PluginTaskQueueMessage,
   SendPluginTask,
@@ -28,10 +28,16 @@ import {
   retryWhileRepliesPending,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import type { HostEngineContext } from "./engine-context";
-import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootThreadId, requesterLogContext } from "./turn-log-context";
-import { readTurnThread } from "./turn-behavior";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import {
+  findTurnRequester,
+  findTurnRequesterSource,
+} from "@/turn-records/requester";
+import {
+  findRootThreadId,
+  requesterLogContext,
+} from "@/turn-records/turn-log-context";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
 type SaveSlackUserNames = (

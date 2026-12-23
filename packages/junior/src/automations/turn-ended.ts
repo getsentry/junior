@@ -1,14 +1,14 @@
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
   isTerminalDispatchStatus,
   markDispatchSettled,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
@@ -17,7 +17,7 @@ import { findInputTurn } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { hasTurnEnded } from "@/threads/turn-lifecycle";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
@@ -29,8 +29,11 @@ import {
   blockDispatchedAutomation,
   recordDispatchOutcome,
 } from "@/automations/dispatch-outcome";
-import type { DispatchRecord } from "@/chat/agent-dispatch/types";
-import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
+import type { DispatchRecord } from "@/chat/dispatches/types";
+import {
+  answerDestinations,
+  findRunAnswerTurn,
+} from "@/turn-records/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { threadId: string; turnId: string };

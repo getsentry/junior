@@ -22,8 +22,8 @@ import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
 import { loadConfig } from "@/config";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 
 const { port, previousApiUrl } = await vi.hoisted(async () => {
   const { createServer: createPortProbe } = await import("node:net");

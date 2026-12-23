@@ -22,13 +22,13 @@ import {
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { lookupSlackUser, saveSlackUserNames } from "@/chat/slack/user";
 import { slackMentionedUserIds } from "@/chat/slack-format/mention";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageRoute,
 } from "@/chat/slack/message/metadata";
-import type { VisibleMessage } from "@/turn-steps/input-message";
-import type { SlackFile } from "@/turn-steps/input-payload";
+import type { VisibleMessage } from "@/turn-records/input-message";
+import type { SlackFile } from "@/turn-records/input-payload";
 import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { bindMessageInboxItemChange } from "@/threads/message-inbox-item-change";
 import { toThreadMessage } from "@/threads/slack-message";
@@ -41,8 +41,8 @@ import {
   appendInput,
   appendInputs,
   type InputFacts,
-} from "@/turn-steps/ingress";
-import { toVisibleMessage } from "@/turn-steps/visible-message";
+} from "@/turn-inputs/ingress";
+import { toVisibleMessage } from "@/turn-inputs/visible-message";
 
 interface SlackInputContext {
   slackBotUserId?: string | undefined;

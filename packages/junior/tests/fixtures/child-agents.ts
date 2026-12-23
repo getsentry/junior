@@ -4,13 +4,13 @@ import { expect } from "vitest";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
 import type { AgentUpdate } from "@/threads/turn-update";
-import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import type { Actor } from "@/chat/actor";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import type { ThreadEventData } from "@/threads/history";
 import type { ThreadStore } from "@/threads/store";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import { createConfiguredJuniorSqlFixture } from "./sql";
 
 export const parentThreadId = "local:test:parent-agent";

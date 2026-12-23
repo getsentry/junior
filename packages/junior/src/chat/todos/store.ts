@@ -1,5 +1,5 @@
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
@@ -17,7 +17,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
-import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
+import { findUnreadAgentUpdates } from "@/turn-inputs/child-stops";
 import { type Todo, UPDATE_TODOS_TOOL_NAME } from "./types";
 import { isOpenTodoStatus } from "@/db/schema/todo-status";
 import { OPEN_TODO_STATUSES } from "@/db/schema/todo-status";

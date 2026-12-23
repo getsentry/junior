@@ -39,7 +39,7 @@ import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
-import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
+import { turnEndTelemetry } from "@/turn-records/turn-end-telemetry";
 import {
   LEASE_MS,
   staticTools,
@@ -53,8 +53,8 @@ import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-recei
 import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { turnGroupKey } from "@/turn-steps/group-key";
-import type { TurnInputPayload } from "@/turn-steps/input-payload";
+import { turnGroupKey } from "@/turn-inputs/group-key";
+import type { TurnInputPayload } from "@/turn-records/input-payload";
 import { emulatedModelClient } from "./ai-emulator";
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import {
@@ -64,10 +64,10 @@ import {
 import { buildJuniorSqlThread, createJuniorSqlFixture } from "./sql";
 import {
   engineLogger,
-  turnEndRecorder,
   type HostEngineContext,
-} from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+} from "@/turn-records/scheduling";
+import { turnEndRecorder } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-records/tracer";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 

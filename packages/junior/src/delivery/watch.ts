@@ -3,15 +3,15 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
-import { deliverAgentUpdate } from "@/threads/actions/agent-update-delivery";
+import { deliverAgentUpdate } from "@/chat/child-agents/agent-update-delivery";
 import { updateEventKey } from "@/chat/events/agent-events";
 import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import { watchDestinationSchema } from "@/chat/child-agents/update-destination";
-import { readAgentUpdate } from "@/turn-steps/agent-update";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { readAgentUpdate } from "@/chat/child-agents/turn-update";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function deliverToWatch(
   app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &

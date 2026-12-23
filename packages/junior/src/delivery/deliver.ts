@@ -15,7 +15,7 @@ import { replyText } from "@/core/turn/replies";
 import {
   answerDestinations,
   runAnswerReplyText,
-} from "@/turn-steps/run-answer";
+} from "@/turn-records/run-answer";
 import { writeSettledReplyMessage } from "@/delivery/reply-messages";
 import { bindSlackReplyThread } from "@/delivery/slack-thread-binding";
 import { writeTurnEnded } from "@/delivery/turn-end";
@@ -37,7 +37,7 @@ import {
 } from "@/delivery/reply-failed";
 import { deliverToWatch } from "@/delivery/watch";
 import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 type DeliveryApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
   Pick<ThreadsContext, "stores"> &

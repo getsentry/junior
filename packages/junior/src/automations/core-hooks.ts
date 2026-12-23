@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { syncAutomationAlerts } from "@/automations/alert-items";
 import { recordDispatchOutcome } from "@/automations/dispatch-outcome";
 import { ingestEventAutomations } from "@/automations/events/ingest";
@@ -21,7 +21,7 @@ import { linkAutomationRunThread } from "@/automations/execution-stats";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { logException, logInfo } from "@/chat/logging";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 
 export type AutomationHooksApp = Pick<
   BaseContext,

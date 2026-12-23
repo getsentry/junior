@@ -2,9 +2,12 @@ import type { ThreadsContext } from "@/threads/context";
 import type { EngineContext } from "@/core/engine-context";
 import { setUnreadInputDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { eventDestinations, withDestinationKey } from "./input-destinations";
-import { inputSource } from "./input-source";
-import { readsFirstTurnInputs } from "./requester";
+import {
+  eventDestinations,
+  withDestinationKey,
+} from "@/turn-inputs/input-destinations";
+import { inputSource } from "@/turn-records/input-source";
+import { readsFirstTurnInputs } from "@/turn-records/requester";
 
 export async function refreshEventDestinations(
   app: Pick<ThreadsContext, "stores">,

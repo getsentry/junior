@@ -23,7 +23,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findOpenTurn, findTurn } from "@/core/turn/state";
-import { inputSource } from "@/turn-steps/input-source";
+import { inputSource } from "@/turn-records/input-source";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import {
   endCodeChannelTurn,

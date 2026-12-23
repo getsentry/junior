@@ -63,10 +63,10 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 import {
   engineLogger,
-  turnEndRecorder,
   type HostEngineContext,
-} from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+} from "@/turn-records/scheduling";
+import { turnEndRecorder } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-records/tracer";
 
 export const THREAD_ID = "slack:C123:1718123456.000000";
 export const LEASE_MS = 300_000;

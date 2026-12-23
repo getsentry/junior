@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTurnLimitResponse } from "@/turn-steps/turn-limit";
+import { buildTurnLimitResponse } from "@/chat/tool-runtime/turn-limit";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

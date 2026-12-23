@@ -11,7 +11,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import {
   pushNewAutomationAlerts,
   pushInboxSnoozeWakes,

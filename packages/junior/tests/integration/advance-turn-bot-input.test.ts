@@ -5,7 +5,7 @@ import { createSlackActor } from "@/chat/actor";
 import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { and, eq, sql } from "drizzle-orm";
 import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import {

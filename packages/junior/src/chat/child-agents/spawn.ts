@@ -9,7 +9,8 @@ import type {
 } from "@/chat/tool-runtime/agent-tools";
 import { actorFromRun } from "@/chat/agent/types";
 import { readThreadLineage } from "@/threads/lineage";
-import { spawnChildAgent, type ChildTurnInbox } from "./create";
+import type { ChildTurnInbox } from "@/turn-inputs/inbound-message";
+import { spawnChildAgent } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {

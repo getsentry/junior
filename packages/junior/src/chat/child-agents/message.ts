@@ -8,14 +8,15 @@ import type {
   MessageAgent,
 } from "@/chat/tool-runtime/agent-tools";
 import { actorFromRun } from "@/chat/agent/types";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import type { Actor } from "@/chat/actor";
 import { labelMentions } from "@/chat/identities/mentions";
 import { findChildAgentThreadId } from "./bindings";
 import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { AgentMessageTargetError } from "./errors";
 import { agentMessageToParentInput } from "./result";
-import { messageChildAgent, type ChildTurnInbox } from "./create";
+import type { ChildTurnInbox } from "@/turn-inputs/inbound-message";
+import { messageChildAgent } from "./create";
 import { topLevelAgentMessageInput } from "./top-level-message";
 import { PARENT_AGENT_TARGET } from "./types";
 

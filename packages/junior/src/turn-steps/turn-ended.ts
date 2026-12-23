@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnEndedWork } from "@/core/turn/ended";
@@ -18,9 +18,9 @@ import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
-import type { HostEngineContext } from "./engine-context";
-import { inThreadLogContext } from "./turn-log-context";
-import { runTurnHooks } from "./turn-hooks";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import { inThreadLogContext } from "@/turn-records/turn-log-context";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
 import { publishTurnSettled } from "./turn-settled";
 
 const TURN_ENDED_MAX_ATTEMPTS =

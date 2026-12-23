@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { addThreadNote } from "@/threads/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import {
   modelCalls,
   modelRejected,

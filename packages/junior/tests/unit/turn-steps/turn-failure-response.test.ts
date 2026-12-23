@@ -5,8 +5,8 @@ import { createProviderError } from "@/chat/pi/provider-error";
 import {
   finalizeFailedTurnReply,
   getTurnFailureReason,
-} from "@/turn-steps/turn-failure-response";
-import type { AgentRunResult } from "@/turn-steps/turn-result";
+} from "@/turn-records/turn-failure-response";
+import type { AgentRunResult } from "@/turn-records/turn-result";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

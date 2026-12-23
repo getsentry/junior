@@ -5,10 +5,10 @@ import { createSlackDestination } from "@/chat/destination";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import type { AppContext } from "@/app/context-types";
 import type { EngineContext } from "@/core/engine-context";
-import { inputSource } from "@/turn-steps/input-source";
+import { inputSource } from "@/turn-records/input-source";
 
 export async function recordSlackActivity(
   {

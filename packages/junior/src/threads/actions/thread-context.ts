@@ -4,8 +4,8 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import type { ThreadEvent } from "@/threads/history";
-import { inputMessageId } from "@/turn-steps/input-message";
-import { inputSource } from "@/turn-steps/input-source";
+import { inputMessageId } from "@/turn-records/input-message";
+import { inputSource } from "@/turn-records/input-source";
 
 const CURSOR_TURN_LOOKBACK = 10;
 

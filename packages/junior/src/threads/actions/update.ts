@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { User } from "@sentry/junior-plugin-api";
 import { setThreadDeliveryForViewer } from "@/threads/actions/delivery";
 import { renameThread } from "@/threads/rename";

@@ -19,7 +19,7 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { mapBounded } from "@/fan-out";
 import { juniorIdentities } from "@/db/schema/identities";
 import { threadCostOf } from "./run-cost";

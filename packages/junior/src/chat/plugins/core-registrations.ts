@@ -1,6 +1,6 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import { artifactsRegistration } from "@/artifacts/registration";
 import { automationsRegistration } from "@/automations/registration";
 import { bashWaitsRegistration } from "@/chat/bash-waits/registration";

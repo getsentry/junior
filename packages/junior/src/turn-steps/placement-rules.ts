@@ -1,11 +1,11 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { eq } from "drizzle-orm";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
-import { runTurnHooks } from "./turn-hooks";
-import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
+import { eventBatchWaitMs } from "@/turn-inputs/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -14,9 +14,12 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import { writeHeldInputs } from "./held-input";
-import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
-import { inputSource } from "./input-source";
+import { writeHeldInputs } from "@/turn-inputs/held-input";
+import {
+  type HoldReason,
+  writeHeldInputNotes,
+} from "@/turn-inputs/held-input-notes";
+import { inputSource } from "@/turn-records/input-source";
 
 const PERSON_RANK = 0;
 const AUTOMATED_RANK = 1;

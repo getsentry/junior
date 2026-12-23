@@ -28,7 +28,7 @@ import {
   readSignInAttempt,
   resumeSignInTurn,
 } from "@/turn-steps/auth-callback";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 function callbackPages(botName: string) {
   return {

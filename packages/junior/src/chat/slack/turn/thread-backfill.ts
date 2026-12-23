@@ -19,10 +19,10 @@ import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { inputMessageId } from "@/turn-steps/input-message";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
-import { inputSource } from "@/turn-steps/input-source";
-import { readsFirstTurnInputs } from "@/turn-steps/requester";
+import { inputMessageId } from "@/turn-records/input-message";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
+import { readsFirstTurnInputs } from "@/turn-records/requester";
 
 type BackfillApp = Pick<
   AppContext,

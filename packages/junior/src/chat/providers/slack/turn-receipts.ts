@@ -38,11 +38,11 @@ import {
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
 import { getsFailureNotice } from "@/turn-steps/failure-notice";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
-import { inputSource } from "@/turn-steps/input-source";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import { endedWithModelRun } from "@/turn-steps/returned-run";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
-import { findStepRequesterSource } from "@/turn-steps/requester";
+import { findStepRequesterSource } from "@/turn-records/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 

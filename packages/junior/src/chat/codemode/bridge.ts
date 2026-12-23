@@ -18,7 +18,7 @@ import {
 } from "@/chat/guardian/gate";
 import type { ScriptCallStatus } from "@/chat/guardian/proposal";
 import * as Sentry from "@/chat/sentry";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/turn-steps/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
   ScriptToolCallOutcome,

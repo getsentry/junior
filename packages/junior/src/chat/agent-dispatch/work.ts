@@ -1,27 +1,33 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { mapBounded } from "@/fan-out";
 import type { ThreadStore } from "@/threads/store";
-import { credentialContextForActor } from "@/chat/credentials/context";
+import {
+  credentialContextForActor,
+  type CredentialContext,
+} from "@/chat/credentials/context";
+import type { AgentDispatch } from "@/chat/agent/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { type InboundMessage } from "@/turn-steps/inbound-message";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { type InboundMessage } from "@/turn-inputs/inbound-message";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   claimDispatchMailboxAppend,
   confirmDispatchMailboxAppend,
   getDispatchThreadId,
   getDispatchInputMessageId,
-} from "./store";
-import type { DispatchRecord, DispatchTurnContext } from "./types";
+} from "@/chat/dispatches/store";
+import type { DispatchRecord } from "@/chat/dispatches/types";
 
 export const AGENT_DISPATCH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-type DispatchRoutingContext = Pick<
-  DispatchTurnContext,
-  "credentialContext" | "dispatch" | "surface"
-> & { actor: DispatchRecord["actor"] };
+type DispatchRoutingContext = {
+  actor: DispatchRecord["actor"];
+  credentialContext: CredentialContext;
+  dispatch: AgentDispatch;
+  surface: "api";
+};
 
 function isAutomationRun(dispatch: Pick<DispatchRecord, "source">): boolean {
   return (

@@ -9,7 +9,7 @@ import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { normalizeThreadText } from "@/threads/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorThreadEvents } from "@/db/schema";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 const failureNoticeMessageId = (turnId: string) =>
   `${turnId}:assistant:failure`;

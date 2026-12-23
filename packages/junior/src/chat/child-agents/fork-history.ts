@@ -13,9 +13,6 @@ import {
 import { agentHistoryFromRow } from "@/core/history/rows";
 import { juniorThreadEvents } from "@/db/schema";
 
-export const FORK_INSTRUCTIONS =
-  "You are a fork of your parent agent. The messages before your first parent task are copied from the parent's conversation so you have its context. They are not your job: your job is the parent task below. Sandbox files, approvals, and credentials of the parent were not copied, and your sandbox is separate. Verify files in your own sandbox before you use them.";
-
 const PARENT_CALL_RESULT =
   "Your parent made this call, and its result goes to your parent.";
 

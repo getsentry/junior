@@ -10,8 +10,8 @@ import {
 import {
   buildProviderFailureResponse,
   buildTurnFailureResponse,
-} from "@/turn-steps/turn-failure-response";
-import { buildTurnLimitResponse } from "@/turn-steps/turn-limit";
+} from "@/turn-records/turn-failure-response";
+import { buildTurnLimitResponse } from "@/chat/tool-runtime/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
@@ -22,8 +22,8 @@ import {
   REPLY_REFUSED_FAILURE_REASON,
   turnFailureLabels,
 } from "@/threads/turn-failure-labels";
-import { inputSource } from "./input-source";
-import type { HostEngineContext } from "./engine-context";
+import { inputSource } from "@/turn-records/input-source";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function getsFailureNotice(
   engineCtx: Pick<HostEngineContext, "executor">,

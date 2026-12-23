@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -17,7 +17,7 @@ import {
   PARENT_AGENT_TARGET,
 } from "@/chat/child-agents/types";
 import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
-import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
+import { AGENT_TYPES, formatAgentTypes } from "@/threads/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
 import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";

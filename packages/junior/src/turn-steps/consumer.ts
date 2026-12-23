@@ -1,7 +1,7 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { BaseContext } from "@/base-context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import { stopChildAgentsOf } from "@/chat/child-agents/stop";
+import { stopChildAgentsOf } from "@/threads/actions/stop-child-agents";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
@@ -33,8 +33,8 @@ import {
   startTurnProgress,
   withTurnSource,
   type TurnProgress,
-} from "./turn-hooks";
-import { findTurnRequesterSource } from "./requester";
+} from "@/chat/core-hooks/turn-hooks";
+import { findTurnRequesterSource } from "@/turn-records/requester";
 import { runTurnStartedTasks } from "./turn-started-tasks";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { gatewayModelTelemetry } from "./model-telemetry";
@@ -43,13 +43,13 @@ import {
   stepTelemetry,
   withToolPayloadAttributes,
 } from "./step-telemetry";
-import { inThreadLogContext } from "./turn-log-context";
+import { inThreadLogContext } from "@/turn-records/turn-log-context";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
   turnPromptLayout,
 } from "./prompt";
-import type { HostEngineContext } from "./engine-context";
+import type { TurnEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
 import { createWakeSandboxes, type WakeSandboxes } from "./wake-sandboxes";
 
@@ -79,7 +79,7 @@ export function createGatewayModelClient(
 }
 
 export async function turnWakeConsumer(
-  engineCtx: HostEngineContext,
+  engineCtx: TurnEngineContext,
   {
     app,
     client,

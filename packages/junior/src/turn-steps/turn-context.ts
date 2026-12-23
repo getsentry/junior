@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
@@ -10,7 +10,7 @@ import { isUserActor } from "@/chat/actor";
 import {
   getDispatchIdForThread,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import { toolInvocationDestination } from "@/chat/agent/types";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { listReferenceFiles } from "@/chat/discovery";
@@ -47,15 +47,15 @@ import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { turnInputPayloadSchema } from "./input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { readsSteeredInputs } from "./steered-inputs";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import {
   findTurnRequester,
   instructionText,
   type TurnRequester,
-} from "./requester";
-import { inputSource } from "./input-source";
+} from "@/turn-records/requester";
+import { inputSource } from "@/turn-records/input-source";
 import { promptContextEvents } from "./prompt-context-events";
 
 const TURN_CONTEXT_TIMEOUT_MS = 15_000;

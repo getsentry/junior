@@ -5,7 +5,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { juniorThreadEvents } from "@/db/schema";
-import { noReplyNoteText } from "./run-answer";
+import { noReplyNoteText } from "@/turn-records/run-answer";
 
 export async function recordCreatedObjectNote(
   ctx: Pick<EngineContext, "executor">,

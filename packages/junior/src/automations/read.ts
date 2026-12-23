@@ -52,7 +52,7 @@ import {
   getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import {
   automationDefinition,
   listAutomationVersions,

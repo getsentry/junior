@@ -4,7 +4,7 @@ import { createSlackSender } from "@/chat/slack/reply-sender";
 import { findTurnInputs } from "@/core/turn/inbox";
 import type { Delivery } from "@/delivery/deliver";
 import { loadPendingMessageCards } from "@/threads/actions/pending-cards";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 
 export function createDeploymentDelivery(
   app: Parameters<typeof loadPendingMessageCards>[0] &

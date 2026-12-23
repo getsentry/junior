@@ -9,7 +9,7 @@ import {
 } from "@/chat/provenance";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurn } from "@/core/turn/state";
-import { findTurnRequester, inputProvenance } from "./requester";
+import { findTurnRequester, inputProvenance } from "@/turn-records/requester";
 
 const CONTEXT: ThreadMessageProvenance = { authority: "context" };
 

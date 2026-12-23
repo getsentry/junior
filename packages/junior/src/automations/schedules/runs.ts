@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getNextRunAtMs } from "./cadence";
-import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/dispatches/store";
 import {
   existingThreadId,
   refreshAutomationLastRun,

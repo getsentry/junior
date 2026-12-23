@@ -36,18 +36,18 @@ import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
-import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-records/turn-telemetry";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { modelFailureAttributes } from "./model-telemetry";
-import { findTurnRequester } from "./requester";
-import { runMessageAttributes } from "./run-diagnostics";
+import { findTurnRequester } from "@/turn-records/requester";
+import { runMessageAttributes } from "@/turn-records/run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
 import {
   findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
-} from "./turn-log-context";
-import { logTurnStarted } from "./turn-logs";
+} from "@/turn-records/turn-log-context";
+import { logTurnStarted } from "@/turn-records/turn-logs";
 
 const SECTION_SPANS: Record<StepSection, string> = {
   prompt_assembly: "agent.step.prepare",

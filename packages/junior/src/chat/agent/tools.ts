@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { type AgentTools } from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,

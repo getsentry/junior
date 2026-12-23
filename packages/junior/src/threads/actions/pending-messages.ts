@@ -7,8 +7,8 @@ import {
   findUnreadInputsWhere,
   type SourcedUnreadInput,
 } from "@/core/turn/inbox";
-import { inputMessageId } from "@/turn-steps/input-message";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { inputMessageId } from "@/turn-records/input-message";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { storedMessageMetaReadSchema } from "@/threads/message-meta";
 import { resolveMentions } from "@/chat/identities/mentions";

@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   bindEventAutomationCredentialSubject,
   bindScheduledAutomationCredentialSubject,
@@ -10,11 +10,11 @@ import { dispatchAgent } from "@/chat/agent-dispatch/context";
 import {
   buildDispatchId,
   getPluginDispatchProjection,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import type {
   BoundDispatchOptions,
   SlackDispatchOptions,
-} from "@/chat/agent-dispatch/types";
+} from "@/chat/dispatches/types";
 import { validateDispatchOptions } from "@/chat/agent-dispatch/validation";
 
 const EVENT_AUTOMATION_PLUGIN = "junior";

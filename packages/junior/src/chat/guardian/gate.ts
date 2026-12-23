@@ -54,8 +54,8 @@ import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
-} from "@/chat/plugin-hooks/mcp-call-guardian";
-import { pluginGuardianContext } from "@/chat/plugin-hooks/guardian-context";
+} from "@/chat/guardian/mcp-call-guardian";
+import { pluginGuardianContext } from "@/chat/guardian/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";

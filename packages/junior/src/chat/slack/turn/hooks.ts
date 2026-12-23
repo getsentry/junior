@@ -13,7 +13,7 @@ import type {
   TurnHooks,
   TurnHookStep,
   TurnProgress,
-} from "@/turn-steps/turn-hooks";
+} from "@/chat/core-hooks/turn-hooks";
 import { joinSlackThreads, recordSlackActivity } from "./activity";
 import {
   seedSlackThreadMessages,

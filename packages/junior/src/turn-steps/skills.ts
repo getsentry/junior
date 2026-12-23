@@ -17,14 +17,14 @@ import {
 import type { SkillMetadata } from "@/chat/skill-types";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { turnInputPayloadSchema } from "./input-payload";
-import { inputSource } from "./input-source";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import {
   instructionText,
   isAutomationRunInput,
   type SourcedTurnInput,
   type TurnRequester,
-} from "./requester";
+} from "@/turn-records/requester";
 
 export type TurnSkills = {
   available: SkillMetadata[];

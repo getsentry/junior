@@ -8,7 +8,7 @@ import {
 } from "@/chat/slack-format/action-token";
 import { Message, ThreadImpl as SlackThreadImpl } from "chat";
 import { getActiveTraceContext } from "@/chat/logging";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import {
   getMessageAuthorIdentityId,

@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";

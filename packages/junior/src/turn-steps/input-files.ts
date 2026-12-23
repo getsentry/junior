@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import {
   attachmentContentParts,
   type UserContentPart,
@@ -20,8 +20,11 @@ import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
-import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
-import { inputSource } from "./input-source";
+import {
+  turnInputPayloadSchema,
+  type SlackFile,
+} from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
 import { findStepToolPlan } from "./tool-plan";

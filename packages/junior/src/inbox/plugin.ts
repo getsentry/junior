@@ -3,7 +3,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { ThreadsContext } from "@/threads/context";
 import { hasAssigneeRoles } from "@/inbox-items/access";
 import { and, eq, or, sql } from "drizzle-orm";
-import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,

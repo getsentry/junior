@@ -1,7 +1,7 @@
 import type {
   CoreHooksContext,
   InboxSubjectHooks,
-} from "@/chat/plugin-hooks/core-registration";
+} from "@/chat/core-hooks/core-registration";
 
 export function inboxSubjectHooks(
   app: CoreHooksContext,

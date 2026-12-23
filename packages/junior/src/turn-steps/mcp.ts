@@ -27,7 +27,7 @@ import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
 import type { McpSignIn } from "./mcp-sign-in";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
 export type TurnMcp = {

@@ -2,14 +2,14 @@ import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BlockedReport } from "@/chat/blocked-report";
-import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
+import { getDispatchIdForThread } from "@/chat/dispatches/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { readThreadAutomationRun } from "@/threads/automation-run";
 import { blockEventAutomation } from "@/automations/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { findRunAnswerTurn } from "@/turn-steps/run-answer";
+import { findRunAnswerTurn } from "@/turn-records/run-answer";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 

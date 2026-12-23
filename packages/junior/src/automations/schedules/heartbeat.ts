@@ -3,14 +3,14 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { ThreadsContext } from "@/threads/context";
 import type { SkillsContext } from "@/chat/skills-context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { slackMention } from "@/chat/slack-format/mention";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
   dispatchScheduledAutomation,
   getScheduledAutomationDispatch,
 } from "@/automations/dispatch";
-import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
+import { isTerminalDispatchStatus } from "@/chat/dispatches/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { listOpenAutomationQuestions } from "@/automations/open-questions";
 import { renderTaskInput } from "@/chat/task-input";

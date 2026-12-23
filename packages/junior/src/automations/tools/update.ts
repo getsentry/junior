@@ -4,7 +4,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {

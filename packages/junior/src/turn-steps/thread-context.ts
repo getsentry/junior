@@ -13,8 +13,11 @@ import {
 import type { EngineContext } from "@/core/engine-context";
 import { isNoticeMessage } from "@/delivery/turn-notices";
 import { findFailedUnreadInputs } from "@/core/turn/inbox";
-import { inputMessageId, isPersonMessageId } from "./input-message";
-import { readsFirstTurnInputs } from "./requester";
+import {
+  inputMessageId,
+  isPersonMessageId,
+} from "@/turn-records/input-message";
+import { readsFirstTurnInputs } from "@/turn-records/requester";
 
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 

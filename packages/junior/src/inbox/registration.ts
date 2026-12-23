@@ -1,9 +1,9 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { logException, logInfo } from "@/chat/logging";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import { closeInboxItemsAnsweredByReply } from "./actions";
 import type { InboxItemDelivery } from "./changes";
 import { inboxRetention } from "./retention";

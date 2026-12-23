@@ -5,7 +5,7 @@ import {
   definePluginTool,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/turn-steps/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";

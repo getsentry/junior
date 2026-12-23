@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { ParentAgentField } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { renderTodoAssignee } from "./prompt";

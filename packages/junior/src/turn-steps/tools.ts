@@ -66,7 +66,7 @@ import {
   withScriptToolCalls,
   type TurnLimits,
 } from "./limits";
-import { findTurnRequester, inputProvenance } from "./requester";
+import { findTurnRequester, inputProvenance } from "@/turn-records/requester";
 import {
   ScriptCallWait,
   scriptPipeline,

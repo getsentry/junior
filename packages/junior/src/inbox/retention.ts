@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne, not, notExists, or } from "drizzle-orm";
 import { logInfo } from "@/chat/logging";
-import type { RetentionHooks } from "@/chat/plugin-hooks/core-registration";
+import type { RetentionHooks } from "@/chat/core-hooks/core-registration";
 import { juniorInboxItems, juniorQuestions } from "@/db/schema";
 import { touchThreadDetail } from "@/db/thread-detail-version";
 import { inboxItemAddedByAnyAutomation } from "@/inbox-items/access";

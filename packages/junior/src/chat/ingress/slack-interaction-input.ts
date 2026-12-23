@@ -1,6 +1,6 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { Message } from "chat";
-import type { AgentInput } from "@/turn-steps/inbound-message";
+import type { AgentInput } from "@/turn-inputs/inbound-message";
 import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import type { SlackInteractivePayload } from "./slack-payload";
 

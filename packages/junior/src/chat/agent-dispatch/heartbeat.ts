@@ -1,8 +1,8 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
@@ -25,7 +25,7 @@ import {
   isTerminalDispatchStatus,
   listPendingDispatchMailboxAppends,
   markDispatchSettled,
-} from "./store";
+} from "@/chat/dispatches/store";
 import { AGENT_DISPATCH_MAX_AGE_MS, enqueueAgentDispatch } from "./work";
 
 const DEFAULT_PLUGIN_LIMIT = 25;

@@ -11,7 +11,7 @@ import { webActorFromUser } from "@/chat/actor";
 import { recordWebThreadActivity } from "@/threads/actions/web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { loadReplyAgentMessage } from "@/delivery/reply-messages";
+import { loadReplyAgentMessage } from "@/turn-records/reply-agent-message";
 import { appendHistoryBase } from "@/core/history/base";
 import { juniorThreads } from "@/db/schema";
 import { isForkable } from "@/threads/kind-behavior";

@@ -9,7 +9,7 @@ import {
 } from "@/chat/guardian/gate";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import type { ToolResultNudge } from "@/chat/plugin-hooks/after-tool-hooks";
+import type { ToolResultNudge } from "@/chat/tool-runtime/tool-result-nudge";
 import { prepareCatalogToolCall } from "@/chat/tool-runtime/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { normalizeToolResult } from "@/chat/tool-support/normalize-result";
@@ -21,7 +21,7 @@ import type {
 import { toolErrorSpanAttributes } from "@/chat/tool-runtime/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
-import { withSpan } from "./tracer";
+import { withSpan } from "@/turn-records/tracer";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { PreparedCall } from "./tool-hooks";
 

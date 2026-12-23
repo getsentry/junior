@@ -11,8 +11,8 @@ import {
   type SnapshotReadyEvent,
   type SwitchSandbox,
 } from "@/chat/sandbox/workspaces/pending-switch";
-import { turnInputPayloadSchema } from "./input-payload";
-import { inputSource } from "./input-source";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 
 function snapshotReadyEvents(
   inputs: readonly TurnInputRecord[],

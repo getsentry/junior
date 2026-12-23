@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type {
   PluginRegistration,
   PluginStartedTaskContext,

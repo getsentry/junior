@@ -14,12 +14,12 @@ import {
   saveObjectAnnotations,
 } from "@/threads/annotation-results";
 import { logInfo, logWarn } from "@/chat/logging";
+import type { ToolResultNudge } from "@/chat/tool-runtime/tool-result-nudge";
 import {
   runAfterToolExecuteHooks,
   type AfterToolHookInput,
   type ToolHookSandbox,
   type ToolHookTurn,
-  type ToolResultNudge,
 } from "@/chat/plugin-hooks/after-tool-hooks";
 import {
   runBeforeMcpToolHook,

@@ -8,7 +8,7 @@ import { findWaitingInputs } from "@/core/turn/inbox";
 import type { WaitingInput } from "@/core/turn/place";
 import { findTurn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema";
-import { findTurnRequesterSource } from "./requester";
+import { findTurnRequesterSource } from "@/turn-records/requester";
 import { endedWithModelRun } from "./returned-run";
 
 export function endsAutomatedTurnLimit(input: Pick<WaitingInput, "source">) {

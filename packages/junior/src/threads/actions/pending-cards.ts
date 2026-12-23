@@ -15,7 +15,7 @@ import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 import type { ThreadEventStore } from "@/threads/history";
 import { mapBounded } from "@/fan-out";
 import type { EngineContext } from "@/core/engine-context";
-import { turnAgentUpdateSenders } from "@/turn-steps/message-sender";
+import { turnAgentUpdateSenders } from "@/turn-records/message-sender";
 import {
   readMessageCardRefs,
   removedCardSchema,

@@ -1,5 +1,5 @@
 import { runBestEffort } from "@/chat/logging";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import { runWithSlackInstallation } from "./adapter-context";
 import { postSlackDetachNotice, postSlackMovedNotice } from "./detach-notice";
 import { slackTurnHooks } from "./turn/hooks";

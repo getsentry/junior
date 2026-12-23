@@ -1,5 +1,5 @@
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import {
   definePluginTool,

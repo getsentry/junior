@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { Event, PublishResult } from "@sentry/junior-plugin-api";
 import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
@@ -13,7 +13,7 @@ import {
 import type {
   EventConsumer,
   EventMatchKeysInput,
-} from "@/chat/plugin-hooks/core-registration";
+} from "@/chat/core-hooks/core-registration";
 import { mapBounded } from "@/fan-out";
 
 const WATCH_MATCH_CONCURRENCY = 4;

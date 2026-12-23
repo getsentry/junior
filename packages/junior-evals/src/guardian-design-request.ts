@@ -1,6 +1,6 @@
 import type { GuardianFactsContext } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
-import { pluginGuardianContext } from "@/chat/plugin-hooks/guardian-context";
+import { pluginGuardianContext } from "@/chat/guardian/guardian-context";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
 import type { Action, ReviewRequest } from "@/chat/guardian/guardian";

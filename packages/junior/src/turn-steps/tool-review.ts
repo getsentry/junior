@@ -36,8 +36,8 @@ import {
   isAutomationRunInput,
   type SourcedTurnInput,
   type TurnRequester,
-} from "./requester";
-import { readTurnThread } from "./turn-behavior";
+} from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {

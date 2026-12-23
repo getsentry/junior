@@ -21,8 +21,8 @@ import {
   useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 
 useDatabase();
 

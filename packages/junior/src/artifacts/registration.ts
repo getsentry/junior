@@ -2,7 +2,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { BaseContext } from "@/base-context";
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import { createArtifactDraftBuilds } from "./draft-builds";
 import { saveArtifactDrafts } from "./drafts";
 

@@ -1,8 +1,6 @@
-import type { BaseContext } from "@/base-context";
-import type { ThreadsContext } from "@/threads/context";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
-import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
+import type { NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
 import { selectMessageCardRefs } from "@/threads/actions/pending-cards";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
@@ -10,20 +8,16 @@ import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/threads/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination } from "@/core/turn/inbox";
-import {
-  findTurnReplies,
-  replyText,
-  turnEventKeyPrefix,
-} from "@/core/turn/replies";
+import { findTurnReplies, replyText } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
 import {
   answerDestinations,
   runAnswerReplyText,
-} from "@/turn-steps/run-answer";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
-import { findTurnRequesterSource } from "@/turn-steps/requester";
-import { readTurnThread } from "@/turn-steps/turn-behavior";
+} from "@/turn-records/run-answer";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -262,59 +256,4 @@ async function replyMessageEvents(
 
 function replyMessageId(turnId: string, eventSeq: number): string {
   return `${turnId}:assistant:${eventSeq}`;
-}
-
-export async function loadReplyAgentMessage(
-  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
-  threadId: string,
-  messageId: string,
-): Promise<ThreadEvent | undefined> {
-  const reply = await app.stores.events.loadByIdempotencyKey(
-    threadId,
-    `message:${messageId}`,
-  );
-  return reply?.data.type === "message" &&
-    reply.turnId &&
-    reply.data.sourceSeq !== undefined
-    ? await loadTurnAgentMessage(
-        app,
-        threadId,
-        reply.turnId,
-        reply.data.sourceSeq,
-      )
-    : await legacyLoadReplyAgentMessage(app, threadId, messageId);
-}
-
-async function legacyLoadReplyAgentMessage(
-  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
-  threadId: string,
-  messageId: string,
-): Promise<ThreadEvent | undefined> {
-  const match = /^(.+):assistant:(\d{1,9})$/.exec(messageId);
-  if (!match) return undefined;
-  const [, turnId, seq] = match;
-  return await loadTurnAgentMessage(app, threadId, turnId!, Number(seq));
-}
-
-async function loadTurnAgentMessage(
-  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
-  threadId: string,
-  turnId: string,
-  seq: number,
-): Promise<ThreadEvent | undefined> {
-  const [row] = await app.sql
-    .db()
-    .select({ idempotencyKey: juniorThreadEvents.idempotencyKey })
-    .from(juniorThreadEvents)
-    .where(
-      and(
-        eq(juniorThreadEvents.threadId, threadId),
-        eq(juniorThreadEvents.seq, seq),
-        eq(juniorThreadEvents.type, "assistant_message"),
-      ),
-    );
-  const key = row?.idempotencyKey;
-  return key?.startsWith(turnEventKeyPrefix(turnId))
-    ? await app.stores.events.loadByIdempotencyKey(threadId, key)
-    : undefined;
 }

@@ -2,7 +2,10 @@ import {
   dispatchOptionsSchema,
   isSlackDestination,
 } from "@sentry/junior-plugin-api";
-import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
+import type {
+  BoundDispatchOptions,
+  SlackDispatchOptions,
+} from "@/chat/dispatches/types";
 import {
   verifyEventAutomationCredentialSubject,
   verifyScheduledAutomationCredentialSubject,

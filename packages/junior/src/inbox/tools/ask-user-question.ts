@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
 import { askQuestionId } from "@/questions/request";

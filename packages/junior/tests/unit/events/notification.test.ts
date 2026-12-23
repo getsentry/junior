@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { bindTimerWatchCredentialSubject } from "@/chat/credentials/subject";
 import {
-  createEventInboundMessage,
   eventBatchMessageMeta,
-  eventTaskFacts,
   timerWatchCredentialSubject,
+} from "@/turn-inputs/event-input";
+import {
+  createEventInboundMessage,
+  eventTaskFacts,
 } from "@/chat/events/delivery/notification";
 import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../../fixtures/app-context";
 

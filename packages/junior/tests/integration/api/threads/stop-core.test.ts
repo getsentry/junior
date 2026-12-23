@@ -31,7 +31,7 @@ import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   createThreadFixture,
   stoppedThreadMessageTexts,
@@ -41,7 +41,7 @@ import { fakeModelClient } from "../../../fixtures/model-stream";
 import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/thread-stop";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import { useAppContext } from "../../../fixtures/app-context";
 import { spawnInput } from "../../../fixtures/child-agents";
 import { createRecordingDelivery } from "../../../fixtures/recording-delivery";

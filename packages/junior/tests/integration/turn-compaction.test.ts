@@ -31,7 +31,7 @@ import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorThreadEvents, juniorIdentities, juniorTurns } from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { useAppContext } from "../fixtures/app-context";

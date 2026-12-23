@@ -16,7 +16,7 @@ import {
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {

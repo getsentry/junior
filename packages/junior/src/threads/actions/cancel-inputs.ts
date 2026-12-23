@@ -1,13 +1,13 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { and, inArray, sql } from "drizzle-orm";
 import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { runTurnHooks } from "@/turn-steps/turn-hooks";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
-import { createEngineContext } from "@/turn-steps/engine-context";
+import { schedulingContext } from "@/turn-records/scheduling";
 
 export async function cancelPendingInputs(
   app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
@@ -22,7 +22,7 @@ export async function cancelPendingInputs(
   cancelledInboundMessageIds: string[];
 }> {
   const dropped = await dropUnclaimedInputsWhere(
-    createEngineContext(app),
+    schedulingContext(app),
     args.threadId,
     and(
       sql`${juniorTurnInbox.source} ->> 'kind' in ('web', 'slack')`,

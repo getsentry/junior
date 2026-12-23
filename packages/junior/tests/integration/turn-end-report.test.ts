@@ -12,7 +12,7 @@ import {
 import { sweepTurns } from "@/core/turn/sweep";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorIdentities, juniorTurns } from "@/db/schema";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
 import {
   createAssistantMessage,
   fakeModelClient,

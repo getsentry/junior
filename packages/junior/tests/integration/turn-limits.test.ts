@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/turn-steps/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { contextProvenance } from "@/chat/provenance";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { historyItemFromPiMessage } from "@/core/history/items";

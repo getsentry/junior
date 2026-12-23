@@ -3,15 +3,13 @@ import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { AttachmentsContext } from "@/chat/attachments/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
-import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { randomUUID } from "node:crypto";
 import { mapBounded } from "@/fan-out";
 import type { StateAdapter } from "chat";
 import { and, asc, inArray, isNull, lt, or } from "drizzle-orm";
 import type { ThreadStore } from "@/threads/store";
 import { isPersonInput } from "@/threads/kind-behavior";
-import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
   stopTurnsInTransaction,
@@ -21,15 +19,12 @@ import {
 } from "@/core/turn/schedule";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
-import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import { nextDetailVersion } from "@/db/thread-detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import {
-  isHoldingAutomatedInput,
-  resumeThreadTree,
-} from "@/threads/stop-state";
-import { runTurnHooks } from "@/turn-steps/turn-hooks";
-import { writeStoppedInputs } from "@/turn-steps/stopped-input";
+import { resumeThreadTree } from "@/threads/stop-state";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
+import { writeStoppedInputs } from "@/turn-inputs/stopped-input";
 import {
   findSourcedInputsById,
   type SourcedUnreadInput,
@@ -40,27 +35,11 @@ import {
   readCoreStopRecord,
   saveCoreStopRecord,
 } from "@/threads/actions/core-stop-record";
-import { createEngineContext } from "@/turn-steps/engine-context";
+import { schedulingContext } from "@/turn-records/scheduling";
 
 export type StopThreadWorkResult =
   | { status: "no_work" }
   | { runId: string; status: "requested"; droppedInputs: SourcedUnreadInput[] };
-
-export async function enqueueAutomatedInput(
-  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
-    Pick<ThreadsContext, "stores"> &
-    Pick<PluginsContext, "plugins">,
-  args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
-): Promise<AppendInboundMessageResult | { status: "held" }> {
-  if (args.message.source !== "event") {
-    throw new Error("Automated input must be an Event");
-  }
-  const result = await appendAndEnqueueInboundMessage(app, args);
-  return result.status === "appended" &&
-    (await isHoldingAutomatedInput(app, args.message.threadId))
-    ? { status: "held" }
-    : result;
-}
 
 export async function stopThreadTree(
   app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
@@ -84,7 +63,7 @@ export async function stopThreadTree(
     return [];
   }
   const stoppedAt = new Date(options.stoppedAtMs);
-  const engine = createEngineContext(app);
+  const engine = schedulingContext(app);
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
   const reported = await app.sql.transaction(async () => {

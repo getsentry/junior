@@ -6,6 +6,7 @@ const ADVICE =
   "this import breaks the layers in policies/import-layers.md. Move the shared code to a lower layer, or reach the feature through a plugin hook.";
 
 const BASE = "base";
+const ENGINE = "engine";
 const FEATURES = "features";
 const SHARED_SERVICES = "shared services";
 const LAYERS = {
@@ -46,6 +47,7 @@ const LAYERS = {
     "chat/code",
     "chat/configuration",
     "chat/credentials",
+    "chat/dispatches",
     "chat/egress",
     "chat/events",
     "chat/files",
@@ -66,13 +68,14 @@ const LAYERS = {
     "reporting",
     "threads",
   ],
-  engine: [
+  [ENGINE]: [
     "chat/agent",
     "chat/agent-dispatch",
     "chat/cache-warming",
     "chat/child-agents",
     "chat/codemode",
     "chat/compaction",
+    "chat/core-hooks",
     "chat/events/delivery",
     "chat/guardian",
     "chat/html-pages",
@@ -83,12 +86,13 @@ const LAYERS = {
     "chat/tool-runtime",
     "chat/tools",
     "delivery",
-    "engine-app-context.ts",
     "operations/operation.ts",
     "threads/actions",
     "threads/operations",
     "threads/operations.ts",
     "threads/routes.ts",
+    "turn-inputs",
+    "turn-records",
     "turn-steps",
   ],
   [FEATURES]: [
@@ -136,7 +140,7 @@ const LAYERS = {
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
-const LAYERS_WITHOUT_LOOPS = [BASE, SHARED_SERVICES];
+const LAYERS_WITHOUT_LOOPS = [BASE, ENGINE, SHARED_SERVICES];
 
 const ENTRIES = Object.entries(LAYERS)
   .flatMap(([layer, entries]) => entries.map((entry) => ({ entry, layer })))

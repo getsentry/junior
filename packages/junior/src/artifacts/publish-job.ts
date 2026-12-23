@@ -1,4 +1,4 @@
-import type { EngineAppContext } from "@/engine-app-context";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type { SandboxContext } from "@/chat/sandbox/context";

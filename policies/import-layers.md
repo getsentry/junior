@@ -25,7 +25,9 @@ layer or a lower one, for types too. From the top:
   uses it.
 
 Folders in base do not import each other in a loop. The same is true for shared
-services.
+services and the engine. In the engine, `turn-records` reads what a Turn stored,
+`turn-inputs` adds inputs, and `turn-steps` runs the Turn. Each one imports only
+the ones before it.
 
 `scripts/check-import-layers.mjs` holds the layer of each folder. A new folder
 needs an entry there.

@@ -17,16 +17,16 @@ import type { Thread, ThreadStore } from "@/threads/store";
 import type { TopLevelThreadKind } from "@/records/thread-values";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { AgentInput } from "@/turn-steps/inbound-message";
+import type { AgentInput } from "@/turn-inputs/inbound-message";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   type InboundMessage,
   type InboundMessageDelivery,
-} from "@/turn-steps/inbound-message";
+} from "@/turn-inputs/inbound-message";
 import {
   appendAndEnqueueInboundMessage,
   appendAndEnqueueExclusiveInboundMessage,
-} from "@/turn-steps/inbound-append";
+} from "@/turn-inputs/inbound-append";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
 import type { ArtifactComments } from "@/threads/artifact-comments";

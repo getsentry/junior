@@ -2,7 +2,7 @@ import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { and, eq } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { TurnStep } from "@/chat/plugin-hooks/core-registration";
+import type { TurnStep } from "@/chat/core-hooks/core-registration";
 import { logException } from "@/chat/logging";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { saveArtifactDraft } from "./checkout";
