@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { automationEventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -12,7 +12,7 @@ import { readViewerAutomationEdit } from "./edit";
 import type { User } from "@sentry/junior-plugin-api";
 
 export function readAutomationEventCatalog(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
 ) {
   return Object.entries(automationEventCatalog(buildEventCatalog(app))).map(
     ([namespace, registration]) => ({

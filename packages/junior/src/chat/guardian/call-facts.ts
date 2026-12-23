@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { GuardianContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
@@ -10,7 +11,8 @@ import type { ActionDescription } from "@/chat/tool-support/definition";
 const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
 
 export function guardianContext(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   args: {
     plugin: string;
     threadIds(): Promise<string[]>;

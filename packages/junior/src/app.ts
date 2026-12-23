@@ -7,7 +7,7 @@ import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
-import type { JuniorAppPaths } from "@/app/context-types";
+import type { JuniorAppPaths } from "@/base-context";
 import { resolveAppPaths, withBuiltInSkills } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
@@ -145,7 +145,7 @@ import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import type { JuniorDashboardOptions } from "@/dashboard-options";
 export type { JuniorBuild } from "@/app/build";
 export type { JuniorDashboardOptions } from "./dashboard-options";
-export type { JuniorAppPaths } from "@/app/context-types";
+export type { JuniorAppPaths } from "@/base-context";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   eventEmbeddings?: { enabled?: boolean };

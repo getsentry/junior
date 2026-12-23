@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   CORE_EVENT_NAMESPACE,
   eventCatalogEntry,
@@ -12,7 +13,7 @@ import {
 } from "@/chat/slack/channel-message-events";
 
 export function buildEventCatalog(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
 ): EventCatalog {
   const snapshot = workspaceSnapshotEvents();
   const agent = agentEvents();

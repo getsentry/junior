@@ -1,5 +1,6 @@
 import type { StateAdapter } from "chat";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { logException, logWarn } from "@/chat/logging";
 import {
   engineQueue,
@@ -39,7 +40,8 @@ export const engineLogger: EngineLogger = {
 };
 
 export function turnEndRecorder(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
 ): RecordTurnEnd {
   return async ({ executor }, turn) => {
     const ctx = { executor, state: app.state };
@@ -52,7 +54,8 @@ export function turnEndRecorder(
 }
 
 export function createEngineContext(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores">,
   {
     backgroundCompaction,
   }: {

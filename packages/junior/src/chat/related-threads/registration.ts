@@ -1,14 +1,15 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { findRelatedThreads } from "./find";
 
 const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
 export function relatedThreadsRegistration(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
 ): PluginRegistration {
   return {
     manifest: {

@@ -7,7 +7,8 @@ import { resolveAuthTokenPlaceholder } from "@/chat/plugins/auth/auth-token-plac
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
 import type { PluginManifest } from "@/chat/plugins/types";
 import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 
 export function matchesSandboxEgressDomain(
   host: string,
@@ -27,7 +28,7 @@ export function manifestDomains(
 }
 
 function providerEntries(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
 ): Array<{ provider: string; domains: string[] }> {
   return app.catalog
     .getProviders()
@@ -40,7 +41,7 @@ function providerEntries(
 }
 
 export function resolveSandboxEgressProviderForHost(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   host: string,
 ): string | undefined {
   return providerEntries(app).find((entry) =>
@@ -49,7 +50,7 @@ export function resolveSandboxEgressProviderForHost(
 }
 
 export function buildSandboxEgressNetworkPolicy(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   input?: {
     credentialHosts?: readonly string[] | undefined;
     credentialToken?: string;
@@ -97,7 +98,7 @@ export function buildSandboxEgressNetworkPolicy(
 }
 
 export async function resolveSandboxCommandEnvironment(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "catalog">,
 ): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
   for (const plugin of app.catalog

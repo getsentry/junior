@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { collectAttachmentGarbage } from "@/chat/attachments/store";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -24,7 +25,8 @@ export interface RetentionPurgeResult {
 }
 
 export async function runRetentionPurge(
-  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     attachmentStorage?: AttachmentStorage;
     nowMs: number;
@@ -103,7 +105,8 @@ export async function runRetentionPurge(
 }
 
 export async function purgeThread(
-  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   opts: { nowMs?: number } = {},
 ): Promise<void> {

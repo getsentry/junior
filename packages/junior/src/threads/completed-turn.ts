@@ -1,5 +1,6 @@
 import type { Source } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { Actor } from "@/chat/actor";
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -23,7 +24,8 @@ export type CompletedTurn = {
 };
 
 export async function readCompletedTurn(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
   return CORE_TURN_ID.test(turnId)

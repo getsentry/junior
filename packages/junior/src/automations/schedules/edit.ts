@@ -9,10 +9,14 @@ import { compileScheduleIntent, ScheduleIntentError } from "./schedule-intent";
 import { defaultTimezone } from "@/chat/identities/timezone";
 import type { ScheduledAutomation } from "./types";
 import type * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 export async function editScheduledAutomation(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   current: ScheduledAutomation,
   input: z.output<typeof scheduledAutomationEditSchema>,
   isCreator: boolean,

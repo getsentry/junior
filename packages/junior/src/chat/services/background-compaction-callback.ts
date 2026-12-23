@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/queue/contract";
@@ -21,10 +23,9 @@ function logRejected(reason: string, metadata: QueueMessageMetadata): void {
 }
 
 function backgroundCompactionCallback(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
 ) {
   return queueCallback<BackgroundCompactionMessage>(app, {
     maxDeliveries: BACKGROUND_COMPACTION_MAX_DELIVERIES,
@@ -38,10 +39,9 @@ function backgroundCompactionCallback(
 }
 
 export function createVercelBackgroundCompactionCallback(
-  app: Pick<
-    AppContext,
-    "config" | "queue" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
 ): (request: Request) => Promise<Response> {
   return backgroundCompactionCallback(app).create();
 }

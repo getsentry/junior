@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
@@ -128,7 +128,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 async function readOpeningMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   root: Thread,
   page: ReadonlyMap<string, MessageData>,
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
@@ -148,7 +148,7 @@ async function readOpeningMessage(
 }
 
 export async function readRootThread(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   args: {
     actor: Actor | undefined;
     threadId: string;

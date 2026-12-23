@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type {
   AfterToolExecuteHookContext,
   PluginRegistration,
@@ -69,10 +72,9 @@ export function withToolResultNudges<
 }
 
 async function activeWorkspace(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   sandbox: ToolHookSandbox,
 ): Promise<AfterToolExecuteHookContext["workspace"]> {
   const id = sandbox.workspaceId();
@@ -89,16 +91,10 @@ async function activeWorkspace(
 }
 
 export async function runAfterToolExecuteHooks(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   args: {
     models: PluginModelIds;
     plugins: PluginRegistration[];

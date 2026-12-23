@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   AUTOMATION_ALERT_STEP_FIELD_ID,
@@ -14,7 +15,8 @@ function isStepLabel(
 }
 
 export async function answerAutomationAlert(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     item: InboxItem;
     user: User;

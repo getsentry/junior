@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
@@ -92,10 +93,8 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
 });
 
 export function createListAutomationRunsTool(context: {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   db: JuniorDatabase;
   embedder?: PluginEmbedder;

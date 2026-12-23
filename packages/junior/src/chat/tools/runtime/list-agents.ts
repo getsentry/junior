@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import {
@@ -303,7 +304,9 @@ function listAgentsInputSchema(
 }
 
 export function listAgentsToolDefinition(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
@@ -339,10 +342,9 @@ export function listAgentsToolDefinition(
 type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
 
 export function createListAgentsTool(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext & {
     channels?: ThreadSearchChannelPort;
     embedder?: PluginEmbedder;
@@ -434,10 +436,9 @@ type TeamContext = {
 };
 
 async function listTeamWithRuns(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -472,10 +473,9 @@ async function listTeamWithRuns(
 }
 
 async function listTeam(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } = await listAgentRelatives(

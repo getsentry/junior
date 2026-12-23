@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -56,10 +58,9 @@ export function updateWorkspaceToolDefinition(
 }
 
 export function createUpdateWorkspaceTool(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   providers: [string, ...string[]],
 ) {
   return zodTool({

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { PiThreadEventProjection } from "@/chat/pi/thread-events";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { CompactionEventData } from "./compaction-event";
@@ -50,7 +50,7 @@ export interface CompactionPlan {
 export type CompactionSource = "summary" | "swap";
 
 export type CompactionWrite = (
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
   plan: CompactionPlan,
   source: CompactionSource,

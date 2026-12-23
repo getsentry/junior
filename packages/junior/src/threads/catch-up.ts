@@ -2,7 +2,10 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { transcriptEntriesFromReportEvents } from "@/threads/transcript-entries";
 import { generateCatchUp } from "@/chat/catch-up/generate";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { completeText } from "@/chat/core-model";
 import { throwApiError } from "@/operations/http";
 import type { ThreadCatchUp, ThreadCatchUpBody } from "./schema/catch-up";
@@ -13,7 +16,8 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   range: ThreadCatchUpBody,
 ): Promise<{ events: ThreadReportEvent[]; omittedEarlierRows: boolean }> {
@@ -41,16 +45,10 @@ async function readUnreadEvents(
 }
 
 export async function catchUpOnThread(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    GatewayProvidersContext,
   viewer: User,
   threadId: string,
   range: ThreadCatchUpBody,

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { getSandboxResources } from "@/chat/sandbox/resources";
@@ -110,10 +111,9 @@ export async function setCachedSnapshot(
 }
 
 async function build(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
@@ -286,10 +286,9 @@ function getRebuildReason(params: {
 }
 
 export async function resolve(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     runtime: string;
     timeoutMs: number;

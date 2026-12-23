@@ -2,7 +2,7 @@ import {
   pluginEventsSchema,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 
 const PLUGIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
@@ -64,7 +64,7 @@ export function validatePlugins(plugins: PluginRegistration[]): void {
 }
 
 export function getRegistrations(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "coreRegistrations">,
 ): PluginRegistration[] {
   return [...app.plugins, ...app.coreRegistrations];
 }

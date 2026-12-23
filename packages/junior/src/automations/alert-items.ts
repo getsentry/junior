@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   eq,
@@ -286,7 +287,7 @@ function plansWrite(plan: AlertPlan): boolean {
 }
 
 export async function syncAutomationAlert(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   automationId: string,
   nowMs = Date.now(),
@@ -324,7 +325,7 @@ export async function syncAutomationAlert(
 }
 
 export async function syncAutomationAlerts(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { throwApiError } from "@/operations/http";
 import { logException } from "@/chat/logging";
 import {
@@ -12,10 +14,9 @@ import { WorkspaceValidationError } from "./store";
 import type { Workspace } from "./types";
 
 function snapshotView(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
 ) {
   const recorded = workspace.snapshot;
@@ -31,10 +32,9 @@ function snapshotView(
 }
 
 export async function baselineSnapshotReport(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
 ) {
   try {
     const profile = createSnapshotProfile(app, SANDBOX_RUNTIME);
@@ -69,10 +69,9 @@ export function workspaceReport(workspace: Workspace) {
 }
 
 export function workspaceDetailReport(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
 ) {
   return {

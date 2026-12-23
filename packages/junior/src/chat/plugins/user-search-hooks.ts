@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   pluginProviderAccountSchema,
   type PluginEgress,
@@ -16,7 +17,7 @@ export interface ProviderAccounts {
 }
 
 export function getUserSearchProviders(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): string[] {
   return app.plugins
     .filter((plugin) => Boolean(plugin.hooks?.searchUsers))
@@ -24,7 +25,8 @@ export function getUserSearchProviders(
 }
 
 export async function searchPluginUsers(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     egress: PluginEgress;
     providers: string[];

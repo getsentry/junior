@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, or, sql } from "drizzle-orm";
@@ -100,7 +102,7 @@ async function selectChildResultCards(
 }
 
 async function readThreadOwner(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<User | undefined> {
   const db = app.sql.db();
@@ -147,16 +149,9 @@ export async function selectMessageCardRefs(
 }
 
 export async function loadPendingMessageCards(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "coreRegistrations"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext,
   threadId: string,
   beforeSeq: number,
 ): Promise<MessageCard[]> {

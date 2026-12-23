@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   desc,
@@ -99,7 +100,8 @@ export interface ThreadSearch {
 }
 
 export async function searchThreads(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;

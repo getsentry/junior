@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   threadSidebarAnnotationSchema,
@@ -10,7 +11,8 @@ import { createPluginLogger } from "@/chat/plugins/logging";
 import { mapBounded } from "@/fan-out";
 
 export async function listThreadSidebarAnnotations(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   threadIds: string[],
   annotationsByThread: Map<string, LiveAnnotation[]>,
 ): Promise<Record<string, ThreadSidebarAnnotation[]>> {

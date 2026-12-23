@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { TurnStepsContext } from "@/turn-steps/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
@@ -22,20 +26,11 @@ export interface CacheWarmingRecorder {
 }
 
 export function createCacheWarmingRecorder(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    GatewayProvidersContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   threadId: string,
   turn: CacheWarmingTurn,
   definitionsSource: ToolDefinitionsSource,

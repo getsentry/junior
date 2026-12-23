@@ -1,5 +1,7 @@
 import { replaceFileFromStream } from "@/chat/sandbox/file-stream";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import {
   missingFileResult,
   sliceFileContent,
@@ -185,16 +187,9 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 }
 
 export function createSandbox(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: SandboxOptions,
 ): SandboxAccess {
   const traceContext = options.traceContext ?? {};

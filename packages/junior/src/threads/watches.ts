@@ -1,5 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { listOwnedWatches } from "@/chat/events/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
@@ -9,7 +10,9 @@ import { type ThreadWatchesReport } from "@/threads/schema/watch";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadWatches(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadWatchesReport> {

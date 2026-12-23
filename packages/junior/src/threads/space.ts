@@ -5,6 +5,7 @@ import {
   isSpaceRootThread,
 } from "@/threads/kind-behavior";
 import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { getSpaceRoot } from "@/spaces/root";
 import { runBestEffort } from "@/chat/logging";
@@ -103,7 +104,7 @@ export async function setThreadSpaceForViewer(
 }
 
 export async function makeThreadSpaceForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   threadId: string,
   body: { name?: string | undefined; instructions?: string | null | undefined },
@@ -145,7 +146,7 @@ export async function makeThreadSpaceForViewer(
 }
 
 export async function removeSpaceForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   spaceId: string,
 ): Promise<string> {

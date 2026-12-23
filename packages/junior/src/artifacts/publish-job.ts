@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logException, withSpan } from "@/chat/logging";
@@ -223,7 +224,7 @@ async function publishDraft(
 }
 
 async function stopSandbox(
-  app: Pick<AppContext, "sandboxProvider">,
+  app: SandboxContext,
   name: string | undefined,
 ): Promise<void> {
   if (!name) return;

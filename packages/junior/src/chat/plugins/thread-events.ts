@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   ThreadEventPresentation,
   PluginThreadEventDefinition,
@@ -31,7 +32,7 @@ function eventIdentityVersion(
 }
 
 export function createPluginThreadEvents(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     operationId: string;
@@ -74,7 +75,7 @@ export function createPluginThreadEvents(
 }
 
 export function renderPluginThreadEvent(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     content: Record<string, unknown>;
     name: string;

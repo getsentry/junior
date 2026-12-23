@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import {
   actionFromGuardian,
@@ -14,7 +15,8 @@ export interface GuardianPlugins {
 }
 
 export async function mcpCallGuardian(args: {
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">;
   plugins: GuardianPlugins;
   provider: string;
   toolName: string;

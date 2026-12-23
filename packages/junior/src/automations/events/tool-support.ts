@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import {
@@ -242,10 +242,8 @@ export function compactEventAutomation(
 }
 
 export async function eventAutomationToolResult(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,

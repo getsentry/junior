@@ -15,7 +15,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { logInfo } from "@/chat/logging";
@@ -195,7 +195,8 @@ async function selectCandidateRoots(
 }
 
 async function selectDoneRoots(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
@@ -254,7 +255,8 @@ async function archiveRoots(
 }
 
 async function archiveUserDoneThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: string[]; scanned: number }> {
@@ -309,7 +311,8 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
 }
 
 export async function runAutoArchiveSweep(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   args: { nowMs: number },
 ): Promise<{ archived: number; scanned: number }> {
   const db = app.sql.db();
@@ -335,7 +338,8 @@ export async function runAutoArchiveSweep(
 }
 
 export async function archiveViewerDoneThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   viewer: User,
 ): Promise<ArchiveThreadsResponse> {
   const settings = await readUserSettings(app, viewer.id);

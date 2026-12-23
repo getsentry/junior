@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
@@ -27,7 +27,8 @@ const childThreadKindSchema = z.enum(["thread", "task"]);
 const CHILD_AGENT_LIST_LIMIT = 200;
 
 export async function listChildAgents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   parentThreadId: string,
 ): Promise<ChildAgent[]> {
   const db = app.sql.db();
@@ -100,7 +101,8 @@ function turnStartedAtSql(threadId: AnyPgColumn) {
 }
 
 export async function listOpenChildAgents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   parentThreadId: string,
 ): Promise<string[]> {
   return (await listChildAgents(app, parentThreadId))
@@ -109,7 +111,8 @@ export async function listOpenChildAgents(
 }
 
 export async function listUnreportedCoreSiblingAgents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   parentThreadId: string,
   childThreadId: string,
 ): Promise<ChildAgent[]> {
@@ -171,7 +174,8 @@ export type ParentAgent = {
 };
 
 export async function listAgentRelatives(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   input: {
     threadId: string;
     parentThreadId?: string | undefined;

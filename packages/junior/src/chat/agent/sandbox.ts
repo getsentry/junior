@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { FileUpload } from "chat";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
 import { withFileNote, type FileSync } from "@/chat/files/sync";
@@ -164,17 +166,9 @@ function bashCommand(input: unknown): string | undefined {
 }
 
 export function createAgentSandbox(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: AgentSandboxOptions,
 ): AgentSandbox {
   const sandbox = createSandbox(app, {

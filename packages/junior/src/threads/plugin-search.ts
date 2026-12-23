@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   PluginThreadMatch,
   PluginThreadToolContext,
@@ -32,10 +34,9 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
 }
 
 export function createPluginThreads(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,
   related: {

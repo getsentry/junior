@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { Actor } from "@/chat/actor";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { actorSchema } from "@sentry/junior-plugin-api";
@@ -25,7 +26,7 @@ function senderActorFromMetadata(metadata: unknown): Actor | undefined {
 }
 
 export async function childInputActor(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   message: InboundMessage,
 ): Promise<Actor | undefined> {
   const input = childAgentInput(message);

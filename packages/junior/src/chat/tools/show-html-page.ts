@@ -1,5 +1,7 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   HTML_PAGE_MAX_BYTES,
   HTML_PAGE_TITLE_MAX_LENGTH,
@@ -24,10 +26,9 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 
 /** @runBuilt showHtmlPage */
 export function createShowHtmlPageTool(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   state: ToolState,
   attachments: FileAttachments,
   uploadWithoutDashboard: FileDelivery | undefined,

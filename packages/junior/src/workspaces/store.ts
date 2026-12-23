@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { logException } from "@/chat/logging";
@@ -39,10 +41,9 @@ function workspaceFromRows(
 }
 
 async function workspaceWithSnapshot(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   db: JuniorDatabase,
   row: typeof juniorWorkspaces.$inferSelect,
   repos: Array<typeof juniorWorkspaceRepos.$inferSelect>,
@@ -103,10 +104,9 @@ function sameWorkspaceRepos(
 }
 
 async function cleanupSnapshotBuilders(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspaceId: string,
   names: string[],
 ): Promise<void> {
@@ -173,10 +173,9 @@ export async function listWorkspacesByRepository(
 }
 
 export async function getWorkspaceByName(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   db: JuniorDatabase,
   name: string,
 ): Promise<Workspace | undefined> {
@@ -196,10 +195,9 @@ export async function getWorkspaceByName(
 }
 
 export async function getWorkspace(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   db: JuniorDatabase,
   id: string,
 ): Promise<Workspace | undefined> {
@@ -219,10 +217,9 @@ export async function getWorkspace(
 }
 
 export async function createWorkspace(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   input: {
     name: string;
     setupScript?: string | undefined;
@@ -265,10 +262,9 @@ export async function createWorkspace(
 }
 
 export async function updateWorkspace(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   id: string,
   input: {
     name: string;
@@ -330,10 +326,9 @@ export async function updateWorkspace(
 }
 
 export async function deleteWorkspace(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   id: string,
 ): Promise<boolean> {
   const executor = app.sql;

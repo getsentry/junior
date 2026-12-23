@@ -1,5 +1,5 @@
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   ANNOTATION_SUBJECT_KINDS,
@@ -23,10 +23,8 @@ export const ARTIFACTS_TOOL_SOURCE = {
 } as const;
 
 export interface ArtifactToolArgs {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   domain: string;
   repository: string;

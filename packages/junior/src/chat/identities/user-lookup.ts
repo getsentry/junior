@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -295,7 +295,8 @@ async function findStoredUsers(
 }
 
 async function findPluginUsers(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -430,7 +431,8 @@ async function lookupResult(
 }
 
 async function findMatches(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -465,7 +467,8 @@ async function findMatches(
 }
 
 export async function lookupUsers(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     egress: PluginEgress;
     provider?: string | undefined;
@@ -485,7 +488,8 @@ export async function lookupUsers(
 }
 
 export async function findLinkedHandle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     egress: PluginEgress;
     provider: string;
@@ -503,7 +507,8 @@ export async function findLinkedHandle(
 }
 
 async function loadLinkedHandle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   provider: string,
   lookup: Parameters<typeof lookupUsers>[1],
 ): Promise<PluginLinkedHandleLookup> {

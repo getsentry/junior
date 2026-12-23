@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
@@ -394,7 +394,7 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
 }
 
 export function hasAssigneeRoles(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: Pick<InboxItem, "subject">,
 ): boolean {
   const pluginName = inboxItemPlugin(item);
@@ -408,7 +408,7 @@ export function hasAssigneeRoles(
 }
 
 export function canAnswerInboxItem(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: InboxItem,
   userId: string,
 ): boolean {

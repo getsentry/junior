@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { workspaceRepoCheckoutPath } from "./checkout-path";
@@ -38,7 +38,7 @@ export function workspaceView(workspace: Workspace) {
 }
 
 export function workspaceProviderNames(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): [string, ...string[]] | undefined {
   const providers = app.plugins
     .filter((plugin) => plugin.hooks?.workspacePrepare)

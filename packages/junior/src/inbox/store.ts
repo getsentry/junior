@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   asc,
@@ -451,7 +451,7 @@ function subjectIs(subject: InboxItemSubject): SQL | undefined {
 }
 
 export async function insertInboxItem(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   input: InboxItemContent & {
     addedByTurnId?: string;

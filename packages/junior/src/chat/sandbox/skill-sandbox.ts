@@ -5,7 +5,7 @@ import {
   type Skill,
   type SkillMetadata,
 } from "@/chat/skills";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 const DEFAULT_MAX_SKILL_FILE_CHARS = 20_000;
@@ -99,7 +99,7 @@ export class SkillSandbox {
   }
 
   async loadSkill(
-    app: Pick<AppContext, "catalog">,
+    app: Pick<PluginsContext, "catalog">,
     skillName: string,
   ): Promise<Skill | null> {
     const normalized = normalizeSkillName(skillName);
@@ -156,7 +156,7 @@ export class SkillSandbox {
   }
 
   async listFiles(
-    app: Pick<AppContext, "catalog">,
+    app: Pick<PluginsContext, "catalog">,
     params: {
       skillName?: string;
       directory?: string;
@@ -232,7 +232,7 @@ export class SkillSandbox {
   }
 
   async readFile(
-    app: Pick<AppContext, "catalog">,
+    app: Pick<PluginsContext, "catalog">,
     params: {
       skillName?: string;
       filePath: string;
@@ -270,7 +270,7 @@ export class SkillSandbox {
   }
 
   private async requireSkill(
-    app: Pick<AppContext, "catalog">,
+    app: Pick<PluginsContext, "catalog">,
     skillName?: string,
   ): Promise<Skill> {
     const explicit = skillName?.trim();

@@ -1,10 +1,11 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
 import { canViewAutomationLink, resolveAutomationLink } from "./object-card";
 
 export function automationsRegistration(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
 ): PluginRegistration {
   const filter = getDashboardLinkFilter(app, "/automations/*");
   return {

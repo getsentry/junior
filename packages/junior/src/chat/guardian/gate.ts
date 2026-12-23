@@ -5,7 +5,8 @@ import {
   ToolActionReviewLimitError,
   ToolActionReviewUnavailableError,
 } from "@/chat/guardian/errors";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
@@ -60,7 +61,8 @@ import { logException, logInfo, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export interface ToolActionReviewContext {
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">;
   actor?: Actor | undefined;
   threadId: string;
   threadIds: () => Promise<string[]>;

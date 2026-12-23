@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { ZodTypeAny } from "zod";
 import type * as z from "zod";
 import {
@@ -46,7 +48,7 @@ type ModelCallAttribution =
 type Attributed<TParams> = Omit<TParams, "gatewayApiKey" | "promptName"> &
   ModelCallAttribution;
 
-type ModelApp = Pick<AppContext, "config" | "stores">;
+type ModelApp = Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">;
 
 function gatewayParams<TParams extends ModelCallAttribution>(
   params: TParams,
@@ -56,7 +58,7 @@ function gatewayParams<TParams extends ModelCallAttribution>(
 }
 
 async function recordCost(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   attribution: ModelCallAttribution,
   costUsd: number | undefined,
 ): Promise<void> {
@@ -88,7 +90,7 @@ async function recordCost(
 }
 
 async function withCallPrivacy<T>(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   attribution: ModelCallAttribution,
   call: () => Promise<T>,
 ): Promise<T> {
@@ -105,10 +107,9 @@ async function withCallPrivacy<T>(
 }
 
 export async function completeText(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   params: Attributed<
     Omit<Parameters<typeof gateway.completeText>[0], "stream">
   >,

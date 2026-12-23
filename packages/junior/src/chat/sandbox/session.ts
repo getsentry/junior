@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import {
   logWarn,
@@ -113,16 +115,9 @@ interface SandboxRuntimeOptions {
 }
 
 export function createSandboxRuntime(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
   let activeSandbox: ActiveSandbox | null = null;

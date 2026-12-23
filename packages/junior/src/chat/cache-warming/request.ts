@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BaseContext } from "@/base-context";
 import type {
   Api,
@@ -174,10 +175,9 @@ async function countOutcome(
 }
 
 export async function sendWarmup(
-  app: Pick<
-    AppContext,
-    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   state: ConnectedState,
   params: {
     threadId: string;

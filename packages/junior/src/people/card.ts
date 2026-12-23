@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { threadIsActiveSql } from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
@@ -144,7 +145,7 @@ async function readPersonActivity(
 }
 
 export async function readPersonCard(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   state: StateAdapter,
   email: string,

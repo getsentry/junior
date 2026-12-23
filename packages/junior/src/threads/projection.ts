@@ -1,5 +1,5 @@
 import type { StateAdapter } from "chat";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { isDeepStrictEqual } from "node:util";
 import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
@@ -190,7 +190,7 @@ function storedProjection(events: ThreadEvent[]): StoredProjection {
 }
 
 export async function loadThreadProjection(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadEventProjection> {
   const events = await app.stores.events.loadCurrentHistory(args.threadId);
@@ -198,7 +198,7 @@ export async function loadThreadProjection(
 }
 
 export async function openThreadProjection(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: ScopedThread,
 ): Promise<PiThreadProjection> {
   const events = await app.stores.events.loadCurrentHistory(args.threadId);
@@ -206,7 +206,7 @@ export async function openThreadProjection(
 }
 
 export async function loadTurnProjection(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     committedSeq: number;
@@ -229,7 +229,7 @@ export async function loadTurnProjection(
 }
 
 export async function loadConnectedMcpProviders(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     credentialSubjectId: string;
@@ -382,7 +382,7 @@ async function commitMessagesLocked(
 }
 
 async function appendHostFactOnce(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     data: ThreadEventData & {
@@ -419,7 +419,7 @@ async function appendHostFactOnce(
 }
 
 export async function recordMcpProviderConnected(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     provider: string;
@@ -442,7 +442,7 @@ export async function recordMcpProviderConnected(
 }
 
 export async function recordSkillLoaded(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     skillName: string;
@@ -458,7 +458,7 @@ export async function recordSkillLoaded(
 }
 
 export async function loadThreadSkillNames(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<string[]> {
   const events = await app.stores.events.loadEventsOfType(
@@ -475,7 +475,7 @@ export async function loadThreadSkillNames(
 }
 
 export async function recordAuthorizationRequested(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     kind: AuthorizationKind;
@@ -512,7 +512,7 @@ export async function recordAuthorizationRequested(
 }
 
 export async function recordAuthorizationCompleted(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     kind: AuthorizationKind;
@@ -566,7 +566,7 @@ function authenticationLinkedIdempotencyKey(args: {
 }
 
 export async function recordAuthenticationLinked(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: AuthenticationLinkedArgs,
 ): Promise<void> {
   const content = authenticationLinkedEvent.parse({
@@ -595,7 +595,7 @@ export async function recordAuthenticationLinked(
 }
 
 export async function recordSubscribedReplyRoute(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     costUsd: number;
@@ -628,7 +628,7 @@ export async function recordSubscribedReplyRoute(
 }
 
 export async function recordToolExecutionStarted(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     createdAtMs?: number;
@@ -678,7 +678,7 @@ function attachmentsDeliveredIdempotencyKey(args: {
 }
 
 export async function recordAttachmentsDelivered(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     attachments: Array<{
       bytes: number;
@@ -718,7 +718,7 @@ export async function recordAttachmentsDelivered(
 }
 
 export async function recordGuardianActionReviewed(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     turnId: string;

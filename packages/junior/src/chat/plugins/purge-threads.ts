@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
 export async function purgePluginThreadContent(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "coreRegistrations">,
   db: unknown,
   threadIds: string[],
 ): Promise<void> {

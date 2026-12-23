@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import type { Thread } from "@/threads/store";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { juniorThreads } from "@/db/schema";
 
 export async function getSpaceRoot(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   spaceId: string,
 ): Promise<Thread> {
   const [row] = await app.sql

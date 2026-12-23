@@ -5,7 +5,7 @@ import {
   createAttachmentUpload,
   writeAttachmentUpload,
 } from "@/chat/attachments/uploads";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { throwApiError } from "@/operations/http";
 import type {
@@ -19,7 +19,7 @@ function apiUploadPath(uploadId: string): string {
 }
 
 export async function createAttachmentUploadForViewer(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   body: CreateAttachmentUploadBody,
   storage: AttachmentStorage,

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   asc,
@@ -300,7 +301,8 @@ export async function selectExpiredRoots(
 }
 
 export async function purgeThreadTree(
-  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     rootThreadId: string;
     scrubMetadata?: boolean;

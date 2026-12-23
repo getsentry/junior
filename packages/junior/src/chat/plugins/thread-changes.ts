@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   MAX_CONVERSATION_CHANGES,
   type ThreadChangeBatch,
@@ -9,7 +10,7 @@ import type { ShowInboxItem } from "@/inbox/changes";
 import { closePluginInboxItems } from "@/inbox/plugin";
 
 export function createPluginThreadChanges(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   args: {
     plugin: string;
     show: ShowInboxItem;

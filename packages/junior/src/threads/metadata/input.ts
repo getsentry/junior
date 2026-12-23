@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
@@ -33,7 +34,8 @@ export type ThreadMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadReportEvent[]> {
@@ -58,10 +60,8 @@ async function readReportEventsThrough(
 }
 
 export async function threadMetadataInputFromSql(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadMetadataInput> {

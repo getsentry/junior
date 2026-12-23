@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import { logException } from "@/chat/logging";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
@@ -8,7 +9,8 @@ import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 export async function saveArtifactDrafts(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "coreRegistrations">,
   threadId: string,
   sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,
 ): Promise<void> {

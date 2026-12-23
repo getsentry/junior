@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   RelatedWorkThread,
   UserPromptContext,
@@ -14,7 +16,7 @@ import { relatedThreadsContext } from "./prompt-context";
 import { findRelatedWork } from "./work";
 
 async function isFirstRequest(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   ctx: UserPromptContext,
   threadId: string,
 ): Promise<boolean> {
@@ -39,10 +41,9 @@ async function isFirstRequest(
 }
 
 async function rankRelatedThreads(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   ctx: UserPromptContext,
   threadId: string,
   query: string,
@@ -66,10 +67,9 @@ async function rankRelatedThreads(
 }
 
 export async function findRelatedThreads(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim();

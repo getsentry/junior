@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   eventTriggerText,
@@ -58,7 +58,7 @@ export async function canViewAutomationLink(
 }
 
 export async function resolveAutomationLink(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

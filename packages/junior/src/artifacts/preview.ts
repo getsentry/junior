@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
-import type { AppContext } from "@/app/context-types";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { threadVisibleTo } from "@/threads/membership";
@@ -41,10 +41,8 @@ const DROPPED_RESPONSE_HEADERS = [
   "transfer-encoding",
 ];
 
-type PreviewApp = Pick<
-  AppContext,
-  "config" | "sandboxProvider" | "sql" | "state"
->;
+type PreviewApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  SandboxContext;
 
 type VisiblePreview = {
   checkoutPath: string | null;

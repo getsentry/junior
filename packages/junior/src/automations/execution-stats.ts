@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   and,
@@ -149,7 +150,7 @@ export async function linkAutomationRunThread(
 }
 
 export async function refreshAutomationLastRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   automationId: string,
 ): Promise<void> {

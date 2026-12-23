@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { readThreadAccessFromSql } from "./access";
 import { decodeThreadCursor, encodeThreadCursor } from "./cursor";
@@ -31,10 +31,8 @@ type ThreadEventsBoundary =
   | { turn: string };
 
 export async function readThreadEvents(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   boundary: ThreadEventsBoundary,
   options: {
@@ -160,7 +158,7 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   executor: JuniorSqlDatabase,
   args: {
     threadId: string;

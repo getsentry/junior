@@ -1,4 +1,6 @@
 import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 import type { BaseContext } from "@/base-context";
 import { getFirstRunAtMs } from "@/automations/schedules/cadence";
 import {
@@ -194,10 +196,9 @@ export async function readViewerAutomationEdit(
 }
 
 export async function updateViewerAutomation(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext,
   user: User,
   id: string,
   input: AutomationUpdate,
@@ -217,10 +218,9 @@ export async function updateViewerAutomation(
 }
 
 async function saveViewerEdit(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext,
   user: Viewer,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -326,10 +326,9 @@ async function restorableOutcomes(
 }
 
 export async function activateViewerAutomationVersion(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext,
   user: Viewer,
   id: string,
   input: { version: number; revision: string },
@@ -388,7 +387,8 @@ export async function activateViewerAutomationVersion(
 }
 
 export async function changeViewerAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
@@ -402,7 +402,8 @@ export async function changeViewerAutomationLifecycle(
 }
 
 export async function changeAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -466,7 +467,7 @@ export async function changeAutomationLifecycle(
 }
 
 export async function runAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   if (current.kind !== "scheduled") {
@@ -496,7 +497,7 @@ export async function runAutomationNow(
 }
 
 export async function runViewerAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<AutomationEdit> {
@@ -508,7 +509,8 @@ export async function runViewerAutomationNow(
 }
 
 export async function takeViewerAutomationAlertStep(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
   step: "pause" | "run",
@@ -525,7 +527,7 @@ export async function takeViewerAutomationAlertStep(
 }
 
 export async function deleteViewerTask(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<void> {
@@ -539,7 +541,7 @@ export async function deleteViewerTask(
 }
 
 async function deleteAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
   return await app.sql.db().transaction(async (tx) => {

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { pluginModelCostEventNames } from "@sentry/junior-plugin-api";
 import { runBestEffort } from "@/chat/logging";
 import type { PluginModelCostRecorder } from "@/chat/plugins/model";
@@ -6,7 +6,7 @@ import type { PluginModelCostRecorder } from "@/chat/plugins/model";
 export type PluginModelCostSource = keyof typeof pluginModelCostEventNames;
 
 export function createPluginModelCostRecorder(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     pluginName: string;

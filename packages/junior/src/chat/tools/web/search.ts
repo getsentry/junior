@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -68,7 +69,7 @@ export const webSearchToolDefinition = zodToolDefinition({
 });
 
 export function createWebSearchTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   modelId: string,
   cost: ThreadModelCost,
   override?: WebSearchToolDeps,

@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   type PromptHistoryMessage,
   promptContextSchema,
@@ -110,7 +112,7 @@ export interface PluginMarkdownFormat {
 }
 
 export function applyPluginFormatMarkdown(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   text: string,
   format: PluginMarkdownFormat = {},
 ): string {
@@ -163,10 +165,9 @@ function missingContextNote(
 }
 
 export async function getPluginUserPromptContributions(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     context: Pick<
       ToolRuntimeContext,

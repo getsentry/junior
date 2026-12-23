@@ -10,6 +10,7 @@ import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
@@ -37,7 +38,7 @@ import {
 } from "./push";
 
 async function readTurnReply(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   run: PluginRunContext,
 ): Promise<ThreadMessage | undefined> {
   const history = await app.stores.events.loadMessageHistory(run.threadId);

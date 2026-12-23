@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { actorSchema } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
@@ -58,7 +58,8 @@ function agentUpdateKey(turnId: string): string {
 }
 
 export async function recordAgentUpdate(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {
@@ -166,7 +167,7 @@ async function findTurnWatchIds(
 }
 
 async function turnUpdate(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   engineCtx: Pick<HostEngineContext, "executor">,
   turn: TurnRecord,
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {

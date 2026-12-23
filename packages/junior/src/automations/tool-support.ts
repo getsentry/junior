@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   ownedObjectAnnotationSchema,
@@ -180,10 +180,8 @@ export function compactAutomation(
 }
 
 export function automationToolResult(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { mapBounded } from "@/fan-out";
 import {
   listDescendantAgents,
@@ -18,7 +19,8 @@ export type OwnedWatch = {
 };
 
 export async function listOwnedWatches(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
@@ -36,7 +38,7 @@ export async function listOwnedWatches(
 }
 
 export async function findOwnedWatch(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   input: {
     threadId: string;
     id: string;
@@ -55,7 +57,7 @@ export async function findOwnedWatch(
 }
 
 export async function stopOwnedWatch(
-  app: Pick<AppContext, "config" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<ThreadsContext, "stores">,
   input: {
     threadId: string;
     watch: Watch;

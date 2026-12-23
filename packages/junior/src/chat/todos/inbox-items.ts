@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import { threadAccessFromRows, readThreadAccessRows } from "@/threads/access";
@@ -39,7 +39,7 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
 }
 
 export async function syncTodoInboxItems(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: { threadId: string; nowMs: number },
 ): Promise<string[]> {

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import dns from "node:dns/promises";
 import http from "node:http";
@@ -75,7 +75,8 @@ const HOP_BY_HOP = new Set([
 type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">;
   egressId: string;
   name: string;
   policy: EgressPolicy;
@@ -523,7 +524,8 @@ function hasDomains(policy: EgressPolicy): boolean {
 }
 
 export async function applyEgressPolicy(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {

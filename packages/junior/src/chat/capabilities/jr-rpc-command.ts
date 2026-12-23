@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import parse from "shell-quote/parse.js";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
@@ -149,7 +149,7 @@ async function handleConfigCommand(
 }
 
 async function handlePluginsCommand(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   args: string[],
 ): Promise<ReturnType<typeof commandResult>> {
   const usage = "jr-rpc plugins list";
@@ -181,7 +181,7 @@ async function handlePluginsCommand(
 }
 
 async function runJrRpc(
-  app: Pick<AppContext, "catalog" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "catalog">,
   args: string[],
   deps: JrRpcDeps,
 ): Promise<ReturnType<typeof commandResult>> {
@@ -262,7 +262,7 @@ function toolCommandResult(
 const CHAINED_JR_RPC_PATTERN = /(?:&&|\|\||[;|\n])\s*jr-rpc(?:\s|$)/;
 
 export async function maybeExecuteJrRpcCustomCommand(
-  app: Pick<AppContext, "catalog" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "catalog">,
   command: string,
   deps: JrRpcDeps,
 ): Promise<

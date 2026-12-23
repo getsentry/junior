@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   type ThreadTreeNode,
   readThreadTrees,
@@ -51,7 +52,8 @@ function workOwners(
 }
 
 export async function listThreadWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   threadIds: string[],
   tree?: ReadonlyMap<string, ThreadTreeNode>,
 ): Promise<ThreadWork> {
@@ -129,7 +131,8 @@ export async function listThreadWork(
 }
 
 export async function listUnfinishedWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   threadIds: string[],
 ): Promise<string[]> {
   return (await listThreadWork(app, threadIds)).unfinishedIds;

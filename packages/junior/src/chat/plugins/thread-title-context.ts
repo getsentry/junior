@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { createPluginEgress } from "@/chat/egress/plugin";
@@ -15,7 +16,8 @@ const THREAD_TITLE_SYSTEM_ACTOR = {
 } as const;
 
 export async function getPluginThreadTitleContext(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   args: {
     configuration: Record<string, unknown>;
     text: string;

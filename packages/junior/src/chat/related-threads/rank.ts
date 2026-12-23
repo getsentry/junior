@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { PluginEmbedder, PluginReranker } from "@sentry/junior-plugin-api";
 import { searchThreads, type ThreadSearchResult } from "@/threads/search";
 
@@ -20,10 +21,8 @@ function rerankDocument(result: ThreadSearchResult): string | undefined {
 }
 
 export async function rankRelatedWork(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   input: {
     embedder: PluginEmbedder;
     query: string;

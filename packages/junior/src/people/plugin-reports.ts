@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   pluginOperationalReportFeedSchema,
@@ -7,10 +8,8 @@ import {
 import { findUserByEmail } from "@/chat/plugins/viewer";
 
 export async function readPeoplePluginReports(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     email: string;
     viewer: User;

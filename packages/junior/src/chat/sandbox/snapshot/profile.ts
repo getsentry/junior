@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { Workspace } from "@/workspaces/types";
@@ -89,10 +90,9 @@ function workspaceRecipe(workspace: Workspace) {
 }
 
 export function create(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   runtime: string,
   workspace?: Workspace,
 ): Profile | null {
@@ -143,10 +143,9 @@ export function create(
 }
 
 export function hash(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   runtime: string,
   workspace?: Workspace,
 ): string | undefined {

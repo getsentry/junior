@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { logWarn } from "@/chat/logging";
@@ -16,7 +18,9 @@ import type { ModelCallRequest } from "@/core/turn/advance";
 import type { TurnEndReport } from "@/core/turn/end-report";
 
 export type TurnBackgroundCompactionDeps = {
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">;
+  app: Pick<BaseContext, "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
 };

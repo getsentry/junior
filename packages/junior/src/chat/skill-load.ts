@@ -3,7 +3,7 @@ import {
   renderTag,
   startsWithTag,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   sandboxSkillDir,
   sandboxSkillFile,
@@ -30,7 +30,7 @@ export type LoadSkillResult = {
 };
 
 export async function loadSkillResult(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   availableSkills: SkillMetadata[],
   skillName: string,
 ): Promise<{ result: LoadSkillResult; skill: Skill }> {

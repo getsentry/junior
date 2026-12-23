@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BlockedReport } from "@/chat/blocked-report";
 import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
@@ -8,7 +9,7 @@ import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
 export async function blockRunAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   threadId: string,
   blocked: BlockedReport,
 ): Promise<void> {

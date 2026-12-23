@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { mapBounded } from "@/fan-out";
 import { createHash } from "node:crypto";
 import { storeAttachments } from "@/chat/attachments/store";
@@ -83,7 +83,7 @@ export const sendFilesInputSchema = z.object({
 });
 
 export async function sendFiles(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   { files }: z.output<typeof sendFilesInputSchema>,
   options: { toolCallId?: string | undefined },
   state: ToolState,
@@ -100,7 +100,7 @@ export async function sendFiles(
 }
 
 export async function deliverFiles(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   materializedFiles: SandboxFileUpload[],
   options: { toolCallId?: string | undefined },
   state: ToolState,

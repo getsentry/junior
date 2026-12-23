@@ -1,8 +1,12 @@
 import { discoverSkills, type SkillMetadata } from "@/chat/skills";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 export async function findAutomationSkill(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   name: string,
 ): Promise<SkillMetadata | undefined> {
   return (await discoverSkills(app)).find((skill) => skill.name === name);

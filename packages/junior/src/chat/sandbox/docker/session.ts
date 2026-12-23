@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import path from "node:path";
 import {
@@ -227,7 +227,8 @@ export async function commitSnapshot(
 }
 
 export function adaptSession(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   container: SandboxContainer,
   options?: SandboxSessionOptions,
 ): SandboxSession {

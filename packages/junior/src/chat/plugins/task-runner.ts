@@ -1,4 +1,6 @@
 import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { createPluginCache } from "@/chat/plugins/cache";
@@ -244,7 +246,7 @@ function messageExistedAtRunCompletion(
 }
 
 async function loadThreadContextTranscriptEntries(
-  app: Pick<AppContext, "state" | "stores">,
+  app: Pick<BaseContext, "state"> & Pick<ThreadsContext, "stores">,
   record: CompletedTurn,
   location: Location | undefined,
   visibility: ThreadPrivacy | undefined,
@@ -450,7 +452,7 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 }
 
 function findPluginTask(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "coreRegistrations">,
   message: SessionPluginTaskMessage,
 ) {
   const plugin = getRegistrations(app).find(
@@ -464,10 +466,9 @@ function findPluginTask(
 }
 
 export async function scheduleSessionCompletedPluginTasks(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
@@ -480,7 +481,7 @@ export async function scheduleSessionCompletedPluginTasks(
   await sendSessionTasks(tasks, coreParams, send);
 }
 
-type TaskSchedulingApp = Pick<AppContext, "coreRegistrations" | "plugins">;
+type TaskSchedulingApp = Pick<PluginsContext, "plugins" | "coreRegistrations">;
 
 export async function scheduleTurnStartedPluginTasks(
   app: TaskSchedulingApp,

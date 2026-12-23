@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import type { PluginEgress } from "@sentry/junior-plugin-api";
 import {
@@ -62,7 +63,8 @@ export function userLookupToolDefinition(providers: [string, ...string[]]) {
 }
 
 export function createUserLookupTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   providers: [string, ...string[]],
   egress: PluginEgress,

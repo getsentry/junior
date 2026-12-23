@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { readAgentConfig } from "@/threads/sql/agent-config";
 import { listWatches } from "@/chat/events/store";
 import { hasUnreadInput } from "@/core/turn/inbox";
@@ -9,7 +10,7 @@ import { readChildThreadSender } from "./child-input";
 import { listOpenChildAgents } from "./list";
 
 export async function getChildAgentLabel(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   childThreadId: string,
 ) {
   const [sender, options] = await Promise.all([
@@ -27,7 +28,8 @@ export async function getChildAgentLabel(
 }
 
 export async function childAgentStillWorks(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<boolean> {
   if ((await listOpenChildAgents(app, threadId)).length > 0) {

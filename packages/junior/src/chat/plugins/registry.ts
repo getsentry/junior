@@ -1,4 +1,4 @@
-import type { AppPaths } from "@/app/context-types";
+import type { AppPaths } from "@/base-context";
 import type { BaseContext } from "@/base-context";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   searchAutomationsForViewer,
@@ -34,7 +35,8 @@ export type OmniSearchResults = {
 };
 
 export async function omniSearch(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     sources: readonly OmniSearchSource[];
     text: string;

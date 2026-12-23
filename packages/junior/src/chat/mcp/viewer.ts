@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -79,7 +79,8 @@ function providerContent(
 }
 
 export function createViewerMcp(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   provider: string,
   userId: string,
   signal?: AbortSignal,
@@ -91,7 +92,8 @@ export function createViewerMcp(
 }
 
 async function callViewerTool(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   provider: string,
   userId: string,
   input: Parameters<PluginViewerMcp["callTool"]>[0],

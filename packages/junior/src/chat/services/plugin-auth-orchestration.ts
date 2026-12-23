@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 import { parseSandboxEgressAuthRequiredSignal } from "@/chat/sandbox/egress/schemas";
 
@@ -51,7 +51,7 @@ export function pluginAuthRequiredSignal(
 }
 
 export function pluginAuthTarget(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   signal: PluginAuthRequiredSignal,
 ): { provider: string; scope?: string } | PluginCredentialFailureError {
   const { provider, authorization } = signal;
@@ -76,7 +76,7 @@ export function pluginAuthTarget(
 }
 
 export function unconfiguredOAuthFailure(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   signal: PluginAuthRequiredSignal,
   oauthProvider: string,
 ): PluginCredentialFailureError | undefined {

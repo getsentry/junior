@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import {
   agentsInstructionsUpdatedContentSchema,
   agentsInstructionsUpdatedEvent,
@@ -19,7 +19,7 @@ type AgentsEventContent = {
 };
 
 async function loadAgentsEvent(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<
   | {
@@ -54,7 +54,7 @@ function agentsInstructionsIdempotencyKey(args: {
 }
 
 export async function recordAgentsInstructionsUpdated(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: AgentsInstructionsTransitionArgs,
 ): Promise<void> {
   const previous = await loadAgentsEvent(app, args.threadId);

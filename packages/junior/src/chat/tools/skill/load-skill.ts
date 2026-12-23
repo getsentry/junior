@@ -7,7 +7,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { loadSkillResult } from "@/chat/skill-load";
 import type { Skill, SkillMetadata } from "@/chat/skills";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 
 function skillToolEntries(
   skill: Skill,
@@ -31,7 +31,7 @@ function skillToolEntries(
 
 /** @runBuilt loadSkill */
 export function createLoadSkillTool(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   availableSkills: SkillMetadata[],
   options?: {
     onSkillLoaded?: ((skill: Skill) => void | Promise<void>) | undefined;

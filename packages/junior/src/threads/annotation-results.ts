@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   annotatedObjectSchema,
   type AnnotatedObject,
@@ -38,10 +39,8 @@ function assertSubjectKind(
 }
 
 export async function saveObjectAnnotations(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,
   value: unknown,
@@ -89,10 +88,8 @@ export function assertToolChangesObjects(
 }
 
 export async function annotateToolResult(
-  app: Pick<
-    AppContext,
-    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,
   result: unknown,

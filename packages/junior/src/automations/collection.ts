@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   automationEventCatalog,
@@ -130,7 +130,7 @@ function eventTriggerAvailable(
 }
 
 async function unavailableEventAutomationIds(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ): Promise<string[]> {
   const catalog = automationEventCatalog(buildEventCatalog(app));
@@ -145,7 +145,7 @@ async function unavailableEventAutomationIds(
 }
 
 async function attentionFilters(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ) {
   const unavailableIds = await unavailableEventAutomationIds(app, collection);
@@ -172,7 +172,7 @@ export type AutomationListSelection = {
 };
 
 export async function selectViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
@@ -274,7 +274,7 @@ export async function readAutomationActivityPage(
 }
 
 export async function readAutomationCollection(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
 ) {

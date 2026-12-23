@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { EngineContext } from "@/core/engine-context";
 import { setUnreadInputDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -7,7 +7,7 @@ import { inputSource } from "./input-source";
 import { readsFirstTurnInputs } from "./requester";
 
 export async function refreshEventDestinations(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   { executor }: Pick<EngineContext, "executor">,
   turn: ClaimedTurn,
   inputs: readonly UnreadInput[],

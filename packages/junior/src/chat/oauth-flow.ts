@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { randomBytes } from "node:crypto";
 import {
@@ -79,7 +79,7 @@ export function parseOAuthStatePayload(
 }
 
 export function formatProviderLabel(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): string {
   const displayName = app.catalog.getDisplayName(provider);
@@ -120,7 +120,7 @@ export async function deliverOAuthAuthorization(
 }
 
 export async function startOAuthFlow(
-  app: Pick<AppContext, "catalog" | "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "catalog">,
   provider: string,
   input: OAuthFlowInput,
 ): Promise<

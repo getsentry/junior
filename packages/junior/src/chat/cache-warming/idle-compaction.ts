@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { logWarn } from "@/chat/logging";
 import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
 import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";
@@ -17,10 +19,9 @@ type IdleCompactionOutcome =
   | "failed";
 
 interface IdleCompactionInput {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   modelId: string;
   prefixTokens: number;
@@ -42,7 +43,7 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
 };
 
 export function mayCompactOnIdle(
-  app: Pick<AppContext, "coreRegistrations" | "config">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "coreRegistrations">,
   input: {
     modelId: string;
     prefixTokens: number;

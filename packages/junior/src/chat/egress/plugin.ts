@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { randomUUID } from "node:crypto";
 import type {
   PluginAuthorization,
@@ -71,7 +72,8 @@ function credentialContextForPluginEgress(
 }
 
 export function createPluginEgress(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   deps: PluginEgressDeps,
 ): PluginEgress {
   const credentialContext = deps.credentialContext

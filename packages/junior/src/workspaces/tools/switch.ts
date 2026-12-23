@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import * as z from "zod";
 import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
 import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
@@ -61,16 +63,9 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 });
 
 export function createSwitchWorkspaceTool(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   context: {
     threadId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;

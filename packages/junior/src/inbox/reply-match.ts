@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/questions/request";
@@ -49,7 +50,7 @@ function matchQuestion(item: ReplyMatchItem) {
 }
 
 export async function matchReplyToInboxItems(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     items: ReplyMatchItem[];

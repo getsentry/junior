@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
@@ -19,7 +19,7 @@ import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
 
 async function requireTopLevelAgentAccess(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: {
     senderThreadId: string;
     to: string;
@@ -99,7 +99,7 @@ async function readSenderIdentityId(
 }
 
 export async function topLevelAgentMessageInput(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: TopLevelAgentMessage,
 ): Promise<InboundMessage> {
   const [, senderIdentityId] = await Promise.all([

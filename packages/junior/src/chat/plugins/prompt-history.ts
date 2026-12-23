@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { PromptHistory } from "@sentry/junior-plugin-api";
 import type { ThreadEvent } from "@/threads/history";
 import { eventFromRow } from "@/threads/sql/history";
@@ -10,7 +11,7 @@ import {
 } from "@/core/history/items";
 
 export async function loadPluginPromptHistory(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     pluginName: string;

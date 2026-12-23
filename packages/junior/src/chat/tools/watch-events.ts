@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { agentEventKeys, declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -149,7 +150,7 @@ function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
 }
 
 async function findStarterWatch(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   watcherThreadId: string,
   threadId: string,
 ): Promise<ResultData | undefined> {

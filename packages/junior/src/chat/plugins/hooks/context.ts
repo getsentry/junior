@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type {
   InvocationContext,
   PluginMcp,
@@ -94,7 +95,8 @@ function pluginSpanAttributeSetter(
 }
 
 export function invocationPluginContext(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   plugin: PluginRegistration,
   context: Pick<
     ToolRuntimeContext,

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   exactDestinationKey,
   type Destination,
@@ -119,7 +120,7 @@ export async function recordRunAnswerRows(
 }
 
 export async function recordRunBlock(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   engineCtx: Pick<EngineContext, "executor">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {

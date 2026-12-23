@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import * as z from "zod";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeObject, type ThreadModelCost } from "@/chat/core-model";
@@ -62,7 +63,7 @@ export function renderRerankPrompt(
 }
 
 export async function rerankSearchCandidates(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   args: SearchToolsRerank & {
     query: string;
     candidates: RerankCandidate[];

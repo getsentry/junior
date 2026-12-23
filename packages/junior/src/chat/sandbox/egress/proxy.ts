@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { credentialLogContext } from "@/chat/credentials/context";
 import type { LogContext } from "@/chat/log-context";
 import { logWarn, setSentryUser, withSpan } from "@/chat/logging";
@@ -134,7 +135,7 @@ function continueSandboxEgressTrace<T>(
 }
 
 function credentialRequestInput(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
   request: Request,
 ): { withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder"> } {
@@ -156,7 +157,8 @@ function credentialRequestInput(
 }
 
 export async function executeSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: SandboxEgressRequest,
   deps: SandboxEgressProxyDeps = {},
 ): Promise<Response> {

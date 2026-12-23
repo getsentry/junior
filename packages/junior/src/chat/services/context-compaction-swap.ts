@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { ThreadEvent, HistoryReplacementResult } from "@/threads/history";
@@ -122,7 +124,8 @@ export async function compactWithPreparedSummary(
 }
 
 async function waitForRunningSummary(
-  app: Pick<AppContext, "coreRegistrations" | "stores">,
+  app: Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "coreRegistrations">,
   threadId: string,
   request: LatestBackgroundCompaction,
   waitUntilMs: number,
@@ -235,10 +238,9 @@ async function swapPreparedCompaction(
 }
 
 export async function swapPreparedCompactionOnIdle(args: {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   modelId: string;
   contextWindowTokens: number;
@@ -458,7 +460,7 @@ async function planPreparedSwap(
 }
 
 export async function writeCompactionPlan(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
   plan: CompactionPlan,
 ): Promise<CompactContextResult> {

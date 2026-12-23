@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { DockerApiError, dockerRequest } from "@/chat/sandbox/docker/api";
 import {
@@ -35,7 +35,8 @@ import type {
 import { mapBounded } from "@/fan-out";
 
 async function createSession(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
   const image =
@@ -69,7 +70,8 @@ async function createSession(
 }
 
 async function getSession(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
   const container = await getContainer(
@@ -100,7 +102,8 @@ async function createWorkspaceSnapshotBuilder(
 }
 
 async function getWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   name: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSnapshotBuilder> {
@@ -183,7 +186,8 @@ function selectSnapshotRuntime(runtime: SnapshotRuntime): SnapshotRuntime {
 }
 
 export function createDockerSandboxProvider(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
 ): SandboxProvider {
   return {
     errors: dockerSandboxErrors,

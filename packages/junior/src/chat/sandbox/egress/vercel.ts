@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { logWarn } from "@/chat/logging";
 import { verifyVercelSandboxOidcToken } from "@/chat/sandbox/egress/oidc";
@@ -214,7 +214,8 @@ export function isVercelSandboxEgressRequest(request: Request): boolean {
 }
 
 export async function proxyVercelSandboxEgressRequest(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   request: Request,
   deps: VercelSandboxEgressProxyDeps = {},
 ): Promise<Response> {

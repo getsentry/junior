@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { type InboxItemPayload } from "@/inbox/schema";
 import {
@@ -44,7 +45,8 @@ import {
 import { inboxItemQuestion } from "@/questions/request";
 
 function subjectPayload(
-  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins">,
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
 ): InboxItemPayload["subject"] {
@@ -90,7 +92,7 @@ function subjectPayload(
 }
 
 function eventPhrase(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   namespace: string,
   eventType: string,
 ) {
@@ -98,7 +100,7 @@ function eventPhrase(
 }
 
 function wakePayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   reason: InboxSnoozeWakeReason,
 ): InboxSnoozeWake {
   if (reason.kind === "time") return reason;
@@ -116,7 +118,7 @@ function isSnoozeTimer(trigger: ViewerInboxSnooze["triggers"][number]) {
 }
 
 function viewerSnoozePayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   snooze: ViewerInboxSnooze,
 ): InboxViewerSnooze {
   const events = snooze.triggers
@@ -147,7 +149,8 @@ function viewerSnoozePayload(
 }
 
 function inboxItemPayload(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">,
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -217,10 +220,7 @@ function inboxItemPayload(
 }
 
 export async function inboxItemPayloads(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "coreRegistrations" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & PluginsContext,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,

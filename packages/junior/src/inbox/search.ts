@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
@@ -51,7 +52,7 @@ export type InboxItemSearchMatch = Pick<
 > & { title: string };
 
 export async function searchInboxItemsForUser(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   viewer: User,
   query: TypedQuery,
   limit: number,

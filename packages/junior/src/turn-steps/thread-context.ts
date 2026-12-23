@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
 import { agentModelAcceptsImages } from "@/chat/slack/vision-context";
@@ -19,7 +20,7 @@ const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql" | "stores">;
+    app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">;
   },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
@@ -64,7 +65,7 @@ async function loadThreadContext(
 
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql" | "stores">;
+    app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">;
   },
   botName: string,
 ) {

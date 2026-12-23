@@ -1,6 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, max, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { closeReadReplyNotice } from "@/inbox/reply-notice";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -106,7 +107,7 @@ export async function markThreadRead(
 }
 
 export async function reportThreadRead(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   viewer: User,
   threadId: string,
   body: ThreadReadPosition,

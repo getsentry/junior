@@ -1,5 +1,5 @@
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { ThreadTurnFailureCode } from "./history";
 import {
   threadNoteEvent,
@@ -22,7 +22,7 @@ function failedTurnNote(
 const MAX_THREAD_NOTES_PER_TURN = 20;
 
 export async function addThreadNote(
-  app: { stores: Pick<AppContext["stores"], "events"> },
+  app: { stores: Pick<ThreadsContext["stores"], "events"> },
   input: {
     threadId: string;
     createdAtMs: number;
@@ -55,7 +55,7 @@ export async function addThreadNote(
 }
 
 export async function loadTurnThreadNotes(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   input: {
     threadId: string;
     turnId: string;

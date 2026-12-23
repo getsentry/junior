@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/fan-out";
@@ -78,7 +79,7 @@ export function decide(
 }
 
 export function createAgentGuardian(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   options: {
     completeObject: typeof completeObject;
     destinationFacts?: readonly GuardianDestinationFact[];

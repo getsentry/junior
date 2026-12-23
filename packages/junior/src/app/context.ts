@@ -1,6 +1,7 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext, AppPaths } from "@/app/context-types";
+import type { AppContext } from "@/app/context-types";
+import type { AppPaths } from "@/base-context";
 import { createAttachmentStorage } from "@/chat/attachments/storage";
 import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
@@ -17,7 +18,8 @@ import type { SandboxProviderServices } from "@/chat/sandbox/provider";
 import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import { createAppState } from "@/chat/state/adapter";
 
-export type { AppContext, AppPaths } from "@/app/context-types";
+export type { AppContext } from "@/app/context-types";
+export type { AppPaths } from "@/base-context";
 
 export interface AppContextInput {
   builtSystemPrompts?: BuiltSystemPrompts | undefined;

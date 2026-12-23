@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginUserPageContentSchema,
@@ -21,7 +22,8 @@ function viewerCanSeePage(
 }
 
 export function readPluginUserPageLinks(
-  app: Pick<AppContext, "coreRegistrations" | "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   viewer: User | undefined,
 ): PluginUserPageLink[] {
   return pluginUserPageLinksSchema.parse(
@@ -52,10 +54,8 @@ function actionBelongsToPlugin(href: string, pluginName: string): boolean {
 }
 
 export async function readPluginUserPage(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   input: {
     email: string;
     pageId: string;

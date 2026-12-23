@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { and, eq, gt, inArray, max, or, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
 import { subqueries } from "@/db/subqueries";
@@ -23,7 +23,7 @@ import { closeInboxItem } from "./close";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 export async function upsertReplyNotice(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   input: {
     body: string;

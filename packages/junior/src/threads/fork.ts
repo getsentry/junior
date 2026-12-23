@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { User } from "@sentry/junior-plugin-api";
@@ -25,7 +26,7 @@ const FORK_NOTE =
 export class ThreadForkError extends Error {}
 
 export async function forkThreadAtReply(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   input: {
     sourceThreadId: string;
     messageId: string;

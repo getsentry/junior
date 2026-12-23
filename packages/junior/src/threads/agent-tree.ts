@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { mapBounded } from "@/fan-out";
 import { getChildAgentLabel } from "@/chat/child-agents/store";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
@@ -17,7 +19,9 @@ function childLabel(kind: ThreadKind): string {
 }
 
 export async function readThreadAgentTree(
-  app: Pick<AppContext, "plugins" | "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   thread: { threadId: string; parentThreadId?: string },
   readAccess: ThreadAccessReader,
 ): Promise<ThreadAgentTreeNode[] | undefined> {

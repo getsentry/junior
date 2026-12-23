@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
 import { getUserSearchProviders } from "@/chat/plugins/user-search-hooks";
 
 export function userLookupIdentityProviders(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): [string, ...string[]] {
   const plugins = new Set([
     ...getOAuthAccountProviders(app),

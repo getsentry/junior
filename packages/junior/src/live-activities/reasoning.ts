@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 
 const RECENT_EVENT_LIMIT = 20;
 
@@ -20,7 +20,7 @@ export interface TurnReasoning {
 }
 
 export async function readTurnReasoning(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<TurnReasoning | undefined> {
   const { events } = await app.stores.events.query(threadId, {

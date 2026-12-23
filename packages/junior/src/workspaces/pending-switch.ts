@@ -1,5 +1,6 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import {
   cancelWatch,
@@ -24,15 +25,11 @@ import { getWorkspace } from "./store";
 import type { Workspace } from "./types";
 
 type PendingSwitchApp = Pick<
-  AppContext,
-  | "catalog"
-  | "config"
-  | "plugins"
-  | "queue"
-  | "sandboxProvider"
-  | "sql"
-  | "state"
->;
+  BaseContext,
+  "config" | "sql" | "state" | "queue"
+> &
+  Pick<PluginsContext, "plugins" | "catalog"> &
+  SandboxContext;
 
 const latestRequestKey = (threadId: string) =>
   `junior:workspace_switch_request:v1:${threadId}`;

@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import { throwApiError } from "@/operations/http";
 import { defineOperation, readAnnotations } from "@/operations/operation";
@@ -38,7 +39,8 @@ const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;
 
 async function readMessagesAfter(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   afterSeq: number,
   authors: McpAuthors,

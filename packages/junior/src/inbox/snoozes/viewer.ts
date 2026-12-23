@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
@@ -189,7 +190,7 @@ async function namedResources(
 }
 
 function itemTriggers(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   item: RowItem,
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,
@@ -220,7 +221,7 @@ function itemTriggers(
 }
 
 function itemsWithTriggers(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   items: readonly RowItem[],
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,

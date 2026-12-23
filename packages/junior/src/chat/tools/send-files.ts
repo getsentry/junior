@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { ToolState } from "@/chat/tool-support/types";
 import {
   sendFiles,
@@ -11,7 +11,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /** @runBuilt sendFiles */
 export function createSendFilesTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   state: ToolState,
   materializeFile: MaterializeFile,
   attachments: FileAttachments,

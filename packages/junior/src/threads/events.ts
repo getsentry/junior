@@ -3,7 +3,8 @@ import {
   artifactCommentsSchema,
   type ArtifactComments,
 } from "@/artifacts/comments";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
 import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
@@ -358,7 +359,8 @@ const TURN_COMPLETED_STATES = {
 >;
 
 function reportEventData(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">,
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     canExposePayload: boolean;
     data: ThreadEvent["data"];
@@ -588,7 +590,8 @@ function childKind(
 }
 
 export function projectThreadReportEventPage(args: {
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">;
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   canExposePayload: boolean;
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];

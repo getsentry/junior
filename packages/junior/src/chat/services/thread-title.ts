@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BaseContext } from "@/base-context";
 import { hasThreadMetadata } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
@@ -19,18 +22,11 @@ import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 const TITLE_ATTACHMENT_MAX_BYTES = 2_000;
 
 async function ensureThreadTitle(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    AttachmentsContext &
+    GatewayProvidersContext,
   args: {
     conversation: ThreadState;
     threadId: string;
@@ -68,7 +64,7 @@ function getRunInputMessage(thread: ThreadState): ThreadMessage | undefined {
 }
 
 async function readAttachmentTitleText(
-  app: Pick<AppContext, "attachmentStorage" | "sql">,
+  app: Pick<BaseContext, "sql"> & AttachmentsContext,
   args: { threadId: string; message: ThreadMessage },
 ): Promise<string> {
   const attachment = args.message.meta?.attachments?.find(
@@ -120,17 +116,11 @@ async function resolveTitleConfiguration(
 }
 
 async function ensureThreadTitleOnce(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    AttachmentsContext &
+    GatewayProvidersContext,
   args: {
     conversation: ThreadState;
     threadId: string;
@@ -229,18 +219,11 @@ async function ensureThreadTitleOnce(
 }
 
 export function scheduleThreadTitle(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    AttachmentsContext &
+    GatewayProvidersContext,
   args: {
     conversation: ThreadState;
     threadId: string | undefined;
@@ -258,14 +241,14 @@ export function scheduleThreadTitle(
 }
 
 export async function settleThreadTitleWork(
-  app: Pick<AppContext, "threadTitles">,
+  app: Pick<ThreadsContext, "threadTitles">,
   threadId: string,
 ): Promise<void> {
   await app.threadTitles.get(threadId);
 }
 
 export async function resolveThreadTitle(
-  app: Pick<AppContext, "threadTitles" | "stores">,
+  app: ThreadsContext,
   args: {
     threadId: string;
     threadStore?: Pick<ThreadStore, "get">;

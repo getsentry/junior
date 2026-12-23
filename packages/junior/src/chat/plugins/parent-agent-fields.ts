@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   ParentAgentField,
   PluginRegistration,
@@ -12,7 +13,7 @@ type RegisteredParentAgentField = {
 };
 
 export function parentAgentFields(
-  app: Pick<AppContext, "coreRegistrations" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "coreRegistrations">,
 ): Map<string, RegisteredParentAgentField> {
   return new Map(
     getRegistrations(app).flatMap((plugin) => {
@@ -23,10 +24,8 @@ export function parentAgentFields(
 }
 
 export async function loadParentAgentFields(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     threadId: string;
     parentThreadId: string;

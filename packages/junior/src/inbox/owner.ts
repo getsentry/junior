@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/threads/access";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { pluginSubjectKind } from "@/db/subject";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 import {
@@ -30,7 +30,7 @@ function annotationOwner(kind: string): SQL {
   return sql`(select ${annotations.threadId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.threadId} limit 1)`;
 }
 
-function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
+function pluginOwnerCases(app: Pick<PluginsContext, "plugins">): SQL[] {
   return app.plugins.flatMap((plugin) =>
     (plugin.inboxSubjects ?? []).map((subject) => {
       const kind = pluginSubjectKind(plugin.manifest.name, subject.kind);
@@ -49,7 +49,7 @@ function todoItemOwnerThreadId(): SQL<string> {
 }
 
 function subjectOwnerThreadId(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
     when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.threadId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
@@ -62,7 +62,7 @@ function subjectOwnerThreadId(
 const isAutomationAlert = sql`${item.ownerKind} = 'automation'`;
 
 export function subjectOwnerId(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): SQL<string | null> {
   return sql<
     string | null

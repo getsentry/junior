@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { RuntimeInstructionInput } from "@/chat/agent/instruction-input";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import {
@@ -85,7 +86,7 @@ function renderInboxItemAnswer(
 }
 
 export async function loadInboxItemInput(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   record: InboxItemChangeRecord | undefined,
 ): Promise<RuntimeInstructionInput | undefined> {
   if (record?.kind !== "submitted") return undefined;

@@ -14,7 +14,9 @@ import {
 import { requireEventAutomationTrigger } from "./tool-support";
 import type { EventAutomation } from "./types";
 import type * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 function changesEventAutomationTrigger(
   current: EventAutomation["trigger"],
@@ -33,7 +35,9 @@ function changesEventAutomationTrigger(
 }
 
 export async function editEventAutomation(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   current: EventAutomation,
   input: z.output<typeof eventAutomationEditSchema>,
   isCreator: boolean,

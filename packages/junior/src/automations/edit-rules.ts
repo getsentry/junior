@@ -6,7 +6,9 @@ import type { EventAutomation } from "@/automations/events/types";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { findAutomationSkill } from "./skill";
 import type { AutomationTask } from "@/db/automation-task";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 export class AutomationEditError extends ToolInputError {
   readonly field: string | undefined;
@@ -38,7 +40,9 @@ export function changesAutomationTask(
 }
 
 export async function requireAutomationSkill(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   task: AutomationTask,
   current: AutomationTask | undefined,
 ): Promise<void> {
@@ -52,7 +56,9 @@ export async function requireAutomationSkill(
 }
 
 export async function editAutomationFields(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   current: EventAutomation | ScheduledAutomation,
   input: AutomationEditFields,
   isCreator: boolean,

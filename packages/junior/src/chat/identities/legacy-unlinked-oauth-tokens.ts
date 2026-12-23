@@ -2,7 +2,7 @@
  * TODO(dcramer): Delete this one-time migration of unlinked OAuth tokens
  * after it completes everywhere.
  */
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -104,7 +104,8 @@ async function expireUserTokens(
 }
 
 export async function runLegacyUnlinkedOAuthTokenExpiry(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
 ): Promise<void> {
   const { state } = app;
   if (await state.get(DONE_KEY)) return;

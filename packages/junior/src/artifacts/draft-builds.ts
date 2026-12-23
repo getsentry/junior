@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, type SetSpanAttributes, withSpan } from "@/chat/logging";
@@ -29,7 +30,8 @@ const packageScriptsSchema = z.object({
   scripts: z.record(z.string(), z.unknown()).optional(),
 });
 
-type DraftBuildApp = Pick<AppContext, "coreRegistrations" | "config" | "sql">;
+type DraftBuildApp = Pick<BaseContext, "config" | "sql"> &
+  Pick<PluginsContext, "coreRegistrations">;
 type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 

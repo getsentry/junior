@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import {
   Agent,
   type AgentMessage,
@@ -109,7 +111,7 @@ function mayRequest(
 }
 
 export async function loadLatestBackgroundCompaction(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
 ) {
   const store = app.stores.events;
@@ -136,7 +138,9 @@ function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
 }
 
 export async function requestBackgroundCompaction(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   args: {
     threadId: string;
     threadPrivacy: ThreadPrivacy | undefined;
@@ -171,7 +175,9 @@ export async function requestBackgroundCompaction(
 }
 
 async function requestAboveMark(
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   args: {
     threadId: string;
     threadPrivacy: ThreadPrivacy | undefined;
@@ -271,10 +277,9 @@ function failureLabel(error: unknown, signal: AbortSignal): string {
 type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 
 export async function processBackgroundCompaction(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
@@ -300,10 +305,9 @@ export async function processBackgroundCompaction(
 }
 
 async function prepareSummary(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<JobOutcome> {

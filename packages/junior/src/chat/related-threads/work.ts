@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   PluginEmbedder,
   PluginReranker,
@@ -17,10 +19,9 @@ import { rankRelatedWork, type RelatedWorkRanking } from "./rank";
 
 const MAX_SUMMARY_CHARS = 300;
 
-type RelatedWorkApp = Pick<
-  AppContext,
-  "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
->;
+type RelatedWorkApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins" | "coreRegistrations">;
 
 interface RelatedCodeChange {
   threadIds: string[];

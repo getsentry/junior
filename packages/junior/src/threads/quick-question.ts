@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
 import { throwApiError } from "@/operations/http";
@@ -16,7 +17,7 @@ function quickQuestionInstructions(quote: string): string {
 }
 
 export async function startQuickQuestion(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   viewer: User,
   sourceThreadId: string,
   body: StartQuickQuestionBody,

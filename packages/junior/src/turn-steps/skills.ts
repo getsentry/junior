@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 import {
   discoverRunSkills,
   loadableSkills,
@@ -44,10 +47,10 @@ function invokedSkillNames(
 }
 
 export async function findTurnSkills(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "skillDiscovery" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   turn: Pick<ClaimedTurn, "threadId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
@@ -73,10 +76,10 @@ export async function findTurnSkills(
 }
 
 export async function loadInvokedSkills(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "skillDiscovery" | "sql" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   turn: Pick<ClaimedTurn, "threadId">,
   inputs: readonly UnreadInput[],
 ): Promise<Map<string, string[]>> {

@@ -1,5 +1,7 @@
 import type { BotNames } from "@/chat/bot-name";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { TurnStepsContext } from "@/turn-steps/context";
 import type { Platform } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import {
@@ -14,10 +16,9 @@ import {
 } from "@/chat/system-prompt-table";
 
 export async function buildDeploymentSystemPrompt(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "builtSystemPrompts" | "paths" | "plugins"
-  >,
+  app: Pick<BaseContext, "paths"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   platform: Platform,
   mode: PromptMode,
   bot: BotNames,
@@ -40,7 +41,8 @@ export async function buildDeploymentSystemPrompt(
 }
 
 export function readDeploymentPersonality(
-  app: Pick<AppContext, "builtSystemPrompts" | "paths">,
+  app: Pick<BaseContext, "paths"> &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
 ): string {
   const built = app.builtSystemPrompts;
   return built ? built.personality : readPersonality(app.paths.home);

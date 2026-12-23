@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
@@ -16,7 +17,8 @@ import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadQuestions(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   questionIds: readonly string[],
   viewer: User | undefined,

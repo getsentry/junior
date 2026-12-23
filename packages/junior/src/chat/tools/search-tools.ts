@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
@@ -123,7 +124,7 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
 
 /** @runBuilt searchTools */
 export function createSearchToolsTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
   rerank: SearchToolsRerank,
 ) {

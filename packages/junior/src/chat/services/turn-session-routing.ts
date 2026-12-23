@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { Destination, SlackDestination } from "@sentry/junior-plugin-api";
 import type { Thread, ThreadStore } from "@/threads/store";
 import type { Location } from "@/threads/location";
@@ -64,7 +64,7 @@ function slackSourceForDestination(args: {
 }
 
 export async function resolveThreadRouting(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     threadStore?: ThreadStore | undefined;
@@ -107,7 +107,7 @@ export async function resolveThreadRouting(
 }
 
 export async function resolveTurnSessionRouting(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     threadStore?: ThreadStore | undefined;

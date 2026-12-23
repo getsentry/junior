@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
   credentialAccount,
@@ -408,7 +408,8 @@ async function forwardWithoutCredential(input: {
 }
 
 export async function executeCredentialedEgressRequest(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: {
     activeEgressId: string;
     credentialContext: SandboxEgressCredentialContext;

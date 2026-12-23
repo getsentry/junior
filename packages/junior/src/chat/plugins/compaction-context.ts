@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { promptMessageSchema } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
@@ -7,10 +8,8 @@ import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import { renderPluginContextSection } from "@/chat/prompt";
 
 export async function appendPluginCompactionContext(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   summaryText: string,
   threadId: string,
 ): Promise<string> {

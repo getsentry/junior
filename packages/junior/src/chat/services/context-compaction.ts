@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   escapeTagTextAndQuotes,
   findTag,
@@ -71,10 +73,9 @@ import {
 const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 
 export interface ActiveContextCompactionArgs {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   appendedLater?: PiMessage[] | undefined;
   threadId: string;
   modelId: string;
@@ -479,7 +480,8 @@ export function renderCompactionSummary(summary: string): string {
 }
 
 async function loadLastInstruction(
-  app: Pick<AppContext, "coreRegistrations" | "stores">,
+  app: Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "coreRegistrations">,
   threadId: string,
 ) {
   const event = await app.stores.events.loadLatestInstruction(threadId);

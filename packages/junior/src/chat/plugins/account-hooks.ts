@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   pluginProviderAccountSchema,
   type PluginProviderAccount,
@@ -6,7 +7,8 @@ import {
 import { basePluginContext } from "@/chat/plugins/hook-context";
 
 export async function findPluginAccount(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   provider: string,
   handle: string,
 ): Promise<PluginProviderAccount | undefined> {

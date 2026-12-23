@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { completeText, ThreadModelCost } from "@/chat/core-model";
 import { logWarn } from "@/chat/logging";
 
@@ -53,10 +55,9 @@ export function fallbackShortTitle(
 }
 
 export async function generateShortTitle(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   args: {
     completeText: typeof completeText;
     context?: string[] | undefined;
@@ -115,10 +116,9 @@ export async function generateShortTitle(
 }
 
 export async function resolveTaskTitle(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   args: {
     completeText: typeof completeText;
     cost: ThreadModelCost;

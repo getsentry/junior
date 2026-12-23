@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { TurnStepsContext } from "@/turn-steps/context";
 import type { BaseContext } from "@/base-context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
@@ -200,18 +203,10 @@ async function recordGap(
 }
 
 async function startIdlePeriod(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   state: ConnectedState,
   threadId: string,
   request: ModelRequest,
@@ -350,19 +345,10 @@ async function recordSavings(
 }
 
 export async function recordModelCall(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   threadId: string,
   turn: CacheWarmingTurn,
   definitionsSource: ToolDefinitionsSource,
@@ -457,17 +443,10 @@ export interface CacheWarmingTurn {
 }
 
 export async function runCacheWarmup(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    GatewayProvidersContext,
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { threadId } = message;

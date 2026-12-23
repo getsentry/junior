@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
@@ -329,7 +329,7 @@ function scheduledAutomationListItem(
 }
 
 function eventAutomationListItem(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   task: StoredEventAutomation,
   ownedByViewer: boolean,
   destination: DestinationDetails,
@@ -377,7 +377,7 @@ function eventAutomationListItem(
 }
 
 function automationListItem(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   candidate: TaskCandidate,
   destinations: Map<string, DestinationDetails>,
   creators: Map<string, CreatorProfile>,
@@ -476,7 +476,7 @@ export async function resolveViewerTaskCandidate(
 }
 
 export async function readViewerAutomationSummary(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
 ): Promise<AutomationSummary | undefined> {
@@ -486,7 +486,7 @@ export async function readViewerAutomationSummary(
 }
 
 async function automationSummaryForCandidate(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   candidate: TaskCandidate,
 ): Promise<AutomationSummary> {
   const [destinations, creators, stats] = await Promise.all([
@@ -561,18 +561,18 @@ type ViewerAutomationPage<List> = Omit<List, "nextCursor"> & {
 };
 
 export function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input?: AutomationListQuery,
 ): Promise<ViewerAutomationPage<AutomationList>>;
 export function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
   after: AutomationActivityPosition | undefined,
 ): Promise<ViewerAutomationPage<AutomationListPage>>;
 export async function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   // oxlint-disable-next-line junior/no-response-schema-parse -- Query input: an empty query takes the schema defaults.
   input: AutomationListQuery = automationListQuerySchema.parse({}),
@@ -617,7 +617,7 @@ export async function readViewerAutomations(
 }
 
 async function readAutomationListItems(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   ids: string[],
 ): Promise<AutomationListItem[]> {
@@ -815,7 +815,7 @@ export async function readViewerAutomationExecutions(
 }
 
 export async function readViewerAutomationVersions(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<AutomationVersionList> {

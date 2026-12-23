@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   createUserTokenStore,
   issueProviderCredentialLease,
@@ -70,7 +71,7 @@ export class SandboxEgressCredentialError extends Error {
 }
 
 export function isWorkloadIdentityProvider(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): boolean {
   return (
@@ -80,7 +81,7 @@ export function isWorkloadIdentityProvider(
 }
 
 function withStaticApiHeaders(
-  app: Pick<AppContext, "catalog" | "config">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "catalog">,
   lease: SandboxEgressCredentialLease,
 ): SandboxEgressCredentialLease {
   const manifest = app.catalog.getDefinition(lease.provider)?.manifest;
@@ -97,7 +98,7 @@ function withStaticApiHeaders(
 }
 
 function defaultGrantForProvider(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "catalog">,
   input: {
     method: string;
     provider: string;
@@ -121,7 +122,7 @@ function defaultGrantForProvider(
 }
 
 function hasGenericCredentials(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): boolean {
   const manifest = app.catalog.getDefinition(provider)?.manifest;
@@ -129,7 +130,7 @@ function hasGenericCredentials(
 }
 
 function oauthAuthorizationForProvider(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
 ): PluginAuthorization | undefined {
   const oauth = app.catalog.getOAuthConfig(provider);
@@ -151,7 +152,7 @@ function credentialSubjectFromContext(
 }
 
 function assertLeaseTransformsOwnedByProvider(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   provider: string,
   lease: Pick<SandboxEgressCredentialLease, "headerTransforms">,
 ): void {
@@ -167,7 +168,8 @@ function assertLeaseTransformsOwnedByProvider(
 }
 
 export async function selectSandboxEgressGrant(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: {
     bodyText?: string | undefined;
     threadId?: string;
@@ -222,7 +224,7 @@ export async function selectSandboxEgressGrant(
 }
 
 export function authorizationForSandboxEgressGrant(
-  app: Pick<AppContext, "catalog" | "plugins">,
+  app: Pick<PluginsContext, "plugins" | "catalog">,
   provider: string,
   selection: SandboxEgressGrantSelection,
 ): PluginAuthorization | undefined {
@@ -232,7 +234,8 @@ export function authorizationForSandboxEgressGrant(
 }
 
 export async function sandboxEgressCredentialLease(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   provider: string,
   selection: SandboxEgressGrantSelection,
   context: SandboxEgressCredentialContext,

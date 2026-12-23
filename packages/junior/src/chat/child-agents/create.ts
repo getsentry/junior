@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
@@ -62,7 +63,8 @@ function assertChildAgentCapacity(
 }
 
 async function createChildAgentThread(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   input: SpawnInput,
   childThreadId: string,
   nowMs: number,
@@ -111,7 +113,8 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
 };
 
 async function giveChildAgentWork<T>(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
     Pick<SubagentStart, "agentName" | "reasoningLevel" | "title">,
   options: ChildAgentWorkOptions,
@@ -183,7 +186,7 @@ async function isStoppedInTurn(
 }
 
 async function assertSameSpawn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   input: SpawnInput,
   child: { threadId: string; kind: string },
 ): Promise<void> {
