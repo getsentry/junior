@@ -36,6 +36,7 @@ export type McpSignInPause = {
 export type CoreMcpTurn = CoreTurnLink & {
   reusableLink(
     provider: string,
+    scope: string | undefined,
   ): Promise<{ authSessionId: string; expiresAtMs: number } | undefined>;
 };
 
@@ -138,7 +139,12 @@ export function createMcpAuthOrchestration(
       await deleteMcpAuthSession(app, authSessionId);
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
-    const link = await coreTurn.reusableLink(provider);
+    const authSession = await getMcpAuthSession(app, authSessionId);
+    const scope =
+      URL.parse(authSession?.authorizationUrl ?? "")?.searchParams.get(
+        "scope",
+      ) ?? undefined;
+    const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))
         ? link
@@ -152,7 +158,6 @@ export function createMcpAuthOrchestration(
     if (reused) {
       await deleteMcpAuthSession(app, authSessionId);
     } else {
-      const authSession = await getMcpAuthSession(app, authSessionId);
       if (!authSession?.authorizationUrl) {
         throw new Error(
           `Missing MCP authorization URL for plugin "${provider}"`,
@@ -195,6 +200,7 @@ export function createMcpAuthOrchestration(
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
+        ...(scope ? { scope } : undefined),
         expiresAtMs: linkExpiresAtMs,
         authSessionId: activeAuthSessionId,
       },
