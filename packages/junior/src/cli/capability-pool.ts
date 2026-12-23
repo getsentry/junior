@@ -2,24 +2,30 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { discoverSkills, type SkillMetadata } from "@/chat/skills";
-import { effectiveToolExposure, planToolExposure } from "@/chat/tool-exposure";
+import {
+  effectiveToolExposure,
+  planToolExposure,
+  type PlannedToolExposure,
+} from "@/chat/tool-exposure";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
 import { createTools } from "@/app/tool-support/create-tools";
 import { createToolState } from "@/chat/tool-support/tool-state";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { turnBehavior } from "@/threads/kind-behavior";
 
-type CapabilityKind = "skill" | "tool" | "mcp";
+export type CapabilityKind = "skill" | "tool" | "mcp";
 
 export interface CapabilityEntry {
   id: string;
   key: string;
+  kind: CapabilityKind;
   definition: AnyToolDefinition;
 }
 
 export interface CapabilityPool {
   entries: CapabilityEntry[];
   skills: SkillMetadata[];
+  toolPlan: PlannedToolExposure;
 }
 
 const POOL_THREAD_ID = "local:capability-pool";
@@ -40,7 +46,7 @@ const unusedWorkspace: SandboxWorkspace = {
   },
 };
 
-function poolEntry(
+export function capabilityEntry(
   kind: CapabilityKind,
   name: string,
   definition: AnyToolDefinition,
@@ -48,6 +54,7 @@ function poolEntry(
   return {
     id: `${kind}:${name}`,
     key: kind === "mcp" ? `mcp__${name}` : name,
+    kind,
     definition,
   };
 }
@@ -57,7 +64,7 @@ function describedEntry(
   name: string,
   description: string,
 ): CapabilityEntry {
-  return poolEntry(kind, name, {
+  return capabilityEntry(kind, name, {
     description,
     exposure: "deferred",
     identity: { id: name, name, plugin: kind },
@@ -105,7 +112,7 @@ export async function buildCapabilityPool(
         describedEntry("skill", skill.name, skill.description),
       ),
       ...deferredTools.map(([name, definition]) =>
-        poolEntry("tool", name, definition),
+        capabilityEntry("tool", name, definition),
       ),
       ...app.catalog
         .getMcpProviders()
@@ -114,6 +121,7 @@ export async function buildCapabilityPool(
         ),
     ],
     skills,
+    toolPlan: plan,
   };
 }
 
