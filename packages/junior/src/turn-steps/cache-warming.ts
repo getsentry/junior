@@ -5,6 +5,7 @@ import {
   type CacheWarmingRecorder,
 } from "@/chat/cache-warming/recorder";
 import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
+import type { ListToolDefinitions } from "@/chat/tool-support/types";
 import { mapBounded } from "@/fan-out";
 import { isPersonSource } from "@/threads/kind-behavior";
 import type { EngineContext } from "@/core/engine-context";
@@ -30,12 +31,14 @@ export type TurnCacheWarming = {
 export function cacheWarmingWake(
   deps: Pick<EngineContext, "executor"> & { app: AppContext },
   clientWith: ModelClientFactory,
+  listToolDefinitions: ListToolDefinitions,
 ) {
   const recorders = new Map<string, CacheWarmingRecorder>();
   return {
     turn: async (turn: ClaimedTurn): Promise<TurnCacheWarming> => {
       const recorder =
-        recorders.get(turn.turnId) ?? (await startRecorder(deps, turn));
+        recorders.get(turn.turnId) ??
+        (await startRecorder(deps, turn, listToolDefinitions));
       recorders.set(turn.turnId, recorder);
       const client = clientWith(recorder.wrap);
       let answered = false;
@@ -87,6 +90,7 @@ export function cacheWarmingWake(
 async function startRecorder(
   deps: Pick<EngineContext, "executor"> & { app: AppContext },
   turn: ClaimedTurn,
+  listToolDefinitions: ListToolDefinitions,
 ): Promise<CacheWarmingRecorder> {
   const source = await findTurnRequesterSource(deps, turn);
   const { location, behavior } = await readTurnThread(deps, turn, {
@@ -101,6 +105,7 @@ async function startRecorder(
     },
     {
       platform: turnPromptPlatform(location, behavior.promptMode),
+      list: listToolDefinitions,
     },
   );
 }

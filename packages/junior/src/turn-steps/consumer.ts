@@ -11,6 +11,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { omitShownHtmlPages } from "@/chat/html-pages/model-context";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
+import type { ListToolDefinitions } from "@/chat/tool-support/types";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
   showStepStatus,
@@ -89,6 +90,7 @@ export async function turnWakeConsumer(
     client,
     bot,
     tools,
+    listToolDefinitions,
     attachmentStorage,
     delivery,
     sendPluginTask,
@@ -97,6 +99,7 @@ export async function turnWakeConsumer(
     client: ModelClientFactory;
     bot: BotConfig;
     tools: TurnToolsBuilder;
+    listToolDefinitions: ListToolDefinitions;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
     sendPluginTask?: SendPluginTask | undefined;
@@ -136,6 +139,7 @@ export async function turnWakeConsumer(
     const cacheWarming = cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
+      listToolDefinitions,
     );
     const sandboxes = createWakeSandboxes();
     const advance = advanceThread(

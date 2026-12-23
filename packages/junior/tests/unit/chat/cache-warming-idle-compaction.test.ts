@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -48,7 +49,10 @@ const unstorableContext: Context = {
     },
   ],
 };
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = {
+  platform: "local",
+  list: staticToolDefinitions,
+} as const;
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 const longSummary = () =>

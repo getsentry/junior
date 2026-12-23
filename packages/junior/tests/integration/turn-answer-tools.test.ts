@@ -1,3 +1,4 @@
+import { createTools } from "@/app/tool-support/create-tools";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -177,6 +178,7 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
           deliverSlackSignIn,
@@ -215,6 +217,7 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
           deliverSlackSignIn,

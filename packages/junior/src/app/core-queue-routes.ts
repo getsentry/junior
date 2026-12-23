@@ -1,5 +1,7 @@
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
@@ -72,10 +74,12 @@ export function mountCoreQueueRoutes(
         attachmentStorage,
         delivery,
         sendPluginTask: args.sendPluginTask,
+        listToolDefinitions: staticToolDefinitions,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
+            createTools,
             attachmentStorage,
             sandboxTracePropagation: args.sandboxTracePropagation,
             deliverSlackSignIn,

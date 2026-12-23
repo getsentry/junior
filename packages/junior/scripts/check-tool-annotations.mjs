@@ -174,7 +174,7 @@ async function sourceFiles(directory) {
 const DEFINITION_FIELDS = new Set(["description", "inputSchema"]);
 const INLINE_DEFINITION_CONSTRUCTORS = new Set(["zodTool"]);
 const EXPOSURE_BUILT_TOOL_NAMES = ["codemode", "searchTools"];
-const REGISTRY_PATH = "packages/junior/src/chat/tool-support/registry.ts";
+const REGISTRY_PATH = "packages/junior/src/app/tool-support/registry.ts";
 
 export function runBuiltToolNames(registrySource) {
   const sourceFile = ts.createSourceFile(

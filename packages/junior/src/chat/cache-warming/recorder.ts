@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
-import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
+import type { ToolDefinitionsSource } from "./definitions";
 import { CACHE_RETENTION, type ModelRequest } from "./request";
 import { createToolWaitWarmer } from "./tool-wait";
 import {
@@ -38,7 +38,7 @@ export function createCacheWarmingRecorder(
   >,
   threadId: string,
   turn: CacheWarmingTurn,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
 ): CacheWarmingRecorder {
   let lastRequest: ModelRequest | undefined;
   let lastCall:
@@ -98,7 +98,7 @@ export function createCacheWarmingRecorder(
           app,
           threadId,
           turn,
-          definitionsKey,
+          definitionsSource,
           request,
           message,
           message.stopReason === "stop" ? "reply" : undefined,
@@ -129,7 +129,7 @@ export function createCacheWarmingRecorder(
           app,
           threadId,
           turn,
-          definitionsKey,
+          definitionsSource,
           lastCall.request,
           lastCall.message,
           answerToolEnding,

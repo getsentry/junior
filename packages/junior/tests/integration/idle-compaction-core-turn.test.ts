@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
@@ -119,7 +120,7 @@ async function endIdleTurn(threadId: string) {
         personInput: true,
       }).idleNeedsPendingWork,
     },
-    { platform: "local" },
+    { platform: "local", list: staticToolDefinitions },
   );
   const context = {
     systemPrompt: "Answer the person.",

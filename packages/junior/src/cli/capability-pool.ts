@@ -4,7 +4,8 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { discoverSkills, type SkillMetadata } from "@/chat/skills";
 import { effectiveToolExposure, planToolExposure } from "@/chat/tool-exposure";
 import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { turnBehavior } from "@/threads/kind-behavior";
 

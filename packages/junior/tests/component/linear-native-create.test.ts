@@ -14,7 +14,7 @@ import { mswServer } from "../msw/server";
 import * as z from "zod";
 import { createTestAppContext } from "../fixtures/app-context";
 import { useDatabase } from "../fixtures/sql";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 
 useDatabase();

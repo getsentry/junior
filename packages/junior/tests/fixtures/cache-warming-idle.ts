@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { type AppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -45,7 +46,10 @@ export const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-export const definitionsKey = { platform: "local" } as const;
+export const definitionsKey = {
+  platform: "local" as const,
+  list: staticToolDefinitions,
+};
 
 export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   const kind =
