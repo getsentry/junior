@@ -47,6 +47,7 @@ import Testing
     #expect(replyNotice.canAct && !replyNotice.needsViewer)
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.needsViewer)
+    #expect(Set(items.items.map(InboxFilter.askType)) == [.prs, .decisions, .todos, .other])
     for item in items.items {
       _ = try await client.call(.getInboxItem, ["id": .string(item.id.rawValue)], as: InboxItem.self)
       for threadId in item.threadIds {
