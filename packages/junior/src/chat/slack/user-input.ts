@@ -10,7 +10,7 @@ import {
   USER_INPUT_NOTE,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 
 const FIELD_BLOCK_ID_PREFIX = "field:";
 const OTHER_BLOCK_ID = "other";

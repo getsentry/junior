@@ -32,11 +32,11 @@ const IOS_MESSAGE = {
   marker: "struct MessageRow",
 };
 const MCP_TEXT = {
-  file: "packages/junior/src/api/mcp/thread.ts",
+  file: "packages/junior/src/threads/operations/mcp-thread.ts",
   marker: 'const text = data.text ?? "";',
 };
 const MCP_MESSAGES = {
-  file: "packages/junior/src/api/mcp/thread.ts",
+  file: "packages/junior/src/threads/operations/mcp-thread.ts",
   marker: "export function mcpMessages(",
 };
 const ACP_TEXT = {

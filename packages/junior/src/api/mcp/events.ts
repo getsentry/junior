@@ -21,7 +21,7 @@ import {
   mcpToolMessages,
   mcpToolMessageSchema,
   withMcpReactions,
-} from "./thread";
+} from "@/threads/operations/mcp-thread";
 import {
   eventLimit,
   POLL_ONLY,

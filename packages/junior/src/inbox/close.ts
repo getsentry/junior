@@ -10,7 +10,7 @@ import {
 import { inboxItemOwnerThreadId } from "./owner";
 import type { InboxItem, InboxItemAssignee } from "./store";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
-import type { UserInputAnswer } from "./user-input-request";
+import type { UserInputAnswer } from "@/questions/user-input-request";
 
 export interface InboxItemClose {
   action?: string;

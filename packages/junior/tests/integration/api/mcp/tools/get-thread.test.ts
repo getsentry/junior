@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { McpMessage } from "@/api/mcp/thread";
+import type { McpMessage } from "@/threads/operations/mcp-thread";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { setThreadStatus } from "@/threads/sql/stored-status";

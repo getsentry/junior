@@ -1,3 +1,4 @@
+import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
@@ -10,7 +11,6 @@ import { notificationPreview } from "@/chat/notifications/preview";
 import type { PushOutcome } from "@/chat/notifications/push";
 import { logInfo, runBestEffort } from "@/chat/logging";
 import { ownerThreadId, type InboxItem } from "@/inbox/store";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import { hasOpenQuestion } from "@/inbox/waiting";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import type { StoredThreadStatus } from "@/threads/store";
@@ -257,7 +257,7 @@ export async function endDismissedQuestionLiveActivities(
     !app.apns ||
     !threadId ||
     item.status !== "dismissed" ||
-    item.subject.kind !== INBOX_SUBJECT_KINDS.question
+    item.subject.kind !== QUESTION_SUBJECT_KIND
   ) {
     return;
   }

@@ -30,7 +30,7 @@ import {
   questionChangeKind,
   type McpQuestion,
   type McpQuestions,
-} from "./questions";
+} from "@/threads/operations/mcp-questions";
 
 export const mcpThreadSchema = z
   .object({

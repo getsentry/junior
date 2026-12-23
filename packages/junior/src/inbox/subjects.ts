@@ -3,27 +3,15 @@ import type {
   PluginInboxSubjectKind,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-
-export interface InboxItemSubject {
-  id: string;
-  kind: string;
-}
+import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
+import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 
 export const INBOX_SUBJECT_KINDS = {
   automation: "automation",
-  question: "question",
+  question: QUESTION_SUBJECT_KIND,
   reply: "reply",
   todo: "todo",
 } as const;
-
-export function pluginSubjectKind(plugin: string, kind: string): string {
-  return `${plugin}:${kind}`;
-}
-
-export function subjectKindPlugin(kind: string): string | undefined {
-  const split = kind.indexOf(":");
-  return split > 0 ? kind.slice(0, split) : undefined;
-}
 
 export interface InboxItemLinkSource {
   subject: InboxItemSubject;

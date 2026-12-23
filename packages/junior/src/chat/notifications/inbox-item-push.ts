@@ -15,9 +15,9 @@ import {
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
 } from "@/inbox/deliveries";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
-import { buttonUserInputField } from "@/inbox/user-input-request";
+import { buttonUserInputField } from "@/questions/user-input-request";
 import { cutInboxItemTitle } from "@/inbox/tool-support";
 import {
   getInboxItem,

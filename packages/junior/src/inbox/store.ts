@@ -41,7 +41,7 @@ import {
   juniorQuestions,
   juniorTodos,
 } from "@/db/schema";
-import type { UserInputAnswer } from "@/inbox/user-input-request";
+import type { UserInputAnswer } from "@/questions/user-input-request";
 import {
   inboxItemAddedByAnyAutomation,
   inboxItemAddedByAutomation,
@@ -63,16 +63,20 @@ import { prefixMatch } from "@/search/text-match";
 import { parseTypedQuery } from "@/search/typed-query";
 import { readInboxItemHeads } from "./subject-heads";
 import { closeItemQuestions } from "./question-close";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
 import {
   inboxItemBody,
   inboxItemTitle,
   itemQuestion,
 } from "./question-content";
 import type { InboxItemFilters } from "./search-filters";
-import { INBOX_SUBJECT_KINDS, type InboxItemSubject } from "./subjects";
+import { type InboxItemSubject } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "./subjects";
 
-export type { InboxItemSubject } from "./subjects";
+export type { InboxItemSubject } from "@/db/subject";
 
 type InboxItemKind = "notice" | "action";
 

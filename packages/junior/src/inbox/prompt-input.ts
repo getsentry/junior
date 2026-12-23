@@ -6,11 +6,11 @@ import {
   normalizeUserInputAnswer,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import type { InboxItemChangeRecord } from "./change-record";
 import { personName } from "./messages";
 import { getInboxItem, type InboxItem } from "./store";
-import { askToolCallId, inboxItemQuestion } from "@/inbox/request";
+import { askToolCallId, inboxItemQuestion } from "@/questions/request";
 
 const QUESTION_MAX_LENGTH = 512;
 

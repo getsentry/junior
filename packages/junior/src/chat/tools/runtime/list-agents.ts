@@ -29,7 +29,7 @@ import {
   CHILD_AGENT_KINDS,
   type ChildAgent,
 } from "@/chat/child-agents/types";
-import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
+import { CHILD_AGENT_RESULTS } from "@/threads/schema/child-agents";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 
 const TASK_MAX_LENGTH = 1_000;

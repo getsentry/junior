@@ -4,7 +4,7 @@ import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
 import type { StoredThreadStatus } from "@/threads/store";
-import { CHILD_AGENT_RESULTS } from "./results";
+import type { ChildAgentResult } from "@/threads/schema/child-agents";
 
 const exactStringSchema = z
   .string()
@@ -60,7 +60,7 @@ export type ChildAgent = {
   archivedAtMs?: number;
   childThreadId: string;
   kind: ChildAgentKind;
-  lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
+  lastResult?: ChildAgentResult;
   running: boolean;
   status: StoredThreadStatus;
   title?: string;

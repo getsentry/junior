@@ -10,7 +10,7 @@ import {
 } from "@/operations/operation";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
-import { apnsTokenBodySchema } from "@/api/schema/notification";
+import { apnsTokenSchema } from "@/chat/apns-token";
 import { savePushToken } from "@/chat/notifications/store";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
@@ -81,9 +81,7 @@ export const startLiveActivityOperation = defineOperation({
   name: "startLiveActivity",
   description:
     "Send the status and latest reasoning of one Thread to a Live Activity on an Apple device until its work ends.",
-  input: apnsTokenBodySchema
-    .omit({ deviceName: true, kind: true })
-    .extend(threadIdInput),
+  input: apnsTokenSchema.extend(threadIdInput),
   output: liveActivityResponseSchema,
   annotations: writeAnnotations,
   run: async (viewer, { threadId, ...activity }, { app }) => {

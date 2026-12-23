@@ -16,8 +16,11 @@ import {
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { inboxItemRequestSchema, type InboxItemRequest } from "@/inbox/request";
-import { USER_INPUT_LIMITS } from "@/inbox/user-input-request";
+import {
+  inboxItemRequestSchema,
+  type InboxItemRequest,
+} from "@/questions/request";
+import { USER_INPUT_LIMITS } from "@/questions/user-input-request";
 import { eventAutomationTriggerSchema } from "@/automations/events/types";
 import { mapBounded } from "@/fan-out";
 import {

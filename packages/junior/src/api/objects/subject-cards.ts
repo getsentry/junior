@@ -6,7 +6,7 @@ import type {
   User,
 } from "@sentry/junior-plugin-api";
 import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
-import type { InboxItemSubject } from "@/inbox/subjects";
+import type { InboxItemSubject } from "@/db/subject";
 import {
   findObjectLinkType,
   type ObjectLinkRead,

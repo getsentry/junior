@@ -1,5 +1,5 @@
 import { defineOperation, writeAnnotations } from "@/operations/operation";
-import { readSentMessageFollowUp } from "@/api/mcp/thread";
+import { readSentMessageFollowUp } from "@/threads/operations/mcp-thread";
 import { createThreadMessageBodySchema } from "../schema/create";
 import { threadPendingMessageDeliverySchema } from "../schema/pending-messages";
 import { appendThreadMessageForViewer } from "../create";

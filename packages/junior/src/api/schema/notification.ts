@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { apnsTokenSchema } from "@/chat/apns-token";
 import { isPushServiceEndpoint } from "../../chat/notifications/push-endpoint";
 import { notificationScheduleSchema } from "../../chat/notifications/schedule";
 
@@ -64,17 +65,12 @@ export const pushSubscriptionDeleteBodySchema = z
   .object({ endpoint: z.string().url().max(2048) })
   .strict();
 
-export const apnsTokenBodySchema = z
-  .object({
-    kind: z
-      .enum(["apns", "apns_widget", "apns_live_activity_start"])
-      .default("apns"),
-    bundleId: z.string().regex(/^[A-Za-z0-9.-]{1,155}$/, "Invalid bundle ID."),
-    deviceName: z.string().min(1).max(255).optional(),
-    environment: z.enum(["development", "production"]),
-    token: z.string().regex(/^[0-9a-f]{64,200}$/i, "Invalid device token."),
-  })
-  .strict();
+export const apnsTokenBodySchema = apnsTokenSchema.extend({
+  kind: z
+    .enum(["apns", "apns_widget", "apns_live_activity_start"])
+    .default("apns"),
+  deviceName: z.string().min(1).max(255).optional(),
+});
 
 export const apnsTokenDeleteBodySchema = apnsTokenBodySchema.pick({
   kind: true,
