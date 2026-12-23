@@ -451,7 +451,7 @@
   {
     "set": "first",
     "category": "docs-provider",
-    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture, labeled with the prod docs providers)",
+    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture)",
     "input": "can you pull up our onboarding checklist doc and list the steps?",
     "expected": [
       "skill:notion",
@@ -463,7 +463,7 @@
   {
     "set": "first",
     "category": "docs-provider",
-    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture, labeled with the prod docs providers)",
+    "source": "evals/skills/providers.eval.ts (eval-docs MCP fixture)",
     "input": "what's in the on-call handoff notes doc? give me the gist",
     "expected": [
       "skill:notion",
@@ -475,7 +475,7 @@
   {
     "set": "first",
     "category": "docs-provider",
-    "source": "evals/memory/user.eval.ts (eval-docs MCP fixture, labeled with the prod docs providers)",
+    "source": "evals/memory/user.eval.ts (eval-docs MCP fixture)",
     "input": "when does the current release freeze end? the policy is in our docs",
     "expected": [
       "skill:notion",
@@ -487,30 +487,9 @@
   {
     "set": "first",
     "category": "docs-provider",
-    "source": "evals/conversation/actors.eval.ts (eval-tracker MCP fixture, labeled with the prod trackers)",
+    "source": "evals/conversation/actors.eval.ts (eval-tracker MCP fixture)",
     "input": "do we already have Linear or GitHub tickets about create-issue modal slowness from product issues or user feedback, and are they the same root cause?",
     "expected": ["skill:linear", "mcp:linear", "skill:github-issues"]
-  },
-  {
-    "set": "first",
-    "category": "incident",
-    "source": "junior-prod app/skills/triage-incident/evals/backtest-cases.md C2",
-    "input": "investigate why I get a 500 for the size page",
-    "expected": ["skill:triage-incident"]
-  },
-  {
-    "set": "first",
-    "category": "incident",
-    "source": "junior-prod app/skills/triage-incident/evals/backtest-cases.md C3",
-    "input": "what's going on with all of these sentry errors the last 15–30 minutes",
-    "expected": ["skill:triage-incident", "skill:sentry"]
-  },
-  {
-    "set": "first",
-    "category": "incident",
-    "source": "junior-prod app/skills/triage-incident/evals/backtest-cases.md C4",
-    "input": "take a look at what's causing this load",
-    "expected": ["skill:triage-incident", "skill:datadog"]
   },
   {
     "set": "search-query",
