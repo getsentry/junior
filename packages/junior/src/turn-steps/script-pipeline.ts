@@ -18,6 +18,7 @@ import type {
   ScriptToolCallOutcome,
   ScriptToolPipeline,
 } from "@/chat/tool-support/script-tool-call";
+import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { withSpan } from "./tracer";
@@ -76,6 +77,9 @@ export function scriptPipeline(options: {
             if (attributes) span.setAttributes(attributes);
           });
           span.setAttribute("app.tool_call.outcome", outcome.status);
+          if (outcome.status === "error") {
+            span.setAttributes(toolErrorSpanAttributes(outcome.error));
+          }
           return outcome;
         },
         { spanName: `execute_tool ${call.toolName}` },
