@@ -9,7 +9,7 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/services/context-budget";
 import { textCharsForTokens } from "@/chat/services/token-estimate";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
@@ -31,7 +31,7 @@ const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
-  getAgentBackgroundCompactionMarkTokens(
+  getAgentIdleCompactionMarkTokens(
     model.id,
     testApp().config.bot.contextWindowTokens,
   );

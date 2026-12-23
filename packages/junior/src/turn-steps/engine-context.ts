@@ -13,7 +13,7 @@ import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
-  type TurnBackgroundCompactionDeps,
+  type TurnEndCompactionDeps,
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
 import { recordCreatedObjectNote } from "./created-object-note";
@@ -57,7 +57,7 @@ export function createEngineContext(
     backgroundCompaction,
   }: {
     backgroundCompaction?: {
-      app: TurnBackgroundCompactionDeps["app"];
+      app: TurnEndCompactionDeps["app"];
       queue: BackgroundCompactionQueue;
     };
   } = {},
