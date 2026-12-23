@@ -1,4 +1,4 @@
-import { escapeHtml, renderHtmlPage } from "@/api/html";
+import { escapeHtml, renderHtmlPage } from "@/html-page";
 
 export function renderOAuthPage(page: {
   bodyHtml?: string;

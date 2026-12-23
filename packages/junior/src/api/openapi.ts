@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { ApiOverrides, SignedInOperation } from "@/operations/operation";
-import { apiErrorSchema } from "@/operations/response-schema";
+import { apiErrorSchema } from "@/operations/schema/response";
 
 function jsonSchema(schema: z.ZodType, io: "input" | "output") {
   const { $schema: _, ...rest } = z.toJSONSchema(schema, {

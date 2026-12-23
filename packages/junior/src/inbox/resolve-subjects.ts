@@ -1,6 +1,6 @@
-import type { ObjectLinkApp } from "@/api/objects/link-types";
+import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
 import type { User } from "@sentry/junior-plugin-api";
-import type { ObjectLinkRead } from "@/api/objects/link-types";
+import type { ObjectLinkRead } from "@/chat/plugins/object-link-types";
 import {
   resolveObjectCards,
   type ObjectCardView,

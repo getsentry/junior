@@ -5,7 +5,7 @@ import {
   contentVersionHeaders,
 } from "@/operations/content-version";
 import { jsonResponse, throwApiError } from "@/operations/http";
-import { CONTENT_VERSION_HEADER } from "@/operations/response-schema";
+import { CONTENT_VERSION_HEADER } from "@/operations/schema/response";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   threadAttachmentParamsSchema,

@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { listTodos } from "./store";
 import { isOpenTodoStatus, type Todo } from "./types";
 import { throwApiError } from "@/operations/http";
-import { type ThreadTodo, type ThreadTodosReport } from "@/api/schema/todos";
+import { type ThreadTodo, type ThreadTodosReport } from "./schema";
 import { readThreadAccessFromSql } from "@/threads/access";
 
 function reportTodo(

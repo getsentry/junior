@@ -64,8 +64,8 @@ export {
 } from "./schema/object-link";
 export type { ObjectLinksReport } from "./schema/object-link";
 export { dailyThreadActivitySchema } from "./activity";
-export { threadChildAgentTotalsSchema } from "./schema/child-agent-totals";
-export type { ThreadChildAgentTotals } from "./schema/child-agent-totals";
+export { threadChildAgentTotalsSchema } from "../threads/schema/child-agent-totals";
+export type { ThreadChildAgentTotals } from "../threads/schema/child-agent-totals";
 export type { DailyThreadActivity } from "./activity";
 export {
   codeActivityDaySchema,
@@ -125,7 +125,7 @@ export {
   startQuickQuestionBodySchema,
   startQuickQuestionResponseSchema,
 } from "../threads/schema/quick-question";
-export { activityPreviewText } from "./schema/activity-preview-text";
+export { activityPreviewText } from "../threads/activity-preview-text";
 export {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
@@ -268,7 +268,10 @@ export type {
   ThreadChildAgent,
   ThreadChildAgentsReport,
 } from "./schema/child-agent";
-export { threadWatchSchema, threadWatchesReportSchema } from "./schema/watch";
+export {
+  threadWatchSchema,
+  threadWatchesReportSchema,
+} from "../threads/schema/watch";
 export {
   threadQuestionSchema,
   threadQuestionsQuerySchema,
@@ -279,9 +282,12 @@ export type {
   ThreadQuestion,
   ThreadQuestionsReport,
 } from "../threads/schema/questions";
-export { threadTodoSchema, threadTodosReportSchema } from "./schema/todos";
-export type { ThreadTodo, ThreadTodosReport } from "./schema/todos";
-export type { ThreadWatch, ThreadWatchesReport } from "./schema/watch";
+export {
+  threadTodoSchema,
+  threadTodosReportSchema,
+} from "../chat/todos/schema";
+export type { ThreadTodo, ThreadTodosReport } from "../chat/todos/schema";
+export type { ThreadWatch, ThreadWatchesReport } from "../threads/schema/watch";
 export {
   actorDirectoryReportSchema,
   actorProfileReportSchema,
@@ -325,8 +331,8 @@ export type {
 export {
   apiErrorSchema,
   CONTENT_VERSION_HEADER,
-} from "../operations/response-schema";
-export type { ApiError } from "../operations/response-schema";
+} from "../operations/schema/response";
+export type { ApiError } from "../operations/schema/response";
 export {
   connectionListSchema,
   connectionParamsSchema,
@@ -427,7 +433,7 @@ export { userPageListSchema } from "./schema/user-page";
 export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
-} from "./schema/user-customization";
+} from "../chat/identities/schema/customization";
 export {
   baselineSnapshotSchema,
   deleteWorkspaceResponseSchema,

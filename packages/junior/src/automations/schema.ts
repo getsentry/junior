@@ -14,7 +14,7 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { nextCursorSchema } from "../operations/page-schema";
+import { nextCursorSchema } from "../operations/schema/page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,

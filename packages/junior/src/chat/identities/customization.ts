@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { eq } from "drizzle-orm";
-import { userCustomizationTextSchema } from "@/api/schema/user-customization";
+import { userCustomizationTextSchema } from "./schema/customization";
 import { juniorUsers } from "@/db/schema";
 
 export async function readUserCustomization(

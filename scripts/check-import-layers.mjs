@@ -46,6 +46,7 @@ const LAYERS = {
     "chat/tool-support",
     "chat/tools",
     "operations",
+    "reporting",
     "threads",
     "turn-steps",
   ],

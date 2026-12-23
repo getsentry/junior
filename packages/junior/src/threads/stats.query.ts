@@ -31,7 +31,7 @@ import {
   sumUtcHoursIntoSixHours,
   startOfUtcHour,
   utcHourKey,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 const WINDOW_DAYS = 90;
 

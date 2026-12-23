@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
-import { threadChildAgentTotalsSchema } from "./child-agent-totals";
+import { threadChildAgentTotalsSchema } from "@/threads/schema/child-agent-totals";
 import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
   threadAuxiliaryCostsSchema,

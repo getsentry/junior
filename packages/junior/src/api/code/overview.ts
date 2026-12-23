@@ -31,7 +31,7 @@ import {
   type CodeOverviewReport,
   type CodePersonReport,
 } from "../schema/code";
-import { sumUtcHoursIntoSixHours } from "../reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { readCodeChangeStacks } from "./stacks";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;

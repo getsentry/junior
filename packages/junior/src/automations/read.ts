@@ -22,7 +22,7 @@ import {
   viewerAutomationCollection,
   type AutomationActivityPosition,
 } from "./collection";
-import { sumUtcHoursIntoSixHours } from "@/api/reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import { automationTaskDescription, automationTaskSchema } from "./task";
 import {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CONTENT_VERSION_HEADER } from "./response-schema";
+import { CONTENT_VERSION_HEADER } from "./schema/response";
 
 export function contentVersion(body: unknown): string {
   const content = JSON.stringify(body, function (key, value: unknown) {

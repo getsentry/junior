@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
-import { pageInputFields } from "@/operations/page-schema";
+import { pageInputFields } from "@/operations/schema/page";
 import { readAutomationExecutions } from "@/automations/execution-stats";
 import {
   resolveViewerTaskCandidate,

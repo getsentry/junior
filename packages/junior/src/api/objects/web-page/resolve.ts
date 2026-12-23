@@ -6,7 +6,7 @@ import type { StateAdapter } from "chat";
 import { createCache } from "@/chat/state/cache";
 import { guardedFetch } from "@/net/guarded-fetch";
 import { webPageObjectCard } from "../cards";
-import type { ObjectLinkType } from "../link-types";
+import type { ObjectLinkType } from "@/chat/plugins/object-link-types";
 import { parsePageMeta } from "./meta";
 import { oembedRequestUrl, parseOembedResponse } from "./oembed";
 import type { AppContext } from "@/app/context-types";

@@ -4,7 +4,7 @@ import { listOwnedWatches } from "@/chat/events/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { throwApiError } from "@/operations/http";
-import { type ThreadWatchesReport } from "@/api/schema/watch";
+import { type ThreadWatchesReport } from "@/threads/schema/watch";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadWatches(

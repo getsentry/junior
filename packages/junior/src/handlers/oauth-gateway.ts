@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import { logWarn } from "@/chat/logging";
 import type { OAuthCallbackRoute } from "@/chat/oauth-authorization";
 import {

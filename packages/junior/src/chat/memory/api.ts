@@ -10,7 +10,7 @@ import {
   contentVersion,
   contentVersionHeaders,
 } from "@/operations/content-version";
-import { CONTENT_VERSION_HEADER } from "@/operations/response-schema";
+import { CONTENT_VERSION_HEADER } from "@/operations/schema/response";
 import type { MemoryDb } from "./store";
 import {
   archiveMemory,

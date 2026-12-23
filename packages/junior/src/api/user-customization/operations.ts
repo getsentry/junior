@@ -17,7 +17,7 @@ import {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
   userCustomizationTextSchema,
-} from "../schema/user-customization";
+} from "@/chat/identities/schema/customization";
 
 const USER_CUSTOMIZATION_TOOL_SOURCE = {
   id: "user-customization",

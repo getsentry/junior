@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import * as z from "zod";
-import { createCachedReport } from "@/api/cached-report";
+import { createCachedReport } from "@/reporting/cached-report";
 import * as Sentry from "@/chat/sentry";
 import { createWaitUntilCollector } from "../../fixtures/wait-until";
 import { useAppContext } from "../../fixtures/app-context";

@@ -1,4 +1,4 @@
-import { createCachedReport } from "@/api/cached-report";
+import { createCachedReport } from "@/reporting/cached-report";
 import { readPeopleListFromSql } from "./list.query";
 import { actorDirectoryReportSchema } from "./schema/person";
 

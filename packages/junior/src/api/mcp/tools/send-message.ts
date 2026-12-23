@@ -18,7 +18,7 @@ import {
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 export function registerSendMessageTool(
   server: McpServer,
