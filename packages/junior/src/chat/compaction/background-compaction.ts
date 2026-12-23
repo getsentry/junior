@@ -20,6 +20,7 @@ import {
   type ThreadPrivacy,
 } from "@/chat/thread-privacy";
 import type { ThreadEvent } from "@/threads/history";
+import { piMessageFromHistoryItem } from "@/core/history/items";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { logWarn, setSpanAttributes, withLogContext } from "@/chat/logging";
 import {
@@ -32,7 +33,6 @@ import { projectThreadEvents } from "@/threads/pi-messages";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/pi/context-budget";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
 import { findProviderError } from "@/chat/pi/provider-error";
 import {
@@ -42,6 +42,7 @@ import {
 } from "@/chat/compaction/background-compaction-queue";
 
 const MAX_FAILED_ATTEMPTS = 2;
+const MAX_TOKENS_AFTER_READY_SUMMARY = 30_000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
@@ -99,9 +100,8 @@ function mayRequest(
     }
     const prepared = outcomes.get(event.data.markSeq);
     if (prepared === "ready") {
-      return false;
-    }
-    if (prepared || nowMs - event.createdAtMs >= REQUEST_TIMEOUT_MS) {
+      failed = 0;
+    } else if (prepared || nowMs - event.createdAtMs >= REQUEST_TIMEOUT_MS) {
       failed += 1;
     } else {
       return false;
@@ -128,12 +128,42 @@ export async function loadLatestBackgroundCompaction(
     : undefined;
 }
 
-function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
+async function inputSizeAt(
+  app: Pick<ThreadsContext, "stores">,
+  threadId: string,
+  seq: number,
+): Promise<number | undefined> {
+  const { events } = await app.stores.events.query(threadId, {
+    beforeSeq: seq + 1,
+    limit: 1,
+    types: ["assistant_message"],
+  });
+  const data = events[0]?.data;
+  return data?.type === "assistant_message"
+    ? lastRequestInputSize([piMessageFromHistoryItem(data)])
+    : undefined;
+}
+
+async function waitsForUse(
+  app: Pick<ThreadsContext, "stores">,
+  threadId: string,
+  event: ThreadEvent,
+  inputSize: number,
+  nowMs: number,
+): Promise<boolean> {
   if (event.data.type === "compaction_requested") {
     return nowMs - event.createdAtMs < REQUEST_TIMEOUT_MS;
   }
+  if (
+    event.data.type !== "compaction_prepared" ||
+    event.data.outcome !== "ready"
+  ) {
+    return false;
+  }
+  const summarized = await inputSizeAt(app, threadId, event.data.markSeq);
   return (
-    event.data.type === "compaction_prepared" && event.data.outcome === "ready"
+    summarized === undefined ||
+    inputSize - summarized <= MAX_TOKENS_AFTER_READY_SUMMARY
   );
 }
 
@@ -145,7 +175,7 @@ export async function requestBackgroundCompaction(
     threadId: string;
     threadPrivacy: ThreadPrivacy | undefined;
     modelId: string;
-    contextWindowTokens: number;
+    markTokens: number;
     queue: BackgroundCompactionQueue | undefined;
     history: AgentMessage[];
     prefix: () => BackgroundRequestPrefix | undefined;
@@ -155,14 +185,7 @@ export async function requestBackgroundCompaction(
     return;
   }
   const inputSize = lastRequestInputSize(args.history);
-  if (
-    inputSize === undefined ||
-    inputSize <
-      getAgentBackgroundCompactionMarkTokens(
-        args.modelId,
-        args.contextWindowTokens,
-      )
-  ) {
+  if (inputSize === undefined || inputSize < args.markTokens) {
     return;
   }
   try {
@@ -191,7 +214,9 @@ async function requestAboveMark(
   const eventStore = app.stores.events;
   const latest = await loadLatestBackgroundCompaction(app, args.threadId);
   if (latest) {
-    if (waitsForUse(latest.event, nowMs)) {
+    if (
+      await waitsForUse(app, args.threadId, latest.event, args.inputSize, nowMs)
+    ) {
       return;
     }
     const facts = await Promise.all([

@@ -144,6 +144,7 @@ describe("thread input", { timeout: 60_000 }, () => {
   describe("delivery:reader-thread-message-window", () => {
     async function summarizeLargeThread(beforeMention?: () => Promise<void>) {
       vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
+      vi.stubEnv("JUNIOR_IDLE_COMPACTION_ENABLED", "false");
       const fixture = await createEngineFixture();
       fixture.model.reply("Done.");
 
