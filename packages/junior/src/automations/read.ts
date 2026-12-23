@@ -39,7 +39,7 @@ import {
   type AutomationRunRecord,
 } from "@/automations/execution-stats";
 import { isAutomationCreator } from "@/automations/creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,

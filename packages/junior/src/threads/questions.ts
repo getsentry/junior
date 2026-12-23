@@ -10,7 +10,7 @@ import {
 import { inboxItemQuestion } from "@/inbox/request";
 import { listOpenQuestionItems } from "@/inbox/store";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { resolveMentions } from "@/api/mentions";
 import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";

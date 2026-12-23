@@ -4,7 +4,7 @@ import type { LogEventName } from "@/chat/log-event-name";
 import { logException, withSpan } from "@/chat/logging";
 import { cacheKeyPrefix, createCache } from "@/chat/state/cache";
 import { withLock } from "@/chat/state/locks";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 const CACHE_NAMESPACE = "core";
 const RELOAD_WAIT_MS = 30_000;

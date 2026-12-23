@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { recordThreadParticipant } from "@/threads/sql/participants";

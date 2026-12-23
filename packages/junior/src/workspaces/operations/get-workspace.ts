@@ -1,5 +1,5 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import { workspaceDetailReport } from "../report";
 import { workspaceParamsSchema, workspaceSchema } from "../schema/workspace";
 import { getWorkspace } from "../store";

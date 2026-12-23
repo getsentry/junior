@@ -3,7 +3,7 @@ import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { searchQuerySchema, searchReportSchema } from "../schema/search";
 
 export const searchOperation = defineOperation({

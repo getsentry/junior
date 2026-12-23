@@ -20,7 +20,7 @@ import { userCustomizationOperations } from "./user-customization/operations";
 import { userPageOperations } from "./user-pages/operations";
 import { versionOperations } from "./versions/operations";
 import { workspaceOperations } from "../workspaces/operations";
-import type { SignedInOperation } from "./operation";
+import type { SignedInOperation } from "@/operations/operation";
 
 export const operations: readonly SignedInOperation[] = [
   ...threadOperations,

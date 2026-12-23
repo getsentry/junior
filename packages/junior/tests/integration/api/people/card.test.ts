@@ -4,7 +4,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { personCardReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";

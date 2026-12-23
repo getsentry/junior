@@ -4,7 +4,7 @@ import { transcriptEntriesFromReportEvents } from "@/threads/transcript-entries"
 import { generateCatchUp } from "@/chat/catch-up/generate";
 import type { AppContext } from "@/app/context-types";
 import { completeText } from "@/chat/core-model";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { ThreadCatchUp, ThreadCatchUpBody } from "./schema/catch-up";
 import { readThreadAccessFromSql } from "./access";
 import { readThreadEventPage } from "./event-page";

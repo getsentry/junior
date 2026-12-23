@@ -3,7 +3,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { defineJuniorPlugins } from "@/app";
 import { threadWatchesReportSchema } from "@/api/schema";
 import {

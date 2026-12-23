@@ -21,10 +21,6 @@ const LAYERS = {
     "thread-events",
   ],
   "shared services": [
-    // TODO: Move these three files out of api/.
-    "api/http.ts",
-    "api/operation.ts",
-    "api/viewer.ts",
     "chat/agent",
     "chat/agent-dispatch",
     "chat/attachments",
@@ -49,6 +45,7 @@ const LAYERS = {
     "chat/services",
     "chat/tool-support",
     "chat/tools",
+    "operations",
     "threads",
     "turn-steps",
   ],

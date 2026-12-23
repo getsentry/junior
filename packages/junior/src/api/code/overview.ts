@@ -25,7 +25,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import { decodePageCursor, encodePageCursor } from "../page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import {
   IDLE_CHANGE_DAYS,
   type CodeOverviewReport,

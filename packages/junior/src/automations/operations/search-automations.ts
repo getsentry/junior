@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import { readTaskCandidates, readViewerAutomations } from "@/automations/read";
 import {
   agentAutomationQuery,
@@ -11,11 +11,11 @@ import {
   compactAutomation,
 } from "@/automations/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import type { Viewer } from "@/api/viewer";
-import { throwApiError } from "@/api/http";
+import type { Viewer } from "@/operations/viewer";
+import { throwApiError } from "@/operations/http";
 import { mcpAutomation, mcpAutomationSchema } from "@/api/mcp/automation";
 import { attachAutomationMentions } from "../mentions";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationListPageSchema, automationListQuerySchema } from "../schema";
 import { agentAutomationRead } from "./agent-tool";
 

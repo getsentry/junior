@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { unsnoozeViewerRow } from "@/inbox/snoozes/viewer";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { inboxSnoozeSubjectSchema } from "@/inbox/snoozes/schema";
 
 export const wakeInboxRowOperation = defineOperation({

@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
-import { jsonResponse, throwApiError } from "@/api/http";
+import { jsonResponse, throwApiError } from "@/operations/http";
 import { imageResponse } from "@/api/images/response";
-import type { OperationServices } from "@/api/operation";
-import type { JuniorApiEnv } from "@/api/route";
+import type { OperationServices } from "@/operations/operation";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   actorDirectoryReportSchema,
   avatarParamsSchema,
 } from "./schema/person";
-import { validateRequest } from "@/api/validation";
-import { requireViewer } from "@/api/viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
 import { readPeopleList } from "./list";
 
 export const PEOPLE_API_PATH = "/api/people";

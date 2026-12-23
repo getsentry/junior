@@ -34,7 +34,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 import { readUserSettings } from "@/api/user-settings";
 import { readLastUserMessageAtByThread } from "./user-message-activity";

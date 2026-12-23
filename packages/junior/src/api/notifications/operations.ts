@@ -17,13 +17,13 @@ import {
 } from "@/chat/notifications/push";
 import { resolveNotificationTimezone } from "@/chat/notifications/timezone";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
   writeAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   apnsTokenBodySchema,
   apnsTokenDeleteBodySchema,

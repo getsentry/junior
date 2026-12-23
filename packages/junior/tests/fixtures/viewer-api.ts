@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiOptions } from "@/api";
 import type { AppContext } from "@/app/context";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { signedInViewer } from "./user";
 
 export async function signedInJuniorApi(

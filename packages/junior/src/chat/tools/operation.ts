@@ -1,7 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
-import type { Operation, OperationOutput } from "@/api/operation";
-import type { Viewer } from "@/api/viewer";
+import type { Operation, OperationOutput } from "@/operations/operation";
+import type { Viewer } from "@/operations/viewer";
 import { vercelWaitUntil } from "@/handlers/wait-until";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";

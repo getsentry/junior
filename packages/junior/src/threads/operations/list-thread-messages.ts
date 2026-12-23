@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";

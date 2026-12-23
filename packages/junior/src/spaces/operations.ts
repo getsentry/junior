@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { archiveSpaceOperation } from "./operations/archive-space";
 import { createSpaceOperation } from "./operations/create-space";
 import { getSpaceOperation } from "./operations/get-space";

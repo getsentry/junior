@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_DETAIL_VERSION_HEADER,
   threadDetailReportSchema,

@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { listTodos } from "./store";
 import { isOpenTodoStatus, type Todo } from "./types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { type ThreadTodo, type ThreadTodosReport } from "@/api/schema/todos";
 import { readThreadAccessFromSql } from "@/threads/access";
 

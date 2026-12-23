@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { inboxItemParamsSchema, inboxItemSchema } from "@/inbox/schema";
 import { inboxItemReaderForUser } from "@/inbox/access";
 import { InboxItemActionError, readInboxItemForUser } from "@/inbox/actions";

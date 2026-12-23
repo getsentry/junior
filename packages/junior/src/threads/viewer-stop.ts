@@ -3,7 +3,7 @@ import { stopThread } from "@/threads/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { returnedStopMessages } from "@/threads/returned-stop-messages";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 

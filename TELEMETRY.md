@@ -143,7 +143,7 @@ attributes. Nested logs and spans inherit them.
 | Slow or failing SQL                  | automatic `db` spans; group by `db.query.text`; `app.db.transport`                                   | `db/neon.ts`                                                    |
 | Push notification missing or late    | `notification.*`, spans `plugin.task` (`notifyReply`, `startLiveActivities`, `updateLiveActivities`), `conversation.plugin.turn_started_task.failed`, `conversation.plugin.turn_ended_task.failed`, `notification.inbox_item.push`, `notification.push.send` | `chat/notifications/`, `live-activities/`                       |
 | Started plugin task retried or failed | span `plugin.task` (`app.plugin.task.attempt` is the queue delivery), `plugin.task.failed` | `chat/plugins/started-task-runner.ts` |
-| Dashboard page or API slow           | `pageload`, `navigation`, `ui.render`, `deserialize`, `serialize`, `function` spans                  | `packages/junior-dashboard/src/client/sentry.ts`, `api/http.ts` |
+| Dashboard page or API slow           | `pageload`, `navigation`, `ui.render`, `deserialize`, `serialize`, `function` spans                  | `packages/junior-dashboard/src/client/sentry.ts`, `operations/http.ts` |
 | Dashboard report stale or slow      | spans `cache.get` (`cache.hit`, `cache.key`, `cache.item_size`, `app.cache.stale`, `app.cache.age_ms`), `cache.refresh` | `api/cached-report.ts`                                          |
 | Dashboard feed response too big     | `app.api.response.field_chars.*`, `app.conversation_feed.{rows,threads,waiting_rows}` on `serialize`; `conversation_feed.*` metrics | `conversations/feed-response.ts` |
 | Dashboard request failed in browser | browser `http.client` with `span.status:error`; a request that the page aborted has `span.status:ok` and no `http.response.status_code` | `packages/junior-dashboard/src/client/sentry.ts` |
@@ -260,7 +260,7 @@ fields=tags[app.dashboard.load],p50(span.duration),p95(span.duration),count()
 
 | Attribute                      | Span                                | Measures                                       | Set in                                           |
 | ------------------------------ | ----------------------------------- | ---------------------------------------------- | ------------------------------------------------ |
-| `app.api.response.chars`       | `serialize` (`Write API response`)  | JSON body length in UTF-16 chars, uncompressed | `api/http.ts`                                    |
+| `app.api.response.chars`       | `serialize` (`Write API response`)  | JSON body length in UTF-16 chars, uncompressed | `operations/http.ts`                                    |
 | `app.dashboard.response.chars` | `deserialize` (`Read API response`) | the same, as the browser read it               | `packages/junior-dashboard/src/client/sentry.ts` |
 | `http.response.body.size`      | browser `http.client`               | body bytes on the wire, compressed             | `packages/junior-dashboard/src/client/sentry.ts` |
 

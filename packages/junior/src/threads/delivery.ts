@@ -9,7 +9,7 @@ import { runBestEffort } from "@/chat/logging";
 import { pushThreadInboxItemsNow } from "@/chat/notifications/inbox-item-push";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { postSlackDetachNotice } from "@/chat/slack/detach-notice";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 
 export async function setThreadDeliveryForViewer(

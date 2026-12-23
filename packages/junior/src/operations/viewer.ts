@@ -1,7 +1,7 @@
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import { createMiddleware } from "hono/factory";
 import { throwApiError } from "./http";
-import type { AuthenticatedApiEnv } from "./route";
+import type { AuthenticatedApiEnv } from "./route-env";
 
 export const requireViewer = createMiddleware<AuthenticatedApiEnv>(
   async (context, next) => {

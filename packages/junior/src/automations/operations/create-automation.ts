@@ -1,6 +1,6 @@
 import { createViewerAutomation } from "@/automations/edit";
 import { automationCreateSchema } from "@/automations/create-schema";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { automationEditSchema } from "../schema";
 import { mapAutomationErrors } from "./errors";
 

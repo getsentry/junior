@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   acceptedThreadMessageSchema,
   attachmentUploadSchema,

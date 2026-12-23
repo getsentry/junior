@@ -1,11 +1,11 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
-} from "@/api/operation";
+} from "@/operations/operation";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import {

@@ -31,7 +31,7 @@ import {
   getDashboardSettingsLink,
   getDashboardThreadLink,
 } from "@/chat/dashboard-link";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import {

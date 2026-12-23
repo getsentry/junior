@@ -1,7 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { listChildAgents } from "@/chat/child-agents/list";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { type ThreadChildAgentsReport } from "@/api/schema/child-agent";
 import { readThreadAccessFromSql } from "./access";
 import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";

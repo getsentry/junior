@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { threadChildAgentsReportSchema } from "@/api/schema/child-agent";
 import { requireThreadChildAgents } from "../child-agents";
 import { threadIdOnly } from "./inputs";

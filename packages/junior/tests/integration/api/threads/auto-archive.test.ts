@@ -7,7 +7,7 @@ import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/api/user-settings";
 import { readThreadDetail } from "@/threads/detail";
 import { readThreadFeedFromSql } from "@/threads/list";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   archiveThreadsResponseSchema,
   threadAutoArchiveSchema,

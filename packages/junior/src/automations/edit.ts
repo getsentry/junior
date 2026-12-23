@@ -34,7 +34,7 @@ import {
 } from "@/automations/schedules/schedule-intent";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { createAutomation, requireAutomationCreator } from "./create";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
   resolveViewerTaskCandidate,

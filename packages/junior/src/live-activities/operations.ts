@@ -1,13 +1,13 @@
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
-} from "@/api/operation";
+} from "@/operations/operation";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { threadIdInput } from "@/threads/operations/inputs";
 import { apnsTokenBodySchema } from "@/api/schema/notification";
