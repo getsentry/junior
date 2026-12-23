@@ -28,7 +28,7 @@ import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackChannelContext } from "@/chat/slack-format/channel-context";
 import type { ThreadMessageProvenance } from "@/chat/provenance";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
-import type { SlackActionToken } from "@/chat/slack/action-token";
+import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import type {
   ImageGenerateToolDeps,

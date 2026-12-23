@@ -13,6 +13,8 @@ import { createWebAuthorization } from "@/threads/web-authorization";
 import {
   authorizationId,
   type OAuthAuthorization,
+  type OAuthAuthorizationRequest,
+  type PrivateDeliveryResult,
 } from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
@@ -36,7 +38,6 @@ import {
   unconfiguredOAuthFailure,
 } from "@/turn-steps/plugin-auth";
 import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
-import type { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
@@ -69,7 +70,15 @@ export type SignInWaiter = {
 type McpPendingSignIn = NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>;
 
 export type SignInDeps = TurnContextDeps & {
-  deliverSlackSignIn: typeof deliverSlackSignIn;
+  deliverSlackSignIn: (
+    app: TurnContextDeps["app"],
+    request: OAuthAuthorizationRequest,
+    to: {
+      channelId?: string | undefined;
+      threadTs?: string | undefined;
+      userId: string;
+    },
+  ) => Promise<PrivateDeliveryResult>;
   localSignIn?: OAuthAuthorization | undefined;
 };
 

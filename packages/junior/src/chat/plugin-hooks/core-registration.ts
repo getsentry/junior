@@ -12,6 +12,7 @@ import type { InboxItem } from "@/inbox-items/store";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
 import type { Thread } from "@/threads/store";
 import type { AuthorTrust } from "@/chat/author-trust";
+import type { TurnHooks } from "@/turn-steps/turn-hooks";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 
 export interface EventMatchKeysInput {
@@ -116,6 +117,7 @@ export interface CoreRegistration extends PluginRegistration {
       threadId: string;
       viewer?: User | undefined;
     }): Promise<ThreadSourceTask | undefined>;
+    turns?: TurnHooks;
     turnStep?(step: TurnStep): TurnStepHooks | undefined;
   };
 }

@@ -19,7 +19,7 @@ files:
 ignores:
   - packages/junior/src/chat/agent/skills.ts
   - packages/junior/src/chat/capabilities/factory.ts
-  - packages/junior/src/chat/runtime/message-inbox-item-change.ts
+  - packages/junior/src/threads/message-inbox-item-change.ts
   - packages/junior/src/chat/sandbox/docker/egress.ts
   - packages/junior/src/chat/egress/oidc.ts
   - packages/junior/src/time-zone.ts
@@ -32,7 +32,7 @@ metadata:
   baseline:
     packages/junior/src/chat/agent/skills.ts: 1
     packages/junior/src/chat/capabilities/factory.ts: 1
-    packages/junior/src/chat/runtime/message-inbox-item-change.ts: 1
+    packages/junior/src/threads/message-inbox-item-change.ts: 1
     packages/junior/src/chat/sandbox/docker/egress.ts: 1
     packages/junior/src/chat/egress/oidc.ts: 1
     packages/junior/src/time-zone.ts: 1

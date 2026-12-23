@@ -52,6 +52,7 @@ export async function handleSlackStop(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "coreRegistrations"
     | "slackAdapter"
     | "slackUsers"
     | "sql"

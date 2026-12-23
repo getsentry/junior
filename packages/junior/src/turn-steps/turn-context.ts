@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -27,7 +28,7 @@ import { pluginPromptHistoryMessages } from "@/chat/plugin-hooks/prompt-history-
 import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/configuration/location";
 import { readThreadSpace } from "@/threads/sql/spaces";
 import {
   resolveSlackChannelContext,
@@ -164,7 +165,7 @@ async function promptHookContext(
 }
 
 function slackChannelContext(
-  app: Pick<AppContext, "slackAdapter">,
+  app: SlackWorkspaceContext,
   inputs: TurnRequester["inputs"],
   location: Location | undefined,
 ): SlackChannelContext | undefined {
@@ -174,7 +175,7 @@ function slackChannelContext(
     .filter((channel) => channel !== undefined)
     .at(-1);
   return resolveSlackChannelContext({
-    botUserId: facts?.botUserId ?? app.slackAdapter().botUserId,
+    botUserId: facts?.botUserId ?? app.slackWorkspace.botUserId(),
     channelId: location.channelId,
     channelName: facts?.name,
     channelTopic: facts?.topic,

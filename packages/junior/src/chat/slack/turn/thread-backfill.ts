@@ -8,7 +8,7 @@ import {
   toStoredThreadMessage,
 } from "@/threads/messages";
 import { loadThreadContextTrimFloor } from "@/threads/actions/thread-context";
-import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
+import { fetchSlackThreadBackfill } from "@/chat/slack/turn/backfill-messages";
 import { trimThreadMessages } from "@/threads/thread-memory";
 import { listSlackFiles } from "@/chat/slack/attachments";
 import { ensureSlackThreadMessageActors } from "@/chat/identities/message-actor";
@@ -19,10 +19,21 @@ import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { inputMessageId } from "./input-message";
-import { turnInputPayloadSchema } from "./input-payload";
-import { inputSource } from "./input-source";
-import { readsFirstTurnInputs } from "./requester";
+import { inputMessageId } from "@/turn-steps/input-message";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { inputSource } from "@/turn-steps/input-source";
+import { readsFirstTurnInputs } from "@/turn-steps/requester";
+
+type BackfillApp = Pick<
+  AppContext,
+  | "attachmentStorage"
+  | "config"
+  | "slackAdapter"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
+>;
 
 const RECENT_MESSAGE_LIMIT = 50;
 
@@ -75,7 +86,7 @@ async function firstSlackInput(
 }
 
 export async function seedSlackThreadMessages(
-  { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
+  { executor, app }: Pick<EngineContext, "executor"> & { app: BackfillApp },
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
 ): Promise<void> {
@@ -151,7 +162,7 @@ export async function seedSlackThreadMessages(
 }
 
 export async function trimSlackThreadMessages(
-  { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
+  { executor, app }: Pick<EngineContext, "executor"> & { app: BackfillApp },
   bot: Pick<BotConfig, "contextWindowTokens" | "fastModelId" | "name">,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],

@@ -125,7 +125,7 @@ export function createAcpThreads(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"

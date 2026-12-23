@@ -19,7 +19,7 @@ import {
 import { getStatsOperation } from "@/api/system/operations";
 import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { createAgentOperationTool } from "@/chat/tools/operation";
-import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
+import { resolveChannelCapabilities } from "@/chat/slack-format/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
@@ -64,7 +64,7 @@ import {
   getSlackToolContext,
   type SlackPostTarget,
   type SlackToolContext,
-} from "@/chat/slack/tool-support/context";
+} from "@/chat/tool-runtime/slack-context";
 import type { ToolAttachments } from "@/chat/tool-runtime/attachments";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { slackReactionRenderer } from "@/chat/slack/reactions";

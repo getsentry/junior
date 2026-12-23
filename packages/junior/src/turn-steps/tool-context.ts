@@ -22,7 +22,7 @@ import { watchCreatorFor } from "@/chat/events/watch-creator";
 import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { readThreadSpace } from "@/threads/sql/spaces";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
+import { getLocationConfigurationService } from "@/chat/configuration/location";
 import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import type {
@@ -40,7 +40,7 @@ import {
   resolveTurnConfiguration,
   type TurnContextDeps,
 } from "./turn-context";
-import { openSlackActionToken } from "@/chat/slack/action-token";
+import { openSlackActionToken } from "@/chat/slack-format/action-token";
 import { readTurnThread } from "./turn-behavior";
 
 export type TurnToolDeps = SignInDeps & {

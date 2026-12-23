@@ -23,7 +23,7 @@ import {
   isHoldingAutomatedInput,
   resumeThreadTree,
 } from "@/threads/stop-state";
-import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import { runTurnHooks } from "@/turn-steps/turn-hooks";
 import { writeStoppedInputs } from "@/turn-steps/stopped-input";
 import {
   findSourcedInputsById,
@@ -68,7 +68,7 @@ export async function stopThreadTree(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"
@@ -253,7 +253,7 @@ function coreStopOptions(
 }
 
 async function finishCoreStop(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "state">,
   threadId: string,
   { returned }: StoppedTurns,
   owed: CoreStopRecord | undefined,
@@ -262,7 +262,7 @@ async function finishCoreStop(
     { executor: app.sql },
     owed?.inputIds ?? [],
   );
-  await clearSlackReceipts(app, unclaimed);
+  await runTurnHooks(app, (hooks) => hooks.inputsDropped?.(unclaimed));
   if (returned.length > 0) {
     await resumeThreadTree(
       app,

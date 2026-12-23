@@ -2,7 +2,7 @@ import { and, inArray, sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { threadWorkOpen } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import { runTurnHooks } from "@/turn-steps/turn-hooks";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";
@@ -10,7 +10,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 export async function cancelPendingInputs(
   app: Pick<
     AppContext,
-    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    "config" | "queue" | "coreRegistrations" | "sql" | "state" | "stores"
   >,
   args: {
     threadId: string;
@@ -33,7 +33,7 @@ export async function cancelPendingInputs(
         : sql`coalesce((${juniorTurnInbox.payload} ->> 'receivedAtMs')::double precision, extract(epoch from ${juniorTurnInbox.createdAt}) * 1000) <= ${args.receivedBeforeMs}`,
     ),
   );
-  await clearSlackReceipts(app, dropped);
+  await runTurnHooks(app, (hooks) => hooks.inputsDropped?.(dropped));
   if (dropped.length > 0) {
     await settleDroppedWork(app, args.threadId);
   }

@@ -8,7 +8,7 @@ import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import type {
   SlackPostTarget,
   SlackToolContext,
-} from "@/chat/slack/tool-support/context";
+} from "@/chat/tool-runtime/slack-context";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { ToolState } from "@/chat/tool-runtime/types";

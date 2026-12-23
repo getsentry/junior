@@ -43,10 +43,10 @@ import type {
 } from "@/chat/tool-support/definition";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { createPluginWatches } from "@/chat/plugin-hooks/watches";
-import { getSlackToolContext } from "@/chat/slack/tool-support/context";
+import { getSlackToolContext } from "@/chat/tool-runtime/slack-context";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
-import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
+import { resolveChannelCapabilities } from "@/chat/slack-format/channel-capabilities";
 import { createPluginPublicImages } from "@/chat/plugin-hooks/public-images";
 import { pluginMcpContext } from "@/chat/plugin-hooks/context";
 import { getRegistrations } from "@/chat/plugins/registrations";

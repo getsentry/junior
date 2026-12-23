@@ -1,3 +1,4 @@
+import type { SlackAdapter } from "@chat-adapter/slack";
 import type { BaseContext } from "@/base-context";
 import type { SlackWorkspace } from "@/chat/slack-workspace";
 import { getSlackClient } from "@/chat/slack/client";
@@ -10,10 +11,11 @@ import {
 } from "@/chat/slack/users";
 
 export function createSlackWorkspace(
-  app: Pick<BaseContext, "config">,
+  app: Pick<BaseContext, "config"> & { slackAdapter: () => SlackAdapter },
 ): SlackWorkspace {
   const teamIdsByToken = new Map<string, Promise<string>>();
   return {
+    botUserId: () => app.slackAdapter().botUserId,
     findActiveMember: async (userId, teamId, signal) =>
       await lookupActiveSlackWorkspaceMember(app, userId, teamId, signal),
     findUserByEmail: async (email) => await lookupSlackUserByEmail(app, email),

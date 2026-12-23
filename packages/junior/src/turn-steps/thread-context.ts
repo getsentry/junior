@@ -1,8 +1,8 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import { hydrateThreadMessages } from "@/threads/messages";
-import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { agentModelAcceptsImages } from "@/chat/slack/vision-context";
+import { buildTurnThreadContext } from "@/turn-steps/thread-context-text";
+import { agentModelAcceptsImages } from "@/turn-steps/vision-context";
 import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,

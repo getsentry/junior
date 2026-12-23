@@ -33,7 +33,7 @@ import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
-import type { SlackActionToken } from "@/chat/slack/action-token";
+import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { Workspace } from "@/chat/sandbox/workspaces/types";

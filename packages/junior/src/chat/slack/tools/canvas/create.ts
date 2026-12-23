@@ -2,7 +2,7 @@ import { logError } from "@/chat/logging";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { isThreadScopedChannel } from "@/chat/slack-format/ids";
 import { createCanvas } from "@/chat/slack/tool-support/canvas/api";
-import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/tool-runtime/slack-context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";

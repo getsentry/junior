@@ -38,7 +38,7 @@
   "packages/junior/src/inbox/prompt-input.ts": {
     "question-answer": ["tool_use_id"]
   },
-  "packages/junior/src/chat/slack/thread-context.ts": {
+  "packages/junior/src/turn-steps/thread-context-text.ts": {
     "message": [
       "author_id",
       "author_name",

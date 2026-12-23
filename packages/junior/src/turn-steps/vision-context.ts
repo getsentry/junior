@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { ThreadsContext } from "@/threads/context";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";
@@ -16,12 +19,11 @@ import {
   type ModelImageCount,
 } from "@/chat/attachments/model-input";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { streamPrivateSlackFile } from "@/chat/slack/client";
-import { storeSlackFile } from "@/chat/slack/attachments";
 import { getSlackFileId } from "@/chat/slack-format/file-id";
 import {
   readAttachmentVisionSummary,
   recordSlackAttachment,
+  storeSlackFile,
 } from "@/chat/attachments/slack-records";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logWarn } from "@/chat/logging";
@@ -36,6 +38,11 @@ export interface UserInputAttachment {
 
 export const MAX_EAGER_SLACK_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_VISION_SUMMARY_CHARS = 500;
+
+type VisionApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<AttachmentsContext, "slackFileSource"> &
+  GatewayProvidersContext;
 
 type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
 
@@ -175,10 +182,7 @@ function visionCost(threadId: string | undefined): ThreadModelCost {
 }
 
 async function summarizeImageWithVision(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: VisionApp,
   args: {
     completeText: typeof completeText;
     visionModelId: string | undefined;
@@ -240,10 +244,7 @@ function createImageAttachmentProcessingError(attachment: {
 }
 
 async function resolveUserAttachmentsWithDeps(
-  app: Pick<
-    AppContext,
-    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: VisionApp,
   attachments: Attachment[] | undefined,
   context: ResolveUserAttachmentsContext,
   deps: Pick<VisionContextDeps, "attachmentStorage" | "bot" | "completeText">,
@@ -302,7 +303,7 @@ async function resolveUserAttachmentsWithDeps(
         file:
           !isImageAttachment && declaredBytes > MAX_EAGER_SLACK_FILE_BYTES
             ? { ...file, deferred: true }
-            : { ...file, open: () => streamPrivateSlackFile(app, url) },
+            : { ...file, open: () => app.slackFileSource.open(url) },
         storage: deps.attachmentStorage,
       });
       results.push({
@@ -512,10 +513,7 @@ async function resolveUserAttachmentsWithDeps(
 }
 
 export function createVisionContextService(
-  app: Pick<
-    AppContext,
-    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: VisionApp,
   deps: VisionContextDeps,
 ): VisionContextService {
   return {

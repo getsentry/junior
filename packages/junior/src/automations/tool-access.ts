@@ -4,7 +4,7 @@ import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/automations/schema";
 import { isUserActor, type UserActor } from "@/chat/actor";
-import { getSlackToolContext } from "@/chat/slack/tool-support/context";
+import { getSlackToolContext } from "@/chat/tool-runtime/slack-context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";

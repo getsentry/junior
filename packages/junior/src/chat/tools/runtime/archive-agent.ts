@@ -54,7 +54,7 @@ export function createArchiveAgentTool(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"

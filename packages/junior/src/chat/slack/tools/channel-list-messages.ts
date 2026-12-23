@@ -20,7 +20,7 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import { slackMessageFields } from "@/chat/slack/tool-support/message-fields";
 
 const DEFAULT_LIMIT = 25;

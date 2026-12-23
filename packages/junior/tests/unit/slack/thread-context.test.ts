@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildThreadContext } from "@/chat/slack/thread-context";
+import { buildThreadContext } from "@/turn-steps/thread-context-text";
 import { coerceThreadState } from "@/chat/state/thread";
 import { useAppContext } from "../../fixtures/app-context";
 

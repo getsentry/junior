@@ -5,7 +5,7 @@ import {
   readSlackActionToken,
   sealSlackActionToken,
   withoutSlackActionToken,
-} from "@/chat/slack/action-token";
+} from "@/chat/slack-format/action-token";
 import { Message, ThreadImpl as SlackThreadImpl } from "chat";
 import { getActiveTraceContext } from "@/chat/logging";
 import type { InboundMessage } from "@/turn-steps/inbound-message";

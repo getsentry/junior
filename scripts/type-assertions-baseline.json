@@ -140,7 +140,6 @@
   "packages/junior/src/chat/slack/adapter-context.ts": 4,
   "packages/junior/src/chat/slack/assistant-thread/status-render.ts": 3,
   "packages/junior/src/chat/slack/assistant-thread/status-send.ts": 1,
-  "packages/junior/src/chat/slack/attachment-fetchers.ts": 1,
   "packages/junior/src/chat/slack/client.ts": 4,
   "packages/junior/src/chat/slack-format/message-context.ts": 3,
   "packages/junior/src/chat/slack-format/channel-context.ts": 2,

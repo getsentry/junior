@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { SlackActionToken } from "@/chat/slack/action-token";
+import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
 import { SlackActionError } from "@/chat/slack-format/action-error";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";

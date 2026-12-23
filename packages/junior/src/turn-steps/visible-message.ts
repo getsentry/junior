@@ -1,8 +1,8 @@
 import type { WebActor } from "@/chat/actor";
 import { toStoredThreadMessage } from "@/threads/messages";
-import { toThreadMessage } from "@/chat/runtime/thread-message";
+import { toThreadMessage } from "@/threads/slack-message";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
-import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
+import { dispatchInputMessage } from "@/turn-steps/dispatch-message";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
 import type { InboundMessage } from "@/turn-steps/inbound-message";

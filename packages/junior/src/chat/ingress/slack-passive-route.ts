@@ -34,7 +34,7 @@ import {
   replaceTopLevelText,
 } from "@/chat/slack-format/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { buildThreadContext } from "@/chat/slack/thread-context";
+import { buildThreadContext } from "@/turn-steps/thread-context-text";
 import { coerceThreadState } from "@/chat/state/thread";
 import { withLock } from "@/chat/state/locks";
 import {

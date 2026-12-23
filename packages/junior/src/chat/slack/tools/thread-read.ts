@@ -13,7 +13,7 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { parseSlackMessageReference } from "@/chat/slack/tool-support/slack-message-url";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import {
   parseRequiredSlackTimestampParam,
   slackTimestampParam,

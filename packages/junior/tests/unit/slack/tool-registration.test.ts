@@ -10,7 +10,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createTools } from "@/app/tool-support/create-tools";
 import { createToolState } from "@/chat/tool-runtime/tool-state";
-import { readSlackActionToken } from "@/chat/slack/action-token";
+import { readSlackActionToken } from "@/chat/slack-format/action-token";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import {
   createTestAppContext,

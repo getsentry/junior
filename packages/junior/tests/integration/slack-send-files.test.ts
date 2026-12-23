@@ -11,7 +11,7 @@ import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import type {
   SlackPostTarget,
   SlackToolContext,
-} from "@/chat/slack/tool-support/context";
+} from "@/chat/tool-runtime/slack-context";
 import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";

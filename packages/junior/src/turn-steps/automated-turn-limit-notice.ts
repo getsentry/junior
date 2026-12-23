@@ -1,18 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { appendAutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
-import { postAutomatedTurnLimitNotice } from "@/chat/slack/automated-turn-limit-notice";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 import { settledTurnReplies } from "@/delivery/turn-replies";
 import { findTurnRequesterSource } from "./requester";
-import { inSourceSlackWorkspace } from "./slack-installation";
+import { runTurnHooks } from "./turn-hooks";
 
 export async function noticeAutomatedTurnLimit(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackAdapter" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "sql" | "stores">,
   ctx: Pick<EngineContext, "executor">,
   turnId: string,
 ): Promise<void> {
@@ -42,11 +38,7 @@ export async function noticeAutomatedTurnLimit(
     turnId,
   });
   const source = await findTurnRequesterSource(ctx, { turnId });
-  await inSourceSlackWorkspace(app, source, () =>
-    postAutomatedTurnLimitNotice(app, {
-      threadId: held.threadId,
-      notice,
-      source,
-    }),
+  await runTurnHooks(app, (hooks) =>
+    hooks.limitReached?.({ threadId: held.threadId, notice, source }),
   );
 }

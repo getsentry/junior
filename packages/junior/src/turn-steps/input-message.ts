@@ -1,6 +1,6 @@
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/thread-message";
+import { NON_TEXT_MESSAGE_TEXT } from "@/threads/slack-message";
 import { normalizeThreadText } from "@/threads/thread-memory";
 import {
   parentMessageAuthor,

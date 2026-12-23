@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   decryptSecret,
   encryptSecret,
@@ -47,7 +47,7 @@ function tokenContext(owner: SlackActionTokenOwner): string {
 }
 
 export function sealSlackActionToken(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   owner: SlackActionTokenOwner,
   token: SlackActionToken,
 ): string {
@@ -55,7 +55,7 @@ export function sealSlackActionToken(
 }
 
 export function openSlackActionToken(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   owner: SlackActionTokenOwner,
   sealed: string,
 ): SlackActionToken | undefined {

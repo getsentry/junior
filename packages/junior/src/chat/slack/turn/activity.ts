@@ -5,12 +5,16 @@ import { createSlackDestination } from "@/chat/destination";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "./input-payload";
-import type { TurnContextDeps } from "./turn-context";
-import { inputSource } from "./input-source";
+import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import type { AppContext } from "@/app/context-types";
+import type { EngineContext } from "@/core/engine-context";
+import { inputSource } from "@/turn-steps/input-source";
 
 export async function recordSlackActivity(
-  { executor, app }: TurnContextDeps,
+  {
+    executor,
+    app,
+  }: Pick<EngineContext, "executor"> & { app: Pick<AppContext, "stores"> },
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<void> {
   const rows = await executor

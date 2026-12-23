@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
 import { appendThreadMessages } from "@/threads/messages";
-import { recordSkippedThreadMessage } from "@/chat/runtime/thread-message";
+import { recordSkippedThreadMessage } from "@/threads/slack-message";
 import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import { saveSlackUserNames } from "@/chat/slack/user";
 import { listSlackFiles } from "@/chat/slack/attachments";

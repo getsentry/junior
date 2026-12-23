@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
-import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
+import { runTurnHooks } from "./turn-hooks";
 import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
@@ -132,7 +132,7 @@ export function decidePlacement({
 export function createTurnPlacementRules(
   app: Pick<
     AppContext,
-    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
+    "config" | "queue" | "coreRegistrations" | "sql" | "state" | "stores"
   >,
 ): PlacementRules {
   return {
@@ -157,7 +157,8 @@ export function createTurnPlacementRules(
       return { decisions };
     },
     async committed(_threadId, { dropped }) {
-      if (dropped.length > 0) await clearSlackReceipts(app, dropped);
+      if (dropped.length === 0) return;
+      await runTurnHooks(app, (hooks) => hooks.inputsDropped?.(dropped));
     },
     endsWait: (input, waiting) =>
       MAILBOX_SOURCES.has(input.source.kind) &&

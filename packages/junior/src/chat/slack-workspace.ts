@@ -30,6 +30,7 @@ export interface SlackUserSearchResult {
 }
 
 export interface SlackWorkspace {
+  botUserId(): string | undefined;
   findActiveMember(
     userId: SlackUserId,
     teamId: string,

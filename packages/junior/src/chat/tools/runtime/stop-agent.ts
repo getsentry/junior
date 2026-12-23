@@ -50,7 +50,7 @@ export function createStopAgentTool(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"

@@ -1,6 +1,5 @@
 import type { Attachment } from "chat";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentSourceUnavailableError,
   type ReadAttachmentSource,
@@ -10,40 +9,12 @@ import {
   streamPrivateSlackFile,
 } from "@/chat/slack/client";
 import { SlackActionError } from "@/chat/slack-format/action-error";
-import { storeAttachment, type AttachmentFile } from "@/chat/attachments/store";
+import { storeSlackFile } from "@/chat/attachments/slack-records";
 import { getSlackFileId } from "@/chat/slack-format/file-id";
 import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
-
-export async function storeSlackFile(
-  app: Pick<AppContext, "sql">,
-  args: {
-    threadId: string;
-    file: AttachmentFile;
-    storage: AttachmentStorage;
-  },
-): Promise<string | undefined> {
-  try {
-    const stored = await storeAttachment({
-      threadId: args.threadId,
-      db: app.sql,
-      file: args.file,
-      storage: args.storage,
-    });
-    return stored.id;
-  } catch (error) {
-    logWarn("attachment.storage.failed", {
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-      "app.file.mime_type": args.file.mimeType,
-      "file.name": args.file.filename,
-    });
-    return undefined;
-  }
-}
 
 export async function listSlackFiles(
   app: Pick<AppContext, "attachmentStorage" | "sql">,

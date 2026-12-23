@@ -30,8 +30,8 @@ import {
 import type { VisibleMessage } from "@/turn-steps/input-message";
 import type { SlackFile } from "@/turn-steps/input-payload";
 import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
-import { bindMessageInboxItemChange } from "@/chat/runtime/message-inbox-item-change";
-import { toThreadMessage } from "@/chat/runtime/thread-message";
+import { bindMessageInboxItemChange } from "@/threads/message-inbox-item-change";
+import { toThreadMessage } from "@/threads/slack-message";
 import {
   bindMessageActorIdentity,
   bindMessageAuthorIdentityId,

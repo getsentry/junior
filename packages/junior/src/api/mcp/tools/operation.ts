@@ -1,4 +1,4 @@
-import { vercelWaitUntil } from "@/handlers/wait-until";
+import { vercelWaitUntil } from "@/wait-until";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { McpOverrides, SignedInOperation } from "@/operations/operation";

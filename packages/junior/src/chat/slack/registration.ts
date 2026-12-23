@@ -1,15 +1,15 @@
-import type { AppContext } from "@/app/context-types";
 import { runBestEffort } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { runWithSlackInstallation } from "./adapter-context";
 import { postSlackDetachNotice, postSlackMovedNotice } from "./detach-notice";
+import { slackTurnHooks } from "./turn/hooks";
 import {
   resolveSlackMessageLink,
   SLACK_MESSAGE_LINK_FILTER,
 } from "./message-card";
 
 export function slackMessagesRegistration(
-  app: Pick<AppContext, "config" | "slackAdapter" | "slackUsers" | "state">,
+  app: Parameters<typeof slackTurnHooks>[0],
 ): CoreRegistration {
   return {
     manifest: {
@@ -18,6 +18,7 @@ export function slackMessagesRegistration(
       description: "Cards for links to Slack messages",
     },
     coreHooks: {
+      turns: slackTurnHooks(app),
       async threadDeliveryChanged({ paused, person, thread }) {
         const { location, threadId } = thread;
         if (!paused || location?.provider !== "slack") return;

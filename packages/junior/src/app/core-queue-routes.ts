@@ -24,7 +24,7 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
-import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
+import { assistantThreadTitleConsumer } from "@/chat/slack/assistant-thread/title-work";
 import { createTurnTools } from "@/turn-steps/tools";
 import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";

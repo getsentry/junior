@@ -4,7 +4,7 @@ import { createSlackListAddItemsTool } from "@/chat/slack/tools/list/add-items";
 import { SlackActionError } from "@/chat/slack-format/action-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolState } from "@/chat/tool-runtime/types";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack-format/ids";
 import {
   canvasesAccessSetOk,

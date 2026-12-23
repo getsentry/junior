@@ -14,8 +14,11 @@ import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "./assistant-thread-title-topic";
-import { findTurnRequesterSource, readsFirstTurnInputs } from "./requester";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
+import {
+  findTurnRequesterSource,
+  readsFirstTurnInputs,
+} from "@/turn-steps/requester";
 
 type TitleMessage = { threadId: string; turnId: string };
 

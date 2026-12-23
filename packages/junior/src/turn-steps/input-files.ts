@@ -10,13 +10,12 @@ import {
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
-} from "@/chat/slack/vision-context";
+} from "@/turn-steps/vision-context";
 import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
@@ -118,9 +117,8 @@ export function stepInputsLoader(
     },
   ): Promise<UserContentPart[]> {
     const attachments = slackFiles.map((file) =>
-      app.slackAdapter().rehydrateAttachment(file),
+      app.slackFileSource.restore(file),
     );
-    rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
     const userAttachments: AgentAttachment[] = (

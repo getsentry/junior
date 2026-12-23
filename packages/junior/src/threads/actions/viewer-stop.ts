@@ -17,7 +17,7 @@ export async function stopThreadTurnForViewer(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"

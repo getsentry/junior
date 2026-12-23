@@ -13,6 +13,7 @@ import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import { slackAttachmentSource } from "@/chat/slack/attachments";
+import { createSlackFileSource } from "@/chat/slack/file-source";
 import { createSlackWorkspace } from "@/chat/slack/workspace";
 import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
@@ -86,12 +87,19 @@ export function createAppContext(input: AppContextInput): AppContext {
         { config: input.config, slackAdapter, state },
         tenant,
       ),
+    slackFileSource: createSlackFileSource({
+      config: input.config,
+      slackAdapter,
+    }),
     sandboxProvider,
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
     slackAdapter,
-    slackWorkspace: createSlackWorkspace({ config: input.config }),
+    slackWorkspace: createSlackWorkspace({
+      config: input.config,
+      slackAdapter,
+    }),
     slackUsers: new Map(),
     skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),

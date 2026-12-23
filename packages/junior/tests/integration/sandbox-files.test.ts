@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { ATTACHMENT_TOO_LARGE_MESSAGE } from "@/chat/attachments/download";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
+import { MAX_EAGER_SLACK_FILE_BYTES } from "@/turn-steps/vision-context";
 import {
   messageTexts,
   type AgentPrompt,

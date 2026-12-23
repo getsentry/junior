@@ -11,11 +11,11 @@ Each folder in `packages/junior/src` has one layer. Code imports only its own
 layer or a lower one, for types too. From the top:
 
 - Edges: app setup, and each way in or out of Junior, such as `api`, `cli`,
-  `delivery`, and `chat/slack`.
+  and `chat/slack`.
 - Features: things that Junior does, such as `inbox` and `chat/memory`. A
   feature does not import another feature.
 - Engine: starts, runs, and stops the work of an agent, such as `turn-steps`,
-  `chat/agent`, and `chat/plugin-hooks`. It does not import a feature. The
+  `delivery`, and `chat/plugin-hooks`. It does not import a feature. The
   feature registers a plugin hook.
 - Shared services: what the engine and features build on, such as `threads`,
   `chat/plugins`, and `chat/sandbox`. A shared service does not start or stop

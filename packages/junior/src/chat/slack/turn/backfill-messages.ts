@@ -2,7 +2,7 @@ import type { Attachment, Message } from "chat";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { normalizeThreadText } from "@/threads/thread-memory";
 import { parseContent } from "@/chat/slack-format/message/content";
-import { toThreadMessage } from "@/chat/runtime/thread-message";
+import { toThreadMessage } from "@/threads/slack-message";
 
 const BACKFILL_MESSAGE_LIMIT = 80;
 
