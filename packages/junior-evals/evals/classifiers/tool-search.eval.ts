@@ -88,4 +88,47 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       expected: "memory_createMemory",
     });
   });
+
+  it("when one of several actions has a tool, it picks that tool", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "GitHub create issue search issues get repository search code github",
+      source: "github",
+      expected: "github_createIssue",
+    });
+  });
+
+  it("when none of several actions has a tool, it returns none", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "GitHub read file contents at ref, search code, list commits by author",
+      source: "github",
+      expected: null,
+    });
+  });
+
+  it("when only the end of a tool description names the action, it picks that tool", async ({
+    run,
+  }) => {
+    await run({
+      query: "find conversation by message/title across all conversations",
+      source: "agents",
+      expected: "listAgents",
+    });
+  });
+
+  it("when the query describes an event automation, it picks the create tool", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "create event automation GitHub pull request review changes requested post response to Slack channel",
+      source: "automations",
+      expected: "createAutomation",
+    });
+  });
 });

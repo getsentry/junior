@@ -518,8 +518,8 @@ async function turnTools(
     }),
   );
   const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
-    cost: { threadId: turn.threadId, turnId: turn.turnId },
-    modelId: deps.app.config.bot.fastModelId,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
   });
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([

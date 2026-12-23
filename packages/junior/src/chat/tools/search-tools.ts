@@ -5,14 +5,15 @@ import { setSpanAttributes } from "@/chat/logging";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
 import {
   catalogToolEntry,
+  listCatalogTools,
   PARAMS_PREVIEW_HINT,
-  searchCatalogTools,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
 import {
-  rerankSearchCandidates,
-  type SearchToolsRerank,
-} from "@/chat/tool-support/catalog-search-rerank";
+  type CatalogToolMatches,
+  findCatalogTools,
+} from "@/chat/tool-support/catalog-search-decision";
+import type { ThreadModelCost } from "@/chat/core-model";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
@@ -21,6 +22,8 @@ const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
   "No tool fits this query. Try other words, or search with only source to list its tools.";
+const KEYWORD_LEAD_NOTE =
+  "This tool matches the words of the query, but may not do what it asks. Check its description before you call it, or try other words.";
 
 const searchToolsSourceSchema = z
   .object({
@@ -58,18 +61,6 @@ const searchToolsOutputSchema = juniorToolOutputSchema
 interface SourceSummary {
   id: string;
   description: string;
-}
-
-function listCatalogTools(
-  tools: Record<string, AnyToolDefinition>,
-  source: string | null,
-): string[] {
-  return Object.entries(tools)
-    .filter(([, definition]) =>
-      source ? definition.source?.id === source : true,
-    )
-    .map(([name]) => name)
-    .sort((left, right) => left.localeCompare(right));
 }
 
 function sourceSummaries(
@@ -125,7 +116,7 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
 export function createSearchToolsTool(
   app: Pick<AppContext, "config" | "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
-  rerank: SearchToolsRerank,
+  cost: ThreadModelCost,
 ) {
   const catalogTools = Object.fromEntries(
     Object.entries(allCatalogTools).filter(
@@ -186,33 +177,22 @@ export function createSearchToolsTool(
         requestedSource === null ||
         knownSources.some((candidate) => candidate.id === requestedSource);
       const hasQuery = Boolean(query?.trim());
-      const search = !sourceExists
-        ? { matches: [], unclearCandidates: [] }
+      const search: CatalogToolMatches = !sourceExists
+        ? { matches: [] }
         : hasQuery
-          ? searchCatalogTools(catalogTools, query!, requestedSource)
-          : {
-              matches: listCatalogTools(catalogTools, requestedSource),
-              unclearCandidates: [],
-            };
-      let allMatches = search.matches;
-      if (search.unclearCandidates.length > 0) {
-        allMatches =
-          (await rerankSearchCandidates(app, {
-            ...rerank,
-            query: query!,
-            candidates: search.unclearCandidates.map((name) => ({
-              name,
-              source: catalogTools[name]!.source?.id,
-              description: summarizeModelVisibleDescription(
-                catalogTools[name]!.description,
-              ),
-            })),
-            signal,
-          })) ?? allMatches;
-      } else if (hasQuery) {
-        setSpanAttributes({ "app.tool_search.rerank.ran": false });
-      }
+          ? await findCatalogTools(app, {
+              cost,
+              query: query!,
+              signal,
+              source: requestedSource,
+              tools: catalogTools,
+            })
+          : { matches: listCatalogTools(catalogTools, requestedSource) };
+      const allMatches = search.matches;
       setSpanAttributes({
+        "app.tool_search.rerank.ran": hasQuery
+          ? search.decision !== undefined
+          : undefined,
         "app.tool_search.query.exact_tool_name": search.exactToolName,
         "app.tool_search.source": sourceExists
           ? (requestedSource ?? undefined)
@@ -220,6 +200,9 @@ export function createSearchToolsTool(
         "app.tool_search.total_matches": allMatches.length,
       });
       const matches = allMatches.slice(0, maxResults);
+      if (hasQuery) {
+        setSpanAttributes({ "app.tool_search.result.tool_names": matches });
+      }
       const sources = !sourceExists
         ? knownSources
         : (query ?? "").trim()
@@ -257,6 +240,8 @@ export function createSearchToolsTool(
       };
       if (allMatches.length === 0 && (query ?? "").trim()) {
         result.note = NO_MATCH_NOTE;
+      } else if (search.decision === "keyword_lead") {
+        result.note = KEYWORD_LEAD_NOTE;
       }
       return result;
     },

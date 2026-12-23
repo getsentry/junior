@@ -119,10 +119,9 @@ async function buildSearchTools(): Promise<{
     ),
   );
   const tool = createSearchToolsTool(app, plan.catalogTools, {
-    cost: { owner: "none" },
-    modelId: app.config.bot.fastModelId,
+    owner: "none",
   });
-  return { modelId: app.config.bot.fastModelId, tool };
+  return { modelId: app.config.bot.decisionModelId, tool };
 }
 
 async function search(query: string, source: string | null) {

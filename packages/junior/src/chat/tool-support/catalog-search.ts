@@ -16,10 +16,9 @@ const BM25_B = [0.75, 0.3, 0.75] as const;
 
 const SYNONYM_WEIGHT = 0.6;
 
-const CLEAR_LEAD_RATIO = 0.7;
-const RERANK_CANDIDATE_COUNT = 20;
-
 const NAME_MATCH_BOOST = 1;
+
+const CLEAR_LEAD_RATIO = 0.7;
 
 const SEARCH_SYNONYM_GROUPS = [
   ["get", "fetch", "read", "view", "show", "retrieve", "look"],
@@ -306,22 +305,33 @@ function searchableToolFields(
   ];
 }
 
-function prepareSearchDocuments(
+export function listCatalogTools(
   tools: Record<string, AnyToolDefinition>,
   source: string | null,
-): SearchDocument[] {
-  const toolNames = new Set(Object.keys(tools));
+): string[] {
   return Object.entries(tools)
     .filter(
       ([, definition]) =>
         effectiveToolExposure(definition) !== "direct" &&
         (source ? definition.source?.id === source : true),
     )
-    .map(([name, definition]) => ({
+    .map(([name]) => name)
+    .sort((left, right) => left.localeCompare(right));
+}
+
+function prepareSearchDocuments(
+  tools: Record<string, AnyToolDefinition>,
+  source: string | null,
+): SearchDocument[] {
+  const toolNames = new Set(Object.keys(tools));
+  return listCatalogTools(tools, source).map((name) => {
+    const definition = tools[name]!;
+    return {
       name,
       fields: searchableToolFields(name, definition, toolNames),
       ...nameParts(definition.identity?.name ?? name),
-    }));
+    };
+  });
 }
 
 function averageFieldLengths(documents: SearchDocument[]): number[] {
@@ -439,7 +449,8 @@ function namesActionAndObject(
 
 export interface CatalogSearch {
   matches: string[];
-  unclearCandidates: string[];
+  ranked: string[];
+  clearLead?: string;
   exactToolName?: string;
 }
 
@@ -451,7 +462,7 @@ export function searchCatalogTools(
   const documents = prepareSearchDocuments(tools, source);
   const searchTerms = queryTerms(query);
   if (searchTerms.length === 0) {
-    return { matches: [], unclearCandidates: [] };
+    return { matches: [], ranked: [] };
   }
   const scoredTerms = scoreQueryTerms(searchTerms, documents);
   const averageLengths = averageFieldLengths(documents);
@@ -475,32 +486,31 @@ export function searchCatalogTools(
     namesActionAndObject(documents, searchTerms);
   const minScore = (ranked[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
   const fitting = noFit ? [] : ranked.filter(({ score }) => score >= minScore);
+  const matches = fitting.map(({ name }) => name);
+  const rankedNames = ranked.map(({ name }) => name);
   const exactToolName = documents.find(
     ({ name }) => name === query.trim(),
   )?.name;
-  if (exactToolName) {
+  if (!exactToolName) {
+    const [best, next] = ranked;
+    const clear =
+      best !== undefined &&
+      best.nameMatch > 0 &&
+      (next === undefined || next.score < CLEAR_LEAD_RATIO * best.score);
     return {
-      matches: [
-        exactToolName,
-        ...fitting
-          .map(({ name }) => name)
-          .filter((name) => name !== exactToolName),
-      ],
-      unclearCandidates: [],
-      exactToolName,
+      matches,
+      ranked: rankedNames,
+      ...(clear ? { clearLead: best.name } : undefined),
     };
   }
-  const [best, next] = ranked;
-  const clear =
-    !noFit &&
-    best !== undefined &&
-    best.nameMatch > 0 &&
-    (next === undefined || next.score < CLEAR_LEAD_RATIO * best.score);
+  const exactFirst = (names: string[]) => [
+    exactToolName,
+    ...names.filter((name) => name !== exactToolName),
+  ];
   return {
-    matches: fitting.map(({ name }) => name),
-    unclearCandidates: clear
-      ? []
-      : ranked.slice(0, RERANK_CANDIDATE_COUNT).map(({ name }) => name),
+    matches: exactFirst(matches),
+    ranked: exactFirst(rankedNames),
+    exactToolName,
   };
 }
 

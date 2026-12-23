@@ -11,7 +11,15 @@ const call = (name: string, args: Record<string, unknown>) => ({
 async function resultsOf(
   ...calls: Array<ReturnType<typeof call>>
 ): Promise<string[]> {
+  return await resultsWithDecision([], ...calls);
+}
+
+async function resultsWithDecision(
+  decisions: Array<Record<string, unknown>>,
+  ...calls: Array<ReturnType<typeof call>>
+): Promise<string[]> {
   const fixture = await createEngineFixture();
+  fixture.model.decide(...decisions);
   fixture.model.reply(...calls, "Done.");
   await fixture.mention({ text: "Check the inbox.", ts: "1712345.000100" });
   await fixture.drain();
@@ -120,7 +128,10 @@ describe("tool catalog", { timeout: 60_000 }, () => {
   describe("tools-guardian:search-tools-ranked", () => {
     it("gives the best match its full schema and the rest their params", async () => {
       const [result] = (
-        await resultsOf(call("searchTools", { query: "search inbox items" }))
+        await resultsWithDecision(
+          [{ tool: { tool_0: 0.7, tool_1: 0.2, none: 0.1 } }],
+          call("searchTools", { query: "search inbox items", source: "inbox" }),
+        )
       ).map(searched);
 
       expect(result?.tools.map((tool) => tool.tool_name)).toEqual([
@@ -135,16 +146,25 @@ describe("tool catalog", { timeout: 60_000 }, () => {
 
   describe("tools-guardian:catalog-excludes-model-only", () => {
     it("finds no model-only runtime tool in the catalog", async () => {
+      const modelOnly = [
+        "reply",
+        "noReply",
+        "reportBlocked",
+        "messageAgent",
+        "codemode",
+        "executeTool",
+      ];
       const [result] = (
-        await resultsOf(
-          call("searchTools", {
-            query:
-              "reply noReply reportBlocked messageAgent codemode executeTool",
-          }),
+        await resultsWithDecision(
+          [{ tool: null }],
+          call("searchTools", { query: modelOnly.join(" "), max_results: 20 }),
         )
       ).map(searched);
 
-      expect(result?.total_matches).toBe(0);
+      expect(result?.tools.length).toBeGreaterThan(0);
+      expect(
+        result?.tools.filter((tool) => modelOnly.includes(tool.tool_name)),
+      ).toEqual([]);
     });
   });
 });

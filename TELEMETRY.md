@@ -103,7 +103,7 @@ attributes. Nested logs and spans inherit them.
 | Model called an unknown tool name    | `app.tool_name_miss.suggestion_count` on `gen_ai.execute_tool` (`executeTool`, `codemode`)           | `chat/tool-support/tool-name-suggestions.ts`                    |
 | Code Mode script slow or failed      | `app.codemode.*` on `gen_ai.execute_tool` (`codemode`), nested `gen_ai.execute_tool` spans           | `chat/codemode/telemetry.ts`                                    |
 | Timer chain wakes with no reply      | `app.timer.quiet_wakes` (quiet wakes before this one in the chain) and `app.timer.backoff_ms` (delay added to the request) on `gen_ai.execute_tool` (`watchTimer`); a refused timer has `app.tool_error.reason` `timer_quiet_wake_limit` | `chat/tools/watch-timer.ts` |
-| Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), `tool_search.rerank.failed`. Also in private Conversations: `app.tool_search.query.exact_tool_name` (set only when the query is a tool name), `app.tool_search.source`, `app.tool_search.total_matches` | `chat/tool-support/catalog-search-rerank.ts`, `chat/tools/search-tools.ts` |
+| Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), also in private Conversations; `tool_search.rerank.failed`. See [Tool search quality](#tool-search-quality) | `chat/tool-support/catalog-search-decision.ts`, `chat/tools/search-tools.ts` |
 | History search slow or missed      | `app.event_search.*` on `gen_ai.execute_tool` (`searchThreadEvents`)                           | `conversations/event-search.ts`                            |
 | History search results crowded      | `app.event_search.{result,top5}.<kind>.count`, `app.event_search.{result,top5}.current_turn.count`   | `conversations/event-search.ts`                            |
 | History search floor per result     | `app.event_search.meaning.candidates` (`seq:distance` pairs), `app.event_search.conversation.id`     | `conversations/event-search.ts`                            |
@@ -320,6 +320,40 @@ Tool failures or slow tool calls. Code Mode nested calls also match.
 ```text
 dataset=spans query='span.op:gen_ai.execute_tool gen_ai.tool.name:"<tool_name>"'
 fields=timestamp,trace,span.duration,gen_ai.conversation.id,gen_ai.tool.call.result.size,error.type
+sort=-timestamp
+```
+
+### Tool search quality
+
+`app.tool_search.rerank.outcome` says how a `searchTools` query was answered:
+
+- `picked`: the decision model chose a tool.
+- `none`: the model said that no tool fits, and no tool was returned.
+- `keyword_lead`: the model said that no tool fits, but one tool led the
+  keyword ranking clearly, so that tool was returned.
+- `fallback`: the model call failed, so the keyword ranking was returned.
+
+It is not set for an exact tool name (`app.tool_search.query.exact_tool_name`)
+or a list without a query. `app.tool_search.rerank.candidate.count` is the
+number of tools that the model chose from.
+
+Share of each outcome, and its latency, by catalog size.
+
+```text
+dataset=spans query='gen_ai.tool.name:searchTools has:app.tool_search.rerank.outcome'
+fields=app.tool_search.rerank.outcome,app.tool_search.source,tags[app.tool_search.rerank.candidate.count,number],count(),p50(tags[app.tool_search.rerank_ms,number]),p95(tags[app.tool_search.rerank_ms,number])
+sort=-count()
+```
+
+Searches where the model was unsure or did not agree with the keyword ranking.
+Compare `app.tool_search.result.tool_names` with
+`app.tool_search.keyword.first_tool_name`. Then open the Conversation timeline:
+a tool call that is not in the result, or a second search, means that the
+result was wrong.
+
+```text
+dataset=spans query='gen_ai.tool.name:searchTools tags[app.tool_search.rerank.none_probability,number]:>0.2'
+fields=timestamp,gen_ai.conversation.id,app.tool_search.rerank.outcome,app.tool_search.result.tool_names,app.tool_search.keyword.first_tool_name,tags[app.tool_search.rerank.choice_probability,number],tags[app.tool_search.rerank.none_probability,number]
 sort=-timestamp
 ```
 
