@@ -1,6 +1,7 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import { artifactsRegistration } from "@/artifacts/registration";
 import { automationsRegistration } from "@/automations/registration";
 import { bashWaitsRegistration } from "@/chat/bash-waits/registration";
 import { eventSearchRegistration } from "@/threads/event-embedding";
@@ -11,6 +12,7 @@ import {
 } from "@/chat/memory/registration";
 import { inboxRegistration } from "@/inbox/registration";
 import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
+import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readPushConfig } from "@/chat/notifications/push";
 import { liveActivitiesRegistration } from "@/live-activities/registration";
@@ -27,6 +29,7 @@ export function coreRegistrations(
   app: Pick<
     AppContext,
     | "apns"
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "coreRegistrations"
@@ -45,12 +48,15 @@ export function coreRegistrations(
   >,
 ): CoreRegistration[] {
   return [
+    artifactsRegistration(app),
     automationsRegistration(app),
     bashWaitsRegistration(),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
-    inboxRegistration(app),
+    inboxRegistration(app, {
+      show: createInboxItemShow(app, () => app.slackAdapter()),
+    }),
     memoryRegistration(app),
     mentionedPeopleRegistration(app),
     relatedThreadsRegistration(app),

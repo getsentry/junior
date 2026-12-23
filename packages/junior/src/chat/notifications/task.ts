@@ -9,7 +9,7 @@ import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
-import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import {
   pushNewAutomationAlerts,
   runInboxItemPushTimers,

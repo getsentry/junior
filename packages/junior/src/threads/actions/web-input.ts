@@ -13,7 +13,7 @@ import { type StoredSlackActor, type WebActor } from "@/chat/actor";
 import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
+import type { AgentInput } from "@/turn-steps/inbound-message";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   type InboundMessage,
@@ -57,7 +57,8 @@ export interface AppendWebMessageInput {
   message: string;
   uploads?: VerifiedAttachmentUpload[] | undefined;
   idempotencyKey: string;
-  reviewItemChange?: InboxItemChangeRecord | undefined;
+  reviewItemChange?: AgentInput["reviewItemChange"];
+  runtimeInput?: AgentInput["runtimeInput"];
   rootTitle?: string;
   rootVisibility?: ThreadPrivacy;
   spaceRootThreadId?: string;
@@ -130,7 +131,8 @@ export function buildWebInboundMessage(args: {
   attachments?: MessageAttachment[];
   messageId: string;
   nowMs?: number;
-  reviewItemChange?: InboxItemChangeRecord;
+  reviewItemChange?: AgentInput["reviewItemChange"];
+  runtimeInput?: AgentInput["runtimeInput"];
 }): InboundMessage {
   const text = args.message.trim();
   if (!text && !args.attachments?.length && !args.artifactComments) {
@@ -166,6 +168,7 @@ export function buildWebInboundMessage(args: {
       ...(args.reviewItemChange
         ? { reviewItemChange: args.reviewItemChange }
         : undefined),
+      ...(args.runtimeInput ? { runtimeInput: args.runtimeInput } : undefined),
     },
     receivedAtMs: nowMs,
     /*
@@ -351,9 +354,8 @@ export async function appendAndEnqueueWebMessage(
         artifactComments: input.artifactComments,
         messageId,
         nowMs,
-        ...(input.reviewItemChange && {
-          reviewItemChange: input.reviewItemChange,
-        }),
+        reviewItemChange: input.reviewItemChange,
+        runtimeInput: input.runtimeInput,
       }),
       threadStore: options.threadStore,
     });

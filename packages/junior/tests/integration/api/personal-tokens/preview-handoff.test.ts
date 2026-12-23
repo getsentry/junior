@@ -8,7 +8,7 @@ import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createTools } from "@/app/tool-support/create-tools";
 import { createToolState } from "@/chat/tool-runtime/tool-state";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
-import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
+import { renewPreviewOrigins } from "@/chat/sandbox/preview-origins";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();

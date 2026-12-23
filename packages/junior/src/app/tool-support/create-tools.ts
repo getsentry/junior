@@ -24,7 +24,7 @@ import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
-import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
+import { recordPreviewOrigin } from "@/chat/sandbox/preview-origins";
 import { runBestEffort } from "@/chat/logging";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";

@@ -14,7 +14,7 @@ import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
 } from "@/chat/identities/message-actor";
-import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
+import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { createSlackDestination } from "@/chat/destination";
 import {
   serializedSlackThreadSchema,
@@ -54,7 +54,7 @@ export function buildSlackInboundMessage(
     installation?: SlackInstallationContext;
     message: Message;
     receivedAtMs: number;
-    reviewItemChange?: InboxItemChangeRecord | undefined;
+    facts?: SlackInteractionInputFacts | undefined;
     route: SlackMessageRoute;
     slackThread: SlackThreadImpl;
   },
@@ -90,9 +90,7 @@ export function buildSlackInboundMessage(
       authorId,
       ...(authorIdentityId ? { authorIdentityId } : undefined),
       attachments: args.message.attachments,
-      ...(args.reviewItemChange
-        ? { reviewItemChange: args.reviewItemChange }
-        : undefined),
+      ...args.facts,
       metadata: {
         ...(isMessageAuthorTrusted(args.message)
           ? { authorTrusted: true as const }

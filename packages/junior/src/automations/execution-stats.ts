@@ -377,38 +377,6 @@ function positiveDuration(value: number | null): number | undefined {
     : undefined;
 }
 
-export async function readAutomationExecutionByThreadId(
-  app: Pick<BaseContext, "sql">,
-  args: {
-    threadId: string;
-  },
-): Promise<
-  | {
-      kind: AutomationExecutionType;
-      automationId: string;
-      fromOutside: boolean;
-      runId: string;
-    }
-  | undefined
-> {
-  const [row] = await app.sql
-    .db()
-    .select({
-      kind: juniorAutomations.kind,
-      automationId: juniorAutomationRuns.automationId,
-      fromOutside: juniorAutomationRuns.fromOutside,
-      runId: juniorAutomationRuns.id,
-    })
-    .from(juniorAutomationRuns)
-    .innerJoin(
-      juniorAutomations,
-      eq(juniorAutomations.id, juniorAutomationRuns.automationId),
-    )
-    .where(eq(juniorAutomationRuns.threadId, args.threadId))
-    .limit(1);
-  return row;
-}
-
 export async function readAutomationExecutions(
   app: Pick<BaseContext, "sql">,
   args: {

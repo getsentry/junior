@@ -123,7 +123,7 @@ export async function buildSlackInput(
     inbound: buildSlackInboundMessage(app, {
       threadId: args.threadId,
       installation: args.installation,
-      reviewItemChange: args.facts?.reviewItemChange,
+      facts: args.facts,
       message: args.message,
       receivedAtMs: args.receivedAtMs,
       route: args.route,

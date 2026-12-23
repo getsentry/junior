@@ -3,7 +3,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { BlockedReport } from "@/chat/blocked-report";
 import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
-import { readThreadAutomationRun } from "@/automations/thread-run";
+import { readThreadAutomationRun } from "@/threads/automation-run";
 import { blockEventAutomation } from "@/automations/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";

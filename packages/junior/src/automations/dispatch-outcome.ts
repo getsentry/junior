@@ -3,7 +3,7 @@ import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { blockEventAutomation } from "@/automations/events/store";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
-import type { SettledDispatch } from "@/chat/plugins/core-registration";
+import type { SettledDispatch } from "@/chat/plugin-hooks/core-registration";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 

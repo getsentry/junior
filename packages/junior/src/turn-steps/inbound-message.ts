@@ -2,6 +2,7 @@ import { destinationSchema, webActorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { artifactCommentsSchema } from "@/threads/artifact-comments";
 import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
+import { runtimeInputSchema } from "./input-payload";
 
 const inboundMessageSourceSchema = z.enum([
   "api",
@@ -25,6 +26,7 @@ const agentInputSchema = z
     authorIdentityId: z.string().min(1).optional(),
     metadata: z.record(z.string(), z.unknown()).optional(),
     reviewItemChange: inboxItemChangeRecordSchema.optional(),
+    runtimeInput: runtimeInputSchema.optional(),
     text: z.string(),
   })
   .strict()

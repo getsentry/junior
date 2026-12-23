@@ -5,7 +5,7 @@ import type {
   PluginWorkOwner,
   User,
 } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/automations/thread-run";
+import { readRootAutomationRun } from "@/threads/automation-run";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { readActorIdentity, readIdentityById } from "@/chat/identities/viewer";
 
@@ -50,7 +50,7 @@ export async function resolveWorkOwner(
     kind: "system",
     name: "automation",
     id: run.automationId,
-    ...(run.automationRunId ? { runId: run.automationRunId } : undefined),
+    runId: run.automationRunId,
     ...(url ? { url } : undefined),
     ...(run.fromOutside ? { fromOutside: true as const } : undefined),
   };

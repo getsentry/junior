@@ -27,10 +27,8 @@ import {
   eventAutomationRunLimitReason,
 } from "@/automations/events/run-limit";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
-import {
-  findAutomationSkill,
-  missingAutomationSkillReason,
-} from "@/automations/skill";
+import { findAutomationSkill } from "@/automations/skill";
+import { missingAutomationSkillReason } from "@/chat/skills";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,

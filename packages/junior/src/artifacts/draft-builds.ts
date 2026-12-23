@@ -4,7 +4,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import type { AgentSandbox } from "@/chat/agent/sandbox";
+import type { TurnStep } from "@/chat/plugin-hooks/core-registration";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, type SetSpanAttributes, withSpan } from "@/chat/logging";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
@@ -33,7 +33,7 @@ const packageScriptsSchema = z.object({
 
 type DraftBuildApp = Pick<BaseContext, "config" | "sql"> &
   Pick<PluginsContext, "coreRegistrations">;
-type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
+type DraftBuildSandbox = Pick<TurnStep["sandbox"], "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 
 type DraftBuildOutcome =

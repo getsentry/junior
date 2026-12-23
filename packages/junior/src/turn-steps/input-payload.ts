@@ -46,6 +46,12 @@ const slackFileSchema = z
 
 export type SlackFile = z.output<typeof slackFileSchema>;
 
+export const runtimeInputSchema = z
+  .object({ text: z.string().min(1), requestText: z.string().optional() })
+  .strict();
+
+export type RuntimeInput = z.output<typeof runtimeInputSchema>;
+
 const turnInputPayloadFields = z
   .object({
     text: z.string(),
@@ -54,10 +60,7 @@ const turnInputPayloadFields = z
     artifactComments: artifactCommentsSchema.optional(),
     actor: actorSchema,
     receivedAtMs: z.number().finite().optional(),
-    runtimeInput: z
-      .object({ text: z.string().min(1), requestText: z.string().optional() })
-      .strict()
-      .optional(),
+    runtimeInput: runtimeInputSchema.optional(),
     credentialSubject: credentialSubjectSchema.optional(),
     authorIsBot: z.literal(true).optional(),
     slackChannel: z

@@ -22,8 +22,8 @@ import {
   userInputQuestionText,
 } from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
-import type { InboxItemChangeRecord } from "@/threads/inbox-item-change";
 import { isPluginInboxItem } from "./access";
+import { inboxItemInput, personName } from "./prompt-input";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
 import { inboxItemQuestion } from "@/questions/request";
@@ -35,19 +35,6 @@ export type InboxItemChange =
   | { kind: "taken"; user: User }
   | { kind: "replied"; who: string }
   | { kind: "closed"; reason: string };
-
-export function inboxItemChangeRecord(
-  item: InboxItem,
-  change: InboxItemChange,
-): InboxItemChangeRecord | undefined {
-  return "user" in change
-    ? { kind: change.kind, reviewItemId: item.id }
-    : undefined;
-}
-
-export function personName(user: Pick<User, "displayName" | "email">): string {
-  return user.displayName ? `${user.displayName} (${user.email})` : user.email;
-}
 
 export function renderInboxItemMessage(
   app: Pick<AppContext, "plugins">,
@@ -165,7 +152,6 @@ async function recordInboxItemChange(
     });
   }
   const { authorIdentityId } = args;
-  const record = inboxItemChangeRecord(args.item, change);
   await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `message:${messageId}`,
@@ -184,7 +170,9 @@ async function recordInboxItemChange(
               : undefined),
           },
           replied: false,
-          ...(record ? { reviewItemChanges: [record] } : undefined),
+          reviewItemChanges: [
+            { kind: change.kind, reviewItemId: args.item.id },
+          ],
         },
       },
     },
@@ -222,7 +210,7 @@ async function sendOne(
     return;
   }
   const key = `inbox-item:${args.item.id}:closed`;
-  const record = inboxItemChangeRecord(args.item, args.change);
+  const input = inboxItemInput(args.item, args.change);
   if ("user" in args.change) {
     const [conversation, authorIdentityId] = await Promise.all([
       app.stores.threads.get({ threadId: args.threadId }),
@@ -238,7 +226,7 @@ async function sendOne(
           threadId: args.threadId,
           idempotencyKey: key,
           message: args.text,
-          reviewItemChange: record,
+          ...input,
         },
         { nowMs: args.nowMs },
       );
@@ -267,7 +255,7 @@ async function sendOne(
         authorId: EVENT_AUTHOR_ID,
         authorIdentityId: SYSTEM_IDENTITY_ID,
         metadata,
-        ...(record ? { reviewItemChange: record } : undefined),
+        ...input,
         text: args.text,
       },
       receivedAtMs: args.nowMs,

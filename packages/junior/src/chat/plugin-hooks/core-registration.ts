@@ -1,13 +1,12 @@
 import type {
   Event,
   EventData,
-  PluginCodeChanges,
-  PluginInboxItems,
   PluginRegistration,
-  PluginThreadChanges,
   Source,
+  User,
 } from "@sentry/junior-plugin-api";
 import type { AuthorTrust } from "@/chat/author-trust";
+import type { AgentSandbox } from "@/chat/agent/sandbox";
 
 export interface EventMatchKeysInput {
   data?: EventData;
@@ -30,6 +29,17 @@ export interface SettledDispatch {
   updatedAtMs: number;
 }
 
+export interface TurnStep {
+  sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">;
+  threadId: string;
+}
+
+export interface TurnStepHooks {
+  afterReply(): Promise<void>;
+  afterToolCall(toolName: string): void;
+  close(): Promise<void>;
+}
+
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
     dispatchExpired?(dispatch: SettledDispatch): Promise<void>;
@@ -39,11 +49,11 @@ export interface CoreRegistration extends PluginRegistration {
     }): Promise<void>;
     events?: EventConsumer;
     heartbeat?(nowMs: number): Promise<void>;
+    personReplied?(reply: {
+      person: User;
+      text: string;
+      threadId: string;
+    }): Promise<void>;
+    turnStep?(step: TurnStep): TurnStepHooks | undefined;
   };
-}
-
-export interface PluginServices {
-  codeChanges(plugin: string): PluginCodeChanges;
-  inboxItems(plugin: string, threadId: string): PluginInboxItems;
-  threadChanges(plugin: string): PluginThreadChanges;
 }

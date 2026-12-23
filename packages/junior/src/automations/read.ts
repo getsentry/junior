@@ -24,6 +24,7 @@ import {
   type AutomationActivityPosition,
 } from "./collection";
 import { sumUtcHoursIntoSixHours } from "@/reporting/window";
+import { readThreadAutomationRun } from "@/threads/automation-run";
 import { fallbackShortTitle } from "@/threads/short-title";
 import {
   automationTaskDescription,
@@ -31,7 +32,6 @@ import {
 } from "@/db/automation-task";
 import {
   emptyAutomationRunWindows,
-  readAutomationExecutionByThreadId,
   readAutomationExecutions,
   readAutomationExecutionStatusDays,
   readAutomationExecutionStatusHours,
@@ -885,9 +885,7 @@ export async function readThreadSourceTask(
     viewer?: User;
   },
 ): Promise<ThreadSourceTask | undefined> {
-  const execution = await readAutomationExecutionByThreadId(app, {
-    threadId: args.threadId,
-  });
+  const execution = await readThreadAutomationRun(app, args.threadId);
   if (!execution) return undefined;
   const dispatchId = getDispatchIdForThread(args.threadId);
   const base = {

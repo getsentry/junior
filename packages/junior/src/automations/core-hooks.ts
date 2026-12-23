@@ -11,7 +11,7 @@ import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbe
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import { logException, logInfo } from "@/chat/logging";
-import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 
 export type AutomationHooksApp = Pick<
   AppContext,

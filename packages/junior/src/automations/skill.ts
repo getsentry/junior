@@ -12,7 +12,3 @@ export async function findAutomationSkill(
 ): Promise<SkillMetadata | undefined> {
   return (await discoverSkills(app)).find((skill) => skill.name === name);
 }
-
-export function missingAutomationSkillReason(name: string): string {
-  return `The skill ${name} is no longer installed. Choose another skill or switch to an instruction.`;
-}

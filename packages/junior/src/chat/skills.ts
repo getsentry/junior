@@ -540,3 +540,7 @@ export async function loadSkillsByName(
     loadSkill,
   );
 }
+
+export function missingAutomationSkillReason(name: string): string {
+  return `The skill ${name} is no longer installed. Choose another skill or switch to an instruction.`;
+}

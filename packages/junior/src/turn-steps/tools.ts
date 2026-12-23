@@ -1,3 +1,4 @@
+import { mapBounded } from "@/fan-out";
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
@@ -8,8 +9,6 @@ import {
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
 import { withSpan } from "@/chat/logging";
-import { saveArtifactDrafts } from "@/artifacts/drafts";
-import { createArtifactDraftBuilds } from "@/artifacts/draft-builds";
 import { instructionActors } from "@/chat/provenance";
 import { withToolResultNudges } from "@/chat/plugin-hooks/after-tool-hooks";
 import {
@@ -55,7 +54,7 @@ import { TurnFailedError } from "@/core/turn/failure";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { ModelClient } from "@/core/model/client";
 import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
-import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
+import { renewPreviewOrigins } from "@/chat/sandbox/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
 import type { WakeSandboxes } from "./wake-sandboxes";
 import type { TurnInputRecord } from "@/core/turn/inbox";
@@ -451,18 +450,15 @@ async function turnTools(
     );
   }
   const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
-  const draftBuilds = deps.attachmentStorage
-    ? createArtifactDraftBuilds(deps.app, {
-        sandbox,
-        storage: deps.attachmentStorage,
-        threadId: turn.threadId,
-      })
-    : undefined;
-  const thenBuildDrafts = async <T>(name: string, run: Promise<T>) => {
+  const stepHooks = deps.app.coreRegistrations.flatMap(
+    ({ coreHooks }) =>
+      coreHooks?.turnStep?.({ sandbox, threadId: turn.threadId }) ?? [],
+  );
+  const withStepHooks = async <T>(name: string, run: Promise<T>) => {
     try {
       return await run;
     } finally {
-      draftBuilds?.afterToolCall(name);
+      for (const hook of stepHooks) hook.afterToolCall(name);
     }
   };
   const gate = createAuthGate(deps, turn, requester, mcp);
@@ -476,7 +472,7 @@ async function turnTools(
               name,
               tool,
               (input, context) =>
-                thenBuildDrafts(
+                withStepHooks(
                   name,
                   sandbox.tools.execute({
                     toolName: name,
@@ -498,7 +494,7 @@ async function turnTools(
               name,
               tool,
               (input, { callId, signal }) =>
-                thenBuildDrafts(
+                withStepHooks(
                   name,
                   Promise.resolve(
                     tool.execute!(input, {
@@ -670,7 +666,7 @@ async function turnTools(
     beforeRequest: (signal) => pendingSwitches.beforeRequest(signal),
     afterReply: async (messages) => {
       if (messages.at(-1)?.role === "assistant") {
-        await saveArtifactDrafts(deps.app, turn.threadId, sandbox);
+        await mapBounded(stepHooks, async (hook) => await hook.afterReply());
       }
       return await agentsInstructionsAfterReply(
         deps.app,
@@ -681,7 +677,7 @@ async function turnTools(
     },
     close: async () => {
       forgetStepTools(deps.app, turn);
-      await draftBuilds?.settle();
+      await mapBounded(stepHooks, async (hook) => await hook.close());
       await mcp.close();
     },
   };

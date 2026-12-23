@@ -1,3 +1,4 @@
+import { inboxItemInput } from "@/inbox/prompt-input";
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
@@ -15,10 +16,7 @@ import {
   deliverInboxItemChange,
   type InboxItemDelivery,
 } from "@/inbox/changes";
-import {
-  renderInboxItemMessage,
-  inboxItemChangeRecord,
-} from "@/inbox/messages";
+import { renderInboxItemMessage } from "@/inbox/messages";
 import type { InboxItem } from "@/inbox/store";
 import { parseSlackChannelId } from "@/chat/slack/ids";
 import {
@@ -206,7 +204,7 @@ async function act(
         threadTs: target.threadTs,
         userId: actor.slackUserId,
       }),
-      { reviewItemChange: inboxItemChangeRecord(item, change) },
+      inboxItemInput(item, change),
     );
   } catch (error) {
     logException(error, "inbox_item.slack_input.persist.failed", {

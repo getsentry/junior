@@ -4,7 +4,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/automations/thread-run";
+import { readRootAutomationRun } from "@/threads/automation-run";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 import { searchThreads } from "@/threads/search";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";

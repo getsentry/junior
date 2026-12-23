@@ -16,10 +16,9 @@ import { webMessageId } from "@/threads/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
-import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "@/threads/read-position";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { mapBounded } from "@/fan-out";
 import { throwApiError } from "@/operations/http";
 import type {
   AcceptedThreadMessage,
@@ -158,11 +157,10 @@ export async function createThreadForViewer(
 export async function appendThreadMessageForViewer(
   app: Pick<
     AppContext,
-    | "apns"
     | "config"
+    | "coreRegistrations"
     | "plugins"
     | "queue"
-    | "slackAdapter"
     | "sql"
     | "state"
     | "stores"
@@ -203,13 +201,12 @@ export async function appendThreadMessageForViewer(
       },
     );
   const applyAccepted = async () => {
-    await closeInboxItemsAnsweredByReply(app, {
-      threadId,
-      delivery: {
-        show: createInboxItemShow(app, () => app.slackAdapter()),
-      },
-      resolveUser: async () => viewer,
-      text: body.message,
+    await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+      await coreHooks?.personReplied?.({
+        person: viewer,
+        text: body.message,
+        threadId,
+      });
     });
     await markThreadRead(app.sql.db(), viewer, threadId, {
       lastReadSeq: Number.MAX_SAFE_INTEGER,

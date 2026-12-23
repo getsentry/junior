@@ -8,9 +8,12 @@ import {
   recordLoadedSkill,
 } from "@/chat/agent/skills";
 import { loadThreadSkillNames } from "@/threads/projection";
-import { missingAutomationSkillReason } from "@/automations/skill";
 import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
-import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
+import {
+  findSkillByName,
+  missingAutomationSkillReason,
+  parseSkillInvocations,
+} from "@/chat/skills";
 import type { SkillMetadata } from "@/chat/skill-types";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";

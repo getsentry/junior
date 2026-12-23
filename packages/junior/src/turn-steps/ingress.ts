@@ -326,34 +326,22 @@ async function inputFacts(
   }
 }
 
-async function answerInput(
-  app: Pick<AppContext, "plugins" | "sql">,
-  message: InboundMessage,
-) {
-  const record = message.input.reviewItemChange;
-  if (!record) return undefined;
-  const { loadInboxItemInput } = await import("@/inbox/prompt-input");
-  return await loadInboxItemInput(app, record);
-}
-
 async function coreInput(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
   facts: InputFacts,
 ) {
-  const [answer, inputMessage] = await Promise.all([
-    answerInput(app, message),
-    withMessageAuthor(app, app.sql, {
-      threadId: message.threadId,
-      message: inputMessageOf({
-        messageId: facts.messageId,
-        facts,
-        source: facts.source,
-        visible: facts.visibleMessage,
-      }),
-      nowMs: message.createdAtMs,
+  const { runtimeInput } = message.input;
+  const inputMessage = await withMessageAuthor(app, app.sql, {
+    threadId: message.threadId,
+    message: inputMessageOf({
+      messageId: facts.messageId,
+      facts,
+      source: facts.source,
+      visible: facts.visibleMessage,
     }),
-  ]);
+    nowMs: message.createdAtMs,
+  });
   return {
     threadId: message.threadId,
     actorIdentityId: facts.actorIdentityId ?? null,
@@ -403,16 +391,7 @@ async function coreInput(
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessage,
-      ...(answer
-        ? {
-            runtimeInput: {
-              text: answer.text,
-              ...(answer.requestText
-                ? { requestText: answer.requestText }
-                : undefined),
-            },
-          }
-        : undefined),
+      ...(runtimeInput ? { runtimeInput } : undefined),
     }),
     idempotencyKey: message.inboundMessageId,
     sentAt: new Date(message.createdAtMs),

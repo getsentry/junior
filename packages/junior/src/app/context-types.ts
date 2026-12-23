@@ -4,6 +4,7 @@ import type { AttachmentsContext } from "@/chat/attachments/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { ApnsClient } from "@/chat/notifications/apns";
 import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import type { SkillsContext } from "@/chat/skills-context";
@@ -23,6 +24,7 @@ export interface AppContext
     GatewayProvidersContext,
     SkillsContext,
     TurnStepsContext {
+  coreRegistrations: CoreRegistration[];
   apns: ApnsClient | undefined;
   slackAdapter(): SlackAdapter;
   slackTeamDomains: SlackTeamDomainCache;

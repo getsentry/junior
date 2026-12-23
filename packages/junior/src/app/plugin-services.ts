@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import type { PluginServices } from "@/chat/plugins/core-registration";
+import type { PluginServices } from "@/chat/plugins/context";
 import { createPluginInboxItems } from "@/inbox/plugin";
 import { createPluginThreadChanges } from "@/inbox/plugin-thread-changes";
 

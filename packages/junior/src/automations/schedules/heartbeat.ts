@@ -10,10 +10,8 @@ import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { automationTaskText } from "@/db/automation-task";
-import {
-  findAutomationSkill,
-  missingAutomationSkillReason,
-} from "@/automations/skill";
+import { findAutomationSkill } from "@/automations/skill";
+import { missingAutomationSkillReason } from "@/chat/skills";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { logInfo } from "@/chat/logging";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";

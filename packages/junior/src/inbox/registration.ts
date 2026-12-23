@@ -1,6 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { logException, logInfo } from "@/chat/logging";
-import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import { closeInboxItemsAnsweredByReply } from "./actions";
+import type { InboxItemDelivery } from "./changes";
 import {
   collectInboxSnoozeMatchKeys,
   fireInboxSnoozeTriggers,
@@ -9,7 +11,11 @@ import {
 } from "./snoozes/triggers";
 
 export function inboxRegistration(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
+  delivery: InboxItemDelivery,
 ): CoreRegistration {
   return {
     manifest: {
@@ -42,6 +48,14 @@ export function inboxRegistration(
         } catch (error) {
           logException(error, "inbox_snoozes.heartbeat.failed");
         }
+      },
+      async personReplied({ person, text, threadId }) {
+        await closeInboxItemsAnsweredByReply(app, {
+          delivery,
+          resolveUser: async () => person,
+          text,
+          threadId,
+        });
       },
     },
   };

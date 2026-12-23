@@ -1,4 +1,4 @@
-import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
 import { automationCoreHooks, type AutomationHooksApp } from "./core-hooks";
 import { canViewAutomationLink, resolveAutomationLink } from "./object-card";

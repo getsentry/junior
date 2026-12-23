@@ -7,7 +7,7 @@ import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { readThreadAutomationRun } from "@/automations/thread-run";
+import { readThreadAutomationRun } from "@/threads/automation-run";
 import { listAgentRelatives } from "@/threads/sql/child-agents";
 import {
   searchThreads,

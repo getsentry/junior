@@ -10,7 +10,7 @@ import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import type {
   EventConsumer,
   EventMatchKeysInput,
-} from "@/chat/plugins/core-registration";
+} from "@/chat/plugin-hooks/core-registration";
 import { mapBounded } from "@/fan-out";
 
 const WATCH_MATCH_CONCURRENCY = 4;
