@@ -13,7 +13,7 @@ import {
 import {
   automationTaskDescription,
   type AutomationTask,
-} from "@/automations/task";
+} from "@/db/automation-task";
 import type { TaskCandidate } from "@/automations/read";
 import { automationRevision } from "@/automations/revision";
 import {
@@ -260,6 +260,7 @@ async function updateEvent(
 export function createUpdateAutomationTool(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "paths"

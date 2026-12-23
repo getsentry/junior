@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import {
   getDashboardThreadLink,
   parseDashboardThreadLink,
@@ -11,8 +11,8 @@ import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { readThreadParticipants } from "@/threads/participants";
 import { threadSummaryFromStoredThread } from "@/threads/summary";
 import { readThreadRecordsFromSql } from "@/threads/record";
-import { threadObjectCard } from "./cards";
-import type { PrefetchedObjectCard } from "@/chat/plugins/object-link-types";
+import { threadObjectCard } from "@/chat/object-cards/cards";
+import type { PrefetchedObjectCard } from "@/chat/object-cards/link-types";
 
 export async function canViewThreadLink(
   app: Pick<AppContext, "config">,

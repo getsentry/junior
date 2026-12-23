@@ -24,7 +24,10 @@ import {
 } from "./collection";
 import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { fallbackShortTitle } from "@/chat/services/short-title";
-import { automationTaskDescription, automationTaskSchema } from "./task";
+import {
+  automationTaskDescription,
+  automationTaskSchema,
+} from "@/db/automation-task";
 import {
   emptyAutomationRunWindows,
   readAutomationExecutionByThreadId,

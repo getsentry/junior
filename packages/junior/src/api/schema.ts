@@ -43,7 +43,7 @@ export type {
 } from "@/questions/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 export type { AutomationCard } from "../automations/card";
-export type { AutomationTask } from "../automations/task";
+export type { AutomationTask } from "@/db/automation-task";
 export {
   annotationCard,
   messageCardText,
@@ -56,7 +56,7 @@ export {
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
-} from "./objects/cards";
+} from "@/chat/object-cards/cards";
 export {
   MAX_OBJECT_LINKS,
   objectLinksQuerySchema,

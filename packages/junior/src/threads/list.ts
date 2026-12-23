@@ -31,7 +31,7 @@ import {
 import { inboxItemNeedsInput } from "@/inbox/access";
 import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { threadSummaryFromStoredThread } from "./summary";
 import { threadAccessFromRows, readThreadAccessRows } from "./access";
 import { threadPinnedForUser, readMemberParticipants } from "./membership";
@@ -50,7 +50,7 @@ import {
 import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
 import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
-import { readLiveAnnotationsById } from "@/api/objects/live-annotations";
+import { readLiveAnnotationsById } from "@/chat/object-cards/live-annotations";
 import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
 import { listThreadWork } from "@/chat/plugins/unfinished-work";
 import { readThreadTrees } from "@/threads/sql/thread-tree";
@@ -428,10 +428,9 @@ export async function readThreadFeedFromSql(
     AppContext,
     | "catalog"
     | "config"
+    | "coreRegistrations"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
   >,
@@ -762,10 +761,9 @@ export async function readThreadFeed(
     AppContext,
     | "catalog"
     | "config"
+    | "coreRegistrations"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
   >,

@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { readViewerAutomationVersions } from "@/automations/read";
 import { automationResultFields } from "@/automations/result";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 import type { Viewer } from "@/operations/viewer";
 import { defineOperation, readAnnotations } from "@/operations/operation";
 import {

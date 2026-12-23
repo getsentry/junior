@@ -39,7 +39,10 @@ async function isFirstRequest(
 }
 
 async function rankRelatedThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   ctx: UserPromptContext,
   threadId: string,
   query: string,
@@ -63,7 +66,10 @@ async function rankRelatedThreads(
 }
 
 export async function findRelatedThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim();

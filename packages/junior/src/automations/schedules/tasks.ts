@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { requireAutomationRevision } from "@/automations/revision";
 import { automationDestinationId } from "@/automations/destination-id";
-import { automationTaskColumns } from "@/automations/task";
+import { automationTaskColumns } from "@/db/automation-task";
 import { recordAutomationVersion } from "@/automations/versions";
 import { syncAutomationAlert } from "@/automations/alert-items";
 import { refreshAutomationLastRun } from "@/automations/execution-stats";

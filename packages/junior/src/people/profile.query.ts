@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { threadIsActiveSql } from "@/threads/sql/status";
 import { microUsdSql, microUsdToUsd } from "@/db/micro-usd";
 import {

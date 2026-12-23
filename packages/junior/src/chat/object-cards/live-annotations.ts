@@ -1,5 +1,7 @@
-import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
+import type {
+  LinkTypesApp,
+  ObjectLinkApp,
+} from "@/chat/object-cards/link-types";
 import {
   objectPresentation,
   type ThreadAnnotation,
@@ -7,22 +9,22 @@ import {
   type User,
 } from "@sentry/junior-plugin-api";
 import { annotationSubject } from "@/chat/plugins/annotations";
-import type { ObjectLinkRead } from "@/chat/plugins/object-link-types";
-import { readObjectLinkTypes } from "./resolve";
+import type { ObjectLinkRead } from "@/chat/object-cards/link-types";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
   ownerLinkLabel,
   resolveObjectCards,
   type ObjectCardView,
-} from "./subject-cards";
+} from "@/chat/object-cards/subject-cards";
 
 export type AnnotationFallback = "label" | "title";
 
 export function annotationLabel(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: LinkTypesApp,
   annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
     url: string | null;
   },
-  linkTypes = readObjectLinkTypes(app, app.plugins),
+  linkTypes = readObjectLinkTypes(app),
 ): string {
   return (
     ownerLinkLabel(app, annotation.plugin, annotation.url, linkTypes) ??
@@ -33,7 +35,7 @@ export function annotationLabel(
 }
 
 function liveAnnotation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: LinkTypesApp,
   annotation: ThreadAnnotation,
   view: ObjectCardView | undefined,
   fallback: AnnotationFallback,

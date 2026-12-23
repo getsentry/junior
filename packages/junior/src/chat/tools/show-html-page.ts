@@ -24,7 +24,10 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 
 /** @runBuilt showHtmlPage */
 export function createShowHtmlPageTool(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   state: ToolState,
   attachments: FileAttachments,
   uploadWithoutDashboard: FileDelivery | undefined,

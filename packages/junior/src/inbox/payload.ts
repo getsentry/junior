@@ -27,7 +27,7 @@ import {
   type ViewerInboxSnooze,
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
-import { readLinkObjectType } from "@/api/objects/resolve";
+import { readLinkObjectType } from "@/chat/object-cards/resolve";
 import type { ActorIdentity } from "@/threads/schema/thread";
 import type {
   InboxSnoozeWake,
@@ -36,7 +36,7 @@ import type {
 import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
 import { readHiddenOwners, readItemRoots } from "./item-roots";
 import { readInboxItemMentions } from "./mentions";
-import { subjectKey } from "@/inbox/subject-links";
+import { subjectKey } from "@/chat/plugins/subject-links";
 import {
   resolveInboxItemSubjects,
   type InboxSubjectView,
@@ -44,7 +44,7 @@ import {
 import { inboxItemQuestion } from "@/questions/request";
 
 function subjectPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
 ): InboxItemPayload["subject"] {
@@ -147,7 +147,7 @@ function viewerSnoozePayload(
 }
 
 function inboxItemPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -219,14 +219,7 @@ function inboxItemPayload(
 export async function inboxItemPayloads(
   app: Pick<
     AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "slackAdapter"
-    | "slackTeamDomains"
-    | "slackUsers"
-    | "sql"
-    | "state"
+    "catalog" | "config" | "plugins" | "coreRegistrations" | "sql" | "state"
   >,
   items: readonly InboxItem[],
   viewer: User,

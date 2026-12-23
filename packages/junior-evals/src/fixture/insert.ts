@@ -11,7 +11,7 @@ import {
   gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
-import type { AutomationTask } from "@/automations/task";
+import type { AutomationTask } from "@/db/automation-task";
 import type { EventAutomation } from "@/automations/events/types";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import { createPluginEmbedder } from "@/chat/plugins/model";

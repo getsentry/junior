@@ -55,6 +55,7 @@ function describeDelivery(input: {
 export function createAutomationTool(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "paths"

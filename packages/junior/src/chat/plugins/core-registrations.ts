@@ -1,5 +1,6 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import { automationsRegistration } from "@/automations/registration";
 import { bashWaitsRegistration } from "@/chat/bash-waits/registration";
 import { eventSearchRegistration } from "@/threads/event-embedding";
 import { eventEmbeddingModelId } from "@/threads/event-embedding-config";
@@ -12,6 +13,7 @@ import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readPushConfig } from "@/chat/notifications/push";
 import { liveActivitiesRegistration } from "@/live-activities/registration";
 import { relatedThreadsRegistration } from "@/chat/related-threads/registration";
+import { slackMessagesRegistration } from "@/chat/slack/registration";
 import { spaceInstructionsRegistration } from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
 
@@ -22,10 +24,20 @@ export function coreCliRegistrations(): PluginRegistration[] {
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "apns"
+    | "config"
+    | "plugins"
+    | "slackAdapter"
+    | "slackTeamDomains"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ): PluginRegistration[] {
   return [
+    automationsRegistration(app),
     bashWaitsRegistration(),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
@@ -33,6 +45,7 @@ export function coreRegistrations(
     memoryRegistration(app),
     mentionedPeopleRegistration(app),
     relatedThreadsRegistration(app),
+    slackMessagesRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
     ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),

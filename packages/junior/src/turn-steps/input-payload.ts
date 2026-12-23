@@ -12,7 +12,7 @@ import {
   inputMessageSchema,
 } from "@/core/turn/input-messages";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
-import { automationSkillNameSchema } from "@/automations/task";
+import { automationSkillNameSchema } from "@/db/automation-task";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
 import {
   credentialContextSchema,

@@ -12,14 +12,12 @@ import type { BatchedReads } from "@/chat/state/batched-reads";
 
 export type ObjectLinkApp = Pick<
   AppContext,
-  | "catalog"
-  | "config"
-  | "plugins"
-  | "slackAdapter"
-  | "slackTeamDomains"
-  | "slackUsers"
-  | "sql"
-  | "state"
+  "catalog" | "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+>;
+
+export type LinkTypesApp = Pick<
+  ObjectLinkApp,
+  "config" | "coreRegistrations" | "plugins"
 >;
 
 export interface ObjectLinkRead {

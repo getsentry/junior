@@ -9,7 +9,10 @@ import {
 import { fallbackShortTitle } from "@/chat/services/short-title";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
-import { automationTaskDescription, type AutomationTask } from "./task";
+import {
+  automationTaskDescription,
+  type AutomationTask,
+} from "@/db/automation-task";
 
 export const automationResultFieldSchemas = {
   destination: z
@@ -82,7 +85,10 @@ export function automationResultFields(
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },

@@ -1,5 +1,8 @@
 import { defineOperation, readAnnotations } from "@/operations/operation";
-import { readLinkObjectType, readObjectLinkTypes } from "@/api/objects/resolve";
+import {
+  readLinkObjectType,
+  readObjectLinkTypes,
+} from "@/chat/object-cards/resolve";
 import {
   inboxItemCountQuerySchema,
   inboxItemCountSchema,
@@ -8,7 +11,7 @@ import {
   codeChangeSubjectProvider,
   readSubjectLinks,
   subjectKey,
-} from "@/inbox/subject-links";
+} from "@/chat/plugins/subject-links";
 import { countInboxItemsNeedingUserBySubject } from "@/inbox/waiting";
 import { countViewerSnoozes } from "@/inbox/snoozes/viewer";
 
@@ -33,7 +36,7 @@ export const countInboxItemsOperation = defineOperation({
       })),
     );
     let automations = 0;
-    const linkTypes = readObjectLinkTypes(app, app.plugins);
+    const linkTypes = readObjectLinkTypes(app);
     let codeChanges = 0;
     let decisions = 0;
     let needsViewer = 0;

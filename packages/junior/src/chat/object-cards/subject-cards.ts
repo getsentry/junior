@@ -1,18 +1,23 @@
-import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
+import type {
+  LinkTypesApp,
+  ObjectLinkApp,
+} from "@/chat/object-cards/link-types";
 import type {
   ObjectType,
   OwnedObjectAnnotation,
   User,
 } from "@sentry/junior-plugin-api";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
 import type { InboxItemSubject } from "@/db/subject";
 import {
   findObjectLinkType,
   type ObjectLinkRead,
   type ObjectLinkType,
-} from "@/chat/plugins/object-link-types";
-import { readObjectLinkTypes, resolveObjectLinks } from "./resolve";
+} from "@/chat/object-cards/link-types";
+import {
+  readObjectLinkTypes,
+  resolveObjectLinks,
+} from "@/chat/object-cards/resolve";
 
 export interface ObjectCardSource {
   owner?: { objectType: ObjectType; plugin: string } | undefined;
@@ -27,10 +32,10 @@ export interface ObjectCardView {
 }
 
 export function ownerLinkLabel(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: LinkTypesApp,
   plugin: string,
   url: string | null | undefined,
-  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app, app.plugins),
+  linkTypes: readonly ObjectLinkType[] = readObjectLinkTypes(app),
 ): string | undefined {
   const parsed = url ? URL.parse(url) : null;
   if (!parsed) return undefined;
@@ -54,7 +59,7 @@ export async function resolveObjectCards(
     subjects.length > 0
       ? await readSubjectLinks(app, app.sql.db(), subjects)
       : new Map<string, string>();
-  const linkTypes = readObjectLinkTypes(app, app.plugins);
+  const linkTypes = readObjectLinkTypes(app);
   const labels: Array<string | undefined> = [];
   const urls = sources.map((source, index) => {
     const url =

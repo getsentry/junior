@@ -43,7 +43,7 @@ import {
   subjectQuestion,
   subjectTodo,
 } from "./subject-joins";
-import { codeChangeSubjectKinds } from "./subject-links";
+import { codeChangeSubjectKinds } from "@/chat/plugins/subject-links";
 
 export type InboxItemSearchMatch = Pick<
   typeof juniorInboxItems.$inferSelect,

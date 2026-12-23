@@ -31,9 +31,9 @@ import { THREAD_EVENT_PAGE_LIMIT } from "./schema/thread";
 import type { ThreadDetailReport } from "./schema/thread";
 import { objectPreviewImages } from "@/chat/images/objects";
 import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
-import { readLiveAnnotations } from "@/api/objects/live-annotations";
+import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
 import { readThreadSourceTask } from "@/automations/read";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readThreadAuthors } from "./participants";
 import { readThreadTreeStates } from "./tree-state";
 
@@ -149,9 +149,7 @@ async function readThreadDetailFromSql(
     | "catalog"
     | "config"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -390,9 +388,7 @@ export async function readThreadDetail(
     | "catalog"
     | "config"
     | "plugins"
-    | "slackAdapter"
     | "slackTeamDomains"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

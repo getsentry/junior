@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/chat/plugins/object-link-types";
+import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
@@ -14,7 +14,7 @@ import {
 } from "@/inbox/access";
 import { joinInboxItemOwner } from "@/inbox/owner";
 import { getInboxItem, ownerThreadId } from "@/inbox/store";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
 import { questionLinks } from "@/inbox/subjects";
 import { juniorThreads } from "@/db/schema/threads";
 import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";

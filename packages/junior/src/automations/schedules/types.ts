@@ -3,7 +3,7 @@ import {
   slackDestinationSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 
 const scheduledAutomationStatusSchema = z.enum([
   "active",

@@ -12,7 +12,7 @@ import type {
   ScheduledAutomation,
   ScheduledAutomationThreadAccess,
 } from "./types";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 
 export const compactTaskResultSchema = z
   .object({
@@ -102,7 +102,10 @@ export function compactTask(
 }
 
 export async function scheduleAutomationToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   task: ScheduledAutomation,
   isCreator: boolean,

@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelThread } from "@/threads/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,

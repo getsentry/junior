@@ -22,7 +22,10 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import type { AutomationDestination } from "./creator";
 import type { TaskCandidate } from "./read";
-import { automationSkillNameSchema, type AutomationTask } from "./task";
+import {
+  automationSkillNameSchema,
+  type AutomationTask,
+} from "@/db/automation-task";
 import type { SkillMetadata } from "@/chat/skills";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { automationTaskTextProblems } from "./instruction-references";
@@ -176,7 +179,10 @@ export function compactAutomation(
 }
 
 export function automationToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,
