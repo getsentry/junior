@@ -86,6 +86,12 @@ export function gitHubEventDeclarations(
     if (guidance) declaration.guidance = guidance;
     const coveredBy = GITHUB_CHECK_EVENT_COVERS[eventType];
     if (coveredBy) declaration.coveredBy = coveredBy;
+    if (
+      eventType === "pull_request.merged" ||
+      eventType === "pull_request.closed_unmerged"
+    ) {
+      declaration.terminal = true;
+    }
     declarations[eventType] = declaration;
   }
   return declarations;
