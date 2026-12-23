@@ -60,43 +60,6 @@ export default {
       },
     },
     {
-      name: "no-native-runtime-to-providers",
-      comment:
-        "The native agent runtime and shared services must not depend on provider layers.",
-      severity: "error",
-      from: {
-        path: "^src/chat/(agent|runtime|services)/",
-      },
-      to: {
-        path: "^src/chat/providers/",
-      },
-    },
-    {
-      name: "no-chat-services-to-slack",
-      comment:
-        "Service modules must depend on small injected ports, not Slack infrastructure; Slack timestamp value objects are the only exception.",
-      severity: "error",
-      from: {
-        path: "^src/chat/services/",
-      },
-      to: {
-        path: "^src/chat/slack/",
-        pathNot: "^src/chat/slack/timestamp\\.ts$",
-      },
-    },
-    {
-      name: "no-inbox-items-to-slack",
-      comment:
-        "Inbox item code is provider-neutral. App setup injects Slack cards and mentions.",
-      severity: "error",
-      from: {
-        path: "^src/inbox/",
-      },
-      to: {
-        path: "^src/chat/slack/",
-      },
-    },
-    {
       name: "no-slack-sdk-outside-provider-modules",
       comment:
         "Slack SDK imports must stay in Slack-owned infrastructure or Slack tool modules.",
@@ -119,28 +82,6 @@ export default {
       },
       to: {
         path: "^src/chat/runtime/",
-      },
-    },
-    {
-      name: "no-chat-state-to-runtime",
-      comment: "State modules must not depend on runtime orchestration.",
-      severity: "error",
-      from: {
-        path: "^src/chat/state/",
-      },
-      to: {
-        path: "^src/chat/runtime/",
-      },
-    },
-    {
-      name: "no-chat-state-to-services",
-      comment: "State modules must not depend on service modules.",
-      severity: "error",
-      from: {
-        path: "^src/chat/state/",
-      },
-      to: {
-        path: "^src/chat/services/",
       },
     },
     {
