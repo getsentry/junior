@@ -83,6 +83,7 @@ export interface PluginTaskContext extends PluginContext {
   tasks: PluginTaskStarter;
   threadId: string;
   turnEvents: PluginTurnEventReader;
+  turnId: string;
 }
 
 export interface PluginSessionTaskDefinition {

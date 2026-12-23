@@ -26,6 +26,7 @@ import { isThreadWaitingOnUser } from "@/inbox/waiting";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
+import { notifyFailedTurn } from "./failed-turn-task";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { readThreadTitle } from "./thread-title";
@@ -189,19 +190,25 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 export function notificationsTaskRegistration(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
 ): PluginRegistration {
   return {
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
-      description: "Push notifications for dashboard replies",
+      description: "Push notifications for dashboard replies and failed Turns",
     },
     tasks: {
       notifyReply: {
         async run(context) {
           await notifyReply(app, context);
+        },
+      },
+      notifyFailedTurn: {
+        trigger: "turn_ended",
+        async run(context) {
+          await notifyFailedTurn(app, context);
         },
       },
     },

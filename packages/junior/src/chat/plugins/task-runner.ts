@@ -438,6 +438,7 @@ function taskPluginContext(
       plugin,
       turnId: sessionParams.sessionId,
     }),
+    turnId: sessionParams.sessionId,
   };
 }
 

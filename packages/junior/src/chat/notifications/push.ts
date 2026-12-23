@@ -32,7 +32,12 @@ export interface PushNotificationPayload {
   url: string;
 }
 
-export type PushNotificationKind = "inbox_item" | "reply" | "test" | "wake";
+export type PushNotificationKind =
+  | "failed_turn"
+  | "inbox_item"
+  | "reply"
+  | "test"
+  | "wake";
 
 export type PushOutcome = "delivered" | "failed" | "gone";
 
